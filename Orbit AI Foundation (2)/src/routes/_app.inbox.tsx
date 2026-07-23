@@ -1,0 +1,1192 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { formatDistanceToNowStrict } from "date-fns";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Bot,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  CircleDot,
+  Info,
+  Inbox as InboxIcon,
+  Loader2,
+  MailOpen,
+  MoreHorizontal,
+  Paperclip,
+  Phone,
+  Pin,
+  Search,
+  Send,
+  Smile,
+  Sparkles,
+  RefreshCw,
+  Star,
+  Tag,
+  Trash2,
+  User,
+  Video,
+  X,
+} from "lucide-react";
+
+import { toast } from "sonner";
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { ChannelBadge, ChannelIcon, channelMeta } from "@/components/orbit/channel-badge";
+import { QUICK_EMOJIS, SAVED_REPLIES, TEAMMATES, timeAgo } from "@/lib/demo";
+import {
+  listInboxThreads,
+  sendInboxReply,
+  syncMetaInbox,
+  updateInboxConversation,
+  type InboxConversationDTO,
+  type InboxMessageDTO,
+} from "@/lib/inbox.functions";
+import { useWorkspaceId } from "@/lib/orbit-context";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_app/inbox")({
+  head: () => ({ meta: [{ title: "Inbox — Orbit AI" }] }),
+  component: InboxPage,
+});
+
+type ConvState = {
+  id: string;
+  channel: "whatsapp" | "messenger" | "instagram" | "email" | "webchat";
+  status: "open" | "pending" | "resolved";
+  preview: string;
+  unread: number;
+  lastAt: Date;
+  tags: string[];
+  assignee: string;
+  starred: boolean;
+  pinned: boolean;
+  contact: InboxConversationDTO["contact"];
+};
+
+type MsgAttachment = { type: string; url: string; name?: string; mime?: string };
+
+type DemoMessage = {
+  id: string;
+  direction: "inbound" | "outbound";
+  body: string;
+  at: Date;
+  sender: string;
+  isAi?: boolean;
+  status?: "sent" | "delivered" | "read";
+  attachments?: MsgAttachment[];
+};
+type DemoConversation = ConvState;
+
+type ThreadMap = Record<string, DemoMessage[]>;
+
+const STATUS_OPTIONS = ["all", "open", "pending", "resolved"] as const;
+const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "email", "webchat"] as const;
+
+function toConvState(c: InboxConversationDTO): ConvState {
+  return {
+    id: c.id,
+    channel: c.channel,
+    status: c.status,
+    preview: c.preview,
+    unread: c.unread,
+    lastAt: new Date(c.lastAtISO),
+    tags: c.tags,
+    assignee: c.assignee,
+    starred: false,
+    pinned: false,
+    contact: c.contact,
+  };
+}
+
+function fbTimestamp(d: Date) {
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+function toMsg(m: InboxMessageDTO): DemoMessage {
+  return {
+    id: m.id,
+    direction: m.direction,
+    body: m.body,
+    at: new Date(m.atISO),
+    sender: m.sender,
+    isAi: m.isAi,
+    status: m.status ?? undefined,
+    attachments: Array.isArray(m.attachments) ? m.attachments : [],
+  };
+}
+
+function EmptyInbox({ onSync, isSyncing }: { onSync: () => void; isSyncing: boolean }) {
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center bg-secondary/20 p-8">
+      <div className="max-w-md text-center">
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl border bg-card">
+          <InboxIcon className="h-6 w-6 text-primary" />
+        </div>
+        <h2 className="text-lg font-semibold">No conversations yet</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Connect WhatsApp, Messenger or Instagram in Settings → Integrations, then
+          message your connected page/number. Incoming messages appear here in real time.
+        </p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={onSync} disabled={isSyncing}>
+            {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            Sync messages
+          </Button>
+          <Link to="/settings">
+            <Button size="sm" className="gap-1.5">
+              <Sparkles className="h-3.5 w-3.5" /> Connect a channel
+            </Button>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InboxPage() {
+  const workspaceId = useWorkspaceId();
+  const listFn = useServerFn(listInboxThreads);
+  const sendFn = useServerFn(sendInboxReply);
+  const updateFn = useServerFn(updateInboxConversation);
+  const syncFn = useServerFn(syncMetaInbox);
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["inbox-threads", workspaceId],
+    enabled: !!workspaceId,
+    queryFn: () => listFn({ data: { workspaceId: workspaceId! } }),
+    refetchInterval: 15_000,
+  });
+
+  const [conversations, setConversations] = useState<ConvState[]>([]);
+  const [threads, setThreads] = useState<ThreadMap>({});
+  const [activeId, setActiveId] = useState<string>("");
+  const [hydrated, setHydrated] = useState(false);
+  const [autoSynced, setAutoSynced] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const [syncStatus, setSyncStatus] = useState<{
+    at: Date | null;
+    ok: boolean | null;
+    inserted: number;
+    error: string | null;
+    source: "manual" | "auto" | null;
+  }>({ at: null, ok: null, inserted: 0, error: null, source: null });
+
+  function recordSyncResult(result: Awaited<ReturnType<typeof syncFn>>, source: "manual" | "auto") {
+    const failed = result.providers.find((p) => !p.ok);
+    setSyncStatus({
+      at: new Date(),
+      ok: !failed && result.checkedProviders > 0,
+      inserted: result.insertedMessages,
+      error: failed?.error ?? (result.checkedProviders === 0 ? "No Meta channel connected" : null),
+      source,
+    });
+  }
+
+  const syncMutation = useMutation({
+    mutationFn: () => syncFn({ data: { workspaceId: workspaceId! } }),
+    onSuccess: (result) => {
+      recordSyncResult(result, "manual");
+      if (result.insertedMessages > 0) {
+        toast.success(`${result.insertedMessages} message${result.insertedMessages === 1 ? "" : "s"} synced`);
+      } else if (result.checkedProviders === 0) {
+        toast.error("No Messenger or Instagram channel is connected yet.");
+      } else {
+        const failed = result.providers.find((provider) => !provider.ok);
+        toast(failed ? "Sync could not read Meta inbox" : "No new messages found", {
+          description: failed?.error ?? "If you just sent a message, confirm it was sent to the connected Page.",
+        });
+      }
+      qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (error: Error) => {
+      setSyncStatus({ at: new Date(), ok: false, inserted: 0, error: error.message, source: "manual" });
+      toast.error(error.message);
+    },
+  });
+
+  function runSync() {
+    if (!workspaceId || syncMutation.isPending) return;
+    syncMutation.mutate();
+  }
+
+
+  useEffect(() => {
+    if (!data) return;
+    const convs = data.conversations.map((c) => toConvState(c));
+    const map: ThreadMap = {};
+    for (const [cid, list] of Object.entries(data.messagesByConv)) {
+      map[cid] = list.map(toMsg);
+    }
+    setConversations(convs);
+    setThreads(map);
+    setActiveId((prev) => prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? "");
+    setHydrated(true);
+  }, [data]);
+
+  useEffect(() => {
+    if (!workspaceId || autoSynced || isLoading || !hydrated || conversations.length > 0) return;
+    setAutoSynced(true);
+    syncMutation.mutate();
+  }, [workspaceId, autoSynced, isLoading, hydrated, conversations.length, syncMutation]);
+
+  useEffect(() => {
+    if (!workspaceId || !hydrated) return;
+    let cancelled = false;
+
+    const syncLatest = async () => {
+      if (cancelled || syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      try {
+        const result = await syncFn({ data: { workspaceId } });
+        if (cancelled) return;
+        recordSyncResult(result, "auto");
+        if (result.insertedMessages > 0) {
+          qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+          qc.invalidateQueries({ queryKey: ["conversations"] });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSyncStatus({
+            at: new Date(),
+            ok: false,
+            inserted: 0,
+            error: err instanceof Error ? err.message : String(err),
+            source: "auto",
+          });
+        }
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+
+    const timer = window.setInterval(syncLatest, 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [workspaceId, hydrated, syncFn, qc]);
+
+  // ---- ui state ----------------------------------------------------------
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>("all");
+  const [channelFilter, setChannelFilter] = useState<(typeof CHANNEL_OPTIONS)[number]>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<{ name: string; size: string }[]>([]);
+  const [isTyping, setIsTyping] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false); // mobile: show chat pane
+  const [sending, setSending] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const draftRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
+  const messages = active ? threads[active.id] ?? [] : [];
+
+  // ---- derived list ------------------------------------------------------
+  const filtered = useMemo(() => {
+    return conversations
+      .filter((c) => {
+        if (statusFilter !== "all" && c.status !== statusFilter) return false;
+        if (channelFilter !== "all" && c.channel !== channelFilter) return false;
+        if (unreadOnly && c.unread === 0) return false;
+        if (query) {
+          const q = query.toLowerCase();
+          if (
+            !c.contact.name.toLowerCase().includes(q) &&
+            !c.contact.company.toLowerCase().includes(q) &&
+            !c.preview.toLowerCase().includes(q)
+          )
+            return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
+  }, [conversations, statusFilter, channelFilter, unreadOnly, query]);
+
+  const totalUnread = conversations.reduce((a, c) => a + c.unread, 0);
+
+  // ---- effects -----------------------------------------------------------
+  // auto-scroll to bottom on new message or convo switch
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, activeId, isTyping]);
+
+  // mark active conversation as read when opened
+  useEffect(() => {
+    if (!activeId || !workspaceId) return;
+    const c = conversations.find((x) => x.id === activeId);
+    if (!c || c.unread === 0) return;
+    setConversations((cs) =>
+      cs.map((x) => (x.id === activeId ? { ...x, unread: 0 } : x)),
+    );
+    void updateFn({
+      data: { workspaceId, conversationId: activeId, patch: { unread_count: 0 } },
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
+
+  if (isLoading && !hydrated) {
+    return (
+      <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (hydrated && conversations.length === 0) return <EmptyInbox onSync={runSync} isSyncing={syncMutation.isPending} />;
+  if (!activeId || !active) {
+    return (
+      <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  // ---- mutations ---------------------------------------------------------
+  function patchConv(id: string, patch: Partial<ConvState>) {
+    setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }
+
+  function appendMessage(convId: string, msg: DemoMessage) {
+    setThreads((t) => ({ ...t, [convId]: [...(t[convId] ?? []), msg] }));
+    patchConv(convId, { preview: msg.body, lastAt: msg.at });
+  }
+
+  async function sendReply() {
+    const body = draft.trim();
+    if (!body || sending || !workspaceId) return;
+    const now = new Date();
+    const tempId = `tmp-${now.getTime()}`;
+    const optimistic: DemoMessage = {
+      id: tempId,
+      direction: "outbound",
+      body,
+      at: now,
+      sender: "You",
+      status: "sent",
+    };
+    appendMessage(active.id, optimistic);
+    setDraft("");
+    setAttachments([]);
+    setSending(true);
+    try {
+      const res = await sendFn({
+        data: { workspaceId, conversationId: active.id, text: body },
+      });
+      setThreads((t) => ({
+        ...t,
+        [active.id]: (t[active.id] ?? []).map((m) =>
+          m.id === tempId
+            ? { ...m, id: res.id, at: new Date(res.createdAt), status: res.deliveryStatus === "failed" ? undefined : "sent" }
+            : m,
+        ),
+      }));
+      if (res.deliveryStatus === "failed") {
+        toast.error("Provider delivery failed — message saved as failed.");
+      }
+      qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Send failed");
+      setThreads((t) => ({
+        ...t,
+        [active.id]: (t[active.id] ?? []).filter((m) => m.id !== tempId),
+      }));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function insertSnippet(text: string) {
+    setDraft((d) => (d ? `${d} ${text}` : text));
+    draftRef.current?.focus();
+  }
+
+  function generateAiReply() {
+    toast("AI reply", { description: "Deploy an AI Agent on this channel from AI Agents → Deployments to auto-draft replies." });
+  }
+
+  function onDraftKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void sendReply();
+    }
+    // slash-command autocomplete: type "/x " → paste snippet
+    if (e.key === " " && draft.startsWith("/")) {
+      const match = SAVED_REPLIES.find((r) => r.shortcut === draft.trim());
+      if (match) {
+        e.preventDefault();
+        setDraft(match.body);
+      }
+    }
+  }
+
+  function attachFile() {
+    toast("Attachments", { description: "File attachments in outbound replies are coming soon." });
+  }
+
+
+  // ---- render ------------------------------------------------------------
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] w-full">
+      {/* ============ Conversation list ============ */}
+      <aside
+        className={cn(
+          "w-full shrink-0 flex-col border-r bg-card md:flex md:w-80",
+          mobileOpen ? "hidden md:flex" : "flex",
+        )}
+      >
+        <div className="border-b p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <InboxIcon className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold">Inbox</h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-[10px]">
+                {totalUnread} unread
+              </Badge>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={runSync} disabled={syncMutation.isPending}>
+                    {syncMutation.isPending ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                    )}
+                    Sync latest Meta messages
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      setConversations((cs) => cs.map((c) => ({ ...c, unread: 0 })))
+                    }
+                  >
+                    <MailOpen className="mr-2 h-4 w-4" /> Mark all read
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      setConversations((cs) => cs.map((c) => ({ ...c, status: "resolved" as const })))
+                    }
+                  >
+                    <Check className="mr-2 h-4 w-4" /> Resolve all
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+
+          {/* Sync status bar */}
+          <button
+            type="button"
+            onClick={runSync}
+            disabled={syncMutation.isPending}
+            className={cn(
+              "mb-2 flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px] transition-colors",
+              syncMutation.isPending
+                ? "border-border bg-muted/50 text-muted-foreground"
+                : syncStatus.ok === false
+                  ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15"
+                  : syncStatus.ok === true
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
+                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted",
+            )}
+            title={syncStatus.error ?? undefined}
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              {syncMutation.isPending ? (
+                <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+              ) : syncStatus.ok === false ? (
+                <AlertCircle className="h-3 w-3 shrink-0" />
+              ) : syncStatus.ok === true ? (
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
+              ) : (
+                <RefreshCw className="h-3 w-3 shrink-0" />
+              )}
+              <span className="truncate">
+                {syncMutation.isPending
+                  ? "Syncing Meta inbox…"
+                  : syncStatus.at
+                    ? syncStatus.ok
+                      ? `Synced ${formatDistanceToNowStrict(syncStatus.at, { addSuffix: true })}${
+                          syncStatus.inserted > 0 ? ` · +${syncStatus.inserted} new` : ""
+                        }`
+                      : `Sync failed: ${syncStatus.error ?? "unknown error"}`
+                    : "Not synced yet — click to sync"}
+              </span>
+            </span>
+            <span className="shrink-0 text-[10px] opacity-70">
+              {syncStatus.source === "auto" ? "auto" : syncStatus.source === "manual" ? "manual" : ""}
+            </span>
+          </button>
+
+
+
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search conversations…"
+              className="h-9 pl-8"
+            />
+          </div>
+
+          <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)} className="mt-3">
+            <TabsList className="h-8 w-full">
+              {STATUS_OPTIONS.map((s) => (
+                <TabsTrigger key={s} value={s} className="h-7 text-xs capitalize">
+                  {s}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+
+          <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
+            {CHANNEL_OPTIONS.map((ch) => {
+              const active = channelFilter === ch;
+              const label = ch === "all" ? "All channels" : channelMeta(ch).label;
+              return (
+                <button
+                  key={ch}
+                  onClick={() => setChannelFilter(ch)}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                    active
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                  )}
+                >
+                  {ch !== "all" && <ChannelIcon channel={ch} className="h-3.5 w-3.5" />}
+                  {label}
+                </button>
+              );
+            })}
+            <button
+              onClick={() => setUnreadOnly((v) => !v)}
+              className={cn(
+                "ml-1 shrink-0 rounded-full border px-2 py-0.5 text-[10px] transition",
+                unreadOnly
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-secondary/50",
+              )}
+            >
+              Unread only
+            </button>
+          </div>
+        </div>
+
+        <ScrollArea className="flex-1">
+          {filtered.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              No conversations match these filters.
+            </div>
+          ) : (
+            filtered.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setActiveId(c.id);
+                  setMobileOpen(true);
+                }}
+                className={cn(
+                  "flex w-full items-start gap-3 border-b p-3 text-left transition hover:bg-secondary/40",
+                  activeId === c.id && "bg-secondary/60",
+                )}
+              >
+                <div className="relative">
+                  <Avatar className="h-9 w-9">
+                    <AvatarFallback className="text-[11px]">{c.contact.initials}</AvatarFallback>
+                  </Avatar>
+                  <ChannelIcon
+                    channel={c.channel}
+                    className="absolute -bottom-1 -right-1 h-4 w-4 ring-2 ring-card"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className={cn("truncate text-sm", c.unread > 0 ? "font-semibold" : "font-medium")}>
+                      {c.contact.name}
+                    </span>
+                    {c.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
+                    {c.starred && <Star className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />}
+                    <span className="ml-auto text-[10px] text-muted-foreground">{fbTimestamp(c.lastAt)}</span>
+                  </div>
+                  <div
+                    className={cn(
+                      "line-clamp-2 text-xs",
+                      c.unread > 0 ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {c.preview}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1">
+                    <StatusDot status={c.status} />
+                    <span className="text-[9px] capitalize text-muted-foreground">{c.status}</span>
+                    {c.tags.map((t) => (
+                      <Badge key={t} variant="outline" className="text-[9px]">
+                        {t}
+                      </Badge>
+                    ))}
+                    {c.unread > 0 && (
+                      <span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
+                        {c.unread}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))
+          )}
+        </ScrollArea>
+      </aside>
+
+      {/* ============ Chat window ============ */}
+      <section
+        className={cn(
+          "flex flex-1 flex-col",
+          mobileOpen ? "flex" : "hidden md:flex",
+        )}
+      >
+        <header className="flex h-14 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur md:px-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 md:hidden"
+            onClick={() => setMobileOpen(false)}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="relative">
+            <Avatar className="h-8 w-8">
+              <AvatarFallback className="text-[10px]">{active.contact.initials}</AvatarFallback>
+            </Avatar>
+            <ChannelIcon
+              channel={active.channel}
+              className="absolute -bottom-1 -right-1 h-3.5 w-3.5 ring-2 ring-background"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-medium">{active.contact.name}</span>
+              <ChannelBadge channel={active.channel} />
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
+              {active.contact.title} · {active.contact.company}
+            </div>
+          </div>
+
+          <Button variant="ghost" size="icon" className="hidden h-8 w-8 md:inline-flex" title="Call">
+            <Phone className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="hidden h-8 w-8 md:inline-flex" title="Video">
+            <Video className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title={active.starred ? "Unstar" : "Star"}
+            onClick={() => patchConv(active.id, { starred: !active.starred })}
+          >
+            <Star
+              className={cn("h-4 w-4", active.starred && "fill-yellow-400 text-yellow-400")}
+            />
+          </Button>
+
+          {/* Assign */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="hidden gap-1.5 md:inline-flex">
+                <User className="h-3.5 w-3.5" /> {active.assignee}
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Assign conversation</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {TEAMMATES.map((t) => (
+                <DropdownMenuItem
+                  key={t.id}
+                  onClick={() => {
+                    patchConv(active.id, { assignee: t.name });
+                    toast(`Assigned to ${t.name}`);
+                  }}
+                >
+                  <Avatar className="mr-2 h-5 w-5">
+                    <AvatarFallback className="text-[9px]">{t.initials}</AvatarFallback>
+                  </Avatar>
+                  {t.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Tag */}
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="outline" className="hidden gap-1.5 md:inline-flex">
+                <Tag className="h-3.5 w-3.5" /> Tag
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56">
+              <div className="mb-2 text-xs font-medium">Add tag</div>
+              <div className="flex flex-wrap gap-1">
+                {["VIP", "Enterprise", "Trial", "Renewal", "At-Risk", "Champion"].map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      if (!active.tags.includes(t)) {
+                        patchConv(active.id, { tags: [...active.tags, t] });
+                        toast(`Tagged "${t}"`);
+                      }
+                    }}
+                    className="rounded-full border px-2 py-0.5 text-[10px] hover:bg-secondary"
+                  >
+                    + {t}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          {/* Status */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" className="gap-1.5">
+                {active.status === "resolved" ? <Check className="h-3.5 w-3.5" /> : <CircleDot className="h-3.5 w-3.5" />}
+                <span className="capitalize">{active.status}</span>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "open" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "open" } } }); toast("Reopened"); }}>
+                <CircleDot className="mr-2 h-4 w-4" /> Open
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "pending" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "pending" } } }); toast("Marked pending"); }}>
+                <Circle className="mr-2 h-4 w-4" /> Pending
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "resolved" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "resolved" } } }); toast("Resolved"); }}>
+                <Check className="mr-2 h-4 w-4" /> Resolved
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  const next = active.unread > 0 ? 0 : 1;
+                  patchConv(active.id, { unread: next });
+                  void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { unread_count: next } } });
+                }}
+              >
+                <MailOpen className="mr-2 h-4 w-4" />
+                {active.unread > 0 ? "Mark read" : "Mark unread"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+
+          </DropdownMenu>
+        </header>
+
+        {/* Messages */}
+        <div
+          ref={scrollRef}
+          className="flex-1 space-y-3 overflow-y-auto bg-secondary/20 p-4"
+        >
+          {messages.map((m, i) => {
+            const prev = messages[i - 1];
+            const showDay = !prev || sameDay(prev.at, m.at) === false;
+            return (
+              <div key={m.id}>
+                {showDay && (
+                  <div className="my-3 flex items-center gap-3 text-[10px] uppercase text-muted-foreground">
+                    <div className="h-px flex-1 bg-border" />
+                    {dayLabel(m.at)}
+                    <div className="h-px flex-1 bg-border" />
+                  </div>
+                )}
+                <MessageBubble m={m} />
+              </div>
+            );
+          })}
+          {isTyping && (
+            <div className="flex justify-start">
+              <div className="rounded-2xl border bg-card px-3 py-2 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <Dot delay={0} /> <Dot delay={150} /> <Dot delay={300} />
+                  <span className="ml-2">{active.contact.name.split(" ")[0]} is typing…</span>
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Composer */}
+        <footer className="border-t bg-background p-3">
+          {attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {attachments.map((a, i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-2 rounded-md border bg-card px-2 py-1 text-xs"
+                >
+                  <Paperclip className="h-3 w-3 text-muted-foreground" />
+                  <span className="max-w-[180px] truncate">{a.name}</span>
+                  <span className="text-muted-foreground">{a.size}</span>
+                  <button
+                    onClick={() => setAttachments((arr) => arr.filter((_, k) => k !== i))}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-xl border bg-card p-2">
+            <Textarea
+              ref={draftRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onDraftKey}
+              placeholder={`Reply to ${active.contact.name.split(" ")[0]} on ${channelMeta(active.channel).label}…  (⌘/Ctrl+Enter to send)`}
+              className="min-h-[70px] resize-none border-0 shadow-none focus-visible:ring-0"
+            />
+            <div className="flex flex-wrap items-center gap-1">
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={attachFile} title="Attach">
+                <Paperclip className="h-4 w-4" />
+              </Button>
+
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Emoji">
+                    <Smile className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-56">
+                  <div className="mb-1 text-xs font-medium">Quick emoji</div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {QUICK_EMOJIS.map((e) => (
+                      <button
+                        key={e}
+                        onClick={() => insertSnippet(e)}
+                        className="rounded-md p-1 text-lg hover:bg-secondary"
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 gap-1.5 text-xs"
+                onClick={generateAiReply}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" /> AI reply
+              </Button>
+
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button size="sm" variant="ghost" className="h-8 text-xs">
+                    Saved replies
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-72">
+                  <div className="mb-1 text-xs font-medium">Insert a saved reply</div>
+                  <div className="space-y-1">
+                    {SAVED_REPLIES.map((r) => (
+                      <button
+                        key={r.shortcut}
+                        onClick={() => setDraft(r.body)}
+                        className="w-full rounded-md border p-2 text-left text-xs hover:bg-secondary"
+                      >
+                        <span className="font-medium text-primary">{r.shortcut}</span>
+                        <div className="mt-0.5 line-clamp-2 text-muted-foreground">{r.body}</div>
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <div className="flex-1" />
+
+              <span className="hidden text-[10px] text-muted-foreground md:inline">
+                {draft.length} chars
+              </span>
+              <Button size="sm" className="gap-1.5" onClick={sendReply} disabled={!draft.trim() && attachments.length === 0}>
+                <Send className="h-3.5 w-3.5" /> Send
+              </Button>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      {/* ============ Customer profile side panel ============ */}
+      <aside className="hidden w-72 shrink-0 flex-col border-l bg-card lg:flex">
+        <ScrollArea className="flex-1">
+          <div className="flex flex-col items-center border-b p-6 text-center">
+            <Avatar className="h-14 w-14">
+              <AvatarFallback>{active.contact.initials}</AvatarFallback>
+            </Avatar>
+            <div className="mt-3 text-sm font-semibold">{active.contact.name}</div>
+            <div className="text-xs text-muted-foreground">
+              {active.contact.title} · {active.contact.company}
+            </div>
+            <div className="mt-3 flex flex-wrap justify-center gap-1">
+              <Badge variant="secondary" className="text-[10px]">
+                Score {active.contact.score}
+              </Badge>
+              {active.contact.tags.map((t) => (
+                <Badge key={t} variant="outline" className="text-[10px]">
+                  {t}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4 p-4 text-xs">
+            <section>
+              <div className="mb-1 font-semibold text-foreground">Contact</div>
+              <div className="text-muted-foreground">{active.contact.email}</div>
+              <div className="text-muted-foreground">{active.contact.phone}</div>
+              <div className="mt-1 flex items-center gap-1 text-muted-foreground">
+                <ChannelIcon channel={active.channel} className="h-3.5 w-3.5" />
+                via {channelMeta(active.channel).label}
+              </div>
+            </section>
+            <Separator />
+            <section>
+              <div className="mb-1 font-semibold text-foreground">Assignment</div>
+              <div className="text-muted-foreground">{active.assignee}</div>
+            </section>
+            <Separator />
+            <section>
+              <div className="mb-1 font-semibold text-foreground">Notes</div>
+              <div className="rounded-md border bg-secondary/40 p-2 text-muted-foreground">
+                Interested in enterprise plan · needs SSO/SAML.
+              </div>
+            </section>
+            <Separator />
+            <section>
+              <div className="mb-1 font-semibold text-foreground">Recent orders</div>
+              <div className="text-muted-foreground">2 orders · $12,480 lifetime</div>
+            </section>
+            <Separator />
+            <section>
+              <div className="mb-1 font-semibold text-foreground">Activity</div>
+              <ul className="space-y-1 text-muted-foreground">
+                <li>· Opened pricing page 2h ago</li>
+                <li>· Downloaded ROI PDF yesterday</li>
+                <li>· Attended live demo · 3 days ago</li>
+              </ul>
+            </section>
+            <Separator />
+            <section className="flex items-start gap-2 rounded-md border bg-primary/5 p-2 text-primary">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div className="text-[11px]">
+                Once WhatsApp / Messenger / Instagram credentials are connected in
+                Settings → Integrations, real conversations replace this demo data
+                automatically.
+              </div>
+            </section>
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full gap-1.5 text-destructive"
+              onClick={() => {
+                setThreads((t) => ({ ...t, [active.id]: [] }));
+                toast("Conversation cleared (demo only)");
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear conversation
+            </Button>
+          </div>
+        </ScrollArea>
+      </aside>
+    </div>
+  );
+}
+
+// ------------ small subcomponents / helpers -------------------------------
+
+function StatusDot({ status }: { status: DemoConversation["status"] }) {
+  const map = {
+    open: "bg-emerald-500",
+    pending: "bg-amber-500",
+    resolved: "bg-muted-foreground",
+  } as const;
+  return <span className={cn("h-1.5 w-1.5 rounded-full", map[status])} />;
+}
+
+const URL_RE = /(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/gi;
+
+function LinkifiedText({ text, outbound }: { text: string; outbound: boolean }) {
+  const parts = text.split(URL_RE);
+  return (
+    <span className="whitespace-pre-wrap break-words">
+      {parts.map((p, i) => {
+        if (i % 2 === 1) {
+          return (
+            <a
+              key={i}
+              href={p}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className={cn("underline break-all", outbound ? "text-primary-foreground" : "text-primary")}
+            >
+              {p}
+            </a>
+          );
+        }
+        return <span key={i}>{p}</span>;
+      })}
+    </span>
+  );
+}
+
+function AttachmentView({ a, outbound }: { a: MsgAttachment; outbound: boolean }) {
+  const isImage = a.type === "image" || (a.mime?.startsWith("image/") ?? false);
+  const isVideo = a.type === "video" || (a.mime?.startsWith("video/") ?? false);
+  const isAudio = a.type === "audio" || (a.mime?.startsWith("audio/") ?? false);
+  const filename = a.name || a.url.split("/").pop()?.split("?")[0] || "attachment";
+  if (isImage) {
+    return (
+      <a href={a.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg">
+        <img src={a.url} alt={filename} className="max-h-64 max-w-xs rounded-lg object-cover" loading="lazy" />
+      </a>
+    );
+  }
+  if (isVideo) {
+    return <video src={a.url} controls className="max-h-64 max-w-xs rounded-lg" />;
+  }
+  if (isAudio) {
+    return <audio src={a.url} controls className="max-w-xs" />;
+  }
+  return (
+    <a
+      href={a.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      download={filename}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs underline",
+        outbound ? "border-primary-foreground/30 text-primary-foreground" : "border-border text-foreground",
+      )}
+    >
+      📎 {filename}
+    </a>
+  );
+}
+
+function MessageBubble({ m }: { m: DemoMessage }) {
+  const out = m.direction === "outbound";
+  const atts = m.attachments ?? [];
+  const showBody = m.body && !(m.body === "[Attachment]" && atts.length > 0);
+  return (
+    <div className={cn("flex", out ? "justify-end" : "justify-start")}>
+      <div
+        className={cn(
+          "max-w-md rounded-2xl px-4 py-2.5 text-sm shadow-sm",
+          out ? "bg-primary text-primary-foreground" : "border bg-card",
+        )}
+      >
+        {m.isAi && (
+          <div className="mb-1 flex items-center gap-1 text-[10px] uppercase opacity-80">
+            <Bot className="h-3 w-3" /> AI reply
+          </div>
+        )}
+        {showBody && <LinkifiedText text={m.body} outbound={out} />}
+        {atts.length > 0 && (
+          <div className={cn("flex flex-col gap-1.5", showBody && "mt-2")}>
+            {atts.map((a, i) => (
+              <AttachmentView key={i} a={a} outbound={out} />
+            ))}
+          </div>
+        )}
+        <div
+          className={cn(
+            "mt-1 flex items-center gap-1 text-[10px]",
+            out ? "text-primary-foreground/70 justify-end" : "text-muted-foreground",
+          )}
+        >
+          <span>{m.sender}</span>
+          <span>·</span>
+          <span>{timeAgo(m.at)}</span>
+          {out && m.status && (
+            <span className="ml-1 inline-flex items-center">
+              {m.status === "sent" && <Check className="h-3 w-3" />}
+              {m.status === "delivered" && <CheckCheck className="h-3 w-3" />}
+              {m.status === "read" && <CheckCheck className="h-3 w-3 text-sky-300" />}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Dot({ delay }: { delay: number }) {
+  return (
+    <span
+      className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground"
+      style={{ animationDelay: `${delay}ms` }}
+    />
+  );
+}
+
+function sameDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+function dayLabel(d: Date) {
+  const today = new Date();
+  const y = new Date();
+  y.setDate(today.getDate() - 1);
+  if (sameDay(d, today)) return "Today";
+  if (sameDay(d, y)) return "Yesterday";
+  return formatDistanceToNowStrict(d, { addSuffix: true });
+}
+

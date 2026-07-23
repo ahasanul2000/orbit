@@ -1,0 +1,255 @@
+// Server-only Meta OAuth helpers. Not imported at module scope from client-reachable files.
+import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
+
+const GRAPH = "https://graph.facebook.com/v21.0";
+const FB_OAUTH = "https://www.facebook.com/v21.0/dialog/oauth";
+
+export type Provider = "whatsapp" | "messenger" | "instagram";
+
+/** Get Meta app config from platform_settings (super_admin only). Uses service-role client. */
+export async function loadMetaAppConfig(): Promise<{
+  app_id: string | null;
+  app_secret: string | null;
+  config_id: string | null;
+  configured: boolean;
+}> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin
+    .from("platform_settings")
+    .select("key, value")
+    .in("key", ["meta_app_id", "meta_app_secret", "meta_config_id"]);
+  const map = new Map((data ?? []).map((r: any) => [r.key, r.value]));
+  const app_id = (map.get("meta_app_id") as any)?.value ?? null;
+  const app_secret = (map.get("meta_app_secret") as any)?.value ?? null;
+  const config_id = (map.get("meta_config_id") as any)?.value ?? null;
+  return {
+    app_id,
+    app_secret,
+    config_id,
+    configured: !!(app_id && app_secret),
+  };
+}
+
+/** Platform-wide Meta webhook verify token. Auto-creates a random token if missing. */
+export async function getMetaWebhookVerifyToken(): Promise<string> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", "meta_webhook_verify_token")
+    .maybeSingle();
+  const token = (data?.value as any)?.value;
+  if (token) return token;
+  const newToken = randomBytes(24).toString("hex");
+  const { error } = await supabaseAdmin.from("platform_settings").insert({
+    key: "meta_webhook_verify_token",
+    value: { value: newToken } as any,
+    is_secret: false,
+  });
+  if (error) throw new Error(error.message);
+  return newToken;
+}
+
+function stateSecret(appSecret: string): string {
+  // Derive state signing key from app secret so we don't need a separate env var.
+  return appSecret + "|orbit-oauth-state";
+}
+
+export function signState(payload: Record<string, unknown>, appSecret: string): string {
+  const body = Buffer.from(
+    JSON.stringify({ ...payload, nonce: randomBytes(8).toString("hex"), t: Date.now() }),
+  ).toString("base64url");
+  const sig = createHmac("sha256", stateSecret(appSecret)).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+export function verifyState(state: string, appSecret: string):
+  | { ok: true; payload: any }
+  | { ok: false; error: string } {
+  const [body, sig] = state.split(".");
+  if (!body || !sig) return { ok: false, error: "malformed state" };
+  const expected = createHmac("sha256", stateSecret(appSecret)).update(body).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return { ok: false, error: "state signature mismatch" };
+  try {
+    if (!timingSafeEqual(a, b)) return { ok: false, error: "state signature mismatch" };
+  } catch {
+    return { ok: false, error: "state signature mismatch" };
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (typeof payload.t !== "number" || Date.now() - payload.t > 30 * 60_000) {
+      return { ok: false, error: "state expired" };
+    }
+    return { ok: true, payload };
+  } catch {
+    return { ok: false, error: "state parse error" };
+  }
+}
+
+/** Build the Facebook OAuth authorize URL for the given provider. */
+export function buildAuthorizeUrl(opts: {
+  appId: string;
+  redirectUri: string;
+  state: string;
+  provider: Provider;
+  configId?: string | null;
+}): string {
+  const scopes: Record<Provider, string[]> = {
+    whatsapp: ["whatsapp_business_management", "whatsapp_business_messaging", "business_management"],
+    messenger: ["pages_messaging", "pages_manage_metadata", "pages_show_list", "business_management"],
+    instagram: [
+      "instagram_basic",
+      "instagram_manage_messages",
+      "pages_manage_metadata",
+      "pages_show_list",
+      "business_management",
+    ],
+  };
+
+  const params = new URLSearchParams({
+    client_id: opts.appId,
+    redirect_uri: opts.redirectUri,
+    response_type: "code",
+    state: opts.state,
+    scope: scopes[opts.provider].join(","),
+  });
+  // WhatsApp Embedded Signup uses a Facebook Login for Business configuration_id.
+  if (opts.provider === "whatsapp" && opts.configId) {
+    params.set("config_id", opts.configId);
+    params.set("override_default_response_type", "true");
+  }
+  return `${FB_OAUTH}?${params.toString()}`;
+}
+
+export async function exchangeCodeForToken(opts: {
+  appId: string;
+  appSecret: string;
+  redirectUri: string;
+  code: string;
+}): Promise<{ ok: true; access_token: string; expires_in?: number } | { ok: false; error: string }> {
+  const url = new URL(`${GRAPH}/oauth/access_token`);
+  url.searchParams.set("client_id", opts.appId);
+  url.searchParams.set("client_secret", opts.appSecret);
+  url.searchParams.set("redirect_uri", opts.redirectUri);
+  url.searchParams.set("code", opts.code);
+  const res = await fetch(url);
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+  return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+}
+
+export async function extendToLongLived(opts: {
+  appId: string;
+  appSecret: string;
+  shortLivedToken: string;
+}): Promise<{ ok: true; access_token: string; expires_in?: number } | { ok: false; error: string }> {
+  const url = new URL(`${GRAPH}/oauth/access_token`);
+  url.searchParams.set("grant_type", "fb_exchange_token");
+  url.searchParams.set("client_id", opts.appId);
+  url.searchParams.set("client_secret", opts.appSecret);
+  url.searchParams.set("fb_exchange_token", opts.shortLivedToken);
+  const res = await fetch(url);
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+  return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+}
+
+async function graphGet(path: string, accessToken: string) {
+  const res = await fetch(
+    `${GRAPH}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`,
+  );
+  const body: any = await res.json().catch(() => ({}));
+  return { ok: res.ok, body };
+}
+
+async function graphPost(path: string, accessToken: string, payload: unknown) {
+  const res = await fetch(`${GRAPH}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(payload),
+  });
+  const body: any = await res.json().catch(() => ({}));
+  return { ok: res.ok, body };
+}
+
+/** After OAuth, discover connectable accounts and pick the first sensible one per provider. */
+export async function discoverAccounts(provider: Provider, userToken: string): Promise<{
+  ok: boolean;
+  error?: string;
+  waba_id?: string;
+  phone_number_id?: string;
+  page_id?: string;
+  ig_business_id?: string;
+  page_access_token?: string;
+  display_name?: string;
+}> {
+  if (provider === "whatsapp") {
+    // /me/businesses -> pick first -> /{business_id}/owned_whatsapp_business_accounts -> pick first -> phone_numbers
+    const biz = await graphGet(`/me/businesses?fields=id,name`, userToken);
+    if (!biz.ok) return { ok: false, error: biz.body?.error?.message ?? "list businesses failed" };
+    const business = biz.body?.data?.[0];
+    if (!business) return { ok: false, error: "No Meta Business found on this account" };
+    const wabas = await graphGet(
+      `/${business.id}/owned_whatsapp_business_accounts?fields=id,name`,
+      userToken,
+    );
+    const waba = wabas.body?.data?.[0];
+    if (!waba) return { ok: false, error: "No WhatsApp Business Account found" };
+    const phones = await graphGet(
+      `/${waba.id}/phone_numbers?fields=id,display_phone_number,verified_name`,
+      userToken,
+    );
+    const phone = phones.body?.data?.[0];
+    if (!phone) return { ok: false, error: "No phone number on this WABA" };
+    return {
+      ok: true,
+      waba_id: waba.id,
+      phone_number_id: phone.id,
+      display_name: phone.verified_name ?? phone.display_phone_number,
+    };
+  }
+  // Messenger/Instagram: fetch pages with page tokens
+  const pages = await graphGet(
+    `/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}`,
+    userToken,
+  );
+  if (!pages.ok) return { ok: false, error: pages.body?.error?.message ?? "list pages failed" };
+  const page = (pages.body?.data ?? [])[0];
+  if (!page) return { ok: false, error: "No Facebook Pages found" };
+  if (provider === "messenger") {
+    return { ok: true, page_id: page.id, page_access_token: page.access_token, display_name: page.name };
+  }
+  const ig = page.instagram_business_account;
+  if (!ig) return { ok: false, error: "Linked Page has no Instagram Business account" };
+  return {
+    ok: true,
+    page_id: page.id,
+    ig_business_id: ig.id,
+    page_access_token: page.access_token,
+    display_name: ig.username ?? page.name,
+  };
+}
+
+/** Subscribe the app to receive webhooks for the WABA / Page. Best-effort. */
+export async function autoSubscribe(
+  provider: Provider,
+  token: string,
+  ids: { waba_id?: string; page_id?: string },
+): Promise<{ ok: boolean; error?: string }> {
+  if (provider === "whatsapp" && ids.waba_id) {
+    const r = await graphPost(`/${ids.waba_id}/subscribed_apps`, token, {});
+    return { ok: r.ok, error: r.ok ? undefined : r.body?.error?.message };
+  }
+  if ((provider === "messenger" || provider === "instagram") && ids.page_id) {
+    const r = await graphPost(`/${ids.page_id}/subscribed_apps`, token, {
+      subscribed_fields:
+        provider === "messenger"
+          ? "messages,messaging_postbacks,message_deliveries"
+          : "messages,messaging_postbacks",
+    });
+    return { ok: r.ok, error: r.ok ? undefined : r.body?.error?.message };
+  }
+  return { ok: false, error: "missing ids for subscribe" };
+}
