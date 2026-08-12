@@ -1,8 +1,8 @@
-import { AtSign, Globe, Instagram, MessageCircle, Phone } from "lucide-react";
+import { AtSign, Globe, Instagram, MessageCircle, Phone, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type ChannelKey = "whatsapp" | "messenger" | "instagram" | "email" | "sms" | "webchat" | string;
+type ChannelKey = "whatsapp" | "messenger" | "instagram" | "tiktok" | "email" | "sms" | "webchat" | string;
 
 type ChannelMeta = {
   label: string;
@@ -15,6 +15,7 @@ const META: Record<string, ChannelMeta> = {
   whatsapp:  { label: "WhatsApp",  Icon: MessageCircle, className: "bg-emerald-500/15 text-emerald-500" },
   messenger: { label: "Messenger", Icon: MessageCircle, className: "bg-sky-500/15 text-sky-500" },
   instagram: { label: "Instagram", Icon: Instagram,     className: "bg-fuchsia-500/15 text-fuchsia-500" },
+  tiktok:    { label: "TikTok",    Icon: Video,         className: "bg-cyan-500/15 text-cyan-400 dark:bg-cyan-400/20" },
   email:     { label: "Email",     Icon: AtSign,        className: "bg-amber-500/15 text-amber-500" },
   sms:       { label: "SMS",       Icon: Phone,         className: "bg-violet-500/15 text-violet-500" },
   webchat:   { label: "Web chat",  Icon: Globe,         className: "bg-primary/15 text-primary" },

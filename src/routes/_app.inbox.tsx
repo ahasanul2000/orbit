@@ -73,7 +73,7 @@ export const Route = createFileRoute("/_app/inbox")({
 
 type ConvState = {
   id: string;
-  channel: "whatsapp" | "messenger" | "instagram" | "email" | "webchat";
+  channel: "whatsapp" | "messenger" | "instagram" | "tiktok" | "email" | "webchat";
   status: "open" | "pending" | "resolved";
   preview: string;
   unread: number;
@@ -102,7 +102,7 @@ type DemoConversation = ConvState;
 type ThreadMap = Record<string, DemoMessage[]>;
 
 const STATUS_OPTIONS = ["all", "open", "pending", "resolved"] as const;
-const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "email", "webchat"] as const;
+const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "tiktok", "email", "webchat"] as const;
 
 function toConvState(c: InboxConversationDTO): ConvState {
   return {

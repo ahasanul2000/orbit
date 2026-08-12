@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export type InboxConversationDTO = {
   id: string;
-  channel: "whatsapp" | "messenger" | "instagram" | "email" | "webchat";
+  channel: "whatsapp" | "messenger" | "instagram" | "tiktok" | "email" | "webchat";
   status: "open" | "pending" | "resolved";
   preview: string;
   unread: number;

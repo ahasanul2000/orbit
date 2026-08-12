@@ -3,15 +3,18 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const providerSchema = z.enum(["whatsapp", "messenger", "instagram"]);
+const providerSchema = z.enum(["whatsapp", "messenger", "instagram", "tiktok"]);
 
 const credentialsSchema = z.object({
   access_token: z.string().min(10),
-  app_secret: z.string().min(4).optional(),
+  app_secret: z.string().optional(),
+  client_secret: z.string().optional(),
+  client_key: z.string().optional(),
   phone_number_id: z.string().optional(),
   waba_id: z.string().optional(),
   page_id: z.string().optional(),
   ig_business_id: z.string().optional(),
+  open_id: z.string().optional(),
 });
 
 export const listIntegrations = createServerFn({ method: "GET" })
@@ -40,8 +43,16 @@ export const connectIntegration = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { pingProvider } = await import("@/lib/meta.server");
-    const ping = await pingProvider(data.provider, data.credentials);
+    let ping: { ok: boolean; error?: string; externalId?: string; displayName?: string };
+
+    if (data.provider === "tiktok") {
+      const { pingTikTokProvider } = await import("@/lib/tiktok.server");
+      ping = await pingTikTokProvider(data.credentials as any);
+    } else {
+      const { pingProvider } = await import("@/lib/meta.server");
+      ping = await pingProvider(data.provider, data.credentials);
+    }
+
     if (!ping.ok) {
       // still save credentials in error state so the user can fix and retry
       await context.supabase.from("integrations").upsert(
@@ -54,7 +65,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
         },
         { onConflict: "workspace_id,provider" },
       );
-      throw new Error(ping.error ?? "Failed to verify credentials with Meta");
+      throw new Error(ping.error ?? `Failed to verify credentials with ${data.provider}`);
     }
     const { data: row, error } = await context.supabase
       .from("integrations")
@@ -109,7 +120,7 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
     let externalMessageId: string | null = null;
     let deliveryStatus = "sent";
 
-    if (conv.integration_id && (conv.channel === "whatsapp" || conv.channel === "messenger" || conv.channel === "instagram")) {
+    if (conv.integration_id && (conv.channel === "whatsapp" || conv.channel === "messenger" || conv.channel === "instagram" || conv.channel === "tiktok")) {
       const { data: integ, error: iErr } = await context.supabase
         .from("integrations")
         .select("credentials, external_account_id, provider, status")
@@ -120,16 +131,22 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
 
       const recipient =
         conv.external_thread_id ??
-        (conv.channel === "whatsapp" ? (conv as any).contact?.phone : null);
+        ((conv.channel as string) === "whatsapp" ? (conv as any).contact?.phone : null);
       if (!recipient) throw new Error("No recipient address on conversation");
 
-      const { sendProviderMessage } = await import("@/lib/meta.server");
-      const send = await sendProviderMessage(
-        integ.provider as any,
-        integ.credentials as any,
-        recipient,
-        data.body,
-      );
+      let send: { ok: boolean; externalMessageId?: string; error?: string };
+      if (integ.provider === "tiktok") {
+        const { sendTikTokMessage } = await import("@/lib/tiktok.server");
+        send = await sendTikTokMessage(integ.credentials as any, recipient, data.body);
+      } else {
+        const { sendProviderMessage } = await import("@/lib/meta.server");
+        send = await sendProviderMessage(
+          integ.provider as any,
+          integ.credentials as any,
+          recipient,
+          data.body,
+        );
+      }
       if (!send.ok) {
         deliveryStatus = "failed";
         throw new Error(send.error ?? "Provider send failed");
