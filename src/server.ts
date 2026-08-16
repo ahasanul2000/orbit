@@ -1,6 +1,19 @@
 import "./lib/error-capture";
 
+// Polyfill globalThis.WebSocket for Node.js < 22 environments (e.g., Node 18/20 on cPanel)
+if (typeof window === 'undefined' && typeof (globalThis as any).WebSocket === 'undefined') {
+  class ServerWebSocketPolyfill {
+    constructor() {}
+    addEventListener() {}
+    removeEventListener() {}
+    send() {}
+    close() {}
+  }
+  (globalThis as any).WebSocket = ServerWebSocketPolyfill;
+}
+
 import { consumeLastCapturedError } from "./lib/error-capture";
+
 import { renderErrorPage } from "./lib/error-page";
 
 type ServerEntry = {
