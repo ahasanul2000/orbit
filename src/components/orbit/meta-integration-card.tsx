@@ -133,9 +133,10 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
   const oauthCfg = useQuery({
     queryKey: ["meta-oauth-configured"],
     queryFn: () => oauthConfigFn(),
-    staleTime: 60_000,
+    staleTime: 0,
   });
   const oauthAvailable = oauthCfg.data?.configured === true;
+
 
   const startOAuth = useMutation({
     mutationFn: async () => {
