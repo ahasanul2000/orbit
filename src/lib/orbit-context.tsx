@@ -56,38 +56,40 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
 
   const loadForUser = useCallback(async (uid: string) => {
-    // 1. Fetch Profile
-    const { data: p, error: pError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', uid)
-      .single();
+    try {
+      // 1. Fetch Profile
+      const { data: p } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', uid)
+        .maybeSingle();
 
-    if (pError) throw pError;
-    setProfile(p as Profile | null);
+      setProfile(p as Profile | null);
 
-    // 2. Fetch Memberships with Workspace details
-    const { data: mems, error: memError } = await supabase
-      .from('workspace_members')
-      .select('role, workspace:workspaces(*)')
-      .eq('user_id', uid);
+      // 2. Fetch Memberships with Workspace details
+      const { data: mems } = await supabase
+        .from('workspace_members')
+        .select('role, workspace:workspaces(*)')
+        .eq('user_id', uid);
 
-    if (memError) throw memError;
+      const ws = (mems ?? [])
+        .map((m: any) => m.workspace)
+        .filter(Boolean) as Workspace[];
+      setWorkspaces(ws);
 
-    const ws = (mems ?? [])
-      .map((m: any) => m.workspace)
-      .filter(Boolean) as Workspace[];
-    setWorkspaces(ws);
-
-    const stored = typeof window !== "undefined" ? localStorage.getItem(WS_KEY) : null;
-    const active =
-      ws.find((w) => w.id === stored) ?? ws[0] ?? null;
-    setCurrentId(active?.id ?? null);
-    const activeRole = (mems ?? []).find(
-      (m: any) => m.workspace?.id === active?.id,
-    )?.role as Ctx["role"];
-    setRole(activeRole ?? null);
+      const stored = typeof window !== "undefined" ? localStorage.getItem(WS_KEY) : null;
+      const active =
+        ws.find((w) => w.id === stored) ?? ws[0] ?? null;
+      setCurrentId(active?.id ?? null);
+      const activeRole = (mems ?? []).find(
+        (m: any) => m.workspace?.id === active?.id,
+      )?.role as Ctx["role"];
+      setRole(activeRole ?? null);
+    } catch (err) {
+      console.error("Error loading user data:", err);
+    }
   }, []);
+
 
   const refresh = useCallback(async () => {
     if (session?.user) await loadForUser(session.user.id);
