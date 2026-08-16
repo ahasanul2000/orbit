@@ -114,7 +114,9 @@ export function buildAuthorizeUrl(opts: {
     response_type: "code",
     state: opts.state,
     scope: scopes[opts.provider].join(","),
+    auth_type: "rerequest",
   });
+
   // WhatsApp Embedded Signup uses a Facebook Login for Business configuration_id.
   if (opts.provider === "whatsapp" && opts.configId) {
     params.set("config_id", opts.configId);

@@ -143,7 +143,51 @@ async function executeTool(
   }
 }
 
+async function callGeminiDirect(
+  apiKey: string,
+  systemPrompt: string,
+  userText: string,
+  history: Array<{ role: "user" | "assistant"; content: string }> = []
+): Promise<string | null> {
+  try {
+    const contents = [
+      ...history.map((h) => ({
+        role: h.role === "assistant" ? "model" : "user",
+        parts: [{ text: h.content }],
+      })),
+      { role: "user", parts: [{ text: userText }] },
+    ];
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+        }),
+      }
+    );
+    if (!res.ok) {
+      console.error("Gemini direct API error:", res.status, await res.text());
+      return null;
+    }
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{ text?: string }>;
+        };
+      }>;
+    };
+    return json.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+  } catch (err) {
+    console.error("Gemini direct fetch exception:", err);
+    return null;
+  }
+}
+
 export async function runAgentTurn(params: {
+
   model: string;
   temperature: number;
   systemPrompt: string;
@@ -154,8 +198,34 @@ export async function runAgentTurn(params: {
   agentId: string;
   supabase: ExecuteCtx["supabase"];
 }): Promise<AgentRunResult> {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  let apiKey =
+    process.env.OPENAI_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.LOVABLE_API_KEY;
+
+  if (!apiKey || apiKey.startsWith("AQ.")) {
+    try {
+      const { data: dbSettings } = await params.supabase
+        .from("platform_settings")
+        .select("key, value")
+        .in("key", ["ai_api_key", "openai_api_key", "gemini_api_key", "lovable_api_key"]);
+      const map = new Map((dbSettings ?? []).map((r: any) => [r.key, (r.value as any)?.value]));
+      const dbKey =
+        map.get("ai_api_key") ||
+        map.get("openai_api_key") ||
+        map.get("gemini_api_key") ||
+        map.get("lovable_api_key");
+      if (dbKey && typeof dbKey === "string" && dbKey.trim()) {
+        apiKey = dbKey.trim();
+      }
+    } catch {
+      /* ignore DB lookup error */
+    }
+  }
+
   if (!apiKey) return { content: "", escalate: false, escalate_reason: null, toolsUsed: [] };
+
 
   const enabledTools: AgentToolDef[] = getToolDefs(params.toolIds);
   const toolsUsed: string[] = [];
@@ -189,6 +259,18 @@ export async function runAgentTurn(params: {
     }
   }
 
+  if (apiKey.startsWith("AQ.")) {
+    const geminiReply = await callGeminiDirect(apiKey, params.systemPrompt, params.userText, params.history);
+    if (geminiReply) {
+      return {
+        content: geminiReply,
+        escalate,
+        escalate_reason: escalateReason,
+        toolsUsed,
+      };
+    }
+  }
+
   for (let step = 0; step < 4; step++) {
     const body: Record<string, unknown> = {
       model: params.model,
@@ -200,16 +282,30 @@ export async function runAgentTurn(params: {
       body.tool_choice = "auto";
     }
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const isDirectOpenAi = apiKey.startsWith("sk-");
+    const endpoint = isDirectOpenAi
+      ? "https://api.openai.com/v1/chat/completions"
+      : "https://ai.gateway.lovable.dev/v1/chat/completions";
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (isDirectOpenAi) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
+      body.model = "gpt-4o-mini"; // Use gpt-4o-mini for direct OpenAI calls
+    } else {
+      headers["Lovable-API-Key"] = apiKey;
+      headers["X-Lovable-AIG-SDK"] = "fetch";
+    }
+
+    const res = await fetch(endpoint, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Lovable-API-Key": apiKey,
-        "X-Lovable-AIG-SDK": "fetch",
-      },
+      headers,
       body: JSON.stringify(body),
     });
     if (!res.ok) break;
+
+
 
     const json = (await res.json()) as {
       choices?: Array<{

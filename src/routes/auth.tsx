@@ -102,12 +102,16 @@ function GoogleButton() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        const result = await lovable.auth.signInWithOAuth("google", {
-          redirect_uri: window.location.origin,
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: `${window.location.origin}/auth`,
+          },
         });
-        if (result.error) toast.error("Google sign-in failed");
-        if (!result.redirected && !result.error) window.location.href = "/dashboard";
-        setBusy(false);
+        if (error) {
+          toast.error("Google sign-in failed: " + error.message);
+          setBusy(false);
+        }
       }}
     >
       <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">

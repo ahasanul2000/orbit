@@ -106,10 +106,21 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     const messagesByConv: Record<string, InboxMessageDTO[]> = {};
     for (const m of [...(msgs ?? [])].reverse()) {
       const list = (messagesByConv[m.conversation_id] ||= []);
+      const bodyText = m.body ?? "";
+      const msgMs = dateMs(m.created_at);
+      const isDuplicate = list.some(
+        (existing) =>
+          existing.id === m.id ||
+          (existing.direction === m.direction &&
+            existing.body === bodyText &&
+            Math.abs(dateMs(existing.atISO) - msgMs) < 3000),
+      );
+      if (isDuplicate) continue;
+
       list.push({
         id: m.id,
         direction: m.direction as "inbound" | "outbound",
-        body: m.body ?? "",
+        body: bodyText,
         atISO: m.created_at,
         sender: m.direction === "inbound" ? "" : m.is_ai ? "Orbit AI" : "You",
         isAi: !!m.is_ai,
@@ -126,6 +137,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         attachments: Array.isArray((m as any).attachments) ? ((m as any).attachments as InboxAttachmentDTO[]) : [],
       });
     }
+
 
     const conversations: InboxConversationDTO[] = rows.map((c: any) => {
       const contact = c.contact ?? {};

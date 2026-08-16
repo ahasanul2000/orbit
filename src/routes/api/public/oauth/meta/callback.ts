@@ -41,7 +41,9 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
           provider: "whatsapp" | "messenger" | "instagram";
         };
 
-        const redirectUri = `${url.origin}/api/public/oauth/meta/callback`;
+        const baseUrl = process.env.VITE_PUBLIC_WEBHOOK_BASE_URL || process.env.PUBLIC_WEBHOOK_BASE_URL || url.origin;
+        const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/meta/callback`;
+
         const tok = await exchangeCodeForToken({
           appId: cfg.app_id,
           appSecret: cfg.app_secret,

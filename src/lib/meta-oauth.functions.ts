@@ -33,7 +33,9 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
         "Meta OAuth is not configured yet. Please contact platform admin to set up the Meta app.",
       );
     }
-    const redirectUri = `${data.origin}/api/public/oauth/meta/callback`;
+    const baseUrl = process.env.VITE_PUBLIC_WEBHOOK_BASE_URL || process.env.PUBLIC_WEBHOOK_BASE_URL || data.origin;
+    const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/meta/callback`;
+
     const state = signState(
       { workspace_id: data.workspace_id, provider: data.provider, user_id: context.userId },
       cfg.app_secret,

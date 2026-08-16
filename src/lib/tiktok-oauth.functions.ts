@@ -43,7 +43,9 @@ export const startTikTokOAuth = createServerFn({ method: "POST" })
       );
     }
 
-    const redirectUri = `${data.origin}/api/public/oauth/tiktok/callback`;
+    const baseUrl = process.env.VITE_PUBLIC_WEBHOOK_BASE_URL || process.env.PUBLIC_WEBHOOK_BASE_URL || data.origin;
+    const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/tiktok/callback`;
+
     const state = signTikTokState(
       { workspace_id: data.workspace_id, provider: "tiktok", user_id: context.userId },
       effectiveSecret,

@@ -36,7 +36,9 @@ export const Route = createFileRoute("/api/public/oauth/tiktok/callback")({
         if (!v.ok) return errorPage(v.error);
         const { workspace_id } = v.payload as { workspace_id: string };
 
-        const redirectUri = `${url.origin}/api/public/oauth/tiktok/callback`;
+        const baseUrl = process.env.VITE_PUBLIC_WEBHOOK_BASE_URL || process.env.PUBLIC_WEBHOOK_BASE_URL || url.origin;
+        const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/tiktok/callback`;
+
         const tok = await exchangeTikTokCodeForToken({
           clientKey: cfg.client_key,
           clientSecret: cfg.client_secret,
