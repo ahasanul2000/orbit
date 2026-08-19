@@ -1,11 +1,8 @@
 import { createMiddleware } from '@tanstack/react-start';
 import { getRequest } from '@tanstack/react-start/server';
-import { supabaseAdmin } from './client.server';
+import { supabaseAdmin, supabaseUrl, supabaseAnonKey } from './client.server';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
-
-const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
 
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   const request = getRequest();
@@ -29,3 +26,4 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     }
   });
 });
+

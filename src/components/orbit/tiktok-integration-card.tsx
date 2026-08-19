@@ -227,6 +227,18 @@ export function TikTokIntegrationCard() {
               </div>
             </div>
 
+            {/* Regional Restriction Warning */}
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-400">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <ShieldAlert className="h-4 w-4" />
+                Not Available in US, UK &amp; EU
+              </div>
+              <div className="mt-1 leading-relaxed">
+                The <strong>TikTok Business Messaging API</strong> is currently <strong>not available</strong> for businesses or accounts registered in the{" "}
+                <strong>United States, United Kingdom, European Union (EEA), or Switzerland</strong>. If your business is based in one of these regions, you cannot use this integration with the official API.
+              </div>
+            </div>
+
             {/* Credentials / Pre-filled Data */}
             <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
               <div className="font-semibold text-foreground">App Credentials & Manual Override</div>

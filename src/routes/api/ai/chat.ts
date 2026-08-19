@@ -15,9 +15,11 @@ type ChatMsg = {
   name?: string;
 };
 
+import { supabaseUrl, supabaseAnonKey } from "@/integrations/supabase/client.server";
+
 function makeUserClient(token: string) {
-  const url = process.env.SUPABASE_URL!;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY!;
+  const url = process.env.SUPABASE_URL || supabaseUrl;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY || supabaseAnonKey;
   return createClient<Database>(url, key, {
     global: { headers: { Authorization: `Bearer ${token}`, apikey: key } },
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },

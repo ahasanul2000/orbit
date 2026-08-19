@@ -240,6 +240,8 @@ function InboxPage() {
 
   function runSync() {
     if (!workspaceId || syncMutation.isPending) return;
+    qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+    qc.invalidateQueries({ queryKey: ["conversations"] });
     syncMutation.mutate();
   }
 
@@ -558,7 +560,9 @@ function InboxPage() {
               )}
               <span className="truncate">
                 {syncMutation.isPending
-                  ? "Syncing Meta inbox…"
+                  ? channelFilter === "all"
+                    ? "Syncing all channels…"
+                    : `Syncing ${channelMeta(channelFilter).label} inbox…`
                   : syncStatus.at
                     ? syncStatus.ok
                       ? `Synced ${formatDistanceToNowStrict(syncStatus.at, { addSuffix: true })}${

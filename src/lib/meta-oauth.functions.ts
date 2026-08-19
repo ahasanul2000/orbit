@@ -52,7 +52,6 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
 
 /** Public check so the UI can hide the OAuth button when not configured. */
 export const isMetaOAuthConfigured = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
   .handler(async () => {
     const { loadMetaAppConfig } = await import("@/lib/meta-oauth.server");
     const cfg = await loadMetaAppConfig();

@@ -91,10 +91,11 @@ export function buildTikTokAuthorizeUrl(opts: {
   redirectUri: string;
   state: string;
 }): string {
+  const defaultScopes = process.env.TIKTOK_SCOPES || "user.info.basic,user.info.profile,user.info.stats";
   const params = new URLSearchParams({
     client_key: opts.clientKey,
     response_type: "code",
-    scope: "user.info.basic,user.info.profile,im.direct_message,business.get",
+    scope: defaultScopes,
     redirect_uri: opts.redirectUri,
     state: opts.state,
     disable_auto_auth: "1",
@@ -108,7 +109,13 @@ export async function exchangeTikTokCodeForToken(opts: {
   clientSecret: string;
   redirectUri: string;
   code: string;
-}): Promise<{ ok: true; access_token: string; open_id?: string } | { ok: false; error: string }> {
+}): Promise<{
+  ok: true;
+  access_token: string;
+  open_id?: string;
+  refresh_token?: string;
+  expires_in?: number;
+} | { ok: false; error: string }> {
   try {
     const params = new URLSearchParams({
       client_key: opts.clientKey,
@@ -140,6 +147,8 @@ export async function exchangeTikTokCodeForToken(opts: {
       ok: true,
       access_token: token,
       open_id: data?.open_id,
+      refresh_token: data?.refresh_token,
+      expires_in: data?.expires_in,
     };
   } catch (err: any) {
     return { ok: false, error: err?.message ?? "TikTok OAuth token exchange failed" };

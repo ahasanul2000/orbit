@@ -58,6 +58,7 @@ const CHANNEL_ALLOWED: InboxConversationDTO["channel"][] = [
   "whatsapp",
   "messenger",
   "instagram",
+  "tiktok",
   "email",
   "webchat",
 ];

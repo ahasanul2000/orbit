@@ -44,7 +44,7 @@ import {
 } from "@/hooks/use-assignment-rules";
 
 
-const CHANNELS = ["whatsapp", "messenger", "instagram", "webchat", "email", "sms", "*"];
+const CHANNELS = ["whatsapp", "messenger", "instagram", "tiktok", "webchat", "email", "sms", "*"];
 
 function csv(list: string[] | null | undefined) {
   return (list ?? []).join(", ");

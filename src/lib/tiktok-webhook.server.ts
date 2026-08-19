@@ -1,6 +1,4 @@
-// Server-only inbound webhook processor for TikTok Business Messaging.
-// Uses supabaseAdmin (service role) to bypass RLS for incoming webhook processing.
-
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { verifyTikTokSignature, sendTikTokMessage } from "@/lib/tiktok.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
 
@@ -15,33 +13,77 @@ type TikTokInboundEvent = {
 
 function extractTikTokInbound(payload: any): TikTokInboundEvent[] {
   const events: TikTokInboundEvent[] = [];
-  
-  // TikTok Webhook v2 payload structure for Direct Messages
-  const entries = payload?.entry ?? payload?.data?.events ?? [payload];
+  if (!payload || typeof payload !== "object") return events;
+
+  // Format 1: Direct single event payload (e.g. { event: "im.message.receive", content: { text: "...", from_user_id: "..." } })
+  if (payload.event === "im.message.receive" || payload.event === "message" || payload.type === "message") {
+    const content = payload.content || payload.data || payload.message || payload;
+    const text = content?.text || content?.body || payload?.text || "";
+    const senderOpenId =
+      content?.from_user_id ||
+      content?.sender_open_id ||
+      payload?.from_user_id ||
+      payload?.open_id ||
+      content?.open_id ||
+      content?.from;
+    const bizOpenId = content?.to_user_id || payload?.business_id || payload?.client_key || "";
+    const msgId = content?.message_id || payload?.message_id || `tt_msg_${Date.now()}`;
+
+    if (text && senderOpenId) {
+      events.push({
+        externalAccountId: bizOpenId,
+        externalThreadId: String(senderOpenId),
+        externalMessageId: String(msgId),
+        text: String(text),
+        senderName: content?.sender_name || payload?.sender_name || `TikTok User (${String(senderOpenId).slice(-4)})`,
+        timestampMs: payload.create_time ? Number(payload.create_time) * 1000 : Date.now(),
+      });
+      return events;
+    }
+  }
+
+  // Format 2: Batched entries payload (entry: [...], data: [...], events: [...])
+  const entries = Array.isArray(payload.entry)
+    ? payload.entry
+    : Array.isArray(payload.data?.events)
+    ? payload.data.events
+    : Array.isArray(payload.events)
+    ? payload.events
+    : [payload];
+
   for (const entry of entries) {
-    const bizOpenId = entry?.business_id ?? entry?.open_id ?? payload?.event?.business_id;
-    const msgList = entry?.messages ?? entry?.events ?? (payload?.event ? [payload.event] : []);
-    
+    const bizOpenId = entry?.business_id || entry?.open_id || payload?.event?.business_id || payload?.client_key || "";
+    const msgList = Array.isArray(entry?.messages)
+      ? entry.messages
+      : Array.isArray(entry?.events)
+      ? entry.events
+      : [entry];
+
     for (const item of msgList) {
-      if (item?.type === "message" || item?.event === "im.message.receive" || item?.text || item?.message?.text) {
-        const text = item?.message?.text ?? item?.text?.body ?? item?.text ?? "";
-        const senderOpenId = item?.from_user_id ?? item?.sender_open_id ?? item?.from ?? item?.sender?.id;
-        const msgId = item?.message_id ?? item?.msg_id ?? item?.id ?? `tt_msg_${Date.now()}`;
-        
-        if (text && senderOpenId) {
-          events.push({
-            externalAccountId: bizOpenId ?? "",
-            externalThreadId: senderOpenId,
-            externalMessageId: msgId,
-            text,
-            senderName: item?.sender?.name ?? item?.sender_name ?? `TikTok User`,
-            timestampMs: item?.timestamp ? Number(item.timestamp) : Date.now(),
-          });
-        }
+      const content = item?.content || item?.message || item?.data || item;
+      const text = content?.text || content?.body || item?.text || "";
+      const senderOpenId =
+        content?.from_user_id ||
+        content?.sender_open_id ||
+        item?.from_user_id ||
+        item?.sender_open_id ||
+        item?.from ||
+        item?.sender?.id;
+      const msgId = content?.message_id || item?.message_id || item?.msg_id || item?.id || `tt_msg_${Date.now()}`;
+
+      if (text && senderOpenId) {
+        events.push({
+          externalAccountId: bizOpenId,
+          externalThreadId: String(senderOpenId),
+          externalMessageId: String(msgId),
+          text: String(text),
+          senderName: item?.sender?.name || item?.sender_name || `TikTok User (${String(senderOpenId).slice(-4)})`,
+          timestampMs: item?.timestamp || item?.create_time ? Number(item.timestamp || item.create_time) : Date.now(),
+        });
       }
     }
   }
-  
+
   return events;
 }
 
@@ -56,14 +98,25 @@ export async function handleTikTokWebhookVerify(request: Request): Promise<Respo
 
 export async function handleTikTokWebhookPost(request: Request): Promise<Response> {
   const raw = await request.text();
-  const signatureHeader = request.headers.get("x-tiktok-signature") ?? request.headers.get("X-TikTok-Signature");
-  
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const payload = JSON.parse(raw || "{}");
-  
-  // TikTok verification challenge during webhook setup
-  if (payload?.challenge) {
-    return new Response(JSON.stringify({ challenge: payload.challenge }), {
+  console.log("[tiktok-webhook] incoming POST:", raw);
+
+  const signatureHeader =
+    request.headers.get("x-tiktok-signature") ||
+    request.headers.get("X-TikTok-Signature") ||
+    request.headers.get("x-signature") ||
+    request.headers.get("tiktok-signature");
+
+  let payload: any = {};
+  try {
+    payload = JSON.parse(raw || "{}");
+  } catch {
+    payload = {};
+  }
+
+  // TikTok verification challenge during webhook setup / test
+  if (payload?.challenge || payload?.event === "verify") {
+    const ch = payload.challenge || payload.data?.challenge || "ok";
+    return new Response(typeof ch === "string" ? ch : JSON.stringify({ challenge: ch }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -79,7 +132,15 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     }
     
     const { data: integList } = await query;
-    const integ = integList?.[0];
+    let integ = integList?.[0];
+    if (!integ) {
+      const { data: fallbackList } = await supabaseAdmin
+        .from("integrations")
+        .select("id, workspace_id, credentials, status")
+        .eq("provider", "tiktok")
+        .eq("status", "connected");
+      integ = fallbackList?.[0];
+    }
     if (!integ) continue;
 
     const clientSecret = (integ.credentials as any)?.client_secret ?? "";
@@ -213,12 +274,22 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
 
     // AI Auto-reply pipeline
     try {
-      const { data: dep } = await supabaseAdmin
+      let { data: dep } = await supabaseAdmin
         .from("agent_deployments")
         .select("*")
         .eq("integration_id", integ.id)
         .eq("is_enabled", true)
         .maybeSingle();
+
+      if (!dep) {
+        const { data: wsDeps } = await supabaseAdmin
+          .from("agent_deployments")
+          .select("*")
+          .eq("workspace_id", integ.workspace_id)
+          .eq("is_enabled", true)
+          .limit(1);
+        dep = wsDeps?.[0] ?? null;
+      }
       if (!dep) continue;
 
       const kwHit = matchHandoffKeyword(ev.text, dep.handoff_keywords ?? []);
