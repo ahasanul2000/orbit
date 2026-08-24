@@ -252,12 +252,15 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
     return false;
   }
 
-  const { data: existing } = await supabaseAdmin
-    .from("messages")
-    .select("id")
-    .eq("external_message_id", ev.externalMessageId)
-    .maybeSingle();
-  if (existing) return false;
+  if (ev.externalMessageId) {
+    const { data: existing } = await supabaseAdmin
+      .from("messages")
+      .select("id")
+      .eq("external_message_id", ev.externalMessageId)
+      .limit(1);
+    if (existing && existing.length > 0) return false;
+  }
+
 
   const contactKey = ev.provider === "messenger" ? "psid" : "ig_user_id";
   const selectedAccountId = selectedMetaAccountId(integration);
@@ -318,16 +321,18 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
   }
 
   const messageAt = Number.isFinite(ev.timestampMs) ? new Date(ev.timestampMs).toISOString() : new Date().toISOString();
-  const { data: existingConversation } = await supabaseAdmin
+  const { data: existingConversations } = await supabaseAdmin
     .from("conversations")
     .select("id, unread_count")
     .eq("workspace_id", integration.workspace_id)
     .eq("channel", ev.provider)
     .eq("integration_id", integration.id)
     .eq("external_thread_id", ev.externalThreadId)
-    .maybeSingle();
+    .order("created_at", { ascending: true })
+    .limit(1);
 
-  let conversationId = existingConversation?.id ?? null;
+  let conversationId = existingConversations?.[0]?.id ?? null;
+
   if (!conversationId) {
     const { data: created, error } = await supabaseAdmin
       .from("conversations")

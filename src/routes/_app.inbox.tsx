@@ -73,7 +73,7 @@ export const Route = createFileRoute("/_app/inbox")({
 
 type ConvState = {
   id: string;
-  channel: "whatsapp" | "messenger" | "instagram" | "email" | "webchat";
+  channel: "whatsapp" | "messenger" | "instagram" | "tiktok" | "email" | "webchat";
   status: "open" | "pending" | "resolved";
   preview: string;
   unread: number;
@@ -102,7 +102,7 @@ type DemoConversation = ConvState;
 type ThreadMap = Record<string, DemoMessage[]>;
 
 const STATUS_OPTIONS = ["all", "open", "pending", "resolved"] as const;
-const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "email", "webchat"] as const;
+const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "tiktok", "email", "webchat"] as const;
 
 function toConvState(c: InboxConversationDTO): ConvState {
   return {
@@ -246,22 +246,37 @@ function InboxPage() {
 
   useEffect(() => {
     if (!data) return;
-    const convs = data.conversations.map((c) => toConvState(c));
+    const rawConvs = data.conversations.map((c) => toConvState(c));
+    const convs: ConvState[] = [];
+    const seenKeys = new Set<string>();
+    for (const c of rawConvs) {
+      const key = c.id;
+      const contentKey = `${c.contact?.name || ""}|${c.preview}|${c.lastAt.getTime()}`;
+      if (!seenKeys.has(key) && !seenKeys.has(contentKey)) {
+        seenKeys.add(key);
+        seenKeys.add(contentKey);
+        convs.push(c);
+      }
+    }
+
     const map: ThreadMap = {};
     for (const [cid, list] of Object.entries(data.messagesByConv)) {
       map[cid] = list.map(toMsg);
     }
     setConversations(convs);
     setThreads(map);
-    setActiveId((prev) => prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? "");
+    setActiveId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? ""));
     setHydrated(true);
   }, [data]);
+
 
   useEffect(() => {
     if (!workspaceId || autoSynced || isLoading || !hydrated || conversations.length > 0) return;
     setAutoSynced(true);
     syncMutation.mutate();
-  }, [workspaceId, autoSynced, isLoading, hydrated, conversations.length, syncMutation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, autoSynced, isLoading, hydrated, conversations.length]);
+
 
   useEffect(() => {
     if (!workspaceId || !hydrated) return;

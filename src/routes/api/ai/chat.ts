@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { AGENT_TOOLS, getToolDefs } from "@/lib/agent-tools";
+import { ollamaEmbed } from "@/lib/ollama.server";
+import { aiChat } from "@/lib/ai-provider.server";
 
 type ChatMsg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -54,20 +56,9 @@ async function trackUsage(
 }
 
 async function embedQuery(query: string): Promise<number[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY ?? process.env.LOVABLE_API_KEY;
-  if (!apiKey) return null;
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/embeddings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ model: "text-embedding-004", input: query.slice(0, 4000) }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: { embedding: number[] }[] };
-    return json.data?.[0]?.embedding ?? null;
+    const [vec] = await ollamaEmbed(query.slice(0, 4000));
+    return vec ?? null;
   } catch {
     return null;
   }
@@ -176,24 +167,14 @@ async function executeTool(
 }
 
 async function callGateway(
-  apiKey: string,
   model: string,
   temperature: number,
   messages: ChatMsg[],
   tools: ReturnType<typeof getToolDefs>,
   stream: boolean,
 ) {
-  // Normalize model name: strip any "openai/" or "google/" prefix if present
-  let openaiModel = model;
-  if (model.startsWith("openai/")) openaiModel = model.slice(7);
-  if (model.startsWith("google/")) openaiModel = model.slice(7);
-  
-  // Map experimental/future UI models to valid Gemini API models
-  if (openaiModel.includes("gemini-2.5-pro")) openaiModel = "gemini-1.5-pro";
-  if (openaiModel.includes("gemini-2.5-flash")) openaiModel = "gemini-1.5-flash";
-  
   const body: Record<string, unknown> = {
-    model: openaiModel,
+    model,
     temperature,
     messages,
     stream,
@@ -202,21 +183,10 @@ async function callGateway(
     body.tools = tools.map((t) => t.openai);
     body.tool_choice = "auto";
   }
-  if (stream) body.stream_options = { include_usage: true };
-  return fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
+  return aiChat(body);
 }
 
 async function handle(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY ?? process.env.LOVABLE_API_KEY;
-  if (!apiKey) return new Response("Missing OPENAI_API_KEY", { status: 500 });
-
   let body: {
     model?: string;
     temperature?: number;
@@ -267,14 +237,14 @@ async function handle(request: Request) {
     }
   }
 
-  const model = body.model || "google/gemini-2.5-flash";
+  const model = body.model || "qwen2.5:3b";
   const temperature = typeof body.temperature === "number" ? body.temperature : 0.7;
 
   const encoder = new TextEncoder();
 
   // Path A: no tools → stream directly (original behaviour)
   if (!hasTools) {
-    const upstream = await callGateway(apiKey, model, temperature, messages, [], true);
+    const upstream = await callGateway(model, temperature, messages, [], true);
     if (!upstream.ok || !upstream.body) {
       const text = await upstream.text().catch(() => "");
       return new Response(text || "Upstream error", { status: upstream.status });
@@ -313,6 +283,16 @@ async function handle(request: Request) {
               promptTokens = Number(usage.prompt_tokens ?? promptTokens) || promptTokens;
               completionTokens = Number(usage.completion_tokens ?? completionTokens) || completionTokens;
             }
+            // Some upstreams (observed with Gemini's OpenAI-compat endpoint) don't
+            // reliably close the connection or emit "[DONE]" right after the final
+            // chunk — finish_reason is the authoritative "no more content" signal,
+            // so close on it instead of waiting on a stream end that may not come.
+            if (json?.choices?.[0]?.finish_reason) {
+              if (canTrack) await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
+              reader.cancel().catch(() => {});
+              controller.close();
+              return;
+            }
           } catch {
             /* ignore partial */
           }
@@ -340,7 +320,7 @@ async function handle(request: Request) {
       try {
         const convo: ChatMsg[] = [...messages];
         for (let step = 0; step < 5; step++) {
-          const res = await callGateway(apiKey, model, temperature, convo, enabledTools, false);
+          const res = await callGateway(model, temperature, convo, enabledTools, false);
           if (!res.ok) {
             const text = await res.text().catch(() => "");
             controller.enqueue(encoder.encode(`\n⚠️ Upstream error: ${text || res.status}`));

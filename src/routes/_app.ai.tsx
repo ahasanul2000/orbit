@@ -111,7 +111,7 @@ const EMPTY_AGENT: AgentInput = {
   name: "",
   role: "",
   description: "",
-  model: "google/gemini-2.5-flash",
+  model: "qwen2.5:3b",
   temperature: 0.7,
   system_prompt: "",
   memory_enabled: true,

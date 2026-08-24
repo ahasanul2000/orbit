@@ -5,12 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "prebuild": "node -e \"if (require('fs').existsSync('server.js')) require('fs').unlinkSync('server.js')\"",
     "build": "vite build",
+    "postbuild": "node -e \"require('fs').writeFileSync('server.js', 'import(\\'./.output/server/index.mjs\\').catch(err => console.error(err));\\n')\"",
+
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
+
+
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",

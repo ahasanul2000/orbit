@@ -1,25 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-
-const EMBED_MODEL = "openai/text-embedding-3-small";
+import { ollamaEmbed } from "@/lib/ollama.server";
 
 async function embed(inputs: string[]): Promise<number[][]> {
-  const key = process.env.LOVABLE_API_KEY;
-  if (!key) throw new Error("Missing LOVABLE_API_KEY");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
-    body: JSON.stringify({ model: EMBED_MODEL, input: inputs }),
-  });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`Embedding failed [${res.status}]: ${t}`);
-  }
-  const json = (await res.json()) as { data: { embedding: number[]; index: number }[] };
-  const out: number[][] = new Array(inputs.length);
-  for (const d of json.data) out[d.index] = d.embedding;
-  return out;
+  return ollamaEmbed(inputs);
 }
 
 function chunkText(text: string, target = 1000, overlap = 120): string[] {

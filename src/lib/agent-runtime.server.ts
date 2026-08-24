@@ -2,6 +2,8 @@
 // Used by inbound webhook auto-reply. Not imported by client code.
 
 import { AGENT_TOOLS, getToolDefs, type AgentToolDef } from "@/lib/agent-tools";
+import { ollamaEmbed } from "@/lib/ollama.server";
+import { aiChat } from "@/lib/ai-provider.server";
 
 type Msg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -33,16 +35,10 @@ type ExecuteCtx = {
   onEscalate: (reason: string) => void;
 };
 
-async function embedQuery(query: string, apiKey: string): Promise<number[] | null> {
+async function embedQuery(query: string): Promise<number[] | null> {
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey },
-      body: JSON.stringify({ model: "openai/text-embedding-3-small", input: query.slice(0, 4000) }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: { embedding: number[] }[] };
-    return json.data?.[0]?.embedding ?? null;
+    const [vec] = await ollamaEmbed(query.slice(0, 4000));
+    return vec ?? null;
   } catch {
     return null;
   }
@@ -52,9 +48,8 @@ async function retrieveKnowledge(
   supabase: ExecuteCtx["supabase"],
   agentId: string,
   query: string,
-  apiKey: string,
 ): Promise<string | null> {
-  const vec = await embedQuery(query, apiKey);
+  const vec = await embedQuery(query);
   if (!vec) return null;
   const { data: rows, error } = await supabase.rpc("match_agent_knowledge", {
     _agent_id: agentId,
@@ -73,7 +68,6 @@ async function executeTool(
   name: string,
   args: Record<string, unknown>,
   ctx: ExecuteCtx,
-  apiKey: string,
 ): Promise<string> {
   try {
     if (name === "get_current_time") {
@@ -86,7 +80,7 @@ async function executeTool(
     }
     if (name === "search_knowledge") {
       if (!ctx.agentId) return JSON.stringify({ error: "no agent" });
-      const passages = await retrieveKnowledge(ctx.supabase, ctx.agentId, String(args.query ?? ""), apiKey);
+      const passages = await retrieveKnowledge(ctx.supabase, ctx.agentId, String(args.query ?? ""));
       return JSON.stringify({ result: passages ?? "No matching passages." });
     }
     if (name === "list_contacts") {
@@ -144,6 +138,7 @@ async function executeTool(
 }
 
 export async function runAgentTurn(params: {
+
   model: string;
   temperature: number;
   systemPrompt: string;
@@ -154,9 +149,6 @@ export async function runAgentTurn(params: {
   agentId: string;
   supabase: ExecuteCtx["supabase"];
 }): Promise<AgentRunResult> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) return { content: "", escalate: false, escalate_reason: null, toolsUsed: [] };
-
   const enabledTools: AgentToolDef[] = getToolDefs(params.toolIds);
   const toolsUsed: string[] = [];
   let escalate = false;
@@ -180,7 +172,7 @@ export async function runAgentTurn(params: {
 
   // Implicit RAG when no search_knowledge tool is enabled
   if (!params.toolIds.includes("search_knowledge")) {
-    const passages = await retrieveKnowledge(params.supabase, params.agentId, params.userText, apiKey);
+    const passages = await retrieveKnowledge(params.supabase, params.agentId, params.userText);
     if (passages) {
       convo.unshift({
         role: "system",
@@ -200,15 +192,7 @@ export async function runAgentTurn(params: {
       body.tool_choice = "auto";
     }
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Lovable-API-Key": apiKey,
-        "X-Lovable-AIG-SDK": "fetch",
-      },
-      body: JSON.stringify(body),
-    });
+    const res = await aiChat(body);
     if (!res.ok) break;
 
     const json = (await res.json()) as {
@@ -237,7 +221,7 @@ export async function runAgentTurn(params: {
         } catch {
           /* ignore */
         }
-        const result = await executeTool(call.function.name, parsed, ctx, apiKey);
+        const result = await executeTool(call.function.name, parsed, ctx);
         convo.push({
           role: "tool",
           tool_call_id: call.id,

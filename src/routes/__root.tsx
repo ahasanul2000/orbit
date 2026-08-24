@@ -46,13 +46,19 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+      <div className="max-w-lg text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
+        {error?.message && (
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-left font-mono text-xs text-destructive overflow-auto max-h-40">
+            <p className="font-semibold">Error details:</p>
+            <p className="mt-1 whitespace-pre-wrap">{error.message}</p>
+          </div>
+        )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => { router.invalidate(); reset(); }}
@@ -67,6 +73,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
       </div>
     </div>
   );
+
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({

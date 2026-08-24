@@ -6,6 +6,13 @@ const FB_OAUTH = "https://www.facebook.com/v21.0/dialog/oauth";
 
 export type Provider = "whatsapp" | "messenger" | "instagram";
 
+function extractSettingValue(val: any): string | null {
+  if (!val) return null;
+  if (typeof val === "string" && val.trim()) return val.trim();
+  if (typeof val === "object" && val.value && typeof val.value === "string") return val.value.trim();
+  return null;
+}
+
 /** Get Meta app config from platform_settings (super_admin only). Uses service-role client. */
 export async function loadMetaAppConfig(): Promise<{
   app_id: string | null;
@@ -19,9 +26,9 @@ export async function loadMetaAppConfig(): Promise<{
     .select("key, value")
     .in("key", ["meta_app_id", "meta_app_secret", "meta_config_id"]);
   const map = new Map((data ?? []).map((r: any) => [r.key, r.value]));
-  const app_id = (map.get("meta_app_id") as any)?.value ?? null;
-  const app_secret = (map.get("meta_app_secret") as any)?.value ?? null;
-  const config_id = (map.get("meta_config_id") as any)?.value ?? null;
+  const app_id = extractSettingValue(map.get("meta_app_id")) || process.env.META_APP_ID || null;
+  const app_secret = extractSettingValue(map.get("meta_app_secret")) || process.env.META_APP_SECRET || null;
+  const config_id = extractSettingValue(map.get("meta_config_id")) || process.env.META_CONFIG_ID || null;
   return {
     app_id,
     app_secret,
@@ -29,6 +36,7 @@ export async function loadMetaAppConfig(): Promise<{
     configured: !!(app_id && app_secret),
   };
 }
+
 
 /** Platform-wide Meta webhook verify token. Auto-creates a random token if missing. */
 export async function getMetaWebhookVerifyToken(): Promise<string> {
@@ -114,7 +122,9 @@ export function buildAuthorizeUrl(opts: {
     response_type: "code",
     state: opts.state,
     scope: scopes[opts.provider].join(","),
+    auth_type: "rerequest",
   });
+
   // WhatsApp Embedded Signup uses a Facebook Login for Business configuration_id.
   if (opts.provider === "whatsapp" && opts.configId) {
     params.set("config_id", opts.configId);

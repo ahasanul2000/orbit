@@ -91,9 +91,10 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         .from("messages")
         .select("id")
         .eq("external_message_id", ev.externalMessageId)
-        .maybeSingle();
-      if (existing) continue;
+        .limit(1);
+      if (existing && existing.length > 0) continue;
     }
+
 
     // upsert contact (phone for WhatsApp, external id for FB/IG stored in custom_fields)
     type ContactRow = { id: string; full_name: string; email: string | null; phone: string | null; tags: string[] | null; lead_score: number | null };
@@ -178,15 +179,17 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
 
     // find or create conversation
-    const { data: convExisting } = await supabaseAdmin
+    const { data: convExistingList } = await supabaseAdmin
       .from("conversations")
       .select("id")
       .eq("workspace_id", integ.workspace_id)
       .eq("channel", provider)
       .eq("external_thread_id", ev.externalThreadId)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(1);
 
-    let conversationId = convExisting?.id ?? null;
+    let conversationId = convExistingList?.[0]?.id ?? null;
+
     if (!conversationId) {
       const { data: created } = await supabaseAdmin
         .from("conversations")

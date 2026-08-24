@@ -65,7 +65,14 @@ export function useDeleteAgent() {
   });
 }
 
+// Whichever model an agent is set to here decides how it answers per-turn
+// (see src/lib/ai-provider.server.ts). Qwen2.5 3B runs free on our own
+// hardware (Ollama); the rest are cloud models billed per use once their
+// API key is configured — some of these exact model ids are already
+// discontinued upstream and will error until pointed at a current name,
+// kept in the list on purpose so the option is visible either way.
 export const AGENT_MODELS = [
+  { value: "qwen2.5:3b", label: "Qwen2.5 3B (Local) — free, runs on our own hardware" },
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro — highest quality" },
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash — balanced" },
   { value: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite — fastest" },

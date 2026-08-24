@@ -23,13 +23,15 @@ export const Route = createFileRoute("/_app/settings")({
 });
 
 import { MetaIntegrationCard } from "@/components/orbit/meta-integration-card";
+import { TikTokIntegrationCard } from "@/components/orbit/tiktok-integration-card";
 
 const OTHER_INTEGRATIONS = [
   { name: "Gmail", color: "bg-red-500" },
   { name: "Slack", color: "bg-indigo-500" },
   { name: "Stripe", color: "bg-violet-500" },
-  { name: "Shopify", color: "bg-green-600" },
-  { name: "Zapier", color: "bg-orange-500" },
+  { name: "Shopify", color: "bg-emerald-600" },
+  { name: "HubSpot", color: "bg-orange-500" },
+  { name: "Zapier", color: "bg-amber-500" },
 ];
 
 function SettingsPage() {
@@ -206,10 +208,11 @@ function SettingsPage() {
         <TabsContent value="integrations" className="mt-4 space-y-6">
           <div>
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Messaging channels</div>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <MetaIntegrationCard provider="whatsapp" />
               <MetaIntegrationCard provider="messenger" />
               <MetaIntegrationCard provider="instagram" />
+              <TikTokIntegrationCard />
             </div>
           </div>
           <div>

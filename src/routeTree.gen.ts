@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
@@ -31,6 +33,7 @@ import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
 import { Route as ApiPublicWebhooksWhatsappRouteImport } from './routes/api/public/webhooks/whatsapp'
+import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
 import { Route as ApiPublicWebhooksMessengerRouteImport } from './routes/api/public/webhooks/messenger'
 import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/public/webhooks/instagram'
 import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
@@ -41,13 +44,24 @@ import { Route as ApiPublicWebhooksSslcommerzIpnRouteImport } from './routes/api
 import { Route as ApiPublicWebhooksMetaProviderRouteImport } from './routes/api/public/webhooks/meta/$provider'
 import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api/public/webhooks/email/$provider'
 import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
+import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
 import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
 import { Route as ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport } from './routes/api/public/unsubscribe/$workspaceId/$email/$sig'
 import { Route as ApiPublicCampaignsTrackKindCampaignIdRecipientIdSigRouteImport } from './routes/api/public/campaigns/track.$kind.$campaignId.$recipientId.$sig'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -155,6 +169,11 @@ const ApiPublicWebhooksWhatsappRoute =
     path: '/api/public/webhooks/whatsapp',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicWebhooksTiktokRoute = ApiPublicWebhooksTiktokRouteImport.update({
+  id: '/api/public/webhooks/tiktok',
+  path: '/api/public/webhooks/tiktok',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksMessengerRoute =
   ApiPublicWebhooksMessengerRouteImport.update({
     id: '/api/public/webhooks/messenger',
@@ -213,6 +232,12 @@ const ApiPublicWebhooksAutomationSlugRoute =
     path: '/api/public/webhooks/automation/$slug',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOauthTiktokCallbackRoute =
+  ApiPublicOauthTiktokCallbackRouteImport.update({
+    id: '/api/public/oauth/tiktok/callback',
+    path: '/api/public/oauth/tiktok/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOauthMetaCallbackRoute =
   ApiPublicOauthMetaCallbackRouteImport.update({
     id: '/api/public/oauth/meta/callback',
@@ -236,7 +261,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/terms': typeof TermsRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
   '/analytics': typeof AppAnalyticsRoute
@@ -259,8 +286,10 @@ export interface FileRoutesByFullPath {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
+  '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
+  '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -272,7 +301,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/terms': typeof TermsRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
   '/analytics': typeof AppAnalyticsRoute
@@ -295,8 +326,10 @@ export interface FileRoutesByTo {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
+  '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
+  '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -310,7 +343,9 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/terms': typeof TermsRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/ai': typeof AppAiRoute
   '/_app/analytics': typeof AppAnalyticsRoute
@@ -333,8 +368,10 @@ export interface FileRoutesById {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
+  '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
+  '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -348,7 +385,9 @@ export interface FileRouteTypes {
     | '/'
     | '/admin-login'
     | '/auth'
+    | '/privacy'
     | '/reset-password'
+    | '/terms'
     | '/admin'
     | '/ai'
     | '/analytics'
@@ -371,8 +410,10 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
+    | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/meta/callback'
+    | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -384,7 +425,9 @@ export interface FileRouteTypes {
     | '/'
     | '/admin-login'
     | '/auth'
+    | '/privacy'
     | '/reset-password'
+    | '/terms'
     | '/admin'
     | '/ai'
     | '/analytics'
@@ -407,8 +450,10 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
+    | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/meta/callback'
+    | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -421,7 +466,9 @@ export interface FileRouteTypes {
     | '/_app'
     | '/admin-login'
     | '/auth'
+    | '/privacy'
     | '/reset-password'
+    | '/terms'
     | '/_app/admin'
     | '/_app/ai'
     | '/_app/analytics'
@@ -444,8 +491,10 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
+    | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/meta/callback'
+    | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -459,7 +508,9 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AdminLoginRoute: typeof AdminLoginRoute
   AuthRoute: typeof AuthRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  TermsRoute: typeof TermsRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
@@ -467,8 +518,10 @@ export interface RootRouteChildren {
   ApiPublicJourneysTriggerRoute: typeof ApiPublicJourneysTriggerRoute
   ApiPublicWebhooksInstagramRoute: typeof ApiPublicWebhooksInstagramRoute
   ApiPublicWebhooksMessengerRoute: typeof ApiPublicWebhooksMessengerRoute
+  ApiPublicWebhooksTiktokRoute: typeof ApiPublicWebhooksTiktokRoute
   ApiPublicWebhooksWhatsappRoute: typeof ApiPublicWebhooksWhatsappRoute
   ApiPublicOauthMetaCallbackRoute: typeof ApiPublicOauthMetaCallbackRoute
+  ApiPublicOauthTiktokCallbackRoute: typeof ApiPublicOauthTiktokCallbackRoute
   ApiPublicWebhooksAutomationSlugRoute: typeof ApiPublicWebhooksAutomationSlugRoute
   ApiPublicWebhooksEmailProviderRoute: typeof ApiPublicWebhooksEmailProviderRoute
   ApiPublicWebhooksMetaProviderRoute: typeof ApiPublicWebhooksMetaProviderRoute
@@ -479,11 +532,25 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -633,6 +700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/webhooks/tiktok': {
+      id: '/api/public/webhooks/tiktok'
+      path: '/api/public/webhooks/tiktok'
+      fullPath: '/api/public/webhooks/tiktok'
+      preLoaderRoute: typeof ApiPublicWebhooksTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/messenger': {
       id: '/api/public/webhooks/messenger'
       path: '/api/public/webhooks/messenger'
@@ -703,6 +777,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksAutomationSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/oauth/tiktok/callback': {
+      id: '/api/public/oauth/tiktok/callback'
+      path: '/api/public/oauth/tiktok/callback'
+      fullPath: '/api/public/oauth/tiktok/callback'
+      preLoaderRoute: typeof ApiPublicOauthTiktokCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/oauth/meta/callback': {
       id: '/api/public/oauth/meta/callback'
       path: '/api/public/oauth/meta/callback'
@@ -770,7 +851,9 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AdminLoginRoute: AdminLoginRoute,
   AuthRoute: AuthRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  TermsRoute: TermsRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
@@ -778,8 +861,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJourneysTriggerRoute: ApiPublicJourneysTriggerRoute,
   ApiPublicWebhooksInstagramRoute: ApiPublicWebhooksInstagramRoute,
   ApiPublicWebhooksMessengerRoute: ApiPublicWebhooksMessengerRoute,
+  ApiPublicWebhooksTiktokRoute: ApiPublicWebhooksTiktokRoute,
   ApiPublicWebhooksWhatsappRoute: ApiPublicWebhooksWhatsappRoute,
   ApiPublicOauthMetaCallbackRoute: ApiPublicOauthMetaCallbackRoute,
+  ApiPublicOauthTiktokCallbackRoute: ApiPublicOauthTiktokCallbackRoute,
   ApiPublicWebhooksAutomationSlugRoute: ApiPublicWebhooksAutomationSlugRoute,
   ApiPublicWebhooksEmailProviderRoute: ApiPublicWebhooksEmailProviderRoute,
   ApiPublicWebhooksMetaProviderRoute: ApiPublicWebhooksMetaProviderRoute,
