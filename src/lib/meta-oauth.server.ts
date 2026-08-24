@@ -40,6 +40,9 @@ export async function loadMetaAppConfig(): Promise<{
 
 /** Platform-wide Meta webhook verify token. Auto-creates a random token if missing. */
 export async function getMetaWebhookVerifyToken(): Promise<string> {
+  if (process.env.META_WEBHOOK_VERIFY_TOKEN && process.env.META_WEBHOOK_VERIFY_TOKEN.trim()) {
+    return process.env.META_WEBHOOK_VERIFY_TOKEN.trim();
+  }
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")

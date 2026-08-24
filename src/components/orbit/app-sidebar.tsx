@@ -78,7 +78,8 @@ export function AppSidebar() {
 
       <SidebarContent className="px-2 pt-2">
         {SECTION_KEYS.map((sectionKey) => {
-          const items = NAV_ITEMS.filter((i) => i.section === sectionKey);
+          const items = NAV_ITEMS.filter((i) => i.section === sectionKey && !i.hidden);
+          if (items.length === 0) return null;
           return (
             <SidebarGroup key={sectionKey} className="py-1">
               {!collapsed && (

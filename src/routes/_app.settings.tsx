@@ -215,21 +215,24 @@ function SettingsPage() {
               <TikTokIntegrationCard />
             </div>
           </div>
-          <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Other integrations</div>
-            <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
-              {OTHER_INTEGRATIONS.map((i) => (
-                <Card key={i.name} className="p-5">
-                  <div className={"grid h-9 w-9 place-items-center rounded-lg text-white " + i.color}>
-                    <Plug className="h-4 w-4" />
-                  </div>
-                  <div className="mt-3 text-sm font-semibold">{i.name}</div>
-                  <div className="text-xs text-muted-foreground">Coming soon</div>
-                  <Button variant="outline" size="sm" className="mt-3 w-full" disabled>Connect</Button>
-                </Card>
-              ))}
+          {/* Other integrations (hidden from UI temporarily) */}
+          {false && (
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Other integrations</div>
+              <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
+                {OTHER_INTEGRATIONS.map((i) => (
+                  <Card key={i.name} className="p-5">
+                    <div className={"grid h-9 w-9 place-items-center rounded-lg text-white " + i.color}>
+                      <Plug className="h-4 w-4" />
+                    </div>
+                    <div className="mt-3 text-sm font-semibold">{i.name}</div>
+                    <div className="text-xs text-muted-foreground">Coming soon</div>
+                    <Button variant="outline" size="sm" className="mt-3 w-full" disabled>Connect</Button>
+                  </Card>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </TabsContent>
       </Tabs>
     </PageShell>

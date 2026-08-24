@@ -170,7 +170,7 @@ export function AppTopbar() {
         <CommandList>
           <CommandEmpty>{t("top.noResults")}</CommandEmpty>
           <CommandGroup heading={t("top.jumpTo")}>
-            {NAV_ITEMS.map((n) => (
+            {NAV_ITEMS.filter((n) => !n.hidden).map((n) => (
               <CommandItem key={n.to} onSelect={() => { setCmdOpen(false); navigate({ to: n.to }); }}>
                 <n.icon className="mr-2 h-4 w-4" /> {t("nav." + n.title, n.title)}
                 <Badge variant="secondary" className="ml-auto text-[10px]">Page</Badge>
