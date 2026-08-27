@@ -49,6 +49,7 @@ export function useInboxRealtime() {
           const msg = payload.new as MessageRow;
           qc.invalidateQueries({ queryKey: ["conversations"] });
           qc.invalidateQueries({ queryKey: ["messages", msg.conversation_id] });
+          qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
 
           if (msg.direction !== "inbound") return;
 
@@ -91,6 +92,7 @@ export function useInboxRealtime() {
           const conv = payload.new as ConversationRow;
           convCache.current.set(conv.id, conv);
           qc.invalidateQueries({ queryKey: ["conversations"] });
+          qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
         },
       )
       .subscribe();

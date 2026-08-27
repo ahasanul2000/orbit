@@ -1,5 +1,5 @@
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePlatformRole } from "@/hooks/use-admin";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -21,16 +22,28 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+function isEmailRateLimitError(error: { code?: string; message: string; status?: number }) {
+  return (
+    error.status === 429 ||
+    error.code === "over_email_send_rate_limit" ||
+    /email rate limit|rate limit.*email/i.test(error.message)
+  );
+}
+
 function AuthPage() {
   const { session, loading } = useOrbit();
+  const platformRole = usePlatformRole(!!session);
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
 
-  if (loading) {
+  if (loading || (!!session && platformRole.isLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
+  }
+  if (session && platformRole.data) {
+    return <Navigate to="/admin" search={{ section: "overview" }} replace />;
   }
   if (session) return <Navigate to="/dashboard" replace />;
 
@@ -126,7 +139,6 @@ function GoogleButton() {
 }
 
 function SignInForm({ onForgot }: { onForgot: () => void }) {
-  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +149,6 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) toast.error(error.message);
-    else navigate({ to: "/dashboard" });
   }
 
   return (
@@ -172,17 +183,20 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
 }
 
 function SignUpForm() {
-  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
+  const submitting = useRef(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim().toLowerCase(),
       password,
       options: {
         emailRedirectTo: `${window.location.origin}/dashboard`,
@@ -190,23 +204,48 @@ function SignUpForm() {
       },
     });
     if (error) {
+      submitting.current = false;
       setBusy(false);
-      toast.error(error.message);
+      toast.error(
+        isEmailRateLimitError(error)
+          ? "Too many verification emails were requested. Please wait before trying again, or continue with Google."
+          : error.message,
+      );
       return;
     }
-    // If email confirmation is disabled, signUp returns a session directly.
-    // Otherwise, attempt password sign-in to establish the session immediately.
+    // Supabase only returns a session here when email confirmation is disabled.
+    // When confirmation is enabled, the user must verify their email before signing in.
     if (!data.session) {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) {
-        setBusy(false);
-        toast.error(signInError.message);
-        return;
-      }
+      setConfirmationEmail(email);
+      submitting.current = false;
+      setBusy(false);
+      return;
     }
     toast.success("Welcome to Orbit — your 14-day trial is active");
+    submitting.current = false;
     setBusy(false);
-    navigate({ to: "/dashboard" });
+  }
+
+  if (confirmationEmail) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Check your email</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            We sent a verification link to <span className="font-medium text-foreground">{confirmationEmail}</span>.
+            Open the link to activate your account and continue to Orbit.
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">Already created this account with Google?</span>{" "}
+          No verification email will be sent for an existing Google account. Use Google to sign in instead.
+        </div>
+        <GoogleButton />
+        <Button type="button" variant="outline" className="w-full" onClick={() => setConfirmationEmail(null)}>
+          Use a different email
+        </Button>
+      </div>
+    );
   }
 
   return (

@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
@@ -8,6 +8,7 @@ import { useOrbit } from "@/lib/orbit-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePlatformRole } from "@/hooks/use-admin";
 
 export const Route = createFileRoute("/admin-login")({
   head: () => ({
@@ -21,19 +22,22 @@ export const Route = createFileRoute("/admin-login")({
 
 function AdminLoginPage() {
   const { session, loading } = useOrbit();
-  const navigate = useNavigate();
+  const platformRole = usePlatformRole(!!session);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (loading) {
+  if (loading || (!!session && platformRole.isLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
   }
-  if (session) return <Navigate to="/admin" search={{ section: "overview" }} replace />;
+  if (session && platformRole.data) {
+    return <Navigate to="/admin" search={{ section: "overview" }} replace />;
+  }
+  if (session) return <Navigate to="/dashboard" replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -44,7 +48,6 @@ function AdminLoginPage() {
       toast.error(error.message);
       return;
     }
-    navigate({ to: "/admin", search: { section: "overview" } });
   }
 
   return (

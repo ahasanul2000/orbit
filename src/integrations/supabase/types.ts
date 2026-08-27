@@ -3262,6 +3262,7 @@ export type Database = {
         | "instagram"
         | "sms"
         | "webchat"
+        | "tiktok"
       conversation_status: "open" | "pending" | "resolved" | "snoozed"
       deal_status: "open" | "won" | "lost"
       invite_status: "pending" | "accepted" | "revoked"
@@ -3420,6 +3421,7 @@ export const Constants = {
         "instagram",
         "sms",
         "webchat",
+        "tiktok",
       ],
       conversation_status: ["open", "pending", "resolved", "snoozed"],
       deal_status: ["open", "won", "lost"],

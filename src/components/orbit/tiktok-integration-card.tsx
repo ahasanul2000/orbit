@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Check, Copy, Loader2, Plug, ShieldAlert, Trash2, Video } from "lucide-react";
-import { isTikTokOAuthConfigured, startTikTokOAuth } from "@/lib/tiktok-oauth.functions";
+import { startTikTokOAuth } from "@/lib/tiktok-oauth.functions";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,12 @@ import {
 function getTikTokWebhookUrl(): string {
   if (typeof window === "undefined") return `/api/public/webhooks/tiktok`;
   return `${window.location.origin}/api/public/webhooks/tiktok`;
+}
+
+function getDisplayName(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const displayName = (metadata as Record<string, unknown>).display_name;
+  return typeof displayName === "string" && displayName.length > 0 ? displayName : null;
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -63,13 +69,6 @@ export function TikTokIntegrationCard() {
   const connectFn = useServerFn(connectIntegration);
   const disconnectFn = useServerFn(disconnectIntegration);
   const startOAuthFn = useServerFn(startTikTokOAuth);
-  const oauthConfigFn = useServerFn(isTikTokOAuthConfigured);
-
-  const oauthCfg = useQuery({
-    queryKey: ["tiktok-oauth-configured"],
-    queryFn: () => oauthConfigFn(),
-    staleTime: 60_000,
-  });
 
   const query = useQuery({
     queryKey: ["integrations", wid],
@@ -77,7 +76,7 @@ export function TikTokIntegrationCard() {
     enabled: !!wid,
   });
 
-  const row = (query.data ?? []).find((i: any) => i.provider === "tiktok");
+  const row = (query.data ?? []).find((integration) => integration.provider === "tiktok");
   const status = row?.status ?? "disconnected";
 
   const [open, setOpen] = useState(false);
@@ -86,18 +85,12 @@ export function TikTokIntegrationCard() {
   const [clientKey, setClientKey] = useState("");
   const [openId, setOpenId] = useState("");
 
-  // Pre-fill form fields automatically when modal opens or row updates
-  useEffect(() => {
-    if (open && row?.credentials) {
-      const creds = row.credentials as any;
-      setAccessToken(creds.access_token ?? "");
-      setClientSecret(creds.client_secret ?? "");
-      setClientKey(creds.client_key ?? "");
-      setOpenId(creds.open_id ?? "");
-    }
-  }, [open, row]);
-
-  const oauthAvailable = oauthCfg.data?.configured === true || (!!clientKey && !!clientSecret);
+  function clearCredentialInputs() {
+    setAccessToken("");
+    setClientSecret("");
+    setClientKey("");
+    setOpenId("");
+  }
 
   const startOAuth = useMutation({
     mutationFn: async () => {
@@ -133,6 +126,7 @@ export function TikTokIntegrationCard() {
     onSuccess: () => {
       toast.success("TikTok Business Account connected successfully");
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
+      clearCredentialInputs();
       setOpen(false);
     },
     onError: (e: Error) => toast.error(e.message),
@@ -165,13 +159,19 @@ export function TikTokIntegrationCard() {
       <div className="mt-3 text-sm font-semibold">TikTok Direct Messages</div>
       <div className="text-xs text-muted-foreground">
         {status === "connected"
-          ? (row?.metadata as any)?.display_name ?? row?.external_account_id ?? "Live"
+          ? getDisplayName(row?.metadata) ?? row?.external_account_id ?? "Live"
           : status === "error"
             ? row?.last_error ?? "Reconnect required"
             : "TikTok Business Account direct messages"}
       </div>
 
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) clearCredentialInputs();
+        }}
+      >
         <SheetTrigger asChild>
           <Button variant={status === "connected" ? "outline" : "default"} size="sm" className="mt-3 w-full">
             <Plug className="mr-2 h-3.5 w-3.5" />
@@ -239,9 +239,14 @@ export function TikTokIntegrationCard() {
               </div>
             </div>
 
-            {/* Credentials / Pre-filled Data */}
+            {/* Credentials are write-only and never returned to the browser. */}
             <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
               <div className="font-semibold text-foreground">App Credentials & Manual Override</div>
+              {status === "connected" && (
+                <p className="text-muted-foreground">
+                  Saved credentials are hidden for security. Enter new values only when reconnecting or rotating credentials.
+                </p>
+              )}
 
               <div>
                 <Label className="text-xs">Client Key (TikTok App Key / App ID)</Label>

@@ -36,6 +36,8 @@ import { Route as ApiPublicWebhooksWhatsappRouteImport } from './routes/api/publ
 import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
 import { Route as ApiPublicWebhooksMessengerRouteImport } from './routes/api/public/webhooks/messenger'
 import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/public/webhooks/instagram'
+import { Route as ApiPublicWebchatWidgetRouteImport } from './routes/api/public/webchat/widget'
+import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public/webchat/$siteKey'
 import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
 import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
 import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
@@ -186,6 +188,16 @@ const ApiPublicWebhooksInstagramRoute =
     path: '/api/public/webhooks/instagram',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicWebchatWidgetRoute = ApiPublicWebchatWidgetRouteImport.update({
+  id: '/api/public/webchat/widget',
+  path: '/api/public/webchat/widget',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicWebchatSiteKeyRoute = ApiPublicWebchatSiteKeyRouteImport.update({
+  id: '/api/public/webchat/$siteKey',
+  path: '/api/public/webchat/$siteKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJourneysTriggerRoute =
   ApiPublicJourneysTriggerRouteImport.update({
     id: '/api/public/journeys/trigger',
@@ -284,6 +296,8 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
+  '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
+  '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -324,6 +338,8 @@ export interface FileRoutesByTo {
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
+  '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
+  '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -366,6 +382,8 @@ export interface FileRoutesById {
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
+  '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
+  '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -408,6 +426,8 @@ export interface FileRouteTypes {
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
     | '/api/public/journeys/trigger'
+    | '/api/public/webchat/$siteKey'
+    | '/api/public/webchat/widget'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -448,6 +468,8 @@ export interface FileRouteTypes {
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
     | '/api/public/journeys/trigger'
+    | '/api/public/webchat/$siteKey'
+    | '/api/public/webchat/widget'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -489,6 +511,8 @@ export interface FileRouteTypes {
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
     | '/api/public/journeys/trigger'
+    | '/api/public/webchat/$siteKey'
+    | '/api/public/webchat/widget'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -516,6 +540,8 @@ export interface RootRouteChildren {
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
   ApiPublicJourneysTriggerRoute: typeof ApiPublicJourneysTriggerRoute
+  ApiPublicWebchatSiteKeyRoute: typeof ApiPublicWebchatSiteKeyRoute
+  ApiPublicWebchatWidgetRoute: typeof ApiPublicWebchatWidgetRoute
   ApiPublicWebhooksInstagramRoute: typeof ApiPublicWebhooksInstagramRoute
   ApiPublicWebhooksMessengerRoute: typeof ApiPublicWebhooksMessengerRoute
   ApiPublicWebhooksTiktokRoute: typeof ApiPublicWebhooksTiktokRoute
@@ -721,6 +747,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksInstagramRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/webchat/widget': {
+      id: '/api/public/webchat/widget'
+      path: '/api/public/webchat/widget'
+      fullPath: '/api/public/webchat/widget'
+      preLoaderRoute: typeof ApiPublicWebchatWidgetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/webchat/$siteKey': {
+      id: '/api/public/webchat/$siteKey'
+      path: '/api/public/webchat/$siteKey'
+      fullPath: '/api/public/webchat/$siteKey'
+      preLoaderRoute: typeof ApiPublicWebchatSiteKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/journeys/trigger': {
       id: '/api/public/journeys/trigger'
       path: '/api/public/journeys/trigger'
@@ -859,6 +899,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
   ApiPublicJourneysTriggerRoute: ApiPublicJourneysTriggerRoute,
+  ApiPublicWebchatSiteKeyRoute: ApiPublicWebchatSiteKeyRoute,
+  ApiPublicWebchatWidgetRoute: ApiPublicWebchatWidgetRoute,
   ApiPublicWebhooksInstagramRoute: ApiPublicWebhooksInstagramRoute,
   ApiPublicWebhooksMessengerRoute: ApiPublicWebhooksMessengerRoute,
   ApiPublicWebhooksTiktokRoute: ApiPublicWebhooksTiktokRoute,

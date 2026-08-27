@@ -20,9 +20,10 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { usePlatformRole } from "@/hooks/use-admin";
+import type { AdminSectionValue } from "@/lib/admin-sections";
 
 type AdminNavItem = {
-  value: string;
+  value: AdminSectionValue;
   label: string;
   icon: LucideIcon;
   group: string;
@@ -84,7 +85,7 @@ export function AdminSidebar() {
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold text-white">Command Center</p>
               <p className="truncate text-[11px] text-sidebar-foreground/60">
-                {role ? role.role.replace("_", " ") : "Super Admin"}
+                {role ? role.roles.map((r) => r.replace("_", " ")).join(" · ") : "Platform Admin"}
               </p>
             </div>
           )}

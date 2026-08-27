@@ -49,27 +49,13 @@ import {
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics,
 } from "@/hooks/use-admin";
-
-const ADMIN_SECTION_VALUES = [
-  "overview","revenue","health",
-  "workspaces","users","subscriptions",
-  "plans","billing","coupons",
-  "announcements","audit","admins",
-  "auth-google",
-  "social","social-meta","social-accounts",
-  "webchat","webchat-config",
-  "email","email-provider","email-senders","email-suppressions",
-] as const;
-
-type AdminSectionValue = (typeof ADMIN_SECTION_VALUES)[number];
+import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({ meta: [{ title: "Super Admin — Orbit AI" }] }),
   validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue } => {
     const raw = typeof search.section === "string" ? search.section : "overview";
-    const section = (ADMIN_SECTION_VALUES as readonly string[]).includes(raw)
-      ? (raw as AdminSectionValue)
-      : "overview";
+    const section = isAdminSectionValue(raw) ? raw : "overview";
     return { section };
   },
   component: AdminPage,
@@ -130,7 +116,7 @@ function AdminPage() {
       description="Platform-wide operations, revenue and controls."
       actions={
         <Badge variant="default" className="gap-1">
-          <ShieldCheck className="h-3.5 w-3.5" /> {role.role.replace("_", " ")}
+          <ShieldCheck className="h-3.5 w-3.5" /> {role.roles.map((r) => r.replace("_", " ")).join(" · ")}
         </Badge>
       }
     >
@@ -1382,12 +1368,33 @@ function AdminsTab() {
   const revoke = useRevokePlatformAdmin();
   const grant = useGrantPlatformAdmin();
   const create = useCreatePlatformAdmin();
-  const isSuper = myRole?.role === "super_admin";
+  const isSuper = myRole?.roles.includes("super_admin") ?? false;
   const [pendingRole, setPendingRole] = useState<Record<string, PlatformRoleValue>>({});
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", fullName: "", role: "support" as PlatformRoleValue });
 
-  const admins = data as Array<{ id: string; user_id: string; email: string; full_name: string | null; role: PlatformRoleValue; created_at: string; }>;
+  const adminRows = data as Array<{ id: string; user_id: string; email: string; full_name: string | null; role: PlatformRoleValue; created_at: string; }>;
+  const admins = useMemo(() => {
+    const byUser = new Map<string, {
+      user_id: string;
+      email: string;
+      full_name: string | null;
+      roles: Array<{ id: string; role: PlatformRoleValue }>;
+    }>();
+    for (const row of adminRows) {
+      const current = byUser.get(row.user_id) ?? {
+        user_id: row.user_id,
+        email: row.email,
+        full_name: row.full_name,
+        roles: [],
+      };
+      if (!current.roles.some((assigned) => assigned.role === row.role)) {
+        current.roles.push({ id: row.id, role: row.role });
+      }
+      byUser.set(row.user_id, current);
+    }
+    return Array.from(byUser.values());
+  }, [adminRows]);
 
   return (
     <Card>
@@ -1408,35 +1415,72 @@ function AdminsTab() {
 
       {isLoading && <div className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></div>}
       {admins.map((pa) => {
-        const nextRole = pendingRole[pa.user_id] ?? pa.role;
+        const assignedRoles = pa.roles.map((item) => item.role);
+        const availableRoles = ROLE_OPTIONS.filter((option) => !assignedRoles.includes(option.value));
+        const nextRole = pendingRole[pa.user_id] ?? availableRoles[0]?.value;
         return (
-          <div key={pa.id} className="flex items-center gap-4 border-t p-4">
+          <div key={pa.user_id} className="flex flex-wrap items-center gap-4 border-t p-4">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
               <div className="text-xs text-muted-foreground">{pa.email}</div>
             </div>
-            <Badge variant={pa.role === "super_admin" ? "default" : "secondary"}>{ROLE_LABEL[pa.role] ?? pa.role}</Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {pa.roles.map(({ id, role }) => (
+                <div key={id} className="flex items-center gap-0.5">
+                  <Badge variant={role === "super_admin" ? "default" : "secondary"}>
+                    {ROLE_LABEL[role] ?? role}
+                  </Badge>
+                  {isSuper && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 text-destructive"
+                      disabled={revoke.isPending}
+                      aria-label={`Revoke ${ROLE_LABEL[role] ?? role}`}
+                      onClick={() => {
+                        if (confirm(`Revoke ${ROLE_LABEL[role] ?? role} from ${pa.email}?`)) {
+                          revoke.mutate({ userId: pa.user_id, role });
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
             {isSuper ? (
-              <>
-                <Select value={nextRole} onValueChange={(v) => setPendingRole((s) => ({ ...s, [pa.user_id]: v as PlatformRoleValue }))}>
+              <div className="flex items-center gap-2">
+                <Select
+                  value={nextRole}
+                  disabled={!availableRoles.length}
+                  onValueChange={(v) => setPendingRole((s) => ({ ...s, [pa.user_id]: v as PlatformRoleValue }))}
+                >
                   <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {ROLE_OPTIONS.map((r) => (
+                    {availableRoles.map((r) => (
                       <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                {nextRole !== pa.role && (
-                  <Button size="sm" disabled={grant.isPending}
-                    onClick={() => grant.mutate({ userId: pa.user_id, role: nextRole }, {
-                      onSuccess: () => { revoke.mutate({ userId: pa.user_id, role: pa.role }); setPendingRole((s) => { const c = { ...s }; delete c[pa.user_id]; return c; }); },
-                    })}>Apply</Button>
-                )}
-                <Button size="icon" variant="ghost" className="text-destructive" disabled={revoke.isPending}
-                  onClick={() => { if (confirm(`Revoke ${ROLE_LABEL[pa.role] ?? pa.role} from ${pa.email}?`)) revoke.mutate({ userId: pa.user_id, role: pa.role }); }}>
-                  <Trash2 className="h-4 w-4" />
+                <Button
+                  size="sm"
+                  disabled={grant.isPending || !nextRole}
+                  onClick={() => {
+                    if (!nextRole) return;
+                    grant.mutate(
+                      { userId: pa.user_id, role: nextRole },
+                      { onSuccess: () => setPendingRole((s) => {
+                        const copy = { ...s };
+                        delete copy[pa.user_id];
+                        return copy;
+                      }) },
+                    );
+                  }}
+                >
+                  Add role
                 </Button>
-              </>
+              </div>
             ) : (
               <div className="text-xs text-muted-foreground">read-only</div>
             )}

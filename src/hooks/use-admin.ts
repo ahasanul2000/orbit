@@ -36,9 +36,14 @@ import {
   upsertCoupon,
 } from "@/lib/admin.functions";
 
-export function usePlatformRole() {
+export function usePlatformRole(enabled = true) {
   const fn = useServerFn(getPlatformRole);
-  return useQuery({ queryKey: ["platform-role"], queryFn: () => fn(), staleTime: 60_000 });
+  return useQuery({
+    queryKey: ["platform-role"],
+    queryFn: () => fn(),
+    enabled,
+    staleTime: 60_000,
+  });
 }
 
 export function useClaimSuperAdmin() {

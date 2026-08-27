@@ -35,7 +35,7 @@ export const listIntegrationsForDeployment = createServerFn({ method: "POST" })
       .from("integrations")
       .select("id, provider, external_account_id, metadata, status")
       .eq("workspace_id", data.workspaceId)
-      .in("provider", ["whatsapp", "messenger", "instagram", "tiktok"]);
+      .in("provider", ["whatsapp", "messenger", "instagram", "tiktok", "webchat"]);
     if (error) throw new Error(error.message);
     return rows ?? [];
   });

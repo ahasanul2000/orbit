@@ -1,19 +1,52 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
+
+export type PlatformRole = "super_admin" | "manager" | "finance" | "support";
+
+const PLATFORM_ROLE_PRIORITY: PlatformRole[] = [
+  "super_admin",
+  "manager",
+  "finance",
+  "support",
+];
+
+async function getPlatformRoles(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<PlatformRole[]> {
+  const { data, error } = await supabase
+    .from("platform_admins")
+    .select("role")
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+
+  const assigned = new Set(
+    (data ?? []).map((row: { role: PlatformRole }) => row.role),
+  );
+  return PLATFORM_ROLE_PRIORITY.filter((role) => assigned.has(role));
+}
+
+async function requirePlatformAdmin(
+  context: { supabase: SupabaseClient<Database>; userId: string },
+  requiredRole?: PlatformRole,
+) {
+  const roles = await getPlatformRoles(context.supabase, context.userId);
+  if (!roles.length || (requiredRole && !roles.includes(requiredRole))) {
+    throw new Error("forbidden");
+  }
+  return roles;
+}
 
 /** Check if the caller is any kind of platform admin. */
 export const getPlatformRole = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
-      .from("platform_admins")
-      .select("role")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data ? { role: data.role as "super_admin" | "manager" | "finance" | "support" } : null;
+    const roles = await getPlatformRoles(context.supabase, context.userId);
+    return roles.length ? { role: roles[0], roles } : null;
   });
 
 export const claimSuperAdmin = createServerFn({ method: "POST" })
@@ -147,13 +180,9 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: me, error: meErr } = await context.supabase
-      .from("platform_admins")
-      .select("role")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (meErr) throw new Error(meErr.message);
-    if (!me || me.role !== "super_admin") throw new Error("Only super admins can create admin users");
+    await requirePlatformAdmin(context, "super_admin").catch(() => {
+      throw new Error("Only super admins can create admin users");
+    });
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -536,10 +565,7 @@ export const deleteWorkspaceFlag = createServerFn({ method: "POST" })
 export const listPlatformSettings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    // Verify admin
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
     const { data, error } = await context.supabase
       .from("platform_settings")
       .select("key, value, is_secret, updated_at, updated_by")
@@ -604,9 +630,7 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
 export const rotateMetaWebhookVerifyToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
     const token = randomBytes(24).toString("hex");
     const { error } = await context.supabase.rpc("admin_set_platform_setting", {
       _key: "meta_webhook_verify_token",
@@ -622,9 +646,7 @@ export const rotateMetaWebhookVerifyToken = createServerFn({ method: "POST" })
 export const getEmailAdminOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -694,9 +716,7 @@ export const getEmailAdminOverview = createServerFn({ method: "GET" })
 export const getSocialAdminOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -782,10 +802,7 @@ export const testEmailProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => providerTestInput.parse(d))
   .handler(async ({ data, context }) => {
-    // Admin gate
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
 
     const cfg = await loadProviderSettings(data.provider);
     const globals = await loadGlobalDefaults();
@@ -964,9 +981,7 @@ export const runMetaIntegrationDiagnostics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ origin: z.string().url() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: pa } = await context.supabase
-      .from("platform_admins").select("role").eq("user_id", context.userId).maybeSingle();
-    if (!pa) throw new Error("forbidden");
+    await requirePlatformAdmin(context);
 
     const { data: rows } = await context.supabase
       .from("platform_settings")
