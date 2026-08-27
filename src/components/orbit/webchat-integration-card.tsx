@@ -171,7 +171,7 @@ export function WebChatIntegrationCard() {
     <Card className="p-5">
       <div className="flex items-start justify-between">
         <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-          <MessageCircle className="h-4 w-4" />
+          <Globe2 className="h-4 w-4" />
         </div>
         {connected ? (
           <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>
