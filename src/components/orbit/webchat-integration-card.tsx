@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Bot,
   Check,
   Code2,
   Copy,
-  ExternalLink,
   Globe2,
   Loader2,
   MessageCircle,
@@ -47,6 +45,7 @@ import {
   type WebChatPosition,
 } from "@/lib/webchat/config";
 import { disconnectWebChatIntegration, saveWebChatIntegration } from "@/lib/webchat/functions";
+import { WEBCHAT_WIDGET_VERSION } from "@/lib/webchat/version";
 
 type FormState = {
   website_url: string;
@@ -163,7 +162,7 @@ export function WebChatIntegrationCard() {
   const siteKey = row?.external_account_id ?? "YOUR_SITE_KEY";
   const embedCode = useMemo(
     () =>
-      `<script defer src="${widgetOrigin}/api/public/webchat/widget" data-site-key="${siteKey}"></script>`,
+      `<script defer src="${widgetOrigin}/api/public/webchat/widget?v=${WEBCHAT_WIDGET_VERSION}" data-site-key="${siteKey}"></script>`,
     [siteKey, widgetOrigin],
   );
 
@@ -367,27 +366,6 @@ export function WebChatIntegrationCard() {
                     <code className="rounded bg-secondary px-1 py-0.5">connect-src</code>.
                   </p>
                 </section>
-
-                <section className="rounded-xl border border-primary/25 bg-primary/5 p-4">
-                  <div className="flex items-start gap-3">
-                    <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                      <Bot className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold">Deploy an AI agent</div>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        Go to AI Agents, open an agent, then enable this Web Chat under Channel
-                        deployment. The selected agent will use its prompt, knowledge and safe
-                        public tools to reply automatically.
-                      </p>
-                      <Button asChild variant="outline" size="sm" className="mt-3 h-8 gap-1.5">
-                        <a href="/ai" target="_blank" rel="noreferrer">
-                          Open AI Agents <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      </Button>
-                    </div>
-                  </div>
-                </section>
               </>
             )}
 
@@ -407,7 +385,10 @@ export function WebChatIntegrationCard() {
                     "2",
                     "Copy the generated embed code and paste it before the closing body tag on your website.",
                   ],
-                  ["3", "Deploy one active AI agent to the Web Chat channel from AI Agents."],
+                  [
+                    "3",
+                    "Open an AI Agent, then use Channel deployment → Web Chat to select and configure its Chat Agent roles.",
+                  ],
                   [
                     "4",
                     "Open your website in a private window, click the bubble and send a test message.",

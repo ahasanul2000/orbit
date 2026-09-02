@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 
 type DeploymentInsert = Database["public"]["Tables"]["agent_deployments"]["Insert"];
 
@@ -14,6 +15,66 @@ const deploymentInput = z.object({
   handoff_message: z.string().min(1).max(500),
   out_of_hours_message: z.string().min(1).max(500),
 });
+
+export const WEBCHAT_CHAT_AGENT_KEYS = ["support", "customer", "billing"] as const;
+const webChatChatAgentKey = z.enum(WEBCHAT_CHAT_AGENT_KEYS);
+const webChatChatAgentConfigurationInput = z.object({
+  integrationId: z.string().uuid(),
+  agentId: z.string().uuid(),
+  chatAgents: z
+    .array(
+      z.object({
+        agentKey: webChatChatAgentKey,
+        instructions: z.string().trim().min(1).max(4000),
+      }),
+    )
+    .min(1)
+    .max(3)
+    .superRefine((chatAgents, context) => {
+      if (new Set(chatAgents.map((agent) => agent.agentKey)).size !== chatAgents.length) {
+        context.addIssue({ code: "custom", message: "Duplicate Chat Agent selection" });
+      }
+    }),
+  business_hours: z.record(z.string(), z.unknown()).default({ always: true, tz: "UTC" }),
+  handoff_keywords: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  handoff_message: z.string().trim().min(1).max(500),
+  out_of_hours_message: z.string().trim().min(1).max(500),
+});
+
+const WEBCHAT_CHAT_AGENT_DEFINITIONS = [
+  {
+    agentKey: "support" as const,
+    name: "Support Agent",
+    description: "Product help, setup guidance, and troubleshooting.",
+  },
+  {
+    agentKey: "customer" as const,
+    name: "Customer Agent",
+    description: "General questions, service guidance, and customer care.",
+  },
+  {
+    agentKey: "billing" as const,
+    name: "Billing Agent",
+    description: "Plans, invoices, payments, refunds, and billing policies.",
+  },
+] as const;
+
+async function assertWorkspaceAdmin(
+  supabase: SupabaseClient<Database>,
+  workspaceId: string,
+  userId: string,
+) {
+  const { data, error } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || !["owner", "admin"].includes(String(data.role))) {
+    throw new Error("Only workspace owners and admins can manage channel deployments");
+  }
+}
 
 export const listDeployments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -63,10 +124,100 @@ export const deleteDeployment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("agent_deployments")
-      .delete()
-      .eq("id", data.id);
+    const { error } = await context.supabase.from("agent_deployments").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const getWebChatChatAgentConfiguration = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        integrationId: z.string().uuid(),
+        agentId: z.string().uuid(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: integration, error: integrationError } = await context.supabase
+      .from("integrations")
+      .select("id")
+      .eq("id", data.integrationId)
+      .eq("workspace_id", data.workspaceId)
+      .eq("provider", "webchat")
+      .maybeSingle();
+    if (integrationError) throw new Error(integrationError.message);
+    if (!integration) throw new Error("Web Chat integration not found");
+
+    const { data: profiles, error } = await context.supabase
+      .from("webchat_chat_agents")
+      .select("agent_key, agent_id, instructions, is_enabled")
+      .eq("workspace_id", data.workspaceId)
+      .eq("integration_id", data.integrationId)
+      .eq("agent_id", data.agentId);
+    if (error) throw new Error(error.message);
+
+    const profileByKey = new Map((profiles ?? []).map((profile) => [profile.agent_key, profile]));
+    return {
+      chatAgents: WEBCHAT_CHAT_AGENT_DEFINITIONS.map((definition) => {
+        const profile = profileByKey.get(definition.agentKey);
+        return {
+          ...definition,
+          selected: !!profile,
+          enabled: profile?.is_enabled ?? false,
+          instructions: profile?.instructions ?? "",
+        };
+      }),
+    };
+  });
+
+export const configureWebChatChatAgents = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({ workspaceId: z.string().uuid() })
+      .and(webChatChatAgentConfigurationInput)
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertWorkspaceAdmin(context.supabase, data.workspaceId, context.userId);
+    const { error } = await context.supabase.rpc("configure_webchat_chat_agents", {
+      _workspace_id: data.workspaceId,
+      _integration_id: data.integrationId,
+      _agent_id: data.agentId,
+      _chat_agents: data.chatAgents.map((chatAgent) => ({
+        agent_key: chatAgent.agentKey,
+        instructions: chatAgent.instructions,
+      })),
+      _business_hours: data.business_hours as Json,
+      _handoff_keywords: data.handoff_keywords,
+      _handoff_message: data.handoff_message,
+      _out_of_hours_message: data.out_of_hours_message,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const disableWebChatChatAgents = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        integrationId: z.string().uuid(),
+        agentId: z.string().uuid(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertWorkspaceAdmin(context.supabase, data.workspaceId, context.userId);
+    const { error } = await context.supabase.rpc("disable_webchat_chat_agents", {
+      _workspace_id: data.workspaceId,
+      _integration_id: data.integrationId,
+      _agent_id: data.agentId,
+    });
     if (error) throw new Error(error.message);
     return { ok: true };
   });

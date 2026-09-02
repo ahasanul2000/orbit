@@ -5,9 +5,15 @@ import { handleWebChatGet, handleWebChatOptions, handleWebChatPost } from "@/lib
 export const Route = createFileRoute("/api/public/webchat/$siteKey")({
   server: {
     handlers: {
-      GET: ({ request, params }) => handleWebChatGet(params.siteKey, request),
-      POST: ({ request, params }) => handleWebChatPost(params.siteKey, request),
-      OPTIONS: ({ request, params }) => handleWebChatOptions(params.siteKey, request),
+      GET: async ({ request, params }) => {
+        return handleWebChatGet(params.siteKey, request);
+      },
+      POST: async ({ request, params }) => {
+        return handleWebChatPost(params.siteKey, request);
+      },
+      OPTIONS: async ({ request, params }) => {
+        return handleWebChatOptions(params.siteKey, request);
+      },
     },
   },
 });

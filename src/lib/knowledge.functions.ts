@@ -2,24 +2,31 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const EMBED_MODEL = "openai/text-embedding-3-small";
+import { ollamaEmbed } from "@/lib/ollama.server";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function embed(inputs: string[]): Promise<number[][]> {
-  const key = process.env.LOVABLE_API_KEY;
-  if (!key) throw new Error("Missing LOVABLE_API_KEY");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
-    body: JSON.stringify({ model: EMBED_MODEL, input: inputs }),
-  });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`Embedding failed [${res.status}]: ${t}`);
+  const maxRetries = 3;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await ollamaEmbed(inputs);
+    } catch (err) {
+      lastError = err;
+      console.warn(`[knowledge] Ollama embedding attempt ${attempt}/${maxRetries} failed. Waiting before retry...`, err);
+      if (attempt < maxRetries) {
+        await sleep(attempt * 2000); // 2s, 4s wait
+      }
+    }
   }
-  const json = (await res.json()) as { data: { embedding: number[]; index: number }[] };
-  const out: number[][] = new Array(inputs.length);
-  for (const d of json.data) out[d.index] = d.embedding;
-  return out;
+
+  throw new Error(
+    `Local Ollama embedding failed after ${maxRetries} attempts: ${
+      lastError instanceof Error ? lastError.message : String(lastError)
+    }. Local engine is busy or unavailable.`
+  );
 }
 
 function chunkText(text: string, target = 1000, overlap = 120): string[] {

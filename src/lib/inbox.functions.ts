@@ -13,6 +13,8 @@ export type InboxConversationDTO = {
   assignee: string;
   integrationId: string | null;
   externalThreadId: string | null;
+  selectedAgent: { id: string | null; name: string } | null;
+  selectedChatAgent: { key: string; name: string } | null;
   contact: {
     id: string;
     name: string;
@@ -40,13 +42,15 @@ export type InboxMessageDTO = {
 };
 
 function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase() || "?";
+  return (
+    name
+      .split(/\s+/)
+      .map((p) => p[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "?"
+  );
 }
 
 function dateMs(value: string | null | undefined) {
@@ -70,7 +74,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     const { data: convs, error: cErr } = await context.supabase
       .from("conversations")
       .select(
-        "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, contact:contacts(id, full_name, email, phone, tags, lead_score)",
+        "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name, contact:contacts(id, full_name, email, phone, tags, lead_score)",
       )
       .eq("workspace_id", data.workspaceId)
       .order("last_message_at", { ascending: false })
@@ -85,7 +89,9 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     const { data: msgs, error: mErr } = convIds.length
       ? await context.supabase
           .from("messages")
-          .select("id, conversation_id, direction, body, created_at, is_ai, delivery_status, attachments")
+          .select(
+            "id, conversation_id, direction, body, created_at, is_ai, delivery_status, attachments",
+          )
           .in("conversation_id", convIds)
           .order("created_at", { ascending: false })
           .limit(5000)
@@ -105,6 +111,17 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     }
 
     const messagesByConv: Record<string, InboxMessageDTO[]> = {};
+    const selectedAgentNameByConversation = new Map<string, string>(
+      rows
+        .filter(
+          (conversation) =>
+            !!conversation.selected_chat_agent_name || !!conversation.selected_agent_name,
+        )
+        .map((conversation) => [
+          conversation.id,
+          conversation.selected_chat_agent_name ?? conversation.selected_agent_name!,
+        ]),
+    );
     for (const m of [...(msgs ?? [])].reverse()) {
       const list = (messagesByConv[m.conversation_id] ||= []);
       const bodyText = m.body ?? "";
@@ -123,22 +140,30 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         direction: m.direction as "inbound" | "outbound",
         body: bodyText,
         atISO: m.created_at,
-        sender: m.direction === "inbound" ? "" : m.is_ai ? "Orbit AI" : "You",
+        sender:
+          m.direction === "inbound"
+            ? ""
+            : m.is_ai
+              ? `${selectedAgentNameByConversation.get(m.conversation_id) ?? "Orbit AI"}${
+                  selectedAgentNameByConversation.has(m.conversation_id) ? " (AI)" : ""
+                }`
+              : "You",
         isAi: !!m.is_ai,
         status:
           m.direction === "outbound"
             ? m.delivery_status === "read"
               ? "read"
               : m.delivery_status === "delivered"
-              ? "delivered"
-              : m.delivery_status === "failed"
-              ? null
-              : "sent"
+                ? "delivered"
+                : m.delivery_status === "failed"
+                  ? null
+                  : "sent"
             : null,
-        attachments: Array.isArray((m as any).attachments) ? ((m as any).attachments as InboxAttachmentDTO[]) : [],
+        attachments: Array.isArray((m as any).attachments)
+          ? ((m as any).attachments as InboxAttachmentDTO[])
+          : [],
       });
     }
-
 
     const conversations: InboxConversationDTO[] = rows.map((c: any) => {
       const contact = c.contact ?? {};
@@ -156,9 +181,16 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         unread: c.unread_count ?? 0,
         lastAtISO: effectiveAt,
         tags: Array.isArray(c.tags) ? c.tags : [],
-        assignee: c.assignee_id ? assigneeMap.get(c.assignee_id) ?? "Teammate" : "Unassigned",
+        assignee: c.assignee_id ? (assigneeMap.get(c.assignee_id) ?? "Teammate") : "Unassigned",
         integrationId: c.integration_id,
         externalThreadId: c.external_thread_id,
+        selectedAgent: c.selected_agent_name
+          ? { id: c.selected_agent_id ?? null, name: c.selected_agent_name }
+          : null,
+        selectedChatAgent:
+          c.selected_chat_agent_key && c.selected_chat_agent_name
+            ? { key: c.selected_chat_agent_key, name: c.selected_chat_agent_name }
+            : null,
         contact: {
           id: contact.id ?? "",
           name,

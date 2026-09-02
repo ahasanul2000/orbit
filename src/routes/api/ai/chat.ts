@@ -55,27 +55,32 @@ async function trackUsage(
   }
 }
 
+import { aiChat } from "@/lib/ai-provider.server";
+import { ollamaEmbed } from "@/lib/ollama.server";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function embedQuery(query: string): Promise<number[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY ?? process.env.LOVABLE_API_KEY;
-  if (!apiKey) return null;
-  try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/embeddings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ model: "text-embedding-004", input: query.slice(0, 4000) }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: { embedding: number[] }[] };
-    return json.data?.[0]?.embedding ?? null;
-  } catch {
-    return null;
+  const maxRetries = 3;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const embeds = await ollamaEmbed(query.slice(0, 4000));
+      return embeds[0] || null;
+    } catch (err) {
+      console.warn(`[chat] Ollama query embedding attempt ${attempt}/${maxRetries} failed:`, err);
+      if (attempt < maxRetries) {
+        await sleep(attempt * 1500);
+      }
+    }
   }
+  return null;
 }
 
-async function retrieveContext(token: string, agentId: string, query: string): Promise<string | null> {
+async function retrieveContext(
+  token: string,
+  agentId: string,
+  query: string,
+): Promise<string | null> {
   const vec = await embedQuery(query);
   if (!vec) return null;
   try {
@@ -178,24 +183,14 @@ async function executeTool(
 }
 
 async function callGateway(
-  apiKey: string,
   model: string,
   temperature: number,
   messages: ChatMsg[],
   tools: ReturnType<typeof getToolDefs>,
   stream: boolean,
 ) {
-  // Normalize model name: strip any "openai/" or "google/" prefix if present
-  let openaiModel = model;
-  if (model.startsWith("openai/")) openaiModel = model.slice(7);
-  if (model.startsWith("google/")) openaiModel = model.slice(7);
-  
-  // Map experimental/future UI models to valid Gemini API models
-  if (openaiModel.includes("gemini-2.5-pro")) openaiModel = "gemini-1.5-pro";
-  if (openaiModel.includes("gemini-2.5-flash")) openaiModel = "gemini-1.5-flash";
-  
   const body: Record<string, unknown> = {
-    model: openaiModel,
+    model,
     temperature,
     messages,
     stream,
@@ -204,21 +199,10 @@ async function callGateway(
     body.tools = tools.map((t) => t.openai);
     body.tool_choice = "auto";
   }
-  if (stream) body.stream_options = { include_usage: true };
-  return fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
+  return aiChat(body);
 }
 
 async function handle(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY ?? process.env.LOVABLE_API_KEY;
-  if (!apiKey) return new Response("Missing OPENAI_API_KEY", { status: 500 });
-
   let body: {
     model?: string;
     temperature?: number;
@@ -276,7 +260,7 @@ async function handle(request: Request) {
 
   // Path A: no tools → stream directly (original behaviour)
   if (!hasTools) {
-    const upstream = await callGateway(apiKey, model, temperature, messages, [], true);
+    const upstream = await callGateway(model, temperature, messages, [], true);
     if (!upstream.ok || !upstream.body) {
       const text = await upstream.text().catch(() => "");
       return new Response(text || "Upstream error", { status: upstream.status });
@@ -290,7 +274,8 @@ async function handle(request: Request) {
       async pull(controller) {
         const { value, done } = await reader.read();
         if (done) {
-          if (canTrack) await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
+          if (canTrack)
+            await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
           controller.close();
           return;
         }
@@ -302,7 +287,8 @@ async function handle(request: Request) {
           if (!line.startsWith("data:")) continue;
           const payload = line.slice(5).trim();
           if (payload === "[DONE]") {
-            if (canTrack) await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
+            if (canTrack)
+              await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
             controller.close();
             return;
           }
@@ -313,7 +299,8 @@ async function handle(request: Request) {
             const usage = json?.usage;
             if (usage) {
               promptTokens = Number(usage.prompt_tokens ?? promptTokens) || promptTokens;
-              completionTokens = Number(usage.completion_tokens ?? completionTokens) || completionTokens;
+              completionTokens =
+                Number(usage.completion_tokens ?? completionTokens) || completionTokens;
             }
           } catch {
             /* ignore partial */
@@ -342,7 +329,7 @@ async function handle(request: Request) {
       try {
         const convo: ChatMsg[] = [...messages];
         for (let step = 0; step < 5; step++) {
-          const res = await callGateway(apiKey, model, temperature, convo, enabledTools, false);
+          const res = await callGateway(model, temperature, convo, enabledTools, false);
           if (!res.ok) {
             const text = await res.text().catch(() => "");
             controller.enqueue(encoder.encode(`\n⚠️ Upstream error: ${text || res.status}`));

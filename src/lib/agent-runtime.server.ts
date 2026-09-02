@@ -2,6 +2,12 @@
 // Used by inbound webhook auto-reply. Not imported by client code.
 
 import { AGENT_TOOLS, getToolDefs, type AgentToolDef } from "@/lib/agent-tools";
+import {
+  aiChat,
+  AiModelUnavailableError,
+  MODEL_NOT_AVAILABLE_MESSAGE,
+  resolveAiModel,
+} from "@/lib/ai-provider.server";
 
 type Msg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -28,7 +34,10 @@ type ExecuteCtx = {
   // supabase admin client (already imported by caller) — passed in to avoid re-import
   supabase: {
     from: (table: string) => any;
-    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+    rpc: (
+      name: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: unknown }>;
   };
   onEscalate: (reason: string) => void;
 };
@@ -82,11 +91,19 @@ async function executeTool(
     if (name === "escalate_to_human") {
       const reason = String(args.reason ?? "user requested human");
       ctx.onEscalate(reason);
-      return JSON.stringify({ ok: true, message: "Handoff triggered. Stop replying and let a human take over." });
+      return JSON.stringify({
+        ok: true,
+        message: "Handoff triggered. Stop replying and let a human take over.",
+      });
     }
     if (name === "search_knowledge") {
       if (!ctx.agentId) return JSON.stringify({ error: "no agent" });
-      const passages = await retrieveKnowledge(ctx.supabase, ctx.agentId, String(args.query ?? ""), apiKey);
+      const passages = await retrieveKnowledge(
+        ctx.supabase,
+        ctx.agentId,
+        String(args.query ?? ""),
+        apiKey,
+      );
       return JSON.stringify({ result: passages ?? "No matching passages." });
     }
     if (name === "list_contacts") {
@@ -103,7 +120,9 @@ async function executeTool(
       return JSON.stringify({ contacts: data ?? [] });
     }
     if (name === "create_task") {
-      const priority = (["low", "medium", "high", "urgent"] as const).includes(args.priority as never)
+      const priority = (["low", "medium", "high", "urgent"] as const).includes(
+        args.priority as never,
+      )
         ? (args.priority as string)
         : "medium";
       const { data, error } = await ctx.supabase
@@ -143,51 +162,7 @@ async function executeTool(
   }
 }
 
-async function callGeminiDirect(
-  apiKey: string,
-  systemPrompt: string,
-  userText: string,
-  history: Array<{ role: "user" | "assistant"; content: string }> = []
-): Promise<string | null> {
-  try {
-    const contents = [
-      ...history.map((h) => ({
-        role: h.role === "assistant" ? "model" : "user",
-        parts: [{ text: h.content }],
-      })),
-      { role: "user", parts: [{ text: userText }] },
-    ];
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-        }),
-      }
-    );
-    if (!res.ok) {
-      console.error("Gemini direct API error:", res.status, await res.text());
-      return null;
-    }
-    const json = (await res.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-    return json.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
-  } catch (err) {
-    console.error("Gemini direct fetch exception:", err);
-    return null;
-  }
-}
-
 export async function runAgentTurn(params: {
-
   model: string;
   temperature: number;
   systemPrompt: string;
@@ -198,34 +173,8 @@ export async function runAgentTurn(params: {
   agentId: string;
   supabase: ExecuteCtx["supabase"];
 }): Promise<AgentRunResult> {
-  let apiKey =
-    process.env.OPENAI_API_KEY ||
-    process.env.GEMINI_API_KEY ||
-    process.env.OPENROUTER_API_KEY ||
-    process.env.LOVABLE_API_KEY;
-
-  if (!apiKey || apiKey.startsWith("AQ.")) {
-    try {
-      const { data: dbSettings } = await params.supabase
-        .from("platform_settings")
-        .select("key, value")
-        .in("key", ["ai_api_key", "openai_api_key", "gemini_api_key", "lovable_api_key"]);
-      const map = new Map((dbSettings ?? []).map((r: any) => [r.key, (r.value as any)?.value]));
-      const dbKey =
-        map.get("ai_api_key") ||
-        map.get("openai_api_key") ||
-        map.get("gemini_api_key") ||
-        map.get("lovable_api_key");
-      if (dbKey && typeof dbKey === "string" && dbKey.trim()) {
-        apiKey = dbKey.trim();
-      }
-    } catch {
-      /* ignore DB lookup error */
-    }
-  }
-
-  if (!apiKey) return { content: "", escalate: false, escalate_reason: null, toolsUsed: [] };
-
+  const resolvedModel = resolveAiModel(params.model);
+  const apiKey = resolvedModel.apiKey ?? "";
 
   const enabledTools: AgentToolDef[] = getToolDefs(params.toolIds);
   const toolsUsed: string[] = [];
@@ -250,24 +199,17 @@ export async function runAgentTurn(params: {
 
   // Implicit RAG when no search_knowledge tool is enabled
   if (!params.toolIds.includes("search_knowledge")) {
-    const passages = await retrieveKnowledge(params.supabase, params.agentId, params.userText, apiKey);
+    const passages = await retrieveKnowledge(
+      params.supabase,
+      params.agentId,
+      params.userText,
+      apiKey || "",
+    );
     if (passages) {
       convo.unshift({
         role: "system",
         content: `Relevant knowledge base passages:\n\n${passages}`,
       });
-    }
-  }
-
-  if (apiKey.startsWith("AQ.")) {
-    const geminiReply = await callGeminiDirect(apiKey, params.systemPrompt, params.userText, params.history);
-    if (geminiReply) {
-      return {
-        content: geminiReply,
-        escalate,
-        escalate_reason: escalateReason,
-        toolsUsed,
-      };
     }
   }
 
@@ -282,30 +224,19 @@ export async function runAgentTurn(params: {
       body.tool_choice = "auto";
     }
 
-    const isDirectOpenAi = apiKey.startsWith("sk-");
-    const endpoint = isDirectOpenAi
-      ? "https://api.openai.com/v1/chat/completions"
-      : "https://ai.gateway.lovable.dev/v1/chat/completions";
-
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    if (isDirectOpenAi) {
-      headers["Authorization"] = `Bearer ${apiKey}`;
-      body.model = "gpt-4o-mini"; // Use gpt-4o-mini for direct OpenAI calls
-    } else {
-      headers["Lovable-API-Key"] = apiKey;
-      headers["X-Lovable-AIG-SDK"] = "fetch";
+    const res = await aiChat(body);
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => "")).trim();
+      if (res.status === 503 && detail === MODEL_NOT_AVAILABLE_MESSAGE) {
+        throw new AiModelUnavailableError();
+      }
+      console.error("[agent runtime] provider request failed", {
+        model: params.model,
+        status: res.status,
+        detail: detail.slice(0, 500),
+      });
+      throw new Error(`AI provider request failed (${res.status})`);
     }
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) break;
-
-
 
     const json = (await res.json()) as {
       choices?: Array<{
@@ -333,7 +264,7 @@ export async function runAgentTurn(params: {
         } catch {
           /* ignore */
         }
-        const result = await executeTool(call.function.name, parsed, ctx, apiKey);
+        const result = await executeTool(call.function.name, parsed, ctx, apiKey ?? "");
         convo.push({
           role: "tool",
           tool_call_id: call.id,
@@ -352,7 +283,7 @@ export async function runAgentTurn(params: {
     };
   }
 
-  return { content: "", escalate, escalate_reason: escalateReason, toolsUsed };
+  throw new Error("AI provider returned no reply");
 }
 
 export function isWithinBusinessHours(bh: unknown): boolean {

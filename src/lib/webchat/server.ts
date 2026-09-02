@@ -13,6 +13,15 @@ import {
   type WebChatConfig,
   WEBCHAT_PROVIDER,
 } from "@/lib/webchat/config";
+import {
+  composeWebChatSystemPrompt,
+  isWebChatChatAgentKey,
+  resolveWebChatChatAgentSelection,
+  WEBCHAT_CHAT_AGENT_KEYS,
+  type WebChatChatAgentKey,
+  type WebChatChatAgentOption,
+} from "@/lib/webchat/agent-selection";
+import { AiModelUnavailableError, MODEL_NOT_AVAILABLE_MESSAGE } from "@/lib/ai-provider.server";
 
 const visitorIdSchema = z.string().uuid();
 const startSchema = z.object({
@@ -25,9 +34,16 @@ const messageSchema = z.object({
   visitorId: visitorIdSchema,
   token: z.string().min(32).max(200),
   message: z.string().trim().min(1).max(2000),
+  clientMessageId: z.string().uuid().optional(),
+  selectedChatAgentKey: z.enum(WEBCHAT_CHAT_AGENT_KEYS).nullable().optional(),
   pageUrl: z.string().url().max(2048).optional(),
 });
-const postSchema = z.discriminatedUnion("action", [startSchema, messageSchema]);
+const endSchema = z.object({
+  action: z.literal("end"),
+  visitorId: visitorIdSchema,
+  token: z.string().min(32).max(200),
+});
+const postSchema = z.discriminatedUnion("action", [startSchema, messageSchema, endSchema]);
 
 type Integration = {
   id: string;
@@ -43,12 +59,30 @@ type WebChatMessage = {
   body: string;
   created_at: string;
   is_ai: boolean;
+  clientMessageId: string | null;
+};
+
+type WebChatDeployment = {
+  agent_id: string;
+  business_hours: unknown;
+  handoff_keywords: string[];
+  handoff_message: string;
+  out_of_hours_message: string;
+};
+
+type WebChatChatAgentProfile = {
+  agent_key: WebChatChatAgentKey;
+  instructions: string;
 };
 
 function json(body: unknown, status = 200, headers?: HeadersInit) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...headers,
+    },
   });
 }
 
@@ -102,12 +136,87 @@ function publicConfig(config: WebChatConfig) {
   };
 }
 
+const CHAT_AGENT_DEFINITIONS: Record<WebChatChatAgentKey, Omit<WebChatChatAgentOption, "key">> = {
+  support: {
+    name: "Support Agent",
+    description: "Product help, setup guidance, and troubleshooting.",
+  },
+  customer: {
+    name: "Customer Agent",
+    description: "General questions, service guidance, and customer care.",
+  },
+  billing: {
+    name: "Billing Agent",
+    description: "Plans, invoices, payments, refunds, and billing policies.",
+  },
+};
+
+async function loadWebChatAgents(integration: Integration): Promise<{
+  chatAgents: WebChatChatAgentOption[];
+  profiles: Map<WebChatChatAgentKey, WebChatChatAgentProfile>;
+  deployment: WebChatDeployment | null;
+  parentAgent: { id: string; name: string } | null;
+}> {
+  const { data: deployment, error: deploymentError } = await supabaseAdmin
+    .from("agent_deployments")
+    .select("agent_id, business_hours, handoff_keywords, handoff_message, out_of_hours_message")
+    .eq("integration_id", integration.id)
+    .eq("workspace_id", integration.workspace_id)
+    .eq("is_enabled", true)
+    .maybeSingle();
+  if (deploymentError) throw new Error(deploymentError.message);
+  if (!deployment) {
+    return { chatAgents: [], profiles: new Map(), deployment: null, parentAgent: null };
+  }
+
+  const [{ data: parentAgent }, { data: rows, error: profilesError }] = await Promise.all([
+    supabaseAdmin
+      .from("ai_agents")
+      .select("id, name")
+      .eq("id", deployment.agent_id)
+      .eq("workspace_id", integration.workspace_id)
+      .eq("is_active", true)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("webchat_chat_agents")
+      .select("agent_key, instructions")
+      .eq("integration_id", integration.id)
+      .eq("workspace_id", integration.workspace_id)
+      .eq("agent_id", deployment.agent_id)
+      .eq("is_enabled", true),
+  ]);
+  if (profilesError) throw new Error(profilesError.message);
+  if (!parentAgent) {
+    return { chatAgents: [], profiles: new Map(), deployment: null, parentAgent: null };
+  }
+
+  const profiles = new Map<WebChatChatAgentKey, WebChatChatAgentProfile>();
+  for (const row of rows ?? []) {
+    if (!isWebChatChatAgentKey(row.agent_key)) continue;
+    profiles.set(row.agent_key, {
+      agent_key: row.agent_key,
+      instructions: row.instructions,
+    });
+  }
+
+  return {
+    chatAgents: WEBCHAT_CHAT_AGENT_KEYS.filter((key) => profiles.has(key)).map((key) => ({
+      key,
+      ...CHAT_AGENT_DEFINITIONS[key],
+    })),
+    profiles,
+    deployment,
+    parentAgent,
+  };
+}
+
 function messageDto(row: {
   id: string;
   direction: "inbound" | "outbound";
   body: string;
   created_at: string;
   is_ai: boolean;
+  external_message_id?: string | null;
 }): WebChatMessage {
   return {
     id: row.id,
@@ -115,13 +224,18 @@ function messageDto(row: {
     body: String(row.body ?? ""),
     created_at: row.created_at,
     is_ai: !!row.is_ai,
+    clientMessageId: row.external_message_id?.startsWith("webchat:")
+      ? row.external_message_id.slice("webchat:".length)
+      : null,
   };
 }
 
 async function findConversation(integration: Integration, visitorId: string) {
   const { data } = await supabaseAdmin
     .from("conversations")
-    .select("id, contact_id, unread_count, status")
+    .select(
+      "id, contact_id, unread_count, status, ai_reply_enabled, closed_at, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name",
+    )
     .eq("workspace_id", integration.workspace_id)
     .eq("integration_id", integration.id)
     .eq("channel", "webchat")
@@ -132,7 +246,13 @@ async function findConversation(integration: Integration, visitorId: string) {
   return data;
 }
 
-async function ensureConversation(integration: Integration, visitorId: string, pageUrl?: string) {
+async function ensureConversation(
+  integration: Integration,
+  visitorId: string,
+  parentAgent: { id: string; name: string } | null,
+  selectedChatAgent: WebChatChatAgentOption | null,
+  pageUrl?: string,
+) {
   const existingConversation = await findConversation(integration, visitorId);
   if (existingConversation) return existingConversation;
 
@@ -172,11 +292,19 @@ async function ensureConversation(integration: Integration, visitorId: string, p
       channel: "webchat",
       external_thread_id: visitorId,
       subject: "Website chat",
-      tags: ["webchat"],
+      tags: selectedChatAgent ? ["webchat", `chat_agent:${selectedChatAgent.key}`] : ["webchat"],
       status: "open",
+      ai_reply_enabled: true,
+      closed_at: null,
       unread_count: 0,
+      selected_agent_id: parentAgent?.id ?? null,
+      selected_agent_name: parentAgent?.name ?? null,
+      selected_chat_agent_key: selectedChatAgent?.key ?? null,
+      selected_chat_agent_name: selectedChatAgent?.name ?? null,
     })
-    .select("id, contact_id, unread_count, status")
+    .select(
+      "id, contact_id, unread_count, status, ai_reply_enabled, closed_at, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name",
+    )
     .single();
   if (error) throw new Error(error.message);
   return conversation;
@@ -185,12 +313,35 @@ async function ensureConversation(integration: Integration, visitorId: string, p
 async function conversationMessages(conversationId: string): Promise<WebChatMessage[]> {
   const { data, error } = await supabaseAdmin
     .from("messages")
-    .select("id, direction, body, created_at, is_ai")
+    .select("id, direction, body, created_at, is_ai, external_message_id")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true })
     .limit(100);
   if (error) throw new Error(error.message);
   return (data ?? []).map(messageDto);
+}
+
+function webChatExternalMessageId(clientMessageId: string) {
+  return `webchat:${clientMessageId}`;
+}
+
+async function findInboundByClientMessageId(
+  conversationId: string,
+  clientMessageId: string,
+): Promise<WebChatMessage | null> {
+  const { data, error } = await supabaseAdmin
+    .from("messages")
+    .select("id, direction, body, created_at, is_ai, external_message_id")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "inbound")
+    .eq("external_message_id", webChatExternalMessageId(clientMessageId))
+    .maybeSingle();
+  throwIfError(error);
+  return data ? messageDto(data) : null;
+}
+
+function throwIfError(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
 }
 
 async function insertOutbound(
@@ -199,6 +350,26 @@ async function insertOutbound(
   body: string,
   isAi: boolean,
 ) {
+  if (isAi) {
+    const { data: replyId, error: replyError } = await supabaseAdmin.rpc(
+      "insert_webchat_ai_reply_if_enabled",
+      {
+        _workspace_id: integration.workspace_id,
+        _conversation_id: conversationId,
+        _body: body,
+      },
+    );
+    if (replyError) throw new Error(replyError.message);
+    if (!replyId) return null;
+    const { data, error } = await supabaseAdmin
+      .from("messages")
+      .select("id, direction, body, created_at, is_ai")
+      .eq("id", replyId)
+      .single();
+    if (error) throw new Error(error.message);
+    return messageDto(data);
+  }
+
   const { data, error } = await supabaseAdmin
     .from("messages")
     .insert({
@@ -263,15 +434,20 @@ async function autoReply(
   config: WebChatConfig,
   conversationId: string,
   userText: string,
+  deployment: WebChatDeployment | null,
+  chatAgentKey: WebChatChatAgentKey | null,
+  chatAgentProfile: WebChatChatAgentProfile | null,
 ): Promise<WebChatMessage | null> {
-  const { data: deployment } = await supabaseAdmin
-    .from("agent_deployments")
-    .select("*")
-    .eq("integration_id", integration.id)
-    .eq("is_enabled", true)
-    .maybeSingle();
-
-  if (!deployment) {
+  if (!deployment || !chatAgentKey || !chatAgentProfile) {
+    if (chatAgentKey) {
+      return handoff(
+        integration,
+        conversationId,
+        userText,
+        config.offline_message,
+        "selected_agent_unavailable",
+      );
+    }
     const { count } = await supabaseAdmin
       .from("messages")
       .select("id", { count: "exact", head: true })
@@ -300,8 +476,17 @@ async function autoReply(
     .from("ai_agents")
     .select("id, model, temperature, system_prompt, tools, is_active")
     .eq("id", deployment.agent_id)
+    .eq("workspace_id", integration.workspace_id)
     .maybeSingle();
-  if (!agent?.is_active) return null;
+  if (!agent?.is_active) {
+    return handoff(
+      integration,
+      conversationId,
+      userText,
+      config.offline_message,
+      "selected_agent_inactive",
+    );
+  }
 
   const { data: recent } = await supabaseAdmin
     .from("messages")
@@ -332,7 +517,11 @@ async function autoReply(
   const result = await runAgentTurn({
     model: agent.model,
     temperature: Number(agent.temperature),
-    systemPrompt: agent.system_prompt,
+    systemPrompt: composeWebChatSystemPrompt(
+      agent.system_prompt,
+      chatAgentKey,
+      chatAgentProfile.instructions,
+    ),
     userText,
     history,
     toolIds,
@@ -377,7 +566,12 @@ export async function handleWebChatGet(siteKey: string, request: Request) {
   const visitorId = url.searchParams.get("visitorId");
   const token = url.searchParams.get("token");
   if (!visitorId && !token) {
-    return json({ config: publicConfig(auth.config) }, 200, corsHeaders(auth.origin));
+    const agentState = await loadWebChatAgents(auth.integration);
+    return json(
+      { config: publicConfig(auth.config), chatAgents: agentState.chatAgents },
+      200,
+      corsHeaders(auth.origin),
+    );
   }
   if (!visitorId || !token || !visitorIdSchema.safeParse(visitorId).success) {
     return json({ error: "Invalid session" }, 401, corsHeaders(auth.origin));
@@ -387,7 +581,23 @@ export async function handleWebChatGet(siteKey: string, request: Request) {
   }
   const conversation = await findConversation(auth.integration, visitorId);
   const messages = conversation ? await conversationMessages(conversation.id) : [];
-  return json({ messages }, 200, corsHeaders(auth.origin));
+  const agentState = await loadWebChatAgents(auth.integration);
+  return json(
+    {
+      messages,
+      conversationExists: !!conversation,
+      conversationClosed:
+        !!conversation &&
+        (conversation.status === "resolved" ||
+          conversation.ai_reply_enabled === false ||
+          !!conversation.closed_at),
+      chatAgents: agentState.chatAgents,
+      selectedChatAgentKey: conversation?.selected_chat_agent_key ?? null,
+      selectedChatAgentName: conversation?.selected_chat_agent_name ?? null,
+    },
+    200,
+    corsHeaders(auth.origin),
+  );
 }
 
 export async function handleWebChatPost(siteKey: string, request: Request) {
@@ -409,11 +619,21 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     // conversation are created only after the visitor sends their first message.
     const conversation = await findConversation(auth.integration, input.visitorId);
     const messages = conversation ? await conversationMessages(conversation.id) : [];
+    const agentState = await loadWebChatAgents(auth.integration);
     return json(
       {
         token: sessionToken(auth.integration, input.visitorId),
         config: publicConfig(auth.config),
         messages,
+        conversationExists: !!conversation,
+        conversationClosed:
+          !!conversation &&
+          (conversation.status === "resolved" ||
+            conversation.ai_reply_enabled === false ||
+            !!conversation.closed_at),
+        chatAgents: agentState.chatAgents,
+        selectedChatAgentKey: conversation?.selected_chat_agent_key ?? null,
+        selectedChatAgentName: conversation?.selected_chat_agent_name ?? null,
       },
       200,
       corsHeaders(auth.origin),
@@ -423,15 +643,116 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   if (!validSessionToken(auth.integration, input.visitorId, input.token)) {
     return json({ error: "Invalid session" }, 401, corsHeaders(auth.origin));
   }
-  const conversation = await ensureConversation(auth.integration, input.visitorId, input.pageUrl);
+  const existingConversation = await findConversation(auth.integration, input.visitorId);
+
+  if (input.action === "end") {
+    if (existingConversation) {
+      const { error } = await supabaseAdmin
+        .from("conversations")
+        .update({
+          status: "resolved",
+          ai_reply_enabled: false,
+          closed_at: new Date().toISOString(),
+        })
+        .eq("id", existingConversation.id)
+        .eq("workspace_id", auth.integration.workspace_id);
+      if (error) {
+        return json({ error: "Chat could not be ended" }, 500, corsHeaders(auth.origin));
+      }
+    }
+    return json({ ended: true }, 200, corsHeaders(auth.origin));
+  }
+
+  if (
+    existingConversation &&
+    (existingConversation.status === "resolved" ||
+      existingConversation.ai_reply_enabled === false ||
+      !!existingConversation.closed_at)
+  ) {
+    return json(
+      { error: "This chat has ended. Start a new chat to continue." },
+      409,
+      corsHeaders(auth.origin),
+    );
+  }
+  const agentState = await loadWebChatAgents(auth.integration);
+  let selectedChatAgentKey: WebChatChatAgentKey | null;
+  try {
+    selectedChatAgentKey = resolveWebChatChatAgentSelection({
+      availableAgentKeys: agentState.chatAgents.map((agent) => agent.key),
+      requestedAgentKey: input.selectedChatAgentKey,
+      conversationExists: !!existingConversation,
+      lockedAgentKey: isWebChatChatAgentKey(existingConversation?.selected_chat_agent_key)
+        ? existingConversation.selected_chat_agent_key
+        : null,
+    });
+  } catch (error) {
+    return json(
+      { error: error instanceof Error ? error.message : "Invalid Chat Agent selection" },
+      existingConversation ? 409 : 400,
+      corsHeaders(auth.origin),
+    );
+  }
+  const selectedChatAgent =
+    agentState.chatAgents.find((agent) => agent.key === selectedChatAgentKey) ?? null;
+  const conversation = await ensureConversation(
+    auth.integration,
+    input.visitorId,
+    agentState.parentAgent,
+    selectedChatAgent,
+    input.pageUrl,
+  );
+  const effectiveChatAgentKey = isWebChatChatAgentKey(conversation.selected_chat_agent_key)
+    ? conversation.selected_chat_agent_key
+    : selectedChatAgentKey;
+  const effectiveDeployment =
+    conversation.selected_agent_id === agentState.deployment?.agent_id
+      ? agentState.deployment
+      : null;
+  const selectedProfile = effectiveChatAgentKey
+    ? (agentState.profiles.get(effectiveChatAgentKey) ?? null)
+    : null;
+  const selectedChatAgentName =
+    conversation.selected_chat_agent_name ?? selectedChatAgent?.name ?? null;
+  const duplicateResponse = (message: WebChatMessage) =>
+    json(
+      {
+        message,
+        reply: null,
+        duplicate: true,
+        conversationExists: true,
+        conversationClosed: false,
+        selectedChatAgentKey: effectiveChatAgentKey,
+        selectedChatAgentName,
+      },
+      200,
+      corsHeaders(auth.origin),
+    );
+  if (input.clientMessageId) {
+    const existingInbound = await findInboundByClientMessageId(
+      conversation.id,
+      input.clientMessageId,
+    );
+    if (existingInbound) return duplicateResponse(existingInbound);
+  }
   const { data: latestInbound } = await supabaseAdmin
     .from("messages")
-    .select("created_at")
+    .select("created_at, external_message_id")
     .eq("conversation_id", conversation.id)
     .eq("direction", "inbound")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (
+    input.clientMessageId &&
+    latestInbound?.external_message_id === webChatExternalMessageId(input.clientMessageId)
+  ) {
+    const existingInbound = await findInboundByClientMessageId(
+      conversation.id,
+      input.clientMessageId,
+    );
+    if (existingInbound) return duplicateResponse(existingInbound);
+  }
   if (latestInbound && Date.now() - Date.parse(latestInbound.created_at) < 900) {
     return json({ error: "Please wait a moment" }, 429, corsHeaders(auth.origin));
   }
@@ -444,12 +765,22 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
       conversation_id: conversation.id,
       direction: "inbound",
       body: input.message,
+      external_message_id: input.clientMessageId
+        ? webChatExternalMessageId(input.clientMessageId)
+        : null,
       delivery_status: "delivered",
       is_ai: false,
     })
-    .select("id, direction, body, created_at, is_ai")
+    .select("id, direction, body, created_at, is_ai, external_message_id")
     .single();
   if (inboundError) {
+    if (inboundError.code === "23505" && input.clientMessageId) {
+      const existingInbound = await findInboundByClientMessageId(
+        conversation.id,
+        input.clientMessageId,
+      );
+      if (existingInbound) return duplicateResponse(existingInbound);
+    }
     return json({ error: "Message could not be sent" }, 500, corsHeaders(auth.origin));
   }
   await supabaseAdmin
@@ -474,6 +805,11 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
         message_text: input.message,
         external_thread_id: input.visitorId,
         page_url: input.pageUrl ?? null,
+        selected_agent_id: conversation.selected_agent_id,
+        selected_agent_name: conversation.selected_agent_name,
+        selected_chat_agent_key: effectiveChatAgentKey,
+        selected_chat_agent_name:
+          conversation.selected_chat_agent_name ?? selectedChatAgent?.name ?? null,
       },
     });
   } catch (error) {
@@ -482,9 +818,49 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
 
   let reply: WebChatMessage | null = null;
   try {
-    reply = await autoReply(auth.integration, auth.config, conversation.id, input.message);
+    reply = await autoReply(
+      auth.integration,
+      auth.config,
+      conversation.id,
+      input.message,
+      effectiveDeployment,
+      effectiveChatAgentKey,
+      selectedProfile,
+    );
   } catch (error) {
     console.error("[webchat auto-reply] failed", error);
+    try {
+      reply = await insertOutbound(
+        auth.integration,
+        conversation.id,
+        error instanceof AiModelUnavailableError
+          ? MODEL_NOT_AVAILABLE_MESSAGE
+          : auth.config.offline_message,
+        true,
+      );
+    } catch (fallbackError) {
+      console.error("[webchat auto-reply fallback] failed", fallbackError);
+    }
   }
-  return json({ message: messageDto(inbound), reply }, 200, corsHeaders(auth.origin));
+  const { data: finalConversationState } = await supabaseAdmin
+    .from("conversations")
+    .select("status, ai_reply_enabled, closed_at")
+    .eq("id", conversation.id)
+    .maybeSingle();
+  const conversationClosed =
+    finalConversationState?.status === "resolved" ||
+    finalConversationState?.ai_reply_enabled === false ||
+    !!finalConversationState?.closed_at;
+  return json(
+    {
+      message: messageDto(inbound),
+      reply,
+      conversationExists: true,
+      conversationClosed,
+      selectedChatAgentKey: effectiveChatAgentKey,
+      selectedChatAgentName: selectedChatAgentName,
+    },
+    200,
+    corsHeaders(auth.origin),
+  );
 }

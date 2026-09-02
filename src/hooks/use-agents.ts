@@ -3,13 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
 
-
-import {
-  createAgent,
-  deleteAgent,
-  listAgents,
-  updateAgent,
-} from "@/lib/agents.functions";
+import { createAgent, deleteAgent, listAgents, updateAgent } from "@/lib/agents.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 
 export type AgentInput = {
@@ -49,8 +43,7 @@ export function useUpdateAgent() {
   const qc = useQueryClient();
   const fn = useServerFn(updateAgent);
   return useMutation({
-    mutationFn: (payload: { id: string; agent: Partial<AgentInput> }) =>
-      fn({ data: payload }),
+    mutationFn: (payload: { id: string; agent: Partial<AgentInput> }) => fn({ data: payload }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents", workspaceId] }),
   });
 }
@@ -66,13 +59,20 @@ export function useDeleteAgent() {
 }
 
 export const AGENT_MODELS = [
+  { value: "ollama/qwen2.5:3b", label: "Ollama / Qwen 2.5 (3B) — Free Local VPS" },
+  { value: "ollama/llama3.2", label: "Ollama / Llama 3.2 — Free Local VPS" },
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro — highest quality" },
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash — balanced" },
-  { value: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite — fastest" },
+  { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite — fastest" },
+  { value: "qwen/qwen-plus", label: "Qwen Plus — cloud" },
   { value: "openai/gpt-5", label: "GPT-5 — most capable" },
   { value: "openai/gpt-5-mini", label: "GPT-5 Mini — fast & cheap" },
   { value: "openai/gpt-5-nano", label: "GPT-5 Nano — cheapest" },
 ];
+
+export function normalizeAgentModel(model: string) {
+  return model === "google/gemini-2.5-flash-lite" ? "google/gemini-3.5-flash-lite" : model;
+}
 
 export const AGENT_TEMPLATES: Array<{
   key: string;
@@ -141,4 +141,3 @@ export async function streamChat(
     onDelta(decoder.decode(value, { stream: true }));
   }
 }
-

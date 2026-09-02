@@ -80,6 +80,8 @@ type ConvState = {
   lastAt: Date;
   tags: string[];
   assignee: string;
+  selectedAgent: InboxConversationDTO["selectedAgent"];
+  selectedChatAgent: InboxConversationDTO["selectedChatAgent"];
   starred: boolean;
   pinned: boolean;
   contact: InboxConversationDTO["contact"];
@@ -102,7 +104,15 @@ type DemoConversation = ConvState;
 type ThreadMap = Record<string, DemoMessage[]>;
 
 const STATUS_OPTIONS = ["all", "open", "pending", "resolved"] as const;
-const CHANNEL_OPTIONS = ["all", "whatsapp", "messenger", "instagram", "tiktok", "email", "webchat"] as const;
+const CHANNEL_OPTIONS = [
+  "all",
+  "whatsapp",
+  "messenger",
+  "instagram",
+  "tiktok",
+  "email",
+  "webchat",
+] as const;
 
 function toConvState(c: InboxConversationDTO): ConvState {
   return {
@@ -114,6 +124,8 @@ function toConvState(c: InboxConversationDTO): ConvState {
     lastAt: new Date(c.lastAtISO),
     tags: c.tags,
     assignee: c.assignee,
+    selectedAgent: c.selectedAgent,
+    selectedChatAgent: c.selectedChatAgent,
     starred: false,
     pinned: false,
     contact: c.contact,
@@ -156,12 +168,22 @@ function EmptyInbox({ onSync, isSyncing }: { onSync: () => void; isSyncing: bool
         </div>
         <h2 className="text-lg font-semibold">No conversations yet</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Connect WhatsApp, Messenger or Instagram in Settings → Integrations, then
-          message your connected page/number. Incoming messages appear here in real time.
+          Connect WhatsApp, Messenger or Instagram in Settings → Integrations, then message your
+          connected page/number. Incoming messages appear here in real time.
         </p>
         <div className="mt-4 flex justify-center gap-2">
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={onSync} disabled={isSyncing}>
-            {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5"
+            onClick={onSync}
+            disabled={isSyncing}
+          >
+            {isSyncing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
             Sync messages
           </Button>
           <Link to="/settings">
@@ -220,20 +242,30 @@ function InboxPage() {
     onSuccess: (result) => {
       recordSyncResult(result, "manual");
       if (result.insertedMessages > 0) {
-        toast.success(`${result.insertedMessages} message${result.insertedMessages === 1 ? "" : "s"} synced`);
+        toast.success(
+          `${result.insertedMessages} message${result.insertedMessages === 1 ? "" : "s"} synced`,
+        );
       } else if (result.checkedProviders === 0) {
         toast.error("No Messenger or Instagram channel is connected yet.");
       } else {
         const failed = result.providers.find((provider) => !provider.ok);
         toast(failed ? "Sync could not read Meta inbox" : "No new messages found", {
-          description: failed?.error ?? "If you just sent a message, confirm it was sent to the connected Page.",
+          description:
+            failed?.error ??
+            "If you just sent a message, confirm it was sent to the connected Page.",
         });
       }
       qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
       qc.invalidateQueries({ queryKey: ["conversations"] });
     },
     onError: (error: Error) => {
-      setSyncStatus({ at: new Date(), ok: false, inserted: 0, error: error.message, source: "manual" });
+      setSyncStatus({
+        at: new Date(),
+        ok: false,
+        inserted: 0,
+        error: error.message,
+        source: "manual",
+      });
       toast.error(error.message);
     },
   });
@@ -244,7 +276,6 @@ function InboxPage() {
     qc.invalidateQueries({ queryKey: ["conversations"] });
     syncMutation.mutate();
   }
-
 
   useEffect(() => {
     if (!data) return;
@@ -267,10 +298,9 @@ function InboxPage() {
     }
     setConversations(convs);
     setThreads(map);
-    setActiveId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : convs[0]?.id ?? ""));
+    setActiveId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : (convs[0]?.id ?? "")));
     setHydrated(true);
   }, [data]);
-
 
   useEffect(() => {
     if (!workspaceId || autoSynced || isLoading || !hydrated || conversations.length > 0) return;
@@ -278,7 +308,6 @@ function InboxPage() {
     syncMutation.mutate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, autoSynced, isLoading, hydrated, conversations.length]);
-
 
   useEffect(() => {
     if (!workspaceId || !hydrated) return;
@@ -310,7 +339,6 @@ function InboxPage() {
       }
     };
 
-
     const timer = window.setInterval(syncLatest, 8_000);
     return () => {
       cancelled = true;
@@ -332,7 +360,7 @@ function InboxPage() {
   const draftRef = useRef<HTMLTextAreaElement | null>(null);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
-  const messages = active ? threads[active.id] ?? [] : [];
+  const messages = active ? (threads[active.id] ?? []) : [];
 
   // ---- derived list ------------------------------------------------------
   const filtered = useMemo(() => {
@@ -368,9 +396,7 @@ function InboxPage() {
     if (!activeId || !workspaceId) return;
     const c = conversations.find((x) => x.id === activeId);
     if (!c || c.unread === 0) return;
-    setConversations((cs) =>
-      cs.map((x) => (x.id === activeId ? { ...x, unread: 0 } : x)),
-    );
+    setConversations((cs) => cs.map((x) => (x.id === activeId ? { ...x, unread: 0 } : x)));
     void updateFn({
       data: { workspaceId, conversationId: activeId, patch: { unread_count: 0 } },
     }).catch(() => {});
@@ -384,7 +410,8 @@ function InboxPage() {
       </div>
     );
   }
-  if (hydrated && conversations.length === 0) return <EmptyInbox onSync={runSync} isSyncing={syncMutation.isPending} />;
+  if (hydrated && conversations.length === 0)
+    return <EmptyInbox onSync={runSync} isSyncing={syncMutation.isPending} />;
   if (!activeId || !active) {
     return (
       <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center">
@@ -428,7 +455,12 @@ function InboxPage() {
         ...t,
         [active.id]: (t[active.id] ?? []).map((m) =>
           m.id === tempId
-            ? { ...m, id: res.id, at: new Date(res.createdAt), status: res.deliveryStatus === "failed" ? undefined : "sent" }
+            ? {
+                ...m,
+                id: res.id,
+                at: new Date(res.createdAt),
+                status: res.deliveryStatus === "failed" ? undefined : "sent",
+              }
             : m,
         ),
       }));
@@ -453,7 +485,10 @@ function InboxPage() {
   }
 
   function generateAiReply() {
-    toast("AI reply", { description: "Deploy an AI Agent on this channel from AI Agents → Deployments to auto-draft replies." });
+    toast("AI reply", {
+      description:
+        "Deploy an AI Agent on this channel from AI Agents → Deployments to auto-draft replies.",
+    });
   }
 
   function onDraftKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -474,7 +509,6 @@ function InboxPage() {
   function attachFile() {
     toast("Attachments", { description: "File attachments in outbound replies are coming soon." });
   }
-
 
   // ---- render ------------------------------------------------------------
   return (
@@ -513,15 +547,15 @@ function InboxPage() {
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onClick={() =>
-                      setConversations((cs) => cs.map((c) => ({ ...c, unread: 0 })))
-                    }
+                    onClick={() => setConversations((cs) => cs.map((c) => ({ ...c, unread: 0 })))}
                   >
                     <MailOpen className="mr-2 h-4 w-4" /> Mark all read
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() =>
-                      setConversations((cs) => cs.map((c) => ({ ...c, status: "resolved" as const })))
+                      setConversations((cs) =>
+                        cs.map((c) => ({ ...c, status: "resolved" as const })),
+                      )
                     }
                   >
                     <Check className="mr-2 h-4 w-4" /> Resolve all
@@ -573,7 +607,11 @@ function InboxPage() {
               </span>
             </span>
             <span className="shrink-0 text-[10px] opacity-70">
-              {syncStatus.source === "auto" ? "auto" : syncStatus.source === "manual" ? "manual" : ""}
+              {syncStatus.source === "auto"
+                ? "auto"
+                : syncStatus.source === "manual"
+                  ? "manual"
+                  : ""}
             </span>
           </button>
 
@@ -587,7 +625,11 @@ function InboxPage() {
             />
           </div>
 
-          <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)} className="mt-3">
+          <Tabs
+            value={statusFilter}
+            onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}
+            className="mt-3"
+          >
             <TabsList className="h-8 w-full">
               {STATUS_OPTIONS.map((s) => (
                 <TabsTrigger key={s} value={s} className="h-7 text-xs capitalize">
@@ -660,12 +702,21 @@ function InboxPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className={cn("truncate text-sm", c.unread > 0 ? "font-semibold" : "font-medium")}>
+                    <span
+                      className={cn(
+                        "truncate text-sm",
+                        c.unread > 0 ? "font-semibold" : "font-medium",
+                      )}
+                    >
                       {c.contact.name}
                     </span>
                     {c.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
-                    {c.starred && <Star className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />}
-                    <span className="ml-auto text-[10px] text-muted-foreground">{fbTimestamp(c.lastAt)}</span>
+                    {c.starred && (
+                      <Star className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />
+                    )}
+                    <span className="ml-auto text-[10px] text-muted-foreground">
+                      {fbTimestamp(c.lastAt)}
+                    </span>
                   </div>
                   <div
                     className={cn(
@@ -678,6 +729,11 @@ function InboxPage() {
                   <div className="mt-1 flex items-center gap-1">
                     <StatusDot status={c.status} />
                     <span className="text-[9px] capitalize text-muted-foreground">{c.status}</span>
+                    {c.selectedChatAgent && (
+                      <Badge variant="secondary" className="max-w-28 truncate text-[9px]">
+                        {c.selectedChatAgent.name}
+                      </Badge>
+                    )}
                     {c.tags.map((t) => (
                       <Badge key={t} variant="outline" className="text-[9px]">
                         {t}
@@ -697,12 +753,7 @@ function InboxPage() {
       </aside>
 
       {/* ============ Chat window ============ */}
-      <section
-        className={cn(
-          "flex flex-1 flex-col",
-          mobileOpen ? "flex" : "hidden md:flex",
-        )}
-      >
+      <section className={cn("flex flex-1 flex-col", mobileOpen ? "flex" : "hidden md:flex")}>
         <header className="flex h-14 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur md:px-4">
           <Button
             variant="ghost"
@@ -725,16 +776,31 @@ function InboxPage() {
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-medium">{active.contact.name}</span>
               <ChannelBadge channel={active.channel} />
+              {active.selectedChatAgent && (
+                <Badge variant="secondary" className="max-w-40 truncate text-[10px]">
+                  {active.selectedChatAgent.name}
+                </Badge>
+              )}
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {active.contact.title} · {active.contact.company}
             </div>
           </div>
 
-          <Button variant="ghost" size="icon" className="hidden h-8 w-8 md:inline-flex" title="Call">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden h-8 w-8 md:inline-flex"
+            title="Call"
+          >
             <Phone className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="hidden h-8 w-8 md:inline-flex" title="Video">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden h-8 w-8 md:inline-flex"
+            title="Video"
+          >
             <Video className="h-4 w-4" />
           </Button>
           <Button
@@ -744,9 +810,7 @@ function InboxPage() {
             title={active.starred ? "Unstar" : "Star"}
             onClick={() => patchConv(active.id, { starred: !active.starred })}
           >
-            <Star
-              className={cn("h-4 w-4", active.starred && "fill-yellow-400 text-yellow-400")}
-            />
+            <Star className={cn("h-4 w-4", active.starred && "fill-yellow-400 text-yellow-400")} />
           </Button>
 
           {/* Assign */}
@@ -809,19 +873,59 @@ function InboxPage() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" className="gap-1.5">
-                {active.status === "resolved" ? <Check className="h-3.5 w-3.5" /> : <CircleDot className="h-3.5 w-3.5" />}
+                {active.status === "resolved" ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <CircleDot className="h-3.5 w-3.5" />
+                )}
                 <span className="capitalize">{active.status}</span>
                 <ChevronDown className="h-3 w-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "open" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "open" } } }); toast("Reopened"); }}>
+              <DropdownMenuItem
+                onClick={() => {
+                  patchConv(active.id, { status: "open" });
+                  void updateFn({
+                    data: {
+                      workspaceId: workspaceId!,
+                      conversationId: active.id,
+                      patch: { status: "open" },
+                    },
+                  });
+                  toast("Reopened");
+                }}
+              >
                 <CircleDot className="mr-2 h-4 w-4" /> Open
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "pending" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "pending" } } }); toast("Marked pending"); }}>
+              <DropdownMenuItem
+                onClick={() => {
+                  patchConv(active.id, { status: "pending" });
+                  void updateFn({
+                    data: {
+                      workspaceId: workspaceId!,
+                      conversationId: active.id,
+                      patch: { status: "pending" },
+                    },
+                  });
+                  toast("Marked pending");
+                }}
+              >
                 <Circle className="mr-2 h-4 w-4" /> Pending
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { patchConv(active.id, { status: "resolved" }); void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { status: "resolved" } } }); toast("Resolved"); }}>
+              <DropdownMenuItem
+                onClick={() => {
+                  patchConv(active.id, { status: "resolved" });
+                  void updateFn({
+                    data: {
+                      workspaceId: workspaceId!,
+                      conversationId: active.id,
+                      patch: { status: "resolved" },
+                    },
+                  });
+                  toast("Resolved");
+                }}
+              >
                 <Check className="mr-2 h-4 w-4" /> Resolved
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -829,7 +933,13 @@ function InboxPage() {
                 onClick={() => {
                   const next = active.unread > 0 ? 0 : 1;
                   patchConv(active.id, { unread: next });
-                  void updateFn({ data: { workspaceId: workspaceId!, conversationId: active.id, patch: { unread_count: next } } });
+                  void updateFn({
+                    data: {
+                      workspaceId: workspaceId!,
+                      conversationId: active.id,
+                      patch: { unread_count: next },
+                    },
+                  });
                 }}
               >
                 <MailOpen className="mr-2 h-4 w-4" />
@@ -840,10 +950,7 @@ function InboxPage() {
         </header>
 
         {/* Messages */}
-        <div
-          ref={scrollRef}
-          className="flex-1 space-y-3 overflow-y-auto bg-secondary/20 p-4"
-        >
+        <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-secondary/20 p-4">
           {messages.map((m, i) => {
             const prev = messages[i - 1];
             const showDay = !prev || sameDay(prev.at, m.at) === false;
@@ -905,7 +1012,13 @@ function InboxPage() {
               className="min-h-[70px] resize-none border-0 shadow-none focus-visible:ring-0"
             />
             <div className="flex flex-wrap items-center gap-1">
-              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={attachFile} title="Attach">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8"
+                onClick={attachFile}
+                title="Attach"
+              >
                 <Paperclip className="h-4 w-4" />
               </Button>
 
@@ -968,8 +1081,18 @@ function InboxPage() {
               <span className="hidden text-[10px] text-muted-foreground md:inline">
                 {draft.length} chars
               </span>
-              <Button size="sm" className="gap-1.5" onClick={sendReply} disabled={!draft.trim() && attachments.length === 0 || sending}>
-                {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send
+              <Button
+                size="sm"
+                className="gap-1.5"
+                onClick={sendReply}
+                disabled={(!draft.trim() && attachments.length === 0) || sending}
+              >
+                {sending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}{" "}
+                Send
               </Button>
             </div>
           </div>
@@ -1018,8 +1141,8 @@ function InboxPage() {
             <section className="flex items-start gap-2 rounded-md border bg-primary/5 p-2 text-primary">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <div className="text-[11px]">
-                Messages sync automatically every 8 seconds from Meta. Connect WhatsApp,
-                Messenger or Instagram in Settings → Integrations to see real conversations.
+                Messages sync automatically every 8 seconds from Meta. Connect WhatsApp, Messenger
+                or Instagram in Settings → Integrations to see real conversations.
               </div>
             </section>
           </div>
@@ -1054,7 +1177,10 @@ function LinkifiedText({ text, outbound }: { text: string; outbound: boolean }) 
               href={p}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className={cn("underline break-all", outbound ? "text-primary-foreground" : "text-primary")}
+              className={cn(
+                "underline break-all",
+                outbound ? "text-primary-foreground" : "text-primary",
+              )}
             >
               {p}
             </a>
@@ -1073,8 +1199,18 @@ function AttachmentView({ a, outbound }: { a: MsgAttachment; outbound: boolean }
   const filename = a.name || a.url.split("/").pop()?.split("?")[0] || "attachment";
   if (isImage) {
     return (
-      <a href={a.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg">
-        <img src={a.url} alt={filename} className="max-h-64 max-w-xs rounded-lg object-cover" loading="lazy" />
+      <a
+        href={a.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block overflow-hidden rounded-lg"
+      >
+        <img
+          src={a.url}
+          alt={filename}
+          className="max-h-64 max-w-xs rounded-lg object-cover"
+          loading="lazy"
+        />
       </a>
     );
   }
@@ -1092,7 +1228,9 @@ function AttachmentView({ a, outbound }: { a: MsgAttachment; outbound: boolean }
       download={filename}
       className={cn(
         "inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs underline",
-        outbound ? "border-primary-foreground/30 text-primary-foreground" : "border-border text-foreground",
+        outbound
+          ? "border-primary-foreground/30 text-primary-foreground"
+          : "border-border text-foreground",
       )}
     >
       📎 {filename}

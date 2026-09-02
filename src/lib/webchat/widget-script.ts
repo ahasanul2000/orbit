@@ -16,7 +16,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
   }
   var apiBase = new URL(script.src, window.location.href).origin + "/api/public/webchat/" + encodeURIComponent(siteKey);
   var storageKey = "orbit_webchat_" + siteKey;
-  var state = { config: null, visitorId: "", token: "", messages: [], open: false, busy: false, poll: null };
+  var state = { config: null, visitorId: "", token: "", messages: [], chatAgents: [], agentListSignature: "", selectedChatAgentKey: "", selectedChatAgentName: "", conversationExists: false, conversationClosed: false, open: false, busy: false, refreshing: false, poll: null, sessionGeneration: 0, mutationRevision: 0 };
 
   function uuid() {
     if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
@@ -30,6 +30,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     var saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
     state.visitorId = saved.visitorId || uuid();
     state.token = saved.token || "";
+    state.selectedChatAgentKey = saved.selectedChatAgentKey || "";
   } catch (_) {
     state.visitorId = uuid();
   }
@@ -47,7 +48,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     ".owc.left{left:20px;right:auto}",
     ".launcher{width:58px;height:58px;border:0;border-radius:999px;background:var(--brand);color:white;display:grid;place-items:center;cursor:pointer;box-shadow:0 14px 35px rgba(15,23,42,.25);transition:transform .2s ease,box-shadow .2s ease}",
     ".launcher:hover{transform:translateY(-2px);box-shadow:0 17px 42px rgba(15,23,42,.3)}",
-    ".launcher:focus-visible,.close:focus-visible,.send:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--brand),white 55%);outline-offset:2px}",
+    ".launcher:focus-visible,.close:focus-visible,.restart:focus-visible,.agent-card:focus-visible,.send:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--brand),white 55%);outline-offset:2px}",
     ".launcher svg{width:27px;height:27px}",
     ".panel{position:absolute;right:0;bottom:72px;width:min(380px,calc(100vw - 32px));height:min(620px,calc(100vh - 112px));background:#fff;border:1px solid #e5e7eb;border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(15,23,42,.24);display:none;grid-template-rows:auto 1fr auto;transform-origin:bottom right}",
     ".left .panel{left:0;right:auto;transform-origin:bottom left}",
@@ -57,14 +58,13 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     ".header{min-height:72px;background:var(--brand);color:#fff;display:flex;align-items:center;padding:14px 14px 14px 18px;gap:12px}",
     ".avatar{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:0 0 auto}",
     ".avatar svg{width:22px;height:22px}",
-    ".headcopy{min-width:0;flex:1}",
-    ".title{font-size:15px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-    ".status{font-size:12px;opacity:.85;margin-top:3px;display:flex;align-items:center;gap:6px}",
-    ".dot{width:7px;height:7px;background:#86efac;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.14)}",
-    ".close{width:38px;height:38px;border:0;border-radius:10px;background:transparent;color:#fff;cursor:pointer;font-size:28px;line-height:1;display:grid;place-items:center}",
-    ".close:hover{background:rgba(255,255,255,.12)}",
+    ".headcopy{min-width:0;flex:1}.title-row{display:flex;align-items:center;gap:6px;min-width:0}",
+    ".title{min-width:0;font-size:15px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+    ".close,.restart{border:0;border-radius:10px;background:transparent;color:#fff;cursor:pointer;line-height:1;display:grid;place-items:center}",
+    ".close{width:38px;height:38px;font-size:28px}.restart{display:none;width:28px;height:28px;flex:0 0 auto}.restart svg{width:16px;height:16px}.close:hover,.restart:hover{background:rgba(255,255,255,.12)}",
     ".messages{overflow-y:auto;background:#f8fafc;padding:18px 14px;overscroll-behavior:contain}",
-    ".welcome{font-size:12px;color:#64748b;text-align:center;margin:2px auto 18px;max-width:280px;line-height:1.5}",
+    ".row.welcome{margin:0 0 9px}",
+    ".agent-picker{display:none}.agent-picker.show{display:block}.agent-heading{font-size:15px;font-weight:700;color:#111827;text-align:center;margin:3px 0 5px}.agent-help{font-size:12px;line-height:1.45;color:#64748b;text-align:center;margin:0 auto 14px;max-width:290px}.agent-list{display:grid;gap:9px}.agent-card{width:100%;border:1px solid #e2e8f0;border-radius:13px;background:#fff;padding:12px;text-align:left;cursor:pointer;color:#111827;box-shadow:0 1px 2px rgba(15,23,42,.04)}.agent-card:hover{border-color:var(--brand);background:#f8fafc}.agent-name{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700}.ai-badge{font-size:9px;line-height:1;border-radius:999px;background:color-mix(in srgb,var(--brand),white 88%);color:var(--brand);padding:4px 6px;letter-spacing:.04em}.agent-description{font-size:11px;line-height:1.45;color:#64748b;margin-top:5px}",
     ".row{display:flex;margin:9px 0}",
     ".row.outbound{justify-content:flex-start}",
     ".row.inbound{justify-content:flex-end}",
@@ -77,6 +77,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     ".typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}",
     "@keyframes owc-dot{0%,70%,100%{transform:translateY(0);opacity:.45}35%{transform:translateY(-4px);opacity:1}}",
     ".composer{background:#fff;border-top:1px solid #e5e7eb;padding:11px 12px calc(11px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px}",
+    ".composer.hidden{display:none}",
     ".composer input{min-width:0;flex:1;height:42px;border:1px solid #dbe1e8;border-radius:12px;padding:0 12px;font:inherit;font-size:14px;color:#111827;background:#fff}",
     ".composer input::placeholder{color:#94a3b8}",
     ".send{width:42px;height:42px;border:0;border-radius:12px;background:var(--brand);color:#fff;cursor:pointer;display:grid;place-items:center;flex:0 0 auto}",
@@ -84,6 +85,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     ".send svg{width:18px;height:18px}",
     ".error{display:none;margin:0 12px 9px;padding:8px 10px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:11px}",
     ".error.show{display:block}",
+    ".ended{display:none;margin:12px 0;padding:14px;border:1px solid #e2e8f0;border-radius:13px;background:#fff;text-align:center}.ended.show{display:block}.ended-title{font-size:13px;font-weight:700}.ended-copy{margin-top:5px;font-size:11px;line-height:1.45;color:#64748b}.ended-start{margin-top:10px;border:0;border-radius:10px;background:var(--brand);color:#fff;padding:9px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}",
     "@media(max-width:639px){.owc{bottom:16px;right:16px}.owc.left{left:16px}.panel,.left .panel{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}.header{padding-top:calc(14px + env(safe-area-inset-top));min-height:calc(72px + env(safe-area-inset-top))}.messages{padding-bottom:22px}}",
     "@media(prefers-reduced-motion:reduce){.launcher,.panel{transition:none;animation:none!important}}"
   ].join("");
@@ -93,17 +95,23 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
   wrap.className = "owc";
   wrap.innerHTML = '<button class="launcher" type="button" aria-label="Open chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></button>' +
     '<section class="panel" role="dialog" aria-label="Website chat" aria-modal="true">' +
-      '<header class="header"><div class="avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></div><div class="headcopy"><div class="title">Chat with us</div><div class="status"><span class="dot"></span>Usually replies instantly</div></div><button class="close" type="button" aria-label="Close chat">&times;</button></header>' +
-      '<main class="messages" aria-live="polite"><div class="welcome"></div><div class="message-list"></div><div class="typing" aria-label="Replying"><i></i><i></i><i></i></div></main>' +
+      '<header class="header"><div class="avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></div><div class="headcopy"><div class="title-row"><div class="title">Chat with us</div><button class="restart" type="button" aria-label="Change agent" title="Change agent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 9 3-3 3 3"/><path d="M13 18H7a2 2 0 0 1-2-2V6"/><path d="m22 15-3 3-3-3"/><path d="M11 6h6a2 2 0 0 1 2 2v10"/></svg></button></div></div><button class="close" type="button" aria-label="Minimize chat">&times;</button></header>' +
+      '<main class="messages" aria-live="polite"><div class="agent-picker"><div class="agent-heading">Choose a Chat Agent</div><div class="agent-help">Choose the type of help you need. Changing the Chat Agent starts a new conversation.</div><div class="agent-list"></div></div><div class="welcome row outbound"><div class="bubble welcome-bubble"></div></div><div class="message-list"></div><div class="ended"><div class="ended-title">This chat has ended</div><div class="ended-copy">Start a new chat to choose a Chat Agent and continue.</div><button class="ended-start" type="button">Start new chat</button></div><div class="typing" aria-label="Replying"><i></i><i></i><i></i></div></main>' +
       '<div><div class="error" role="alert"></div><form class="composer"><input maxlength="2000" autocomplete="off" aria-label="Message" placeholder="Type your message..."/><button class="send" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button></form></div>' +
     '</section>';
   root.appendChild(wrap);
 
   var launcher = wrap.querySelector(".launcher");
   var closeButton = wrap.querySelector(".close");
+  var restartButton = wrap.querySelector(".restart");
   var title = wrap.querySelector(".title");
+  var agentPicker = wrap.querySelector(".agent-picker");
+  var agentList = wrap.querySelector(".agent-list");
   var welcome = wrap.querySelector(".welcome");
+  var welcomeBubble = wrap.querySelector(".welcome-bubble");
   var messageList = wrap.querySelector(".message-list");
+  var endedNotice = wrap.querySelector(".ended");
+  var endedStartButton = wrap.querySelector(".ended-start");
   var messagesEl = wrap.querySelector(".messages");
   var form = wrap.querySelector(".composer");
   var input = wrap.querySelector("input");
@@ -112,7 +120,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
   var errorBox = wrap.querySelector(".error");
 
   function saveSession() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ visitorId: state.visitorId, token: state.token })); } catch (_) {}
+    try { localStorage.setItem(storageKey, JSON.stringify({ visitorId: state.visitorId, token: state.token, selectedChatAgentKey: state.selectedChatAgentKey })); } catch (_) {}
   }
 
   function showError(message) {
@@ -130,12 +138,87 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     wrap.style.setProperty("--brand", config.primaryColor || "#4f46e5");
     wrap.classList.toggle("left", config.position === "left");
     title.textContent = config.displayName || "Chat with us";
-    welcome.textContent = config.welcomeMessage || "Hi! How can we help you today?";
+    welcomeBubble.textContent = config.welcomeMessage || "Hi! How can we help you today?";
   }
 
-  function renderMessages(messages) {
-    state.messages = Array.isArray(messages) ? messages : [];
-    messageList.textContent = "";
+  function selectedChatAgent() {
+    return state.chatAgents.find(function (agent) { return agent.key === state.selectedChatAgentKey; }) || null;
+  }
+
+  function selectChatAgent(agentKey) {
+    var agent = state.chatAgents.find(function (item) { return item.key === agentKey; });
+    if (!agent) return;
+    state.selectedChatAgentKey = agent.key;
+    state.selectedChatAgentName = agent.name || "Chat Agent";
+    state.mutationRevision += 1;
+    saveSession();
+    syncAgentUi();
+    input.focus();
+  }
+
+  function syncAgentUi() {
+    var selected = selectedChatAgent();
+    var needsSelection = !state.conversationClosed && state.chatAgents.length > 0 && !selected && state.messages.length === 0;
+    agentPicker.classList.toggle("show", needsSelection);
+    endedNotice.classList.toggle("show", state.conversationClosed);
+    form.classList.toggle("hidden", needsSelection || state.conversationClosed);
+    welcome.style.display = needsSelection || state.conversationClosed ? "none" : "flex";
+    messageList.style.display = needsSelection ? "none" : "block";
+    restartButton.style.display = selected || state.selectedChatAgentName ? "grid" : "none";
+    title.textContent = selected
+      ? selected.name
+      : state.selectedChatAgentName || (state.config && state.config.displayName) || "Chat with us";
+    var agentListSignature = JSON.stringify(state.chatAgents);
+    if (agentListSignature === state.agentListSignature) return;
+    state.agentListSignature = agentListSignature;
+    var agentFragment = document.createDocumentFragment();
+    state.chatAgents.forEach(function (agent) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "agent-card";
+      button.addEventListener("click", function () { selectChatAgent(agent.key); });
+      var name = document.createElement("div");
+      name.className = "agent-name";
+      var nameText = document.createElement("span");
+      nameText.textContent = agent.name || "Chat Agent";
+      var badge = document.createElement("span");
+      badge.className = "ai-badge";
+      badge.textContent = "AI";
+      name.appendChild(nameText);
+      name.appendChild(badge);
+      button.appendChild(name);
+      var descriptionText = agent.description || agent.role;
+      if (descriptionText) {
+        var description = document.createElement("div");
+        description.className = "agent-description";
+        description.textContent = descriptionText;
+        button.appendChild(description);
+      }
+      agentFragment.appendChild(button);
+    });
+    agentList.replaceChildren(agentFragment);
+  }
+
+  function renderMessages(messages, forceRender) {
+    var incoming = Array.isArray(messages) ? messages : [];
+    var previousSignature = state.messages.map(function (message) {
+      return [message.id, message.direction, message.body, message.created_at].join("|");
+    }).join("\n");
+    var byId = {};
+    incoming.forEach(function (message) {
+      if (message && message.id) byId[message.id] = message;
+    });
+    state.messages = Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+      return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+    });
+    var nextSignature = state.messages.map(function (message) {
+      return [message.id, message.direction, message.body, message.created_at].join("|");
+    }).join("\n");
+    if (!forceRender && previousSignature === nextSignature) {
+      syncAgentUi();
+      return;
+    }
+    var messageFragment = document.createDocumentFragment();
     state.messages.forEach(function (message) {
       var row = document.createElement("div");
       row.className = "row " + (message.direction === "inbound" ? "inbound" : "outbound");
@@ -143,9 +226,26 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
       bubble.className = "bubble";
       bubble.textContent = message.body || "";
       row.appendChild(bubble);
-      messageList.appendChild(row);
+      messageFragment.appendChild(row);
     });
+    messageList.replaceChildren(messageFragment);
+    syncAgentUi();
     requestAnimationFrame(function () { messagesEl.scrollTop = messagesEl.scrollHeight; });
+  }
+
+  function applySessionData(data) {
+    if (Array.isArray(data.chatAgents)) state.chatAgents = data.chatAgents;
+    if (typeof data.conversationExists === "boolean") state.conversationExists = data.conversationExists;
+    if (typeof data.conversationClosed === "boolean") state.conversationClosed = data.conversationClosed;
+    if (data.conversationExists === true && Object.prototype.hasOwnProperty.call(data, "selectedChatAgentKey")) {
+      state.selectedChatAgentKey = data.selectedChatAgentKey || "";
+    }
+    if (data.conversationExists === true && Object.prototype.hasOwnProperty.call(data, "selectedChatAgentName")) {
+      state.selectedChatAgentName = data.selectedChatAgentName || "";
+    }
+    saveSession();
+    if (Array.isArray(data.messages)) renderMessages(data.messages);
+    else syncAgentUi();
   }
 
   async function request(url, options) {
@@ -161,34 +261,54 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
 
   async function startSession(force) {
     if (force) {
+      state.sessionGeneration += 1;
+      state.mutationRevision += 1;
       state.visitorId = uuid();
       state.token = "";
+      state.selectedChatAgentKey = "";
+      state.selectedChatAgentName = "";
+      state.messages = [];
+      state.conversationExists = false;
+      state.conversationClosed = false;
       saveSession();
+      renderMessages([], true);
     }
+    var generation = state.sessionGeneration;
     var data = await request(apiBase, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "start", visitorId: state.visitorId, pageUrl: window.location.href })
     });
+    if (generation !== state.sessionGeneration) return;
     state.token = data.token;
-    saveSession();
     applyConfig(data.config);
-    renderMessages(data.messages);
+    applySessionData(data);
   }
 
   async function loadConfig() {
-    var data = await request(apiBase, { method: "GET" });
+    var generation = state.sessionGeneration;
+    var data = await request(apiBase, { method: "GET", cache: "no-store" });
+    if (generation !== state.sessionGeneration) return;
     applyConfig(data.config);
+    applySessionData(data);
   }
 
   async function refresh() {
-    if (!state.open || !state.token || state.busy) return;
+    if (!state.open || !state.token || state.busy || state.refreshing || document.visibilityState === "hidden") return;
+    var generation = state.sessionGeneration;
+    var revision = state.mutationRevision;
+    state.refreshing = true;
     try {
       var query = "?visitorId=" + encodeURIComponent(state.visitorId) + "&token=" + encodeURIComponent(state.token);
-      var data = await request(apiBase + query, { method: "GET" });
-      renderMessages(data.messages);
+      var data = await request(apiBase + query, { method: "GET", cache: "no-store" });
+      if (generation !== state.sessionGeneration || revision !== state.mutationRevision || state.busy) return;
+      applySessionData(data);
     } catch (error) {
-      if (error.status === 401) await startSession(true).catch(function () {});
+      if (error.status === 401 && generation === state.sessionGeneration && revision === state.mutationRevision) {
+        await startSession(true).catch(function () {});
+      }
+    } finally {
+      state.refreshing = false;
     }
   }
 
@@ -217,35 +337,89 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
 
   launcher.addEventListener("click", openChat);
   closeButton.addEventListener("click", closeChat);
+  restartButton.addEventListener("click", async function () {
+    if (state.busy) return;
+    if ((state.conversationExists || selectedChatAgent()) && !window.confirm("Changing the Chat Agent will end this conversation and start a new one. Your current chat will remain available to the support team. Continue?")) return;
+    state.busy = true;
+    restartButton.disabled = true;
+    state.sessionGeneration += 1;
+    state.mutationRevision += 1;
+    clearError();
+    try {
+      if (state.conversationExists && !state.conversationClosed) {
+        await request(apiBase, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "end", visitorId: state.visitorId, token: state.token })
+        });
+      }
+      await startSession(true);
+      input.focus();
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      state.busy = false;
+      restartButton.disabled = false;
+    }
+  });
+  endedStartButton.addEventListener("click", async function () {
+    if (state.busy) return;
+    state.busy = true;
+    clearError();
+    try {
+      await startSession(true);
+      input.focus();
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      state.busy = false;
+    }
+  });
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && state.open) closeChat();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && state.open) refresh();
   });
   form.addEventListener("submit", async function (event) {
     event.preventDefault();
     var text = input.value.trim();
     if (!text || state.busy || !state.token) return;
     state.busy = true;
+    state.mutationRevision += 1;
+    var generation = state.sessionGeneration;
+    var revision = state.mutationRevision;
+    var clientMessageId = uuid();
+    var selectedChatAgentKey = state.selectedChatAgentKey;
     sendButton.disabled = true;
     input.disabled = true;
     clearError();
-    var optimistic = state.messages.concat([{ id: "pending", direction: "inbound", body: text, created_at: new Date().toISOString(), is_ai: false }]);
+    var optimistic = state.messages.concat([{ id: "pending:" + clientMessageId, clientMessageId: clientMessageId, direction: "inbound", body: text, created_at: new Date().toISOString(), is_ai: false }]);
     renderMessages(optimistic);
     input.value = "";
     typing.classList.add("show");
     messagesEl.scrollTop = messagesEl.scrollHeight;
+    var refreshAfterFailure = false;
     try {
       var data = await request(apiBase, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "message", visitorId: state.visitorId, token: state.token, message: text, pageUrl: window.location.href })
+        body: JSON.stringify({ action: "message", visitorId: state.visitorId, token: state.token, clientMessageId: clientMessageId, selectedChatAgentKey: selectedChatAgentKey || null, message: text, pageUrl: window.location.href })
       });
-      var finalMessages = state.messages.filter(function (message) { return message.id !== "pending"; });
+      if (generation !== state.sessionGeneration || revision !== state.mutationRevision) return;
+      if (data.selectedChatAgentKey) state.selectedChatAgentKey = data.selectedChatAgentKey;
+      if (data.selectedChatAgentName) state.selectedChatAgentName = data.selectedChatAgentName;
+      state.conversationExists = data.conversationExists === true;
+      state.conversationClosed = data.conversationClosed === true;
+      saveSession();
+      var finalMessages = state.messages.filter(function (message) { return message.id !== "pending:" + clientMessageId; });
       finalMessages.push(data.message);
       if (data.reply) finalMessages.push(data.reply);
       renderMessages(finalMessages);
     } catch (error) {
       showError(error.message);
-      await refresh();
+      renderMessages(state.messages.filter(function (message) { return message.id !== "pending:" + clientMessageId; }));
+      refreshAfterFailure = true;
     } finally {
       state.busy = false;
       sendButton.disabled = false;
@@ -253,6 +427,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
       typing.classList.remove("show");
       input.focus();
     }
+    if (refreshAfterFailure) await refresh();
   });
 
   loadConfig().catch(function (error) {

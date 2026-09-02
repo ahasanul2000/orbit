@@ -1,10 +1,4 @@
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[]
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
@@ -112,6 +106,64 @@ export type Database = {
           },
           {
             foreignKeyName: "agent_deployments_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      webchat_chat_agents: {
+        Row: {
+          agent_id: string
+          agent_key: string
+          created_at: string
+          id: string
+          integration_id: string
+          instructions: string
+          is_enabled: boolean
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          agent_id: string
+          agent_key: string
+          created_at?: string
+          id?: string
+          integration_id: string
+          instructions: string
+          is_enabled?: boolean
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          agent_id?: string
+          agent_key?: string
+          created_at?: string
+          id?: string
+          integration_id?: string
+          instructions?: string
+          is_enabled?: boolean
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webchat_chat_agents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "webchat_chat_agents_integration_id_fkey"
+            columns: ["integration_id"]
+            isOneToOne: false
+            referencedRelation: "integrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "webchat_chat_agents_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -1080,14 +1132,20 @@ export type Database = {
       }
       conversations: {
         Row: {
+          ai_reply_enabled: boolean
           assignee_id: string | null
           channel: Database["public"]["Enums"]["conversation_channel"]
+          closed_at: string | null
           contact_id: string | null
           created_at: string
           external_thread_id: string | null
           id: string
           integration_id: string | null
           last_message_at: string
+          selected_agent_id: string | null
+          selected_agent_name: string | null
+          selected_chat_agent_key: string | null
+          selected_chat_agent_name: string | null
           status: Database["public"]["Enums"]["conversation_status"]
           subject: string | null
           tags: string[]
@@ -1095,14 +1153,20 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          ai_reply_enabled?: boolean
           assignee_id?: string | null
           channel?: Database["public"]["Enums"]["conversation_channel"]
+          closed_at?: string | null
           contact_id?: string | null
           created_at?: string
           external_thread_id?: string | null
           id?: string
           integration_id?: string | null
           last_message_at?: string
+          selected_agent_id?: string | null
+          selected_agent_name?: string | null
+          selected_chat_agent_key?: string | null
+          selected_chat_agent_name?: string | null
           status?: Database["public"]["Enums"]["conversation_status"]
           subject?: string | null
           tags?: string[]
@@ -1110,14 +1174,20 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          ai_reply_enabled?: boolean
           assignee_id?: string | null
           channel?: Database["public"]["Enums"]["conversation_channel"]
+          closed_at?: string | null
           contact_id?: string | null
           created_at?: string
           external_thread_id?: string | null
           id?: string
           integration_id?: string | null
           last_message_at?: string
+          selected_agent_id?: string | null
+          selected_agent_name?: string | null
+          selected_chat_agent_key?: string | null
+          selected_chat_agent_name?: string | null
           status?: Database["public"]["Enums"]["conversation_status"]
           subject?: string | null
           tags?: string[]
@@ -1137,6 +1207,13 @@ export type Database = {
             columns: ["integration_id"]
             isOneToOne: false
             referencedRelation: "integrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_selected_agent_id_fkey"
+            columns: ["selected_agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
             referencedColumns: ["id"]
           },
           {
@@ -2747,6 +2824,27 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      insert_webchat_ai_reply_if_enabled: {
+        Args: { _body: string; _conversation_id: string; _workspace_id: string }
+        Returns: string | null
+      }
+      configure_webchat_chat_agents: {
+        Args: {
+          _agent_id: string
+          _business_hours: Json
+          _chat_agents: Json
+          _handoff_keywords: string[]
+          _handoff_message: string
+          _integration_id: string
+          _out_of_hours_message: string
+          _workspace_id: string
+        }
+        Returns: undefined
+      }
+      disable_webchat_chat_agents: {
+        Args: { _agent_id: string; _integration_id: string; _workspace_id: string }
+        Returns: undefined
+      }
       admin_ai_cost_leaderboard: {
         Args: { _limit?: number }
         Returns: {
@@ -3256,36 +3354,18 @@ export type Database = {
     Enums: {
       app_role: "owner" | "admin" | "member" | "viewer"
       conversation_channel:
-        | "email"
-        | "whatsapp"
-        | "messenger"
-        | "instagram"
-        | "sms"
-        | "webchat"
-        | "tiktok"
+        "email" | "whatsapp" | "messenger" | "instagram" | "sms" | "webchat" | "tiktok"
       conversation_status: "open" | "pending" | "resolved" | "snoozed"
       deal_status: "open" | "won" | "lost"
       invite_status: "pending" | "accepted" | "revoked"
       message_direction: "inbound" | "outbound"
       notification_type: "message" | "deal" | "task" | "system" | "mention"
       platform_role: "super_admin" | "support" | "manager" | "finance"
-      subscription_status:
-        | "trialing"
-        | "active"
-        | "past_due"
-        | "canceled"
-        | "incomplete"
-        | "paused"
+      subscription_status: "trialing" | "active" | "past_due" | "canceled" | "incomplete" | "paused"
       task_priority: "low" | "medium" | "high" | "urgent"
       task_status: "todo" | "in_progress" | "done"
       workspace_plan:
-        | "free"
-        | "starter"
-        | "pro"
-        | "enterprise"
-        | "trial"
-        | "professional"
-        | "business"
+        "free" | "starter" | "pro" | "enterprise" | "trial" | "professional" | "business"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3301,12 +3381,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3316,10 +3396,8 @@ export type Tables<
     }
     ? R
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])
-    ? (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
         Row: infer R
       }
       ? R
@@ -3328,13 +3406,12 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3353,13 +3430,12 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3378,13 +3454,12 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3395,13 +3470,12 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3429,25 +3503,10 @@ export const Constants = {
       message_direction: ["inbound", "outbound"],
       notification_type: ["message", "deal", "task", "system", "mention"],
       platform_role: ["super_admin", "support", "manager", "finance"],
-      subscription_status: [
-        "trialing",
-        "active",
-        "past_due",
-        "canceled",
-        "incomplete",
-        "paused",
-      ],
+      subscription_status: ["trialing", "active", "past_due", "canceled", "incomplete", "paused"],
       task_priority: ["low", "medium", "high", "urgent"],
       task_status: ["todo", "in_progress", "done"],
-      workspace_plan: [
-        "free",
-        "starter",
-        "pro",
-        "enterprise",
-        "trial",
-        "professional",
-        "business",
-      ],
+      workspace_plan: ["free", "starter", "pro", "enterprise", "trial", "professional", "business"],
     },
   },
 } as const

@@ -29,9 +29,7 @@ export const listAgents = createServerFn({ method: "POST" })
 
 export const createAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i) =>
-    z.object({ workspaceId: z.string().uuid(), agent: agentInput }).parse(i),
-  )
+  .inputValidator((i) => z.object({ workspaceId: z.string().uuid(), agent: agentInput }).parse(i))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("ai_agents")
@@ -44,9 +42,7 @@ export const createAgent = createServerFn({ method: "POST" })
 
 export const updateAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i) =>
-    z.object({ id: z.string().uuid(), agent: agentInput.partial() }).parse(i),
-  )
+  .inputValidator((i) => z.object({ id: z.string().uuid(), agent: agentInput.partial() }).parse(i))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("ai_agents")

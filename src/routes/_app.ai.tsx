@@ -6,7 +6,9 @@ import {
   Check,
   Clock,
   CheckSquare,
+  CreditCard,
   Globe,
+  Headphones,
   Loader2,
   MoreHorizontal,
   Play,
@@ -25,6 +27,7 @@ import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -68,6 +71,7 @@ import { cn } from "@/lib/utils";
 import {
   AGENT_MODELS,
   AGENT_TEMPLATES,
+  normalizeAgentModel,
   streamChat,
   useAgents,
   useCreateAgent,
@@ -85,10 +89,13 @@ import {
   useDeployments,
   useUpsertDeployment,
   useDeleteDeployment,
+  useConfigureWebChatChatAgents,
+  useDisableWebChatChatAgents,
+  useWebChatChatAgentConfiguration,
   type DeploymentInput,
+  type WebChatChatAgentKey,
 } from "@/hooks/use-agent-deployments";
 import { AssignmentRulesPanel } from "@/components/orbit/assignment-rules-panel";
-
 
 const TOOL_ICONS: Record<string, typeof Bot> = {
   BookOpen,
@@ -99,9 +106,6 @@ const TOOL_ICONS: Record<string, typeof Bot> = {
   UserRound,
 };
 
-
-
-
 export const Route = createFileRoute("/_app/ai")({
   head: () => ({ meta: [{ title: "AI Agents — Orbit AI" }] }),
   component: AIPage,
@@ -111,7 +115,7 @@ const EMPTY_AGENT: AgentInput = {
   name: "",
   role: "",
   description: "",
-  model: "google/gemini-2.5-flash",
+  model: "ollama/qwen2.5:3b",
   temperature: 0.7,
   system_prompt: "",
   memory_enabled: true,
@@ -201,8 +205,8 @@ function AIPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this agent?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. Any conversations already handled by this agent
-              are preserved.
+              This action cannot be undone. Any conversations already handled by this agent are
+              preserved.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -237,8 +241,8 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
       </div>
       <div className="text-lg font-semibold">No agents yet</div>
       <div className="max-w-sm text-sm text-muted-foreground">
-        Spin up your first AI teammate to answer tickets, qualify leads, or onboard users —
-        it takes less than a minute.
+        Spin up your first AI teammate to answer tickets, qualify leads, or onboard users — it takes
+        less than a minute.
       </div>
       <Button className="mt-2 gap-1.5" onClick={onCreate}>
         <Plus className="h-4 w-4" /> Create your first agent
@@ -281,10 +285,7 @@ function AgentCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                className="text-destructive"
-                onSelect={() => onDelete()}
-              >
+              <DropdownMenuItem className="text-destructive" onSelect={() => onDelete()}>
                 <Trash2 className="mr-2 h-4 w-4" /> Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -295,7 +296,9 @@ function AgentCard({
       <div className="line-clamp-1 text-xs text-muted-foreground">
         {agent.role || "No role set"}
       </div>
-      <div className="mt-3 text-[11px] text-muted-foreground">{agent.model}</div>
+      <div className="mt-3 text-[11px] text-muted-foreground">
+        {normalizeAgentModel(agent.model)}
+      </div>
     </Card>
   );
 }
@@ -322,7 +325,7 @@ function ConfigPanel({
     name: agent.name,
     role: agent.role,
     description: agent.description,
-    model: agent.model,
+    model: normalizeAgentModel(agent.model),
     temperature: Number(agent.temperature),
     system_prompt: agent.system_prompt,
     memory_enabled: agent.memory_enabled,
@@ -337,7 +340,7 @@ function ConfigPanel({
         name: agent.name,
         role: agent.role,
         description: agent.description,
-        model: agent.model,
+        model: normalizeAgentModel(agent.model),
         temperature: Number(agent.temperature),
         system_prompt: agent.system_prompt,
         memory_enabled: agent.memory_enabled,
@@ -346,7 +349,6 @@ function ConfigPanel({
       }),
     [form, agent, initialTools],
   );
-
 
   async function save() {
     try {
@@ -394,10 +396,7 @@ function ConfigPanel({
 
         <div>
           <Label>Model</Label>
-          <Select
-            value={form.model}
-            onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}
-          >
+          <Select value={form.model} onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}>
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
@@ -454,26 +453,14 @@ function ConfigPanel({
 
         <KnowledgePicker agentId={agent.id} />
 
-        <ToolPicker
-          value={form.tools}
-          onChange={(tools) => setForm((f) => ({ ...f, tools }))}
-        />
+        <ToolPicker value={form.tools} onChange={(tools) => setForm((f) => ({ ...f, tools }))} />
 
         <DeploymentPicker agentId={agent.id} />
 
         <AssignmentRulesPanel />
 
-
-
-
-
-
         <div className="flex gap-2">
-          <Button
-            className="gap-1.5"
-            onClick={save}
-            disabled={!dirty || updateMut.isPending}
-          >
+          <Button className="gap-1.5" onClick={save} disabled={!dirty || updateMut.isPending}>
             {updateMut.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -489,7 +476,7 @@ function ConfigPanel({
                 name: agent.name,
                 role: agent.role,
                 description: agent.description,
-                model: agent.model,
+                model: normalizeAgentModel(agent.model),
                 temperature: Number(agent.temperature),
                 system_prompt: agent.system_prompt,
                 memory_enabled: agent.memory_enabled,
@@ -523,7 +510,6 @@ function Playground({
   const scrollRef = useRef<HTMLDivElement>(null);
   const workspaceId = useWorkspaceId();
   const qc = useQueryClient();
-
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -599,7 +585,6 @@ function Playground({
       qc.invalidateQueries({ queryKey: ["billing", "usage", workspaceId] });
     }
   }
-
 
   function stop() {
     abortRef.current?.abort();
@@ -741,10 +726,7 @@ function CreateAgentDialog({
 
           <div>
             <Label>Model</Label>
-            <Select
-              value={form.model}
-              onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}
-            >
+            <Select value={form.model} onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -827,7 +809,9 @@ function KnowledgePicker({ agentId }: { agentId: string }) {
       <div className="mb-2 flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-sm font-medium">
           <BookOpen className="h-3.5 w-3.5" /> Knowledge sources
-          <Badge variant="secondary" className="ml-1 text-[10px]">{selected.size}</Badge>
+          <Badge variant="secondary" className="ml-1 text-[10px]">
+            {selected.size}
+          </Badge>
         </div>
         <Link to="/knowledge" className="text-xs text-primary hover:underline">
           Manage →
@@ -882,13 +866,7 @@ function KnowledgePicker({ agentId }: { agentId: string }) {
   );
 }
 
-function ToolPicker({
-  value,
-  onChange,
-}: {
-  value: string[];
-  onChange: (v: string[]) => void;
-}) {
+function ToolPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const set = new Set(value);
   function toggle(id: string) {
     const next = new Set(set);
@@ -900,7 +878,9 @@ function ToolPicker({
     <div className="rounded-lg border p-3">
       <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
         <Wrench className="h-3.5 w-3.5" /> Tools
-        <Badge variant="secondary" className="ml-1 text-[10px]">{set.size}</Badge>
+        <Badge variant="secondary" className="ml-1 text-[10px]">
+          {set.size}
+        </Badge>
         <span className="ml-auto text-[11px] font-normal text-muted-foreground">
           Functions the agent can call
         </span>
@@ -969,6 +949,18 @@ function DeploymentPicker({ agentId }: { agentId: string }) {
             const dep = deployments.find((d) => d.integration_id === integ.id);
             const deployedHere = dep?.agent_id === agentId && dep?.is_enabled;
             const takenByOther = dep && dep.agent_id !== agentId && dep.is_enabled;
+            if (integ.provider === "webchat") {
+              return (
+                <WebChatDeploymentRow
+                  key={integ.id}
+                  integ={integ}
+                  dep={dep ?? null}
+                  agentId={agentId}
+                  deployedHere={!!deployedHere}
+                  takenByOther={!!takenByOther}
+                />
+              );
+            }
             return (
               <DeploymentRow
                 key={integ.id}
@@ -1019,6 +1011,7 @@ function DeploymentRow({
     handoff_keywords: string[];
     handoff_message: string;
     out_of_hours_message: string;
+    updated_at?: string;
   } | null;
   agentId: string;
   deployedHere: boolean;
@@ -1038,12 +1031,19 @@ function DeploymentRow({
     dep?.handoff_message ?? "A human teammate will take it from here — hang tight!",
   );
   const [oohMsg, setOohMsg] = useState(
-    dep?.out_of_hours_message ??
-      "Thanks for reaching out! We'll reply during business hours.",
+    dep?.out_of_hours_message ?? "Thanks for reaching out! We'll reply during business hours.",
   );
   const [alwaysOn, setAlwaysOn] = useState<boolean>(
     ((dep?.business_hours as { always?: boolean } | null)?.always ?? true) !== false,
   );
+
+  useEffect(() => {
+    if (!dep) return;
+    setHandoffKws((dep.handoff_keywords ?? []).join(", "));
+    setHandoffMsg(dep.handoff_message);
+    setOohMsg(dep.out_of_hours_message);
+    setAlwaysOn(((dep.business_hours as { always?: boolean } | null)?.always ?? true) !== false);
+  }, [dep]);
 
   async function toggleDeploy(enable: boolean) {
     await onSave({
@@ -1059,10 +1059,7 @@ function DeploymentRow({
 
   return (
     <div
-      className={cn(
-        "rounded-md border transition",
-        deployedHere && "border-primary bg-primary/5",
-      )}
+      className={cn("rounded-md border transition", deployedHere && "border-primary bg-primary/5")}
     >
       <div className="flex items-center gap-2 p-2">
         <Badge variant="outline" className="text-[10px] uppercase">
@@ -1150,6 +1147,327 @@ function DeploymentRow({
         </div>
       )}
     </div>
+  );
+}
+
+type WebChatProfileDraft = Record<WebChatChatAgentKey, { selected: boolean; instructions: string }>;
+
+const DEFAULT_SUPPORT_CHAT_INSTRUCTIONS =
+  "Help visitors with product questions, setup guidance, troubleshooting, and support requests. Ask concise follow-up questions when more information is needed.";
+
+const EMPTY_WEBCHAT_PROFILE_DRAFT: WebChatProfileDraft = {
+  support: { selected: true, instructions: DEFAULT_SUPPORT_CHAT_INSTRUCTIONS },
+  customer: { selected: false, instructions: "" },
+  billing: { selected: false, instructions: "" },
+};
+
+const WEBCHAT_PROFILE_ICONS = {
+  support: Headphones,
+  customer: Users,
+  billing: CreditCard,
+} satisfies Record<WebChatChatAgentKey, typeof Bot>;
+
+function WebChatDeploymentRow({
+  integ,
+  dep,
+  agentId,
+  deployedHere,
+  takenByOther,
+}: {
+  integ: { id: string; provider: string; external_account_id: string | null; metadata: unknown };
+  dep: {
+    id: string;
+    agent_id: string;
+    is_enabled: boolean;
+    business_hours: unknown;
+    handoff_keywords: string[];
+    handoff_message: string;
+    out_of_hours_message: string;
+  } | null;
+  agentId: string;
+  deployedHere: boolean;
+  takenByOther: boolean;
+}) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [draft, setDraft] = useState<WebChatProfileDraft>(EMPTY_WEBCHAT_PROFILE_DRAFT);
+  const [handoffKws, setHandoffKws] = useState(
+    (dep?.handoff_keywords ?? ["human", "agent", "representative"]).join(", "),
+  );
+  const [handoffMsg, setHandoffMsg] = useState(
+    dep?.handoff_message ?? "A human teammate will take it from here — hang tight!",
+  );
+  const [oohMsg, setOohMsg] = useState(
+    dep?.out_of_hours_message ?? "Thanks for reaching out! We'll reply during business hours.",
+  );
+  const [alwaysOn, setAlwaysOn] = useState(
+    ((dep?.business_hours as { always?: boolean } | null)?.always ?? true) !== false,
+  );
+  const configuration = useWebChatChatAgentConfiguration(integ.id, agentId);
+  const configure = useConfigureWebChatChatAgents(integ.id, agentId);
+  const disable = useDisableWebChatChatAgents(integ.id, agentId);
+  const meta = (integ.metadata as { display_name?: string } | null) ?? {};
+  const label = meta.display_name || integ.external_account_id || "Web Chat";
+
+  useEffect(() => {
+    if (!dialogOpen || !configuration.data) return;
+    const next: WebChatProfileDraft = {
+      support: { ...EMPTY_WEBCHAT_PROFILE_DRAFT.support },
+      customer: { ...EMPTY_WEBCHAT_PROFILE_DRAFT.customer },
+      billing: { ...EMPTY_WEBCHAT_PROFILE_DRAFT.billing },
+    };
+    const hasSavedProfiles = configuration.data.chatAgents.some((profile) => profile.selected);
+    if (hasSavedProfiles) {
+      for (const profile of configuration.data.chatAgents) {
+        next[profile.agentKey] = {
+          selected: profile.selected,
+          instructions: profile.instructions,
+        };
+      }
+    }
+    setDraft(next);
+  }, [dialogOpen, configuration.data]);
+
+  useEffect(() => {
+    if (!dep || dep.agent_id !== agentId) return;
+    setHandoffKws((dep.handoff_keywords ?? []).join(", "));
+    setHandoffMsg(dep.handoff_message);
+    setOohMsg(dep.out_of_hours_message);
+    setAlwaysOn(((dep.business_hours as { always?: boolean } | null)?.always ?? true) !== false);
+  }, [agentId, dep]);
+
+  const selectedCount = Object.values(draft).filter((profile) => profile.selected).length;
+  const missingInstructions = Object.values(draft).some(
+    (profile) => profile.selected && !profile.instructions.trim(),
+  );
+  const busy = configure.isPending || disable.isPending;
+
+  async function saveAndEnable() {
+    const chatAgents = Object.entries(draft)
+      .filter(([, profile]) => profile.selected)
+      .map(([agentKey, profile]) => ({
+        agentKey: agentKey as WebChatChatAgentKey,
+        instructions: profile.instructions.trim(),
+      }));
+    try {
+      await configure.mutateAsync({
+        chatAgents,
+        business_hours: alwaysOn ? { always: true, tz: "UTC" } : buildDefaultHours(),
+        handoff_keywords: parseKeywords(handoffKws),
+        handoff_message: handoffMsg,
+        out_of_hours_message: oohMsg,
+      });
+      toast.success("Web Chat deployed with Chat Agents");
+      setDialogOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Web Chat deployment failed");
+    }
+  }
+
+  async function turnOff() {
+    try {
+      await disable.mutateAsync();
+      toast.success("Web Chat deployment turned off");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Web Chat could not be turned off");
+    }
+  }
+
+  return (
+    <>
+      <div
+        className={cn(
+          "rounded-md border transition",
+          deployedHere && "border-primary bg-primary/5",
+        )}
+      >
+        <div className="flex items-center gap-2 p-2">
+          <Badge variant="outline" className="text-[10px] uppercase">
+            webchat
+          </Badge>
+          <div className="min-w-0 flex-1 truncate text-xs font-medium">{label}</div>
+          {takenByOther ? (
+            <Badge variant="secondary" className="text-[10px]">
+              Deployed to another AI agent
+            </Badge>
+          ) : deployedHere ? (
+            <Badge variant="secondary" className="text-[10px]">
+              Chat Agents enabled
+            </Badge>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 text-[11px]"
+            disabled={busy || takenByOther || deployedHere}
+            onClick={() => setDialogOpen(true)}
+          >
+            {deployedHere ? "Turn off to edit" : "Configure"}
+          </Button>
+          <Switch
+            checked={deployedHere}
+            disabled={busy || (takenByOther && !deployedHere) || configuration.isLoading}
+            onCheckedChange={(checked) => {
+              if (checked) setDialogOpen(true);
+              else void turnOff();
+            }}
+            aria-label="Configure Web Chat deployment"
+          />
+        </div>
+        {configuration.isError ? (
+          <div className="border-t px-2 py-1.5 text-[10px] text-destructive">
+            {configuration.error.message}
+          </div>
+        ) : null}
+      </div>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Configure Web Chat Chat Agents</DialogTitle>
+            <DialogDescription>
+              This AI Agent supplies the model, knowledge, tools, and main instructions. Select the
+              Chat Agent roles visitors can choose and add instructions for each role.
+            </DialogDescription>
+          </DialogHeader>
+
+          {configuration.isLoading ? (
+            <div className="grid min-h-48 place-items-center">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="space-y-4 py-2">
+              <div className="space-y-3">
+                {configuration.data?.chatAgents.map((profile) => {
+                  const Icon = WEBCHAT_PROFILE_ICONS[profile.agentKey];
+                  const current = draft[profile.agentKey];
+                  return (
+                    <div
+                      key={profile.agentKey}
+                      className={cn(
+                        "rounded-xl border p-4",
+                        current.selected && "border-primary/40 bg-primary/5",
+                      )}
+                    >
+                      <label className="flex cursor-pointer items-start gap-3">
+                        <Checkbox
+                          checked={current.selected}
+                          onCheckedChange={(checked) =>
+                            setDraft((existing) => ({
+                              ...existing,
+                              [profile.agentKey]: {
+                                ...existing[profile.agentKey],
+                                selected: checked === true,
+                              },
+                            }))
+                          }
+                          className="mt-1"
+                        />
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="text-sm font-semibold">{profile.name}</span>
+                          <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                            {profile.description}
+                          </span>
+                        </span>
+                      </label>
+                      {current.selected ? (
+                        <div className="mt-4 sm:pl-12">
+                          <Label htmlFor={`chat-agent-${profile.agentKey}`} className="text-xs">
+                            Chat instructions
+                          </Label>
+                          <Textarea
+                            id={`chat-agent-${profile.agentKey}`}
+                            value={current.instructions}
+                            onChange={(event) =>
+                              setDraft((existing) => ({
+                                ...existing,
+                                [profile.agentKey]: {
+                                  ...existing[profile.agentKey],
+                                  instructions: event.target.value,
+                                },
+                              }))
+                            }
+                            maxLength={4000}
+                            className="mt-1 min-h-24 text-sm"
+                            placeholder={`Describe how ${profile.name} should handle website chats.`}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-3 rounded-xl border p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Availability & human handoff
+                </div>
+                <div className="flex items-center justify-between rounded border p-2">
+                  <div>
+                    <div className="text-xs font-medium">Always available</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      Turn off to use weekday business hours
+                    </div>
+                  </div>
+                  <Switch checked={alwaysOn} onCheckedChange={setAlwaysOn} />
+                </div>
+                <div>
+                  <Label className="text-[11px]">Handoff keywords (comma separated)</Label>
+                  <Input
+                    value={handoffKws}
+                    onChange={(event) => setHandoffKws(event.target.value)}
+                    className="mt-1 h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px]">Handoff message</Label>
+                  <Textarea
+                    value={handoffMsg}
+                    onChange={(event) => setHandoffMsg(event.target.value)}
+                    className="mt-1 min-h-14 text-xs"
+                    maxLength={500}
+                  />
+                </div>
+                {!alwaysOn ? (
+                  <div>
+                    <Label className="text-[11px]">Out-of-hours message</Label>
+                    <Textarea
+                      value={oohMsg}
+                      onChange={(event) => setOohMsg(event.target.value)}
+                      className="mt-1 min-h-14 text-xs"
+                      maxLength={500}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void saveAndEnable()}
+              disabled={
+                busy ||
+                configuration.isLoading ||
+                configuration.isError ||
+                selectedCount < 1 ||
+                missingInstructions ||
+                !handoffMsg.trim() ||
+                !oohMsg.trim()
+              }
+            >
+              {configure.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
+              Save & deploy
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
