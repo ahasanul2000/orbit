@@ -60,11 +60,9 @@ export function useDeleteAgent() {
 
 export const AGENT_MODELS = [
   { value: "ollama/qwen2.5:3b", label: "Ollama / Qwen 2.5 (3B) — Free Local VPS" },
-  { value: "ollama/llama3.2", label: "Ollama / Llama 3.2 — Free Local VPS" },
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro — highest quality" },
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash — balanced" },
   { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite — fastest" },
-  { value: "qwen/qwen-plus", label: "Qwen Plus — cloud" },
   { value: "openai/gpt-5", label: "GPT-5 — most capable" },
   { value: "openai/gpt-5-mini", label: "GPT-5 Mini — fast & cheap" },
   { value: "openai/gpt-5-nano", label: "GPT-5 Nano — cheapest" },
