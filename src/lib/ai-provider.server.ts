@@ -10,14 +10,14 @@ type RemoteModelConfig = {
 };
 
 const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
-  "google/gemini-2.5-pro": {
+  "google/gemini-3.6-flash": {
     provider: "gemini",
-    upstreamModel: "gemini-2.5-pro",
+    upstreamModel: "gemini-3.6-flash",
     keyEnvNames: ["GEMINI_API_KEY"],
   },
-  "google/gemini-2.5-flash": {
+  "google/gemini-3.5-flash": {
     provider: "gemini",
-    upstreamModel: "gemini-2.5-flash",
+    upstreamModel: "gemini-3.5-flash",
     keyEnvNames: ["GEMINI_API_KEY"],
   },
   "google/gemini-3.5-flash-lite": {
@@ -25,10 +25,22 @@ const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
     upstreamModel: "gemini-3.5-flash-lite",
     keyEnvNames: ["GEMINI_API_KEY"],
   },
-  // Compatibility for agents saved before Gemini 2.5 Flash-Lite was retired.
+  // Compatibility for agents saved before the Gemini 2.5 line was retired.
+  // Google now returns 404 for every 2.5 id, so point them at the closest
+  // model that still resolves rather than letting those agents break.
   "google/gemini-2.5-flash-lite": {
     provider: "gemini",
     upstreamModel: "gemini-3.5-flash-lite",
+    keyEnvNames: ["GEMINI_API_KEY"],
+  },
+  "google/gemini-2.5-flash": {
+    provider: "gemini",
+    upstreamModel: "gemini-3.5-flash",
+    keyEnvNames: ["GEMINI_API_KEY"],
+  },
+  "google/gemini-2.5-pro": {
+    provider: "gemini",
+    upstreamModel: "gemini-3.6-flash",
     keyEnvNames: ["GEMINI_API_KEY"],
   },
   "openai/gpt-5": {

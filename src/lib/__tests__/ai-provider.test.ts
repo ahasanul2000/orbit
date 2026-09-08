@@ -21,8 +21,8 @@ afterEach(() => {
 
 describe("AI provider credentials", () => {
   it.each([
-    ["google/gemini-2.5-pro", "gemini-2.5-pro"],
-    ["google/gemini-2.5-flash", "gemini-2.5-flash"],
+    ["google/gemini-3.6-flash", "gemini-3.6-flash"],
+    ["google/gemini-3.5-flash", "gemini-3.5-flash"],
     ["google/gemini-3.5-flash-lite", "gemini-3.5-flash-lite"],
   ])("uses one Gemini key for %s without renaming it", (requested, upstream) => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
@@ -35,10 +35,14 @@ describe("AI provider credentials", () => {
     });
   });
 
-  it("upgrades the retired Gemini 2.5 Flash-Lite ID for saved agents", () => {
+  it.each([
+    ["google/gemini-2.5-flash-lite", "gemini-3.5-flash-lite"],
+    ["google/gemini-2.5-flash", "gemini-3.5-flash"],
+    ["google/gemini-2.5-pro", "gemini-3.6-flash"],
+  ])("upgrades the retired ID %s for saved agents", (requested, upstream) => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
 
-    expect(resolveAiModel("google/gemini-2.5-flash-lite").model).toBe("gemini-3.5-flash-lite");
+    expect(resolveAiModel(requested).model).toBe(upstream);
   });
 
   it("does not borrow another provider's key", () => {

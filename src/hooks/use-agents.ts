@@ -58,19 +58,31 @@ export function useDeleteAgent() {
   });
 }
 
+// Only models we can actually serve are listed; every entry below was
+// verified against the live API on 2026-09-08.
+//   - OpenAI (GPT-5) and Qwen Plus: removed, no API key configured.
+//   - gemini-2.5-pro / gemini-2.5-flash: removed, Google now returns 404
+//     ("no longer available to new users") for both.
+// Before adding an entry back, confirm the key exists in .env and the
+// model id still resolves.
 export const AGENT_MODELS = [
   { value: "ollama/qwen2.5:3b", label: "Powerful Orbit AI" },
-  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro — highest quality" },
-  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash — balanced" },
+  { value: "google/gemini-3.6-flash", label: "Gemini 3.6 Flash — latest" },
+  { value: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash — balanced" },
   { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite — fastest" },
-  { value: "qwen/qwen-plus", label: "Qwen Plus — cloud" },
-  { value: "openai/gpt-5", label: "GPT-5 — most capable" },
-  { value: "openai/gpt-5-mini", label: "GPT-5 Mini — fast & cheap" },
-  { value: "openai/gpt-5-nano", label: "GPT-5 Nano — cheapest" },
 ];
 
+// Agent rows created before the Gemini 2.5 line was retired still hold the
+// old ids; map them onto the closest model that still resolves so those
+// agents keep answering instead of failing with a 404.
+const RETIRED_MODEL_ALIASES: Record<string, string> = {
+  "google/gemini-2.5-flash-lite": "google/gemini-3.5-flash-lite",
+  "google/gemini-2.5-flash": "google/gemini-3.5-flash",
+  "google/gemini-2.5-pro": "google/gemini-3.6-flash",
+};
+
 export function normalizeAgentModel(model: string) {
-  return model === "google/gemini-2.5-flash-lite" ? "google/gemini-3.5-flash-lite" : model;
+  return RETIRED_MODEL_ALIASES[model] ?? model;
 }
 
 export const AGENT_TEMPLATES: Array<{
