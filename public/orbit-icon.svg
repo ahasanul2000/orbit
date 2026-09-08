@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="purpleGrad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C084FC" />
+      <stop offset="50%" stop-color="#9333EA" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+    <linearGradient id="arcGrad" x1="60" y1="4" x2="4" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E879F9" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+
+  <!-- Minimalist Monogram O Ring -->
+  <circle cx="32" cy="32" r="20" stroke="url(#purpleGrad)" stroke-width="7" fill="none" />
+  
+  <!-- Sleek Orbital Arc Loop -->
+  <path d="M 12 32 C 12 18, 22 10, 36 11 C 48 12, 54 22, 52 34 C 50 46, 38 53, 24 51 C 15 50, 12 42, 12 32" 
+        stroke="url(#arcGrad)" 
+        stroke-width="4.5" 
+        stroke-linecap="round" 
+        fill="none" />
+
+  <!-- Central Chat Dot -->
+  <circle cx="32" cy="32" r="6" fill="url(#purpleGrad)" />
+</svg>
