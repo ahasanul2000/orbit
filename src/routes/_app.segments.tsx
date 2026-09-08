@@ -24,7 +24,7 @@ import {
 export const Route = createFileRoute("/_app/segments")({
   head: () => ({
     meta: [
-      { title: "Segments — Orbit" },
+      { title: "Segments — Orbit Chatbot" },
       { name: "description", content: "Dynamic contact segments for campaigns and journeys." },
     ],
   }),

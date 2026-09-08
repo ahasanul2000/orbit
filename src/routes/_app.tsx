@@ -39,7 +39,7 @@ function WorkspaceOnboarding() {
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <form onSubmit={submit} className="w-full max-w-md rounded-2xl border bg-card p-7 shadow-sm">
         <div className="mb-6">
-          <p className="text-sm font-medium text-primary">Welcome to Orbit</p>
+          <p className="text-sm font-medium text-primary">Welcome to Orbit Chatbot</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Create your workspace</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Start with a fresh workspace. No previous workspace ID or imported workspace data will be used.

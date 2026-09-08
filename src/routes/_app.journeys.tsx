@@ -30,7 +30,7 @@ import {
 export const Route = createFileRoute("/_app/journeys")({
   head: () => ({
     meta: [
-      { title: "Email Journeys — Orbit" },
+      { title: "Email Journeys — Orbit Chatbot" },
       { name: "description", content: "Drip campaigns and triggered email flows." },
     ],
   }),
