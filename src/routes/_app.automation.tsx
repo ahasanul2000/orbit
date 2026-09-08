@@ -115,7 +115,7 @@ import { toast } from "sonner";
 
 
 export const Route = createFileRoute("/_app/automation")({
-  head: () => ({ meta: [{ title: "Automation — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Automation — Orbit Chatbot" }] }),
   component: AutomationPage,
 });
 

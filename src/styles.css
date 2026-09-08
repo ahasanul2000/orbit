@@ -7,7 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Orbit AI design system.
+ * Orbit Chatbot design system.
  * - Colors follow the Orbit brand: indigo #4F46E5 primary, dark sidebar #111827.
  * - All color tokens are defined as oklch. Semantic tokens map through @theme inline.
  * - Typography uses Geist Variable (sans) + Geist Mono (mono).

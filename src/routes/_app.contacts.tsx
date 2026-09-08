@@ -29,7 +29,7 @@ import {
 } from "@/hooks/use-contacts";
 
 export const Route = createFileRoute("/_app/contacts")({
-  head: () => ({ meta: [{ title: "Contacts — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Contacts — Orbit Chatbot" }] }),
   component: ContactsPage,
 });
 

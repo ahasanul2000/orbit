@@ -13,7 +13,7 @@ import { usePlatformRole } from "@/hooks/use-admin";
 export const Route = createFileRoute("/admin-login")({
   head: () => ({
     meta: [
-      { title: "Owner sign in — Orbit AI" },
+      { title: "Owner sign in — Orbit Chatbot" },
       { name: "robots", content: "noindex,nofollow" },
     ],
   }),

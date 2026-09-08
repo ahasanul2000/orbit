@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/reset-password")({
-  head: () => ({ meta: [{ title: "Reset password — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Reset password — Orbit Chatbot" }] }),
   component: ResetPassword,
 });
 
@@ -36,8 +36,7 @@ function ResetPassword() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex items-center gap-2">
-          <OrbitLogo className="h-7 w-7" />
-          <span className="font-semibold">Orbit AI</span>
+          <OrbitLogo size="md" />
         </div>
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Set a new password</h2>

@@ -10,7 +10,7 @@ function TermsOfServiceComponent() {
       <div className="mx-auto max-w-4xl space-y-8 rounded-xl border bg-card p-6 sm:p-10 shadow-sm">
         <div className="border-b pb-6">
           <Link to="/" className="text-sm font-semibold text-primary hover:underline">
-            &larr; Back to Orbit AI
+            &larr; Back to Orbit Chatbot
           </Link>
           <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Terms of Service</h1>
           <p className="mt-2 text-sm text-muted-foreground">Last updated: August 13, 2026</p>
@@ -20,14 +20,14 @@ function TermsOfServiceComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">1. Agreement to Terms</h2>
             <p>
-              By accessing or using <strong>Orbit AI</strong> ("Platform", "we", "us"), accessible at https://orbit.allahcan.cyou, you agree to be bound by these Terms of Service. If you disagree with any part of the terms, you may not access the Platform.
+              By accessing or using <strong>Orbit Chatbot</strong> ("Platform", "we", "us"), accessible at https://orbit.allahcan.cyou, you agree to be bound by these Terms of Service. If you disagree with any part of the terms, you may not access the Platform.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">2. Description of Service</h2>
             <p>
-              Orbit AI provides an AI-powered business operating system, multi-channel messaging inbox, CRM, and automation suite that integrates with third-party platforms including Meta (Facebook Messenger, Instagram, WhatsApp) and TikTok.
+              Orbit Chatbot provides an AI-powered business operating system, multi-channel messaging inbox, CRM, and automation suite that integrates with third-party platforms including Meta (Facebook Messenger, Instagram, WhatsApp) and TikTok.
             </p>
           </section>
 
@@ -51,14 +51,14 @@ function TermsOfServiceComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">5. Third-Party Services and APIs</h2>
             <p>
-              Orbit AI interacts with third-party APIs (such as Meta Graph API and TikTok Open Platform). Your use of those features is subject to the terms and privacy policies of the respective third-party platforms.
+              Orbit Chatbot interacts with third-party APIs (such as Meta Graph API and TikTok Open Platform). Your use of those features is subject to the terms and privacy policies of the respective third-party platforms.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">6. Limitation of Liability</h2>
             <p>
-              To the maximum extent permitted by law, Orbit AI shall not be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your access to or use of our services.
+              To the maximum extent permitted by law, Orbit Chatbot shall not be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your access to or use of our services.
             </p>
           </section>
 

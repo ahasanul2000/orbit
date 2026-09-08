@@ -15,8 +15,8 @@ import { usePlatformRole } from "@/hooks/use-admin";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in — Orbit AI" },
-      { name: "description", content: "Sign in or create your Orbit AI workspace." },
+      { title: "Sign in — Orbit Chatbot" },
+      { name: "description", content: "Sign in or create your Orbit Chatbot workspace." },
     ],
   }),
   component: AuthPage,
@@ -51,12 +51,11 @@ function AuthPage() {
     <div className="grid min-h-screen w-full grid-cols-1 bg-background lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="flex items-center gap-2">
-          <OrbitLogo className="h-8 w-8" />
-          <span className="text-lg font-semibold">Orbit AI</span>
+          <OrbitLogo size="lg" />
         </div>
         <div className="max-w-lg space-y-6">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight">
-            The AI Business Operating System.
+            Next-Gen AI Business Communication Platform.
           </h1>
           <p className="text-base text-sidebar-foreground/70">
             Unify inbox, contacts, AI employees, automation and analytics — one workspace, one brain, zero glue code.
@@ -74,14 +73,13 @@ function AuthPage() {
             ))}
           </div>
         </div>
-        <p className="text-xs text-sidebar-foreground/50">© {new Date().getFullYear()} Orbit AI</p>
+        <p className="text-xs text-sidebar-foreground/50">© {new Date().getFullYear()} Orbit Chatbot</p>
       </div>
 
       <div className="flex flex-col items-center justify-center px-6 py-12 sm:px-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <OrbitLogo className="h-7 w-7" />
-            <span className="font-semibold">Orbit AI</span>
+            <OrbitLogo size="lg" />
           </div>
           {mode === "forgot" ? (
             <ForgotForm onBack={() => setMode("signin")} />

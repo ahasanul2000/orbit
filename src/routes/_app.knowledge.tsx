@@ -51,7 +51,7 @@ import {
 } from "@/hooks/use-knowledge";
 
 export const Route = createFileRoute("/_app/knowledge")({
-  head: () => ({ meta: [{ title: "Knowledge Base — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Knowledge Base — Orbit Chatbot" }] }),
   component: KnowledgePage,
 });
 

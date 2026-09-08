@@ -52,7 +52,7 @@ import {
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 
 export const Route = createFileRoute("/_app/admin")({
-  head: () => ({ meta: [{ title: "Super Admin — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Super Admin — Orbit Chatbot" }] }),
   validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue } => {
     const raw = typeof search.section === "string" ? search.section : "overview";
     const section = isAdminSectionValue(raw) ? raw : "overview";

@@ -43,7 +43,7 @@ import {
 import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/team")({
-  head: () => ({ meta: [{ title: "Team — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Team — Orbit Chatbot" }] }),
   component: TeamPage,
 });
 

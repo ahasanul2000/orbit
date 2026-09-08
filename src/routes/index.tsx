@@ -15,15 +15,16 @@ import {
 
 import { useOrbit } from "@/lib/orbit-context";
 import { Button } from "@/components/ui/button";
+import { OrbitLogo } from "@/components/orbit/logo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Orbit AI — The customer platform for modern Bangladeshi businesses" },
+      { title: "Orbit Chatbot — Next-Gen AI Business Communication Platform" },
       {
         name: "description",
         content:
-          "Unify WhatsApp, Instagram and Messenger in one AI-powered inbox. Automate conversations, close more sales, and grow your business — built for Bangladesh.",
+          "Unify WhatsApp, Instagram and Messenger in one AI-powered inbox. Automate conversations, close more sales, and grow your business.",
       },
     ],
   }),
@@ -62,10 +63,7 @@ function HomePage() {
 function Logo() {
   return (
     <Link to="/" className="flex items-center gap-2">
-      <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-        <Sparkles className="h-4 w-4" />
-      </div>
-      <span className="text-base font-semibold tracking-tight">Orbit</span>
+      <OrbitLogo size="md" />
     </Link>
   );
 }
@@ -404,7 +402,7 @@ function Bubble({
       >
         {ai && (
           <div className="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider opacity-80">
-            <Bot className="h-3 w-3" /> Orbit AI
+            <Bot className="h-3 w-3" /> Orbit Chatbot
           </div>
         )}
         {children}
@@ -544,7 +542,7 @@ function SiteFooter() {
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <Logo />
           <span className="hidden md:inline">·</span>
-          <span>© {new Date().getFullYear()} Orbit AI</span>
+          <span>© {new Date().getFullYear()} Orbit Chatbot</span>
         </div>
         <div className="flex items-center gap-6 text-sm text-muted-foreground">
           <a href="#features" className="hover:text-foreground">Features</a>
