@@ -63,8 +63,9 @@ export function OrbitLogo({ className, iconOnly = false, size = "md" }: OrbitLog
         <OrbitIconSymbol />
       </div>
       {!iconOnly && (
-        <span className={cn("font-bold tracking-tight text-sidebar-foreground dark:text-white flex items-center gap-1.5", textSizes[size])}>
-          Orbit <span className="bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 bg-clip-text text-transparent font-extrabold">Chatbot</span>
+        <span className={cn("font-extrabold tracking-tight flex items-center gap-1.5", textSizes[size])}>
+          <span className="text-slate-900 dark:text-slate-100">Orbit</span>
+          <span className="bg-gradient-to-r from-cyan-500 via-sky-500 to-blue-600 dark:from-cyan-400 dark:via-sky-400 dark:to-blue-400 bg-clip-text text-transparent">Chatbot</span>
         </span>
       )}
     </div>
