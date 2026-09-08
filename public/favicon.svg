@@ -1,26 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
-  <defs>
-    <linearGradient id="blueCyanGrad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="50%" stop-color="#0284C7" />
-      <stop offset="100%" stop-color="#3B82F6" />
-    </linearGradient>
-    <linearGradient id="cyanArcGrad" x1="60" y1="4" x2="4" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#06B6D4" />
-      <stop offset="100%" stop-color="#2563EB" />
-    </linearGradient>
-  </defs>
-
-  <!-- Minimalist Monogram O Ring -->
-  <circle cx="32" cy="32" r="20" stroke="url(#blueCyanGrad)" stroke-width="6.5" fill="none" />
+  <!-- Minimalist Monogram O Ring in Simple Solid Royal Blue -->
+  <circle cx="32" cy="32" r="20" stroke="#2563EB" stroke-width="6.5" fill="none" />
   
-  <!-- Sleek Orbital Arc Loop -->
+  <!-- Sleek Orbital Arc Loop in Simple Blue Accent -->
   <path d="M 12 32 C 12 18, 22 10, 36 11 C 48 12, 54 22, 52 34 C 50 46, 38 53, 24 51 C 15 50, 12 42, 12 32" 
-        stroke="url(#cyanArcGrad)" 
+        stroke="#3B82F6" 
         stroke-width="4.5" 
         stroke-linecap="round" 
         fill="none" />
 
   <!-- Central Core Dot -->
-  <circle cx="32" cy="32" r="5.5" fill="url(#blueCyanGrad)" />
+  <circle cx="32" cy="32" r="5.5" fill="#2563EB" />
 </svg>
