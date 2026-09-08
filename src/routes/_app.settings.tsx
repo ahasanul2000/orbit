@@ -18,7 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/settings")({
-  head: () => ({ meta: [{ title: "Settings — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Settings — Orbit Chatbot" }] }),
   component: SettingsPage,
 });
 

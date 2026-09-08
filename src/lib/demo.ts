@@ -226,7 +226,7 @@ export function demoMessages(conv: DemoConversation): DemoMessage[] {
         ? pick(INBOUND_LINES, i + conv.id.length)
         : pick(OUTBOUND_LINES, i + conv.id.length + 5),
       at: subMinutes(now, (count - i) * 35 + Math.floor(seeded(i + 2) * 15)),
-      sender: inbound ? conv.contact.name : useAi ? "Orbit AI" : "You",
+      sender: inbound ? conv.contact.name : useAi ? "Orbit Chatbot" : "You",
       isAi: useAi,
       status: inbound ? undefined : "read",
     });

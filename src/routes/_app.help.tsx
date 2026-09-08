@@ -7,12 +7,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app/help")({
-  head: () => ({ meta: [{ title: "Help — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Help — Orbit Chatbot" }] }),
   component: HelpPage,
 });
 
 const ARTICLES = [
-  { title: "Getting started with Orbit AI", cat: "Basics" },
+  { title: "Getting started with Orbit Chatbot", cat: "Basics" },
   { title: "Connect WhatsApp Business (Cloud API)", cat: "Inbox" },
   { title: "Connect Facebook Messenger", cat: "Inbox" },
   { title: "Connect Instagram Direct", cat: "Inbox" },

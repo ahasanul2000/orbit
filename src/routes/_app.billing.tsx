@@ -39,7 +39,7 @@ import { usePlans, usePlanSnapshot, useLimits } from "@/hooks/use-billing";
 type SslczResult = "success" | "fail" | "cancel";
 
 export const Route = createFileRoute("/_app/billing")({
-  head: () => ({ meta: [{ title: "Billing — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Billing — Orbit Chatbot" }] }),
   validateSearch: (s: Record<string, unknown>) => ({
     sslcz: (s.sslcz as SslczResult | undefined) ?? undefined,
     tran: (s.tran as string | undefined) ?? undefined,

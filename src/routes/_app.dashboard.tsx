@@ -16,7 +16,7 @@ import {
 } from "@/hooks/use-dashboard";
 
 export const Route = createFileRoute("/_app/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Orbit Chatbot" }] }),
   component: DashboardPage,
 });
 

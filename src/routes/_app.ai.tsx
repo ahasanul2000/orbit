@@ -107,7 +107,7 @@ const TOOL_ICONS: Record<string, typeof Bot> = {
 };
 
 export const Route = createFileRoute("/_app/ai")({
-  head: () => ({ meta: [{ title: "AI Agents — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "AI Agents — Orbit Chatbot" }] }),
   component: AIPage,
 });
 

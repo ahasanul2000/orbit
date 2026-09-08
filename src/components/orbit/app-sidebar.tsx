@@ -40,7 +40,7 @@ export function AppSidebar() {
           {!collapsed ? (
             <OrbitLogo />
           ) : (
-            <div className="mx-auto h-7 w-7 rounded-lg bg-gradient-to-br from-primary to-indigo-400" />
+            <OrbitLogo iconOnly className="mx-auto" />
           )}
         </div>
 

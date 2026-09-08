@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { messagesSeries, pieChannels, revenueSeries } from "@/lib/demo";
 
 export const Route = createFileRoute("/_app/analytics")({
-  head: () => ({ meta: [{ title: "Analytics — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Analytics — Orbit Chatbot" }] }),
   component: AnalyticsPage,
 });
 

@@ -204,7 +204,7 @@ export const sendTestEmail = createServerFn({ method: "POST" })
       .eq("workspace_id", data.workspaceId)
       .maybeSingle();
 
-    const fromName = settings?.from_name ?? "Orbit AI";
+    const fromName = settings?.from_name ?? "Orbit Chatbot";
     const fromEmail = settings?.from_email ?? "notify@orbit.local";
     const provider = settings?.provider ?? "lovable";
     const startedAt = Date.now();

@@ -101,7 +101,7 @@ import { cn } from "@/lib/utils";
 
 
 export const Route = createFileRoute("/_app/marketing")({
-  head: () => ({ meta: [{ title: "Marketing — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Marketing — Orbit Chatbot" }] }),
   component: MarketingPage,
 });
 
@@ -1320,7 +1320,7 @@ function EmailSettingsPanel({ canManage }: { canManage: boolean }) {
               <Input
                 value={fromName}
                 onChange={(e) => setFromName(e.target.value)}
-                placeholder="Orbit AI"
+                placeholder="Orbit Chatbot"
                 disabled={!canManage}
               />
             </div>

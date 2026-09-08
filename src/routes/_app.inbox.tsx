@@ -67,7 +67,7 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/inbox")({
-  head: () => ({ meta: [{ title: "Inbox — Orbit AI" }] }),
+  head: () => ({ meta: [{ title: "Inbox — Orbit Chatbot" }] }),
   component: InboxPage,
 });
 

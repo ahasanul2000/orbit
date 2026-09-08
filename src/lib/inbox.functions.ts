@@ -144,7 +144,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
           m.direction === "inbound"
             ? ""
             : m.is_ai
-              ? `${selectedAgentNameByConversation.get(m.conversation_id) ?? "Orbit AI"}${
+              ? `${selectedAgentNameByConversation.get(m.conversation_id) ?? "Orbit Chatbot"}${
                   selectedAgentNameByConversation.has(m.conversation_id) ? " (AI)" : ""
                 }`
               : "You",

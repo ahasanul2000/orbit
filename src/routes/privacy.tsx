@@ -10,7 +10,7 @@ function PrivacyPolicyComponent() {
       <div className="mx-auto max-w-4xl space-y-8 rounded-xl border bg-card p-6 sm:p-10 shadow-sm">
         <div className="border-b pb-6">
           <Link to="/" className="text-sm font-semibold text-primary hover:underline">
-            &larr; Back to Orbit AI
+            &larr; Back to Orbit Chatbot
           </Link>
           <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Privacy Policy</h1>
           <p className="mt-2 text-sm text-muted-foreground">Last updated: August 13, 2026</p>
@@ -20,7 +20,7 @@ function PrivacyPolicyComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">1. Introduction</h2>
             <p>
-              Welcome to <strong>Orbit AI</strong> ("we", "our", or "us"). We respect your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, process, and safeguard your information when you use our platform, services, and integrations (including Meta, WhatsApp, Facebook Messenger, Instagram, and TikTok).
+              Welcome to <strong>Orbit Chatbot</strong> ("we", "our", or "us"). We respect your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, process, and safeguard your information when you use our platform, services, and integrations (including Meta, WhatsApp, Facebook Messenger, Instagram, and TikTok).
             </p>
           </section>
 
@@ -47,14 +47,14 @@ function PrivacyPolicyComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">4. Data Sharing and Protection</h2>
             <p>
-              We do not sell, rent, or trade your personal information. We store your data securely using industry-standard encryption and access controls. Data is shared only with essential infrastructure providers (such as secure cloud servers) strictly for operating Orbit AI.
+              We do not sell, rent, or trade your personal information. We store your data securely using industry-standard encryption and access controls. Data is shared only with essential infrastructure providers (such as secure cloud servers) strictly for operating Orbit Chatbot.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">5. Data Deletion and Your Rights</h2>
             <p>
-              You have the right to request access to, correction of, or deletion of your personal data at any time. To request data deletion or disconnect third-party integrations, you may contact our support team at <strong>support@allahcan.cyou</strong> or use the settings panel inside your Orbit AI workspace.
+              You have the right to request access to, correction of, or deletion of your personal data at any time. To request data deletion or disconnect third-party integrations, you may contact our support team at <strong>support@allahcan.cyou</strong> or use the settings panel inside your Orbit Chatbot workspace.
             </p>
           </section>
 
