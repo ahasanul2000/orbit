@@ -112,9 +112,18 @@ function resolveRemoteEndpoint(provider: RemoteProvider): string {
     : `${configuredBaseUrl}/chat/completions`;
 }
 
+// Agents created before the "ollama/" prefix was introduced still store bare
+// tags like "qwen2.5:3b". Those are local models too — without this they fall
+// through to the remote lookup and fail with "This Model is not available".
+function isLocalModelId(modelId: string): boolean {
+  if (modelId.startsWith("ollama/")) return true;
+  if (!modelId || modelId.includes("/")) return false;
+  return true;
+}
+
 export function resolveAiModel(requested?: string | null): ResolvedAiModel {
   const modelId = (requested ?? "").trim();
-  if (modelId.startsWith("ollama/")) {
+  if (isLocalModelId(modelId)) {
     return { provider: "local", model: resolveOllamaModel(modelId), apiKey: null };
   }
 
