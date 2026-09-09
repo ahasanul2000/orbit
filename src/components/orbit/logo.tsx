@@ -6,6 +6,32 @@ interface OrbitLogoProps {
   size?: "sm" | "md" | "lg";
 }
 
+export function OrbitIconSymbol({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={cn("w-full h-full", className)}
+    >
+      {/* Minimalist Monogram O Ring */}
+      <circle cx="32" cy="32" r="20" stroke="#2563EB" strokeWidth="6.5" fill="none" />
+      
+      {/* Sleek Orbital Arc Loop */}
+      <path
+        d="M 12 32 C 12 18, 22 10, 36 11 C 48 12, 54 22, 52 34 C 50 46, 38 53, 24 51 C 15 50, 12 42, 12 32"
+        stroke="#3B82F6"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        fill="none"
+      />
+
+      {/* Central Core Dot */}
+      <circle cx="32" cy="32" r="5.5" fill="#2563EB" />
+    </svg>
+  );
+}
+
 export function OrbitLogo({ className, iconOnly = false, size = "md" }: OrbitLogoProps) {
   const iconSizes = {
     sm: "h-6 w-6",
@@ -21,17 +47,13 @@ export function OrbitLogo({ className, iconOnly = false, size = "md" }: OrbitLog
 
   return (
     <div className={cn("flex items-center gap-2.5 select-none", className)}>
-      <div className={cn("relative shrink-0 overflow-hidden rounded-lg shadow-sm transition-transform hover:scale-105", iconSizes[size])}>
-        <img
-          src="/orbit-icon.png"
-          alt="Orbit Chatbot"
-          className="h-full w-full object-cover rounded-lg"
-        />
-        <div className="absolute inset-0 rounded-lg ring-1 ring-inset ring-white/10" />
+      <div className={cn("shrink-0 flex items-center justify-center transition-transform hover:scale-105", iconSizes[size])}>
+        <OrbitIconSymbol />
       </div>
       {!iconOnly && (
-        <span className={cn("font-bold tracking-tight text-sidebar-foreground dark:text-white flex items-center gap-1.5", textSizes[size])}>
-          Orbit <span className="bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 bg-clip-text text-transparent font-extrabold">Chatbot</span>
+        <span className={cn("font-extrabold tracking-tight flex items-center gap-1.5", textSizes[size])}>
+          <span className="text-slate-900 dark:text-white">Orbit</span>
+          <span className="text-blue-600 dark:text-blue-400 font-extrabold">Chatbot</span>
         </span>
       )}
     </div>
