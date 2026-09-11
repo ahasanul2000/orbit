@@ -64,21 +64,36 @@ jobs:
           name: orbit-production-bundle
 
       - name: 🔑 Configure SSH Key
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
         run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$VPS_HOST" ]; then
+            echo "::error::Missing GitHub Secrets! Please configure VPS_HOST and VPS_SSH_KEY in repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          chmod 644 ~/.ssh/known_hosts
 
       - name: 📡 Transfer Build Bundle to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
+          VPS_USER: ${{ secrets.VPS_USERNAME || 'root' }}
         run: |
-          PORT="${{ secrets.VPS_PORT || 22 }}"
-          scp -P "$PORT" -i ~/.ssh/id_ed25519 orbit-build.tar.gz ${{ secrets.VPS_USERNAME || 'root' }}@${{ secrets.VPS_HOST }}:/tmp/orbit-build.tar.gz
+          scp -P "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new orbit-build.tar.gz "$VPS_USER@$VPS_HOST":/tmp/orbit-build.tar.gz
 
       - name: ⚡ Execute Deployment & Automated Health Check on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
+          VPS_USER: ${{ secrets.VPS_USERNAME || 'root' }}
         run: |
-          PORT="${{ secrets.VPS_PORT || 22 }}"
-          ssh -p "$PORT" -i ~/.ssh/id_ed25519 ${{ secrets.VPS_USERNAME || 'root' }}@${{ secrets.VPS_HOST }} bash << 'EOF'
+          ssh -p "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" bash << 'EOF'
             set -euo pipefail
             APP_DIR="/www/wwwroot/orbitchatbot.com"
             BACKUP_DIR="/www/wwwroot/backup_orbit_last"
