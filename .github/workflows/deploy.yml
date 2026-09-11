@@ -1,0 +1,127 @@
+name: CI/CD - Orbit Chatbot Auto Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 🏗️ Build & Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: 📦 Install Dependencies
+        run: npm ci
+
+      - name: 🔨 Build Production Bundle
+        run: npm run build
+
+      - name: 🔍 Verify Build Artifacts
+        run: |
+          if [ ! -f ".output/server/index.mjs" ]; then
+            echo "::error::.output/server/index.mjs is missing!"
+            exit 1
+          fi
+          if [ ! -f "server.js" ]; then
+            echo "::error::server.js is missing!"
+            exit 1
+          fi
+          echo "Build verification passed successfully."
+
+      - name: 📦 Archive Build Files
+        run: |
+          tar -czf orbit-build.tar.gz .output server.js package.json ecosystem.config.cjs public src
+
+      - name: 📤 Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-production-bundle
+          path: orbit-build.tar.gz
+          retention-days: 1
+
+  deploy:
+    name: 🚀 Deploy to VPS & Health Check
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: orbit-production-bundle
+
+      - name: 🔑 Configure SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: 📡 Transfer Build Bundle to VPS
+        run: |
+          PORT="${{ secrets.VPS_PORT || 22 }}"
+          scp -P "$PORT" -i ~/.ssh/id_ed25519 orbit-build.tar.gz ${{ secrets.VPS_USERNAME || 'root' }}@${{ secrets.VPS_HOST }}:/tmp/orbit-build.tar.gz
+
+      - name: ⚡ Execute Deployment & Automated Health Check on VPS
+        run: |
+          PORT="${{ secrets.VPS_PORT || 22 }}"
+          ssh -p "$PORT" -i ~/.ssh/id_ed25519 ${{ secrets.VPS_USERNAME || 'root' }}@${{ secrets.VPS_HOST }} bash << 'EOF'
+            set -euo pipefail
+            APP_DIR="/www/wwwroot/orbitchatbot.com"
+            BACKUP_DIR="/www/wwwroot/backup_orbit_last"
+
+            echo "=== Step 1: Taking Snapshot of Current Build ==="
+            mkdir -p "$BACKUP_DIR"
+            if [ -d "$APP_DIR/.output" ]; then
+              rm -rf "$BACKUP_DIR/.output"
+              cp -r "$APP_DIR/.output" "$BACKUP_DIR/"
+            fi
+
+            echo "=== Step 2: Unpacking New Release ==="
+            cd "$APP_DIR"
+            tar -xzf /tmp/orbit-build.tar.gz
+            rm -f /tmp/orbit-build.tar.gz
+
+            echo "=== Step 3: Graceful PM2 Process Reload ==="
+            if pm2 describe orbit-app >/dev/null 2>&1; then
+              pm2 reload ecosystem.config.cjs --update-env
+            else
+              pm2 start ecosystem.config.cjs
+            fi
+            pm2 save
+
+            echo "=== Step 4: Running Automated Health Check ==="
+            sleep 4
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || echo "000")
+            if [ "$HTTP_STATUS" != "200" ]; then
+              echo "❌ Health check failed with HTTP status $HTTP_STATUS!"
+              echo "🔄 Initiating automatic rollback to previous stable build..."
+              if [ -d "$BACKUP_DIR/.output" ]; then
+                rm -rf "$APP_DIR/.output"
+                cp -r "$BACKUP_DIR/.output" "$APP_DIR/"
+                pm2 reload orbit-app
+                echo "Rollback completed."
+              fi
+              exit 1
+            fi
+
+            echo "✅ Health check passed (HTTP $HTTP_STATUS)! Deployment completed successfully."
+          EOF
+
+      - name: 🧹 Cleanup Local Credentials
+        if: always()
+        run: |
+          rm -rf ~/.ssh/id_ed25519
