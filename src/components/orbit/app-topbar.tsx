@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, User as UserIcon } from "lucide-react";
+import { Bell, BellOff, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, ShieldAlert, User as UserIcon } from "lucide-react";
 import { useRouterState, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -19,13 +19,17 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { Badge } from "@/components/ui/badge";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { useOrbit } from "@/lib/orbit-context";
-import { demoNotifications, timeAgo } from "@/lib/demo";
+import { usePlatformRole } from "@/hooks/use-admin";
+import { useNotifications } from "@/hooks/use-notifications";
+import { timeAgo } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, workspaces, setWorkspace, profile, user, signOut } = useOrbit();
+  const { workspace, workspaces, setWorkspace, profile, user, session, signOut } = useOrbit();
+  const platformRole = usePlatformRole(!!session);
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { t } = useI18n();
   const [cmdOpen, setCmdOpen] = useState(false);
 
@@ -33,8 +37,6 @@ export function AppTopbar() {
     (i) => pathname === i.to || pathname.startsWith(i.to + "/"),
   );
   const title = current ? t("nav." + current.title, current.title) : "Orbit";
-  const notifs = demoNotifications();
-  const unread = notifs.filter((n) => n.unread).length;
   const displayName = profile?.full_name ?? user?.email ?? "";
   const initials = (displayName || "U")
     .split(" ")
@@ -74,10 +76,14 @@ export function AppTopbar() {
                 {w.id === workspace?.id && <Check className="h-4 w-4 text-primary" />}
               </DropdownMenuItem>
             ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
-              <Plus className="mr-2 h-4 w-4" /> {t("top.createWorkspace")}
-            </DropdownMenuItem>
+            {platformRole.data && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
+                  <Plus className="mr-2 h-4 w-4" /> {t("top.createWorkspace")}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -98,6 +104,18 @@ export function AppTopbar() {
             <Search className="h-4 w-4" />
           </Button>
 
+          {platformRole.data && !pathname.startsWith("/admin") && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate({ to: "/admin", search: { section: "overview" } as any })}
+              className="h-9 gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 hover:text-amber-400"
+            >
+              <ShieldAlert className="h-4 w-4 text-amber-500" />
+              <span className="hidden sm:inline font-medium">Command Center</span>
+            </Button>
+          )}
+
           <Button size="sm" className="h-9 gap-1.5 rounded-lg shadow-soft" onClick={() => navigate({ to: "/contacts" })}>
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">{t("top.create")}</span>
@@ -107,29 +125,74 @@ export function AppTopbar() {
             <PopoverTrigger asChild>
               <Button size="icon" variant="ghost" className="relative h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Notifications">
                 <Bell className="h-4 w-4" />
-                {unread > 0 && (
-                  <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
-                    {unread}
+                {unreadCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground animate-pulse">
+                    {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 p-0">
-              <div className="flex items-center justify-between border-b p-3">
-                <span className="text-sm font-semibold">{t("top.notifications")}</span>
-                <button className="text-xs text-primary hover:underline">{t("top.markAllRead")}</button>
+            <PopoverContent align="end" className="w-80 p-0 shadow-lg">
+              <div className="flex items-center justify-between border-b px-3.5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">{t("top.notifications")}</span>
+                  {unreadCount > 0 && (
+                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+                      {unreadCount} new
+                    </Badge>
+                  )}
+                </div>
+                {unreadCount > 0 && (
+                  <button
+                    onClick={() => markAllAsRead()}
+                    className="text-xs text-primary transition hover:underline"
+                  >
+                    {t("top.markAllRead")}
+                  </button>
+                )}
               </div>
               <div className="max-h-96 divide-y overflow-y-auto">
-                {notifs.map((n) => (
-                  <div key={n.id} className={"flex items-start gap-3 p-3 " + (n.unread ? "bg-primary/5" : "")}>
-                    <div className="mt-1 h-2 w-2 rounded-full bg-primary" style={{ opacity: n.unread ? 1 : 0 }} />
-                    <div className="flex-1">
-                      <div className="text-sm font-medium">{n.title}</div>
-                      <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{n.body}</div>
-                      <div className="mt-1 text-[10px] uppercase text-muted-foreground">{timeAgo(n.at)}</div>
-                    </div>
+                {notifications.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
+                    <BellOff className="h-8 w-8 stroke-[1.5] text-muted-foreground/40" />
+                    <p className="mt-2 text-xs font-medium text-foreground">No notifications</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">You are all caught up!</p>
                   </div>
-                ))}
+                ) : (
+                  notifications.map((n) => {
+                    const isUnread = !n.read_at;
+                    return (
+                      <div
+                        key={n.id}
+                        onClick={() => {
+                          if (isUnread) markAsRead(n.id);
+                          if (n.link) navigate({ to: n.link as any });
+                        }}
+                        className={`flex cursor-pointer items-start gap-3 p-3 text-left transition hover:bg-muted/50 ${
+                          isUnread ? "bg-primary/5" : ""
+                        }`}
+                      >
+                        <div
+                          className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary transition-opacity"
+                          style={{ opacity: isUnread ? 1 : 0 }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className={`text-sm leading-snug ${isUnread ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}>
+                            {n.title}
+                          </div>
+                          {n.body && (
+                            <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                              {n.body}
+                            </div>
+                          )}
+                          <div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground/70">
+                            {timeAgo(new Date(n.created_at))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </PopoverContent>
           </Popover>
@@ -150,6 +213,18 @@ export function AppTopbar() {
                 <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
               </div>
               <DropdownMenuSeparator />
+              {platformRole.data && !pathname.startsWith("/admin") && (
+                <>
+                  <DropdownMenuItem
+                    onClick={() => navigate({ to: "/admin", search: { section: "overview" } as any })}
+                    className="font-medium text-amber-500 focus:text-amber-400 cursor-pointer"
+                  >
+                    <ShieldAlert className="mr-2 h-4 w-4 text-amber-500" />
+                    Command Center
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
                 <UserIcon className="mr-2 h-4 w-4" /> {t("top.profile")}
               </DropdownMenuItem>
@@ -170,6 +245,18 @@ export function AppTopbar() {
         <CommandList>
           <CommandEmpty>{t("top.noResults")}</CommandEmpty>
           <CommandGroup heading={t("top.jumpTo")}>
+            {platformRole.data && (
+              <CommandItem
+                onSelect={() => {
+                  setCmdOpen(false);
+                  navigate({ to: "/admin", search: { section: "overview" } as any });
+                }}
+              >
+                <ShieldAlert className="mr-2 h-4 w-4 text-amber-500" />
+                <span>Command Center</span>
+                <Badge variant="secondary" className="ml-auto text-[10px] text-amber-500 border-amber-500/20">Admin</Badge>
+              </CommandItem>
+            )}
             {NAV_ITEMS.filter((n) => !n.hidden).map((n) => (
               <CommandItem key={n.to} onSelect={() => { setCmdOpen(false); navigate({ to: n.to }); }}>
                 <n.icon className="mr-2 h-4 w-4" /> {t("nav." + n.title, n.title)}

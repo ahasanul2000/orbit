@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Outlet, createFileRoute, Navigate, useRouterState } from "@tanstack/react-router";
+import { Building2 } from "lucide-react";
 
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/orbit/app-sidebar";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useOrbit } from "@/lib/orbit-context";
+import { usePlatformRole } from "@/hooks/use-admin";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
 
 export const Route = createFileRoute("/_app")({
@@ -16,11 +18,42 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
 });
 
+function NoWorkspaceView() {
+  const { refresh, signOut } = useOrbit();
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background p-6">
+      <div className="w-full max-w-md rounded-2xl border bg-card p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Building2 className="h-6 w-6" />
+        </div>
+        <h1 className="text-xl font-semibold tracking-tight">No Workspace Assigned</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Your account does not have access to an active workspace yet. Please contact your administrator to invite you to a workspace.
+        </p>
+        <div className="mt-6 flex flex-col gap-2">
+          <Button variant="outline" onClick={() => refresh()}>
+            Refresh Status
+          </Button>
+          <Button variant="ghost" onClick={() => signOut()}>
+            Sign out
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WorkspaceOnboarding() {
-  const { createWorkspace, profile } = useOrbit();
+  const { createWorkspace, profile, signOut } = useOrbit();
   const [name, setName] = useState(profile?.full_name ? `${profile.full_name}'s Workspace` : "My Workspace");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (profile?.full_name && (name === "My Workspace" || !name)) {
+      setName(`${profile.full_name}'s Workspace`);
+    }
+  }, [profile?.full_name]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,7 +75,7 @@ function WorkspaceOnboarding() {
           <p className="text-sm font-medium text-primary">Welcome to Orbit Chatbot</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Create your workspace</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Start with a fresh workspace. No previous workspace ID or imported workspace data will be used.
+            Enter a name for your business or project workspace to get started.
           </p>
         </div>
         <div className="space-y-2">
@@ -51,7 +84,7 @@ function WorkspaceOnboarding() {
             id="workspace-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="ACI Motors"
+            placeholder="e.g. ACI Motors or My Business"
             required
             minLength={2}
             maxLength={150}
@@ -62,6 +95,11 @@ function WorkspaceOnboarding() {
         <Button className="mt-6 w-full" type="submit" disabled={saving || name.trim().length < 2}>
           {saving ? "Creating workspace…" : "Create workspace"}
         </Button>
+        <div className="mt-4 text-center">
+          <Button variant="ghost" size="sm" type="button" onClick={() => signOut()}>
+            Sign out
+          </Button>
+        </div>
       </form>
     </div>
   );
@@ -69,11 +107,12 @@ function WorkspaceOnboarding() {
 
 function AppLayout() {
   const { loading, session, workspace } = useOrbit();
+  const platformRole = usePlatformRole(!!session);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = pathname.startsWith("/admin");
   useInboxRealtime();
 
-  if (loading) {
+  if (loading || (!!session && platformRole.isLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -81,7 +120,10 @@ function AppLayout() {
     );
   }
   if (!session) return <Navigate to="/auth" replace />;
-  if (!workspace) return <WorkspaceOnboarding />;
+  if (isAdmin && !platformRole.data) return <Navigate to="/dashboard" replace />;
+  if (!workspace) {
+    return <WorkspaceOnboarding />;
+  }
 
   return (
     <SidebarProvider>

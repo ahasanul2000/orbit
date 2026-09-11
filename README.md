@@ -14,8 +14,8 @@ Orbit is an AI-powered customer business operating system that unifies messaging
 Create or edit your `.env` file with the required credentials:
 
 ```env
-VITE_API_URL=http://127.0.0.1:8000/api
-API_URL=http://127.0.0.1:8000/api
+VITE_API_URL=https://orbitchatbot.com/api
+API_URL=https://orbitchatbot.com/api
 
 # Supabase Credentials
 SUPABASE_PROJECT_ID="your_supabase_project_id"

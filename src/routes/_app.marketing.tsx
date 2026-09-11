@@ -1237,7 +1237,7 @@ function AudienceExplorer() {
 // ==========================================================
 
 const PROVIDER_OPTIONS = [
-  { value: "lovable", label: "Lovable Emails (built-in)" },
+  { value: "orbit", label: "Orbit Emails (built-in)" },
   { value: "resend", label: "Resend" },
   { value: "sendgrid", label: "SendGrid" },
   { value: "mailgun", label: "Mailgun" },
@@ -1253,7 +1253,7 @@ function EmailSettingsPanel({ canManage }: { canManage: boolean }) {
   const { user } = useOrbit();
 
   const row = settings.data as any;
-  const [provider, setProvider] = useState<string>(row?.provider ?? "lovable");
+  const [provider, setProvider] = useState<string>(row?.provider ?? "orbit");
   const [fromName, setFromName] = useState<string>(row?.from_name ?? "");
   const [fromEmail, setFromEmail] = useState<string>(row?.from_email ?? "");
   const [domain, setDomain] = useState<string>(row?.domain ?? "");
@@ -1265,7 +1265,7 @@ function EmailSettingsPanel({ canManage }: { canManage: boolean }) {
   // Sync when data first arrives
   useMemo(() => {
     if (row) {
-      setProvider(row.provider ?? "lovable");
+      setProvider(row.provider ?? "orbit");
       setFromName(row.from_name ?? "");
       setFromEmail(row.from_email ?? "");
       setDomain(row.domain ?? "");
@@ -1607,11 +1607,11 @@ function providerDnsRecords(provider: string, domain: string): DnsRec[] {
         { type: "TXT", host: `default._domainkey.${d}`, value: '"v=DKIM1; k=rsa; p=…"', note: "DKIM public key" },
         dmarc,
       ];
-    case "lovable":
+    case "orbit":
     default:
       return [
         { type: "MX", host: d, value: `10 mail.${d}`, note: "Inbound / return path" },
-        { type: "TXT", host: d, value: '"v=spf1 include:_spf.lovable.dev ~all"', note: "SPF — authorises Orbit to send" },
+        { type: "TXT", host: d, value: '"v=spf1 mx ~all"', note: "SPF — authorises Orbit to send" },
         { type: "TXT", host: `orbit._domainkey.${d}`, value: '"v=DKIM1; k=rsa; p=…"  ← we generate this key for you', note: "DKIM signing key" },
         dmarc,
       ];

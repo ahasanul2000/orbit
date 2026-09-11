@@ -85,7 +85,7 @@ export function EmailDomainCard() {
               fromName={fromName} setFromName={setFromName}
               fromEmail={fromEmail} setFromEmail={setFromEmail}
               replyTo={replyTo} setReplyTo={setReplyTo}
-              onSave={() => update.mutate({ provider: "lovable", from_name: fromName, from_email: fromEmail, reply_to: replyTo || null, domain: fromEmail.split("@")[1] ?? null })}
+              onSave={() => update.mutate({ provider: "smtp", from_name: fromName, from_email: fromEmail, reply_to: replyTo || null, domain: fromEmail.split("@")[1] ?? null })}
               saving={update.isPending}
             />
           </>
@@ -117,7 +117,7 @@ export function EmailDomainCard() {
         onSave={() => {
           if (!fromEmail.includes("@")) { toast.error("Enter a valid from email"); return; }
           update.mutate({
-            provider: "lovable",
+            provider: "smtp",
             from_name: fromName || null,
             from_email: fromEmail,
             reply_to: replyTo || null,

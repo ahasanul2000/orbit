@@ -6,7 +6,7 @@ const wsInput = z.object({ workspaceId: z.string().uuid() });
 
 const updateInput = z.object({
   workspaceId: z.string().uuid(),
-  provider: z.enum(["lovable", "resend", "sendgrid", "mailgun", "ses", "smtp"]).default("lovable"),
+  provider: z.enum(["orbit", "resend", "sendgrid", "mailgun", "ses", "smtp"]).default("smtp"),
   from_name: z.string().max(120).optional().nullable(),
   from_email: z.string().email().max(200).optional().nullable(),
   domain: z
@@ -205,8 +205,8 @@ export const sendTestEmail = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const fromName = settings?.from_name ?? "Orbit Chatbot";
-    const fromEmail = settings?.from_email ?? "notify@orbit.local";
-    const provider = settings?.provider ?? "lovable";
+    const fromEmail = settings?.from_email ?? process.env.DEFAULT_FROM_EMAIL ?? "orbit@tasnuvaoshin.com";
+    const provider = settings?.provider ?? "smtp";
     const startedAt = Date.now();
 
     const subject = `Test email from ${fromName}`;
@@ -248,7 +248,7 @@ export const sendTestEmail = createServerFn({ method: "POST" })
       ok: true,
       status: "simulated",
       message:
-        "Email infrastructure is not yet activated for this project. The send was simulated — configure a verified domain and enable Lovable Emails to deliver for real.",
+        "Email infrastructure is not yet activated for this project. The send was simulated — configure a verified domain or custom SMTP to deliver for real.",
       message_id: null,
       latency_ms: Date.now() - startedAt,
       recipient: data.to,

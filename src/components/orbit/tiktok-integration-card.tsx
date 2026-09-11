@@ -156,7 +156,7 @@ export function TikTokIntegrationCard() {
         {status === "disconnected" && <Badge variant="secondary">Not connected</Badge>}
       </div>
 
-      <div className="mt-3 text-sm font-semibold">TikTok Direct Messages</div>
+      <div className="mt-3 text-sm font-semibold">TikTok DM</div>
       <div className="text-xs text-muted-foreground">
         {status === "connected"
           ? getDisplayName(row?.metadata) ?? row?.external_account_id ?? "Live"
@@ -183,7 +183,7 @@ export function TikTokIntegrationCard() {
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <Video className="h-5 w-5 text-cyan-400" />
-              TikTok Direct Messages Setup
+              TikTok DM Setup
             </SheetTitle>
             <SheetDescription>
               Connect your TikTok Business Account for automated direct messaging.
@@ -308,7 +308,7 @@ export function TikTokIntegrationCard() {
                 className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
                 disabled={disconnectMutation.isPending}
                 onClick={() => {
-                  if (confirm("Are you sure you want to disconnect TikTok Direct Messages?")) {
+                  if (confirm("Are you sure you want to disconnect TikTok DM?")) {
                     disconnectMutation.mutate();
                   }
                 }}

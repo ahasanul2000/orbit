@@ -8,7 +8,7 @@
  *  - Filters out suppressed recipients
  *  - Injects click-tracking + open pixel + unsubscribe footer/headers
  *  - Dispatches via configured provider (per-sender override, else platform primary)
- *  - Falls back to Lovable pgmq queue if no provider configured
+ *  - Falls back to internal queue if no provider configured
  *  - Rate-limits per email_rate_per_second
  *  - Retries once on transient failure; marks DLQ after 3 attempts
  */
@@ -127,7 +127,7 @@ export async function runCampaignSend(
   const delayMs = Math.floor(1000 / rateLimit);
   const baseUrl = globals.email_public_base_url
     || process.env.PUBLIC_APP_URL
-    || "https://project--4493f523-d595-4692-a8b4-3c1ac42be13c.lovable.app";
+    || "https://orbitchatbot.com";
 
   // Workspace mailing address for CAN-SPAM footer
   const { data: ws } = await supabaseAdmin

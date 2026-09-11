@@ -27,7 +27,7 @@ export function useUpdateEmailSettings() {
   const fn = useServerFn(updateEmailSettings);
   return useMutation({
     mutationFn: (input: {
-      provider: "lovable" | "resend" | "sendgrid" | "mailgun" | "ses" | "smtp";
+      provider: "orbit" | "resend" | "sendgrid" | "mailgun" | "ses" | "smtp";
       from_name?: string | null;
       from_email?: string | null;
       domain?: string | null;

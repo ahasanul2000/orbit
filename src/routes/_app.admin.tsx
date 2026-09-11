@@ -112,11 +112,11 @@ function AdminPage() {
 
   return (
     <PageShell
-      title="Super Admin"
+      title="Command Center"
       description="Platform-wide operations, revenue and controls."
       actions={
         <Badge variant="default" className="gap-1">
-          <ShieldCheck className="h-3.5 w-3.5" /> {role.roles.map((r) => r.replace("_", " ")).join(" · ")}
+          <ShieldCheck className="h-3.5 w-3.5" /> Owner
         </Badge>
       }
     >
@@ -148,7 +148,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
   { value: "announcements", label: "Announcements", icon: Megaphone, group: "Platform", render: () => <AnnouncementsTab /> },
   { value: "audit", label: "Audit log", icon: Shield, group: "Platform", render: () => <AuditTab /> },
-  { value: "admins", label: "Platform admins", icon: ShieldCheck, group: "Platform", render: () => <AdminsTab /> },
+  { value: "admins", label: "Platform owners", icon: ShieldCheck, group: "Platform", render: () => <AdminsTab /> },
 
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth", render: () => <GoogleAuthCard /> },
@@ -1349,49 +1349,34 @@ function AuditTab() {
   );
 }
 
-/* =============== ADMINS =============== */
-
-type PlatformRoleValue = "super_admin" | "manager" | "finance" | "support";
-const ROLE_OPTIONS: Array<{ value: PlatformRoleValue; label: string }> = [
-  { value: "super_admin", label: "Super admin" },
-  { value: "manager", label: "Manager" },
-  { value: "finance", label: "Finance" },
-  { value: "support", label: "Support" },
-];
-const ROLE_LABEL: Record<PlatformRoleValue, string> = Object.fromEntries(
-  ROLE_OPTIONS.map((r) => [r.value, r.label]),
-) as Record<PlatformRoleValue, string>;
+/* =============== PLATFORM OWNERS =============== */
 
 function AdminsTab() {
   const { data = [], isLoading } = usePlatformAdmins();
   const { data: myRole } = usePlatformRole();
   const revoke = useRevokePlatformAdmin();
-  const grant = useGrantPlatformAdmin();
   const create = useCreatePlatformAdmin();
   const isSuper = myRole?.roles.includes("super_admin") ?? false;
-  const [pendingRole, setPendingRole] = useState<Record<string, PlatformRoleValue>>({});
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ email: "", password: "", fullName: "", role: "support" as PlatformRoleValue });
+  const [form, setForm] = useState({ email: "", password: "", fullName: "" });
 
-  const adminRows = data as Array<{ id: string; user_id: string; email: string; full_name: string | null; role: PlatformRoleValue; created_at: string; }>;
+  const adminRows = data as Array<{ id: string; user_id: string; email: string; full_name: string | null; role: string; created_at: string; }>;
   const admins = useMemo(() => {
     const byUser = new Map<string, {
       user_id: string;
       email: string;
       full_name: string | null;
-      roles: Array<{ id: string; role: PlatformRoleValue }>;
+      id: string;
     }>();
     for (const row of adminRows) {
-      const current = byUser.get(row.user_id) ?? {
-        user_id: row.user_id,
-        email: row.email,
-        full_name: row.full_name,
-        roles: [],
-      };
-      if (!current.roles.some((assigned) => assigned.role === row.role)) {
-        current.roles.push({ id: row.id, role: row.role });
+      if (!byUser.has(row.user_id)) {
+        byUser.set(row.user_id, {
+          user_id: row.user_id,
+          email: row.email,
+          full_name: row.full_name,
+          id: row.id,
+        });
       }
-      byUser.set(row.user_id, current);
     }
     return Array.from(byUser.values());
   }, [adminRows]);
@@ -1399,101 +1384,54 @@ function AdminsTab() {
   return (
     <Card>
       <div className="flex items-center justify-between border-b p-3">
-        <div className="text-sm font-medium">Platform admins ({admins.length})</div>
+        <div className="text-sm font-medium">Platform owners ({admins.length})</div>
         {isSuper && (
           <Button size="sm" onClick={() => setOpen(true)}>
-            <ShieldCheck className="mr-2 h-4 w-4" /> Create admin
+            <ShieldCheck className="mr-2 h-4 w-4" /> Create owner
           </Button>
         )}
       </div>
 
       {!isSuper && (
         <div className="border-b bg-secondary/30 p-3 text-xs text-muted-foreground">
-          Only super admins can create, change, or revoke admin roles.
+          Only owners can create or remove platform owners.
         </div>
       )}
 
       {isLoading && <div className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></div>}
-      {admins.map((pa) => {
-        const assignedRoles = pa.roles.map((item) => item.role);
-        const availableRoles = ROLE_OPTIONS.filter((option) => !assignedRoles.includes(option.value));
-        const nextRole = pendingRole[pa.user_id] ?? availableRoles[0]?.value;
-        return (
-          <div key={pa.user_id} className="flex flex-wrap items-center gap-4 border-t p-4">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
-              <div className="text-xs text-muted-foreground">{pa.email}</div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {pa.roles.map(({ id, role }) => (
-                <div key={id} className="flex items-center gap-0.5">
-                  <Badge variant={role === "super_admin" ? "default" : "secondary"}>
-                    {ROLE_LABEL[role] ?? role}
-                  </Badge>
-                  {isSuper && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6 text-destructive"
-                      disabled={revoke.isPending}
-                      aria-label={`Revoke ${ROLE_LABEL[role] ?? role}`}
-                      onClick={() => {
-                        if (confirm(`Revoke ${ROLE_LABEL[role] ?? role} from ${pa.email}?`)) {
-                          revoke.mutate({ userId: pa.user_id, role });
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-            {isSuper ? (
-              <div className="flex items-center gap-2">
-                <Select
-                  value={nextRole}
-                  disabled={!availableRoles.length}
-                  onValueChange={(v) => setPendingRole((s) => ({ ...s, [pa.user_id]: v as PlatformRoleValue }))}
-                >
-                  <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {availableRoles.map((r) => (
-                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  disabled={grant.isPending || !nextRole}
-                  onClick={() => {
-                    if (!nextRole) return;
-                    grant.mutate(
-                      { userId: pa.user_id, role: nextRole },
-                      { onSuccess: () => setPendingRole((s) => {
-                        const copy = { ...s };
-                        delete copy[pa.user_id];
-                        return copy;
-                      }) },
-                    );
-                  }}
-                >
-                  Add role
-                </Button>
-              </div>
-            ) : (
-              <div className="text-xs text-muted-foreground">read-only</div>
+      {admins.map((pa) => (
+        <div key={pa.user_id} className="flex flex-wrap items-center justify-between gap-4 border-t p-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
+            <div className="text-xs text-muted-foreground">{pa.email}</div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Badge variant="default">Owner</Badge>
+            {isSuper && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={revoke.isPending}
+                onClick={() => {
+                  if (confirm(`Remove owner access for ${pa.email}?`)) {
+                    revoke.mutate({ userId: pa.user_id, role: "super_admin" });
+                  }
+                }}
+              >
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
+              </Button>
             )}
           </div>
-        );
-      })}
+        </div>
+      ))}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create admin user</DialogTitle>
+            <DialogTitle>Create platform owner</DialogTitle>
             <DialogDescription>
-              This creates a brand-new account with admin access. Regular users cannot be promoted.
+              This creates a brand-new owner account with full access to the Command Center.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -1503,22 +1441,11 @@ function AdminsTab() {
             </div>
             <div>
               <label className="text-xs font-medium">Email</label>
-              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="admin@orbit.app" />
+              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="owner@orbit.app" />
             </div>
             <div>
               <label className="text-xs font-medium">Temporary password</label>
               <Input type="text" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} placeholder="At least 8 characters" />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Role</label>
-              <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v as PlatformRoleValue }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
           </div>
           <DialogFooter>
@@ -1526,12 +1453,12 @@ function AdminsTab() {
             <Button
               disabled={create.isPending || !form.email || form.password.length < 8}
               onClick={() => create.mutate(
-                { email: form.email, password: form.password, fullName: form.fullName || undefined, role: form.role },
-                { onSuccess: () => { setOpen(false); setForm({ email: "", password: "", fullName: "", role: "support" }); } },
+                { email: form.email, password: form.password, fullName: form.fullName || undefined, role: "super_admin" },
+                { onSuccess: () => { setOpen(false); setForm({ email: "", password: "", fullName: "" }); } },
               )}
             >
               {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Create admin
+              Create owner
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1695,7 +1622,7 @@ function WebchatOverviewTab() {
             readOnly
             className="mt-2 font-mono text-xs"
             rows={3}
-            value={`<script src="${typeof window !== "undefined" ? window.location.origin : ""}/webchat.js" data-workspace="YOUR_WORKSPACE_ID" async></script>`}
+            value={`<script defer src="${typeof window !== "undefined" ? window.location.origin : "https://orbitchatbot.com"}/api/public/webchat/widget" data-site-key="YOUR_SITE_KEY"></script>`}
           />
         </div>
       </Card>
@@ -2828,9 +2755,12 @@ function GoogleAuthCard() {
   const cur = data ?? {};
   const configured = !!cur.google_oauth_client_id?.value && !!cur.google_oauth_client_secret?.value;
 
-  const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
-  const callbackUrl = supabaseUrl ? `${supabaseUrl}/auth/v1/callback` : "";
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const authUrl =
+    (import.meta as any).env?.VITE_ORBIT_API_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "") ||
+    "https://orbitchatbot.com";
+  const callbackUrl = `${authUrl.replace(/\/$/, "")}/auth/v1/callback`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://orbitchatbot.com";
 
   const copy = (v: string, label = "Copied") => {
     navigator.clipboard.writeText(v);
@@ -2861,7 +2791,7 @@ function GoogleAuthCard() {
               <div>
                 <div className="text-base font-semibold">Google Sign-in — own credentials</div>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Default e Lovable managed Google OAuth cholche. Nijer branding + consent screen chaile ekhane Client ID/Secret save koro. Save korar por Backend → Auth Settings → Google e toggle on hoye jabe.
+                  Nijer custom Google OAuth credentials set korte ekhane Client ID/Secret save koro.
                 </p>
               </div>
             </div>
@@ -2914,7 +2844,7 @@ function GoogleAuthCard() {
           <div className="flex flex-col items-end gap-1">
             <Badge variant={configured ? "default" : "secondary"} className={configured ? "bg-emerald-500/15 text-emerald-600" : ""}>
               <span className={cn("mr-1.5 inline-block h-1.5 w-1.5 rounded-full", configured ? "bg-emerald-500" : "bg-muted-foreground/60")} />
-              {configured ? "Enabled — custom credentials" : "Disabled — using Lovable managed"}
+              {configured ? "Enabled — custom credentials" : "Not configured"}
             </Badge>
             {(cur.google_oauth_client_id?.updated_at || cur.google_oauth_client_secret?.updated_at) && (
               <div className="text-[11px] text-muted-foreground">
@@ -2947,7 +2877,7 @@ function GoogleAuthCard() {
           <div className="rounded-md border bg-secondary/30 p-3">
             <Label className="text-xs">Authorized redirect URI (paste into Google → Credentials)</Label>
             <div className="mt-2 flex items-center gap-2">
-              <Input readOnly value={callbackUrl} placeholder="Supabase URL missing" className="font-mono text-xs" />
+              <Input readOnly value={callbackUrl} placeholder="https://orbitchatbot.com/auth/v1/callback" className="font-mono text-xs" />
               <Button size="icon" variant="outline" disabled={!callbackUrl} onClick={() => copy(callbackUrl)}>
                 <Sparkles className="h-4 w-4" />
               </Button>

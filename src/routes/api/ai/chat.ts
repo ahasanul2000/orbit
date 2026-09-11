@@ -15,11 +15,11 @@ type ChatMsg = {
   name?: string;
 };
 
-import { supabaseUrl, supabaseAnonKey } from "@/integrations/supabase/client.server";
+import { orbitUrl, orbitAnonKey } from "@/integrations/orbit/client.server";
 
 function makeUserClient(token: string) {
-  const url = process.env.SUPABASE_URL || supabaseUrl;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY || supabaseAnonKey;
+  const url = process.env.ORBIT_API_URL || process.env.SUPABASE_URL || orbitUrl;
+  const key = process.env.ORBIT_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || orbitAnonKey;
   return createClient<Database>(url, key, {
     global: { headers: { Authorization: `Bearer ${token}`, apikey: key } },
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },

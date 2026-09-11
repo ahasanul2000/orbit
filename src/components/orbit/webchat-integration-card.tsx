@@ -158,7 +158,7 @@ export function WebChatIntegrationCard() {
   });
 
   const widgetOrigin =
-    typeof window === "undefined" ? "https://your-orbit-domain.com" : window.location.origin;
+    typeof window === "undefined" ? "https://orbitchatbot.com" : window.location.origin;
   const siteKey = row?.external_account_id ?? "YOUR_SITE_KEY";
   const embedCode = useMemo(
     () =>

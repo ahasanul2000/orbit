@@ -10,7 +10,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { OrbitProvider } from "@/lib/orbit-context";
 import { I18nProvider } from "@/lib/i18n";
 import { Toaster } from "@/components/ui/sonner";
@@ -40,9 +39,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -91,10 +87,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "shortcut icon", href: "/favicon.ico" },
-      { rel: "apple-touch-icon", href: "/orbit-icon.png" },
+      { rel: "icon", href: "/favicon.ico?v=orbit_2026_v4", type: "image/x-icon", sizes: "any" },
+      { rel: "icon", href: "/favicon.png?v=orbit_2026_v4", type: "image/png", sizes: "32x32" },
+      { rel: "icon", href: "/favicon.svg?v=orbit_2026_v4", type: "image/svg+xml" },
+      { rel: "shortcut icon", href: "/favicon.ico?v=orbit_2026_v4" },
+      { rel: "apple-touch-icon", href: "/orbit-icon.png?v=orbit_2026_v4" },
     ],
   }),
   shellComponent: RootShell,

@@ -5,13 +5,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 
-export type PlatformRole = "super_admin" | "manager" | "finance" | "support";
+export type PlatformRole = "super_admin";
 
 const PLATFORM_ROLE_PRIORITY: PlatformRole[] = [
   "super_admin",
-  "manager",
-  "finance",
-  "support",
 ];
 
 async function getPlatformRoles(
@@ -138,7 +135,7 @@ export const grantPlatformAdmin = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({
       userId: z.string().uuid(),
-      role: z.enum(["super_admin", "manager", "finance", "support"]).default("support"),
+      role: z.enum(["super_admin"]).default("super_admin"),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -154,7 +151,7 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({
       userId: z.string().uuid(),
-      role: z.enum(["super_admin", "manager", "finance", "support"]),
+      role: z.enum(["super_admin"]).default("super_admin"),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -176,7 +173,7 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
       email: z.string().email(),
       password: z.string().min(8).max(72),
       fullName: z.string().trim().min(1).max(120).optional(),
-      role: z.enum(["super_admin", "manager", "finance", "support"]).default("support"),
+      role: z.enum(["super_admin"]).default("super_admin"),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -601,6 +598,46 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
   });
 
 
+async function syncGoogleOAuthToGoTrue(supabase: SupabaseClient<Database>) {
+  try {
+    const fs = await import("node:fs");
+    const cp = await import("node:child_process");
+    const envPath = "/root/orbit-backend/.env";
+    if (!fs.existsSync(envPath)) return;
+
+    const { data: rows } = await supabase
+      .from("platform_settings")
+      .select("key, value")
+      .in("key", ["google_oauth_client_id", "google_oauth_client_secret"]);
+
+    let clientId = "";
+    let clientSecret = "";
+    for (const r of rows ?? []) {
+      const val = typeof r.value === "object" && r.value !== null ? (r.value as any).value : r.value;
+      if (r.key === "google_oauth_client_id") clientId = String(val ?? "").trim();
+      if (r.key === "google_oauth_client_secret") clientSecret = String(val ?? "").trim();
+    }
+
+    let envContent = fs.readFileSync(envPath, "utf-8");
+    envContent = envContent
+      .split("\n")
+      .filter((line) => !line.startsWith("GOOGLE_OAUTH_"))
+      .join("\n")
+      .trim();
+
+    if (clientId && clientSecret) {
+      envContent += `\nGOOGLE_OAUTH_ENABLED=true\nGOOGLE_OAUTH_CLIENT_ID=${clientId}\nGOOGLE_OAUTH_CLIENT_SECRET=${clientSecret}\n`;
+    } else {
+      envContent += `\nGOOGLE_OAUTH_ENABLED=false\nGOOGLE_OAUTH_CLIENT_ID=\nGOOGLE_OAUTH_CLIENT_SECRET=\n`;
+    }
+
+    fs.writeFileSync(envPath, envContent, "utf-8");
+    cp.execSync("cd /root/orbit-backend && docker compose up -d auth", { timeout: 15000 });
+  } catch (err) {
+    console.error("[syncGoogleOAuthToGoTrue] Failed to sync to GoTrue container:", err);
+  }
+}
+
 export const setPlatformSetting = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>
@@ -624,6 +661,11 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
       _is_secret: data.is_secret,
     } as never);
     if (error) throw new Error(error.message);
+
+    if (data.key === "google_oauth_client_id" || data.key === "google_oauth_client_secret") {
+      await syncGoogleOAuthToGoTrue(context.supabase);
+    }
+
     return { ok: true };
   });
 

@@ -81,7 +81,7 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
 
   let sent = 0, failed = 0, processed = 0;
   const baseUrl = process.env.PUBLIC_APP_URL
-    || "https://project--4493f523-d595-4692-a8b4-3c1ac42be13c.lovable.app";
+    || "https://orbitchatbot.com";
 
   for (const enr of (dueList ?? []) as EnrollmentRow[]) {
     processed++;

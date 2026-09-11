@@ -1,10 +1,7 @@
-<!-- LOVABLE:BEGIN -->
+# Orbit Chatbot — Project Guidelines
+
 > [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
+> This project is a self-hosted, independent deployment of **Orbit Chatbot**.
+> - Backend APIs and Authentication are hosted on the domain at `https://orbitchatbot.com`.
+> - Database is PostgreSQL 18 on aaPanel (`acimotors_orbitchatbot`).
+> - Keep the codebase modular, clean, and self-hosted without external proprietary lock-ins.

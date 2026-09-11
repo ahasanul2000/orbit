@@ -44,14 +44,21 @@ type ExecuteCtx = {
 
 async function embedQuery(query: string, apiKey: string): Promise<number[] | null> {
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey },
-      body: JSON.stringify({ model: "openai/text-embedding-3-small", input: query.slice(0, 4000) }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: { embedding: number[] }[] };
-    return json.data?.[0]?.embedding ?? null;
+    const key = apiKey || process.env.OPENAI_API_KEY;
+    if (key) {
+      const res = await fetch("https://api.openai.com/v1/embeddings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: "text-embedding-3-small", input: query.slice(0, 4000) }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { data: { embedding: number[] }[] };
+        return json.data?.[0]?.embedding ?? null;
+      }
+    }
+    const { ollamaEmbed } = await import("./ollama.server");
+    const [vec] = await ollamaEmbed(query.slice(0, 4000));
+    return vec ?? null;
   } catch {
     return null;
   }

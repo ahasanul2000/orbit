@@ -16,6 +16,10 @@ dist-ssr
 .nitro
 *.local
 .env
+.env.*
+*.env
+**/.env
+**/.env.*
 
 # Wrangler / Cloudflare
 .wrangler/

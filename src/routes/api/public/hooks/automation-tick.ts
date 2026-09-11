@@ -9,7 +9,8 @@ export const Route = createFileRoute("/api/public/hooks/automation-tick")({
     handlers: {
       POST: async ({ request }) => {
         const apikey = request.headers.get("apikey") ?? request.headers.get("authorization")?.replace("Bearer ", "");
-        if (!apikey || apikey !== process.env.SUPABASE_PUBLISHABLE_KEY) {
+        const expectedKey = process.env.ORBIT_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+        if (!apikey || (expectedKey && apikey !== expectedKey)) {
           return new Response("Unauthorized", { status: 401 });
         }
         const { processDueQueue } = await import("@/lib/automation-dispatcher.server");

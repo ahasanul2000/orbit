@@ -1,6 +1,6 @@
 type Listener = (event: string, session: any) => void;
 const listeners = new Set<Listener>();
-const baseUrl = () => (import.meta.env.VITE_API_URL || process.env.API_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
+const baseUrl = () => (import.meta.env.VITE_API_URL || process.env.API_URL || 'https://orbitchatbot.com/api').replace(/\/$/, '');
 const storage = { get: () => typeof localStorage === 'undefined' ? null : localStorage.getItem('orbit_token'), set: (v:string|null) => { if(typeof localStorage==='undefined') return; v ? localStorage.setItem('orbit_token',v) : localStorage.removeItem('orbit_token'); } };
 const token = () => storage.get() || (typeof process !== 'undefined' ? process.env.ORBIT_TOKEN || null : null);
 async function request(path:string, init:RequestInit={}) { const headers:any={Accept:'application/json','Content-Type':'application/json',...(init.headers||{})}; const t=token(); if(t) headers.Authorization=`Bearer ${t}`; const res=await fetch(`${baseUrl()}${path}`,{...init,headers}); const json=await res.json().catch(()=>null); if(!res.ok) throw new Error(json?.message || json?.error || `HTTP ${res.status}`); return json; }

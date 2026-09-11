@@ -3,7 +3,6 @@ import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { useOrbit } from "@/lib/orbit-context";
 import { OrbitLogo } from "@/components/orbit/logo";
 import { Button } from "@/components/ui/button";
@@ -22,11 +21,21 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-function isEmailRateLimitError(error: { code?: string; message: string; status?: number }) {
+function getErrorMessage(error: any, fallback: string): string {
+  if (!error) return fallback;
+  if (typeof error === "string") return error;
+  if (typeof error.message === "string" && error.message.trim().length > 0) return error.message;
+  if (typeof error.error_description === "string" && error.error_description.trim().length > 0) return error.error_description;
+  if (typeof error.msg === "string" && error.msg.trim().length > 0) return error.msg;
+  return fallback;
+}
+
+function isEmailRateLimitError(error: any) {
+  if (!error) return false;
   return (
     error.status === 429 ||
     error.code === "over_email_send_rate_limit" ||
-    /email rate limit|rate limit.*email/i.test(error.message)
+    (typeof error.message === "string" && /email rate limit|rate limit.*email/i.test(error.message))
   );
 }
 
@@ -51,7 +60,7 @@ function AuthPage() {
     <div className="grid min-h-screen w-full grid-cols-1 bg-background lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="flex items-center gap-2">
-          <OrbitLogo size="lg" />
+          <OrbitLogo size="lg" variant="light" />
         </div>
         <div className="max-w-lg space-y-6">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight">
@@ -146,7 +155,7 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
-    if (error) toast.error(error.message);
+    if (error) toast.error(getErrorMessage(error, "Invalid email or password"));
   }
 
   return (
@@ -207,7 +216,7 @@ function SignUpForm() {
       toast.error(
         isEmailRateLimitError(error)
           ? "Too many verification emails were requested. Please wait before trying again, or continue with Google."
-          : error.message,
+          : getErrorMessage(error, "Failed to create account"),
       );
       return;
     }
@@ -291,7 +300,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setBusy(false);
-    if (error) toast.error(error.message);
+    if (error) toast.error(getErrorMessage(error, "Failed to send reset link"));
     else setSent(true);
   }
 

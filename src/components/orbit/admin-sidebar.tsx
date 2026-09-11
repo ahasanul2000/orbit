@@ -44,7 +44,7 @@ const ADMIN_NAV: AdminNavItem[] = [
 
   { value: "announcements", label: "Announcements", icon: Megaphone, group: "Platform" },
   { value: "audit", label: "Audit log", icon: Shield, group: "Platform" },
-  { value: "admins", label: "Platform admins", icon: ShieldCheck, group: "Platform" },
+  { value: "admins", label: "Platform owners", icon: ShieldCheck, group: "Platform" },
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth" },
 
@@ -84,9 +84,7 @@ export function AdminSidebar() {
           {!collapsed && (
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold text-white">Command Center</p>
-              <p className="truncate text-[11px] text-sidebar-foreground/60">
-                {role ? role.roles.map((r) => r.replace("_", " ")).join(" · ") : "Platform Admin"}
-              </p>
+              <p className="truncate text-[11px] text-sidebar-foreground/60">Platform Owner</p>
             </div>
           )}
         </div>

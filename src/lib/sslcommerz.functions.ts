@@ -24,7 +24,7 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     const storeId = process.env.SSLCOMMERZ_STORE_ID;
     const storePass = process.env.SSLCOMMERZ_STORE_PASSWORD;
     const mode = (process.env.SSLCOMMERZ_MODE ?? "sandbox") as "sandbox" | "live";
-    const baseUrl = process.env.APP_URL ?? process.env.SUPABASE_URL?.replace(".supabase.co", ".lovable.app");
+    const baseUrl = process.env.APP_URL ?? process.env.PUBLIC_APP_URL ?? "https://orbitchatbot.com";
     if (!storeId || !storePass) throw new Error("SSLCommerz is not configured. Add SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWORD.");
     if (!baseUrl) throw new Error("APP_URL not set");
 
