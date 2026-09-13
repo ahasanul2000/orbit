@@ -22,7 +22,7 @@ async function getPlatformRoles(
   if (error) throw new Error(error.message);
 
   const assigned = new Set(
-    (data ?? []).map((row: { role: PlatformRole }) => row.role),
+    (data ?? []).map((row: any) => row.role as PlatformRole),
   );
   return PLATFORM_ROLE_PRIORITY.filter((role) => assigned.has(role));
 }
@@ -348,10 +348,11 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
         .insert({
           workspace_id: data.workspaceId,
           plan: planCode,
+          plan_id: planCode,
           status: data.status,
           billing_interval: "monthly",
           updated_at: new Date().toISOString(),
-        });
+        } as any);
       if (error) throw new Error(error.message);
     }
 

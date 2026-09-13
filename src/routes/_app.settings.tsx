@@ -22,8 +22,11 @@ import { TikTokIntegrationCard } from "@/components/orbit/tiktok-integration-car
 import { WebChatIntegrationCard } from "@/components/orbit/webchat-integration-card";
 
 export const Route = createFileRoute("/_app/settings")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    tab: typeof search.tab === "string" ? search.tab : "general",
+  validateSearch: (search: Record<string, unknown>): {
+    tab?: string;
+    meta_selector?: string;
+  } => ({
+    tab: typeof search.tab === "string" ? search.tab : undefined,
     meta_selector: typeof search.meta_selector === "string" ? search.meta_selector : undefined,
   }),
   head: () => ({ meta: [{ title: "Settings — Orbit Chatbot" }] }),

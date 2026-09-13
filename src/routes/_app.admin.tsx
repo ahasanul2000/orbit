@@ -210,7 +210,7 @@ function AdminShell() {
 
 function MiniStat({
   label, value, icon: Icon, tone = "default",
-}: { label: string; value: string; icon: LucideIcon; tone?: "default" | "ok" | "bad" }) {
+}: { label: string; value: string; icon: LucideIcon; tone?: "default" | "ok" | "bad" | "warn" }) {
   return (
     <div className="rounded-xl border bg-card p-3">
       <div className="flex items-center justify-between">
@@ -222,6 +222,7 @@ function MiniStat({
             "h-3.5 w-3.5",
             tone === "ok" && "text-emerald-500",
             tone === "bad" && "text-red-500",
+            tone === "warn" && "text-amber-500",
             tone === "default" && "text-muted-foreground",
           )}
         />

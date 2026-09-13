@@ -571,13 +571,13 @@ async function authorize(siteKey: string, request: Request) {
 
   // 2. Check if workspace is suspended/inactive
   try {
-    const { data: ws } = await supabaseAdmin
-      .from("workspaces")
+    const { data: ws } = await (supabaseAdmin.from("workspaces") as any)
       .select("status")
       .eq("id", integration.workspace_id)
       .maybeSingle();
 
-    if (ws && (ws.status === "inactive" || ws.status === "canceled" || ws.status === "suspended")) {
+    const wsStatus = (ws as any)?.status;
+    if (wsStatus === "inactive" || wsStatus === "canceled" || wsStatus === "suspended") {
       return {
         error: json(
           { error: "This workspace is currently inactive." },

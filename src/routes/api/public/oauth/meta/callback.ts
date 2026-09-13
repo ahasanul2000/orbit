@@ -88,8 +88,28 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
           { onConflict: "workspace_id,provider,external_account_id" },
         );
 
+        // Discover connectable accounts for this provider
+        let disc: {
+          ok: boolean;
+          error?: string;
+          accounts: Array<{
+            waba_id?: string;
+            phone_number_id?: string;
+            page_id?: string;
+            ig_business_id?: string;
+            access_token: string;
+            display_name: string;
+          }>;
+        } = { ok: false, accounts: [] };
+
+        try {
+          disc = await discoverAllAccounts(provider, userToken);
+        } catch (e: any) {
+          console.warn("[Meta OAuth Callback] Account discovery failed:", e?.message || e);
+        }
+
         // If only 1 page was found, auto-connect it as a convenience
-        if (disc.accounts.length === 1) {
+        if (disc.ok && disc.accounts && disc.accounts.length === 1) {
           const acct = disc.accounts[0];
           const providerToken = acct.access_token ?? userToken;
           const externalId = acct.phone_number_id ?? acct.ig_business_id ?? acct.page_id ?? null;
