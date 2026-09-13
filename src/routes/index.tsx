@@ -250,9 +250,31 @@ function Hero() {
       </div>
 
       <div className="mx-auto max-w-7xl px-3 sm:px-4 lg:px-6">
-        <div className="mx-auto max-w-4xl text-center">
+        <div className="relative mx-auto max-w-5xl text-center">
+          {/* Left Decorative Floating Badge */}
+          <div className="pointer-events-none absolute -left-6 top-8 hidden items-center gap-2.5 rounded-2xl border border-border/75 bg-card/85 px-3.5 py-2 shadow-xl backdrop-blur-md ring-1 ring-white/10 lg:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+              <MessageCircle className="h-4 w-4" />
+            </span>
+            <div className="text-left text-xs leading-tight">
+              <div className="font-semibold text-foreground">WhatsApp & Messenger</div>
+              <div className="text-[10px] text-muted-foreground">Unified Omni-Channel</div>
+            </div>
+          </div>
+
+          {/* Right Decorative Floating Badge */}
+          <div className="pointer-events-none absolute -right-6 top-8 hidden items-center gap-2.5 rounded-2xl border border-border/75 bg-card/85 px-3.5 py-2 shadow-xl backdrop-blur-md ring-1 ring-white/10 lg:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-primary/15 text-primary">
+              <Bot className="h-4 w-4" />
+            </span>
+            <div className="text-left text-xs leading-tight">
+              <div className="font-semibold text-foreground">AI Sales Agent</div>
+              <div className="text-[10px] font-semibold text-emerald-500">Auto-Replies in 0.8s</div>
+            </div>
+          </div>
+
           {/* Top Pill Announcement Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-all hover:border-primary/35">
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3.5 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-all hover:border-primary/35">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
@@ -261,8 +283,8 @@ function Hero() {
             <span className="font-semibold text-primary">· WhatsApp & Meta Verified →</span>
           </div>
 
-          {/* Main Headline (Smart, Refined, Proportional) */}
-          <h1 className="mt-4 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl lg:text-[46px] lg:leading-[1.18]">
+          {/* Main Headline (Bold, Grand, Wide) */}
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[54px] xl:text-[58px] lg:leading-[1.12]">
             Turn Every Chat Into a Sale With{" "}
             <span className="bg-gradient-to-r from-indigo-500 via-primary to-violet-600 bg-clip-text text-transparent">
               Autonomous AI
@@ -270,7 +292,7 @@ function Hero() {
           </h1>
 
           {/* Subheading */}
-          <p className="mx-auto mt-3.5 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
+          <p className="mx-auto mt-4 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base md:text-[17px]">
             One unified inbox for <strong>WhatsApp, Facebook Messenger, Instagram & TikTok</strong>. Train intelligent AI agents on your product catalog to reply in Bengali & English, recommend items, and close sales 24/7.
           </p>
 
@@ -299,7 +321,7 @@ function Hero() {
           </div>
 
           {/* Trust Highlights */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <CheckCircle2 className="h-3.5 w-3.5 text-primary" /> No credit card required
             </span>
