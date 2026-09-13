@@ -19,6 +19,7 @@ export type Workspace = {
   plan: "free" | "starter" | "pro" | "enterprise";
   logo_url: string | null;
   owner_id: string;
+  status?: string;
 };
 
 export type Profile = {

@@ -310,6 +310,17 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
     await requirePlatformAdmin(context, "super_admin");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // 1. Update status directly on workspaces table
+    const wsStatus = data.status === "active" ? "active" : "inactive";
+    await (supabaseAdmin as any)
+      .from("workspaces")
+      .update({
+        status: wsStatus,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.workspaceId);
+
+    // 2. Update status on subscriptions table
     const { data: sub } = await supabaseAdmin
       .from("subscriptions")
       .select("id")

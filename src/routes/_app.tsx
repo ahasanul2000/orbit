@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Outlet, createFileRoute, Navigate, useRouterState } from "@tanstack/react-router";
-import { Building2 } from "lucide-react";
+import { Building2, ShieldAlert, RefreshCw, Loader2 } from "lucide-react";
 
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/orbit/app-sidebar";
@@ -17,6 +17,64 @@ export const Route = createFileRoute("/_app")({
   ssr: false,
   component: AppLayout,
 });
+
+function WorkspaceSuspendedView({ workspace, isSuperAdmin }: { workspace: ReturnType<typeof useOrbit>["workspace"]; isSuperAdmin: boolean }) {
+  const { refresh, signOut } = useOrbit();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted/20 p-6">
+      <div className="w-full max-w-md rounded-2xl border bg-card p-8 text-center shadow-lg">
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-destructive/10 text-destructive">
+          <ShieldAlert className="h-7 w-7" />
+        </div>
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-destructive/25 bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive">
+          <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-pulse" />
+          Workspace Inactive
+        </div>
+        <h1 className="mt-4 text-2xl font-bold tracking-tight">{workspace?.name || "Workspace"}</h1>
+        <p className="mt-2.5 text-sm text-muted-foreground">
+          এই ওয়ার্কস্পেসটি প্ল্যাটফর্ম অ্যাডমিনিস্ট্রেটর কর্তৃক সাময়িকভাবে নিষ্ক্রিয় (Inactive) করা হয়েছে। ড্যাশবোর্ড, ইনবক্স এবং লাইভ চ্যাটবট মেসেজিং সুবিধা বর্তমানে স্থগিত রয়েছে।
+        </p>
+        <p className="mt-2 text-xs text-muted-foreground/80">
+          ওয়ার্কস্পেসটি পুনরায় সচল করতে অ্যাডমিনিস্ট্রেটর বা সাপোর্টের সাথে যোগাযোগ করুন।
+        </p>
+        <div className="mt-6 flex flex-col gap-2.5">
+          <Button
+            variant="default"
+            className="w-full"
+            onClick={handleRefresh}
+            disabled={refreshing}
+          >
+            {refreshing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            Refresh Status
+          </Button>
+          {isSuperAdmin && (
+            <Button
+              variant="outline"
+              className="w-full border-primary/30 text-primary hover:bg-primary/5"
+              asChild
+            >
+              <a href="/admin?section=workspaces">Go to Super Admin Panel</a>
+            </Button>
+          )}
+          <Button variant="ghost" className="w-full text-muted-foreground hover:text-foreground" onClick={() => signOut()}>
+            Sign out
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function NoWorkspaceView() {
   const { refresh, signOut } = useOrbit();
@@ -123,6 +181,12 @@ function AppLayout() {
   if (isAdmin && !platformRole.data) return <Navigate to="/dashboard" replace />;
   if (!workspace) {
     return <WorkspaceOnboarding />;
+  }
+
+  // Block access to inactive workspaces (Super Admins can still access /admin)
+  const isInactive = workspace.status === "inactive" || workspace.status === "canceled" || workspace.status === "paused";
+  if (isInactive && !isAdmin) {
+    return <WorkspaceSuspendedView workspace={workspace} isSuperAdmin={!!platformRole.data} />;
   }
 
   return (
