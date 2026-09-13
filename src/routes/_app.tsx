@@ -43,10 +43,10 @@ function WorkspaceSuspendedView({ workspace, isSuperAdmin }: { workspace: Return
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight">{workspace?.name || "Workspace"}</h1>
         <p className="mt-2.5 text-sm text-muted-foreground">
-          এই ওয়ার্কস্পেসটি প্ল্যাটফর্ম অ্যাডমিনিস্ট্রেটর কর্তৃক সাময়িকভাবে নিষ্ক্রিয় (Inactive) করা হয়েছে। ড্যাশবোর্ড, ইনবক্স এবং লাইভ চ্যাটবট মেসেজিং সুবিধা বর্তমানে স্থগিত রয়েছে।
+          This workspace has been deactivated by the platform administrator. Access to the dashboard, inbox, and automated messaging has been temporarily suspended.
         </p>
         <p className="mt-2 text-xs text-muted-foreground/80">
-          ওয়ার্কস্পেসটি পুনরায় সচল করতে অ্যাডমিনিস্ট্রেটর বা সাপোর্টের সাথে যোগাযোগ করুন।
+          Please contact your administrator or platform support to reactivate this workspace.
         </p>
         <div className="mt-6 flex flex-col gap-2.5">
           <Button
