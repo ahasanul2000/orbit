@@ -249,8 +249,8 @@ function Hero() {
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="mx-auto max-w-3xl text-center">
+      <div className="mx-auto max-w-7xl px-3 sm:px-4 lg:px-6">
+        <div className="mx-auto max-w-4xl text-center">
           {/* Top Pill Announcement Badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-all hover:border-primary/35">
             <span className="relative flex h-2 w-2">
@@ -270,7 +270,7 @@ function Hero() {
           </h1>
 
           {/* Subheading */}
-          <p className="mx-auto mt-3.5 max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
+          <p className="mx-auto mt-3.5 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
             One unified inbox for <strong>WhatsApp, Facebook Messenger, Instagram & TikTok</strong>. Train intelligent AI agents on your product catalog to reply in Bengali & English, recommend items, and close sales 24/7.
           </p>
 
@@ -331,7 +331,7 @@ function HeroPreview() {
       : DEMO_CHATS.filter((c) => c.channel.toLowerCase() === channelFilter.toLowerCase());
 
   return (
-    <div className="relative mx-auto mt-8 max-w-5xl sm:mt-10">
+    <div className="relative mx-auto mt-8 max-w-6xl sm:mt-10">
       {/* Ambient glow behind preview card */}
       <div className="absolute inset-x-12 -top-6 h-24 rounded-full bg-primary/15 blur-2xl" />
 
@@ -363,7 +363,7 @@ function HeroPreview() {
       {/* Main Showcase Container */}
       <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl ring-1 ring-border/50">
         {/* Browser / App Titlebar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5 sm:px-4 sm:py-3">
           <div className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full bg-rose-500/80" />
             <span className="h-3 w-3 rounded-full bg-amber-500/80" />
