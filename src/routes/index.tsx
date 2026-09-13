@@ -928,6 +928,9 @@ function SiteFooter() {
           <Link to="/privacy" className="transition-colors hover:text-foreground">
             Privacy Policy
           </Link>
+          <Link to="/data-deletion" className="transition-colors hover:text-foreground">
+            Data Deletion
+          </Link>
         </div>
       </div>
     </footer>
