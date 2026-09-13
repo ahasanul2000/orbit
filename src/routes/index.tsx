@@ -237,69 +237,69 @@ const DEMO_CHATS = [
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden pt-12 sm:pt-16 lg:pt-20">
+    <section className="relative overflow-hidden pt-6 pb-12 sm:pt-8 sm:pb-16 lg:pt-10">
       {/* Background glowing gradients & tech grid */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center overflow-hidden"
       >
-        <div className="absolute -top-32 h-[550px] w-[750px] rounded-full bg-primary/15 blur-[140px]" />
-        <div className="absolute top-64 -left-32 h-[350px] w-[450px] rounded-full bg-indigo-500/10 blur-[120px]" />
-        <div className="absolute top-48 -right-32 h-[350px] w-[450px] rounded-full bg-cyan-500/10 blur-[120px]" />
+        <div className="absolute -top-32 h-[450px] w-[650px] rounded-full bg-primary/10 blur-[130px]" />
+        <div className="absolute top-48 -left-28 h-[280px] w-[380px] rounded-full bg-indigo-500/10 blur-[100px]" />
+        <div className="absolute top-36 -right-28 h-[280px] w-[380px] rounded-full bg-cyan-500/10 blur-[100px]" />
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-3xl text-center">
           {/* Top Pill Announcement Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-primary/10 px-4 py-1.5 text-xs font-semibold shadow-xs backdrop-blur-md transition-all hover:border-primary/40 hover:shadow-primary/10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-all hover:border-primary/35">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
             <span className="font-medium text-foreground/90">Autonomous AI Operating System v2.4</span>
-            <span className="font-bold text-primary">· WhatsApp & Meta Verified →</span>
+            <span className="font-semibold text-primary">· WhatsApp & Meta Verified →</span>
           </div>
 
-          {/* Main Headline */}
-          <h1 className="mt-6 text-balance text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
+          {/* Main Headline (Smart, Refined, Proportional) */}
+          <h1 className="mt-4 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl lg:text-[46px] lg:leading-[1.18]">
             Turn Every Chat Into a Sale With{" "}
-            <span className="bg-gradient-to-r from-indigo-500 via-primary to-violet-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-indigo-500 via-primary to-violet-600 bg-clip-text text-transparent">
               Autonomous AI
             </span>
           </h1>
 
           {/* Subheading */}
-          <p className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
+          <p className="mx-auto mt-3.5 max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
             One unified inbox for <strong>WhatsApp, Facebook Messenger, Instagram & TikTok</strong>. Train intelligent AI agents on your product catalog to reply in Bengali & English, recommend items, and close sales 24/7.
           </p>
 
           {/* CTA Buttons */}
-          <div className="mt-8 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             <Button
               asChild
-              size="lg"
-              className="h-12 w-full px-8 text-base shadow-lg shadow-primary/25 transition-all hover:scale-[1.02] hover:shadow-primary/40 active:scale-[0.98] sm:w-auto"
+              size="default"
+              className="h-10 px-5 text-sm font-medium shadow-md shadow-primary/20 transition-all hover:scale-[1.02] hover:shadow-primary/35 active:scale-[0.98]"
             >
               <Link to="/auth">
-                Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
+                Start Free Trial <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Link>
             </Button>
             <Button
               asChild
-              size="lg"
+              size="default"
               variant="outline"
-              className="h-12 w-full border-border/80 px-6 text-base backdrop-blur-sm hover:bg-muted/50 sm:w-auto"
+              className="h-10 border-border/80 px-4 text-sm font-medium backdrop-blur-sm hover:bg-muted/50"
             >
-              <a href="#features" className="inline-flex items-center gap-2">
-                <Play className="h-4 w-4 fill-foreground/20 text-foreground/80" />
+              <a href="#features" className="inline-flex items-center gap-1.5">
+                <Play className="h-3.5 w-3.5 fill-foreground/20 text-foreground/80" />
                 Explore Features
               </a>
             </Button>
           </div>
 
           {/* Trust Highlights */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <CheckCircle2 className="h-3.5 w-3.5 text-primary" /> No credit card required
             </span>
@@ -331,32 +331,32 @@ function HeroPreview() {
       : DEMO_CHATS.filter((c) => c.channel.toLowerCase() === channelFilter.toLowerCase());
 
   return (
-    <div className="relative mx-auto mt-14 max-w-5xl">
+    <div className="relative mx-auto mt-8 max-w-5xl sm:mt-10">
       {/* Ambient glow behind preview card */}
-      <div className="absolute inset-x-12 -top-8 h-32 rounded-full bg-primary/20 blur-3xl" />
+      <div className="absolute inset-x-12 -top-6 h-24 rounded-full bg-primary/15 blur-2xl" />
 
-      {/* Floating Badge: Top-Right (Speed & Autonomous Resolution) */}
-      <div className="absolute -top-6 -right-3 z-20 hidden items-center gap-3 rounded-2xl border border-border/80 bg-card/90 p-3.5 shadow-2xl backdrop-blur-xl ring-1 ring-white/10 sm:flex">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
-          <Zap className="h-5 w-5" />
+      {/* Floating Badge: Top-Right */}
+      <div className="absolute -top-4 -right-2 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
+          <Zap className="h-4 w-4" />
         </div>
         <div>
           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-            <span>0.8s Avg AI Reply</span>
+            <span>0.8s Avg Reply</span>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
           </div>
-          <p className="text-[11px] text-muted-foreground">96.8% Auto-Resolved</p>
+          <p className="text-[10px] text-muted-foreground">96.8% Auto-Resolved</p>
         </div>
       </div>
 
-      {/* Floating Badge: Bottom-Left (Conversion & Sales Velocity) */}
-      <div className="absolute -bottom-6 -left-3 z-20 hidden items-center gap-3 rounded-2xl border border-border/80 bg-card/90 p-3.5 shadow-2xl backdrop-blur-xl ring-1 ring-white/10 sm:flex">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <TrendingUp className="h-5 w-5" />
+      {/* Floating Badge: Bottom-Left */}
+      <div className="absolute -bottom-4 -left-2 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
+          <TrendingUp className="h-4 w-4" />
         </div>
         <div>
           <div className="text-xs font-bold text-foreground">+340% Sales Velocity</div>
-          <p className="text-[11px] text-muted-foreground">1,420 Orders Closed This Week</p>
+          <p className="text-[10px] text-muted-foreground">1,420 Orders Closed This Week</p>
         </div>
       </div>
 
@@ -407,17 +407,17 @@ function HeroPreview() {
         </div>
 
         {/* Dashboard Content Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-[280px_1fr]">
+        <div className="grid grid-cols-1 md:grid-cols-[250px_1fr]">
           {/* Left Sidebar: Conversation List */}
           <aside className="border-b border-border bg-muted/20 md:border-b-0 md:border-r">
-            <div className="flex items-center justify-between border-b border-border/60 p-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <div className="flex items-center justify-between border-b border-border/60 p-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                <span>Active Conversations</span>
+                <span>Active Chats</span>
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                AI Auto-Pilot
+                AI Active
               </span>
             </div>
 
@@ -429,16 +429,16 @@ function HeroPreview() {
                     key={chat.id}
                     type="button"
                     onClick={() => setSelectedChatId(chat.id)}
-                    className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
+                    className={`flex w-full items-start gap-2.5 p-2.5 text-left transition-colors ${
                       isSelected ? "bg-primary/10" : "hover:bg-muted/40"
                     }`}
                   >
                     <div className="relative">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                         {chat.initials}
                       </div>
                       <span
-                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-background ${chat.channelBg}`}
+                        className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-background ${chat.channelBg}`}
                       />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -454,7 +454,7 @@ function HeroPreview() {
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-1">
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${chat.tagColor}`}
+                          className={`rounded border px-1.5 py-0.2 text-[9px] font-semibold ${chat.tagColor}`}
                         >
                           {chat.tag}
                         </span>
@@ -474,18 +474,18 @@ function HeroPreview() {
           {/* Right Pane: Live Chat & AI Agent Flow */}
           <div className="flex flex-col bg-background/50">
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
+              <div className="flex items-center gap-2.5">
                 <div className="relative">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                     {activeChat.initials}
                   </div>
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-background ${activeChat.channelBg}`}
+                    className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-background ${activeChat.channelBg}`}
                   />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-foreground">{activeChat.name}</span>
                     <span
                       className={`rounded border px-1.5 py-0.2 text-[9px] font-semibold ${activeChat.channelColor}`}
@@ -493,13 +493,13 @@ function HeroPreview() {
                       {activeChat.channel}
                     </span>
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-[10px] text-muted-foreground">
                     {activeChat.phone} · {activeChat.location}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
+              <div className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold text-primary">
                 <Bot className="h-3 w-3" />
                 <span className="hidden sm:inline">Orbit AI Auto-Pilot:</span>
                 <span>Active</span>
@@ -507,7 +507,7 @@ function HeroPreview() {
             </div>
 
             {/* Conversation Stream */}
-            <div className="flex-1 space-y-3 p-4">
+            <div className="flex-1 space-y-2.5 p-3.5">
               {activeChat.messages.map((m) => {
                 if (m.isSystem) {
                   return (
