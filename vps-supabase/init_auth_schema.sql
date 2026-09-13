@@ -46,3 +46,15 @@ $$;
 CREATE OR REPLACE FUNCTION auth.email() RETURNS text LANGUAGE sql STABLE AS $$
   SELECT current_setting('request.jwt.claim.email', true)
 $$;
+
+-- Ensure integrations table has unique constraint on (workspace_id, provider) for conflict resolution
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'integrations_workspace_id_provider_key'
+  ) THEN
+    ALTER TABLE public.integrations 
+    ADD CONSTRAINT integrations_workspace_id_provider_key UNIQUE (workspace_id, provider);
+  END IF;
+END $$;
+
