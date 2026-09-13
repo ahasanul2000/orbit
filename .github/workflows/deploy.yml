@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: deploy-main
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -84,33 +84,56 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
           VPS_USER: ${{ secrets.VPS_USERNAME || 'root' }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          scp -P "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new orbit-build.tar.gz "$VPS_USER@$VPS_HOST":/tmp/orbit-build.tar.gz
+          scp -P "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new orbit-build.tar.gz "$VPS_USER@$VPS_HOST":/tmp/orbit-build-${COMMIT_SHA}.tar.gz
 
       - name: ⚡ Execute Deployment & Automated Health Check on VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
           VPS_USER: ${{ secrets.VPS_USERNAME || 'root' }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          ssh -p "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" bash << 'EOF'
+          ssh -p "$VPS_PORT" -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" bash << EOF
             set -euo pipefail
             APP_DIR="/www/wwwroot/orbitchatbot.com"
             BACKUP_DIR="/www/wwwroot/backup_orbit_last"
+            ARCHIVE="/tmp/orbit-build-${COMMIT_SHA}.tar.gz"
+            STAGE_DIR="/www/wwwroot/orbit_staging_${COMMIT_SHA}"
 
-            echo "=== Step 1: Taking Snapshot of Current Build ==="
-            mkdir -p "$BACKUP_DIR"
-            if [ -d "$APP_DIR/.output" ]; then
-              rm -rf "$BACKUP_DIR/.output"
-              cp -r "$APP_DIR/.output" "$BACKUP_DIR/"
+            # Step 0: Acquire deployment lock to prevent race conditions on overlapping pushes
+            exec 200>/var/lock/orbit_deploy.lock 2>/dev/null || exec 200>/tmp/orbit_deploy.lock
+            echo "=== Step 0: Checking Deployment Lock ==="
+            flock -x 200
+            echo "Deployment lock acquired exclusively."
+
+            echo "=== Step 1: Unpacking to Isolated Staging Directory ==="
+            rm -rf "\$STAGE_DIR"
+            mkdir -p "\$STAGE_DIR"
+            tar -xzf "\$ARCHIVE" -C "\$STAGE_DIR"
+            rm -f "\$ARCHIVE"
+
+            # Integrity check
+            if [ ! -f "\$STAGE_DIR/.output/server/index.mjs" ] || [ ! -f "\$STAGE_DIR/server.js" ]; then
+              echo "❌ Corrupt build bundle: index.mjs or server.js missing!"
+              rm -rf "\$STAGE_DIR"
+              exit 1
             fi
 
-            echo "=== Step 2: Unpacking New Release ==="
-            cd "$APP_DIR"
-            tar -xzf /tmp/orbit-build.tar.gz
-            rm -f /tmp/orbit-build.tar.gz
+            echo "=== Step 2: Taking Snapshot of Current Live Build ==="
+            mkdir -p "\$BACKUP_DIR"
+            if [ -d "\$APP_DIR/.output" ]; then
+              rm -rf "\$BACKUP_DIR/.output"
+              cp -r "\$APP_DIR/.output" "\$BACKUP_DIR/"
+            fi
 
-            echo "=== Step 3: Graceful PM2 Process Reload ==="
+            echo "=== Step 3: Applying Release Files to Live App ==="
+            cp -r "\$STAGE_DIR"/* "\$APP_DIR/"
+            rm -rf "\$STAGE_DIR"
+
+            echo "=== Step 4: Graceful PM2 Process Reload ==="
+            cd "\$APP_DIR"
             if pm2 describe orbit-app >/dev/null 2>&1; then
               pm2 reload ecosystem.config.cjs --update-env
             else
@@ -118,22 +141,22 @@ jobs:
             fi
             pm2 save
 
-            echo "=== Step 4: Running Automated Health Check ==="
+            echo "=== Step 5: Running Automated Health Check ==="
             sleep 4
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || echo "000")
-            if [ "$HTTP_STATUS" != "200" ]; then
-              echo "❌ Health check failed with HTTP status $HTTP_STATUS!"
+            HTTP_STATUS=\$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ || echo "000")
+            if [ "\$HTTP_STATUS" != "200" ]; then
+              echo "❌ Health check failed with HTTP status \$HTTP_STATUS!"
               echo "🔄 Initiating automatic rollback to previous stable build..."
-              if [ -d "$BACKUP_DIR/.output" ]; then
-                rm -rf "$APP_DIR/.output"
-                cp -r "$BACKUP_DIR/.output" "$APP_DIR/"
+              if [ -d "\$BACKUP_DIR/.output" ]; then
+                rm -rf "\$APP_DIR/.output"
+                cp -r "\$BACKUP_DIR/.output" "\$APP_DIR/"
                 pm2 reload orbit-app
                 echo "Rollback completed."
               fi
               exit 1
             fi
 
-            echo "✅ Health check passed (HTTP $HTTP_STATUS)! Deployment completed successfully."
+            echo "✅ Health check passed (HTTP \$HTTP_STATUS)! Deployment completed successfully."
           EOF
 
       - name: 🧹 Cleanup Local Credentials

@@ -334,8 +334,8 @@ function HeroPreview() {
       {/* Ambient glow behind preview card */}
       <div className="absolute inset-x-12 -top-6 h-24 rounded-full bg-primary/15 blur-2xl" />
 
-      {/* Floating Badge: Top-Right */}
-      <div className="absolute -top-4 -right-2 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
+      {/* Floating Badge: Top-Right (Placed safely below titlebar buttons) */}
+      <div className="absolute top-20 -right-2 sm:-right-4 lg:-right-6 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
           <Zap className="h-4 w-4" />
         </div>
@@ -348,8 +348,8 @@ function HeroPreview() {
         </div>
       </div>
 
-      {/* Floating Badge: Bottom-Left */}
-      <div className="absolute -bottom-4 -left-2 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
+      {/* Floating Badge: Bottom-Left (Aligned cleanly above bottom border) */}
+      <div className="absolute bottom-10 -left-2 sm:-left-4 lg:-left-6 z-20 hidden items-center gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 shadow-xl backdrop-blur-md ring-1 ring-white/10 sm:flex">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
           <TrendingUp className="h-4 w-4" />
         </div>
