@@ -2,8 +2,26 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, Copy, Facebook, Instagram, Loader2, MessageCircle, Plug, Trash2 } from "lucide-react";
-import { isMetaOAuthConfigured, startMetaOAuth } from "@/lib/meta-oauth.functions";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Facebook,
+  Instagram,
+  Loader2,
+  MessageCircle,
+  Plug,
+  RefreshCw,
+  Trash2,
+  Unlink,
+} from "lucide-react";
+import {
+  isMetaOAuthConfigured,
+  startMetaOAuth,
+  getDiscoveredMetaPages,
+  connectSelectedMetaPage,
+  disconnectFacebookUserAccount,
+} from "@/lib/meta-oauth.functions";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +33,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -117,7 +134,13 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function MetaIntegrationCard({ provider }: { provider: Provider }) {
+export function MetaIntegrationCard({
+  provider,
+  autoOpen = false,
+}: {
+  provider: Provider;
+  autoOpen?: boolean;
+}) {
   const { workspace } = useOrbit();
   const qc = useQueryClient();
   const meta = META[provider];
@@ -129,6 +152,9 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
   const disconnectFn = useServerFn(disconnectIntegration);
   const startOAuthFn = useServerFn(startMetaOAuth);
   const oauthConfigFn = useServerFn(isMetaOAuthConfigured);
+  const getDiscoveredPagesFn = useServerFn(getDiscoveredMetaPages);
+  const connectSelectedPageFn = useServerFn(connectSelectedMetaPage);
+  const disconnectFacebookFn = useServerFn(disconnectFacebookUserAccount);
 
   const oauthCfg = useQuery({
     queryKey: ["meta-oauth-configured"],
@@ -136,7 +162,6 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
     staleTime: 0,
   });
   const oauthAvailable = oauthCfg.data?.configured === true;
-
 
   const startOAuth = useMutation({
     mutationFn: async () => {
@@ -154,17 +179,78 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
     enabled: !!wid,
   });
 
-  const connectedRows = (query.data ?? []).filter((r: any) => r.provider === provider && r.status === "connected");
+  const discoveredQuery = useQuery({
+    queryKey: ["meta-discovered-pages", wid, provider],
+    queryFn: () => getDiscoveredPagesFn({ data: { workspace_id: wid!, provider } }),
+    enabled: !!wid && (provider === "messenger" || provider === "instagram"),
+    staleTime: 1000 * 30,
+  });
+
+  const connectedRows = (query.data ?? []).filter(
+    (r: any) => r.provider === provider && r.status === "connected",
+  );
   const count = connectedRows.length;
   const isConnected = count > 0;
+
+  const pages = discoveredQuery.data?.pages ?? [];
+  const isFacebookConnected = discoveredQuery.data?.connected === true;
+  const facebookUserName = discoveredQuery.data?.userName ?? "Facebook User";
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [selectedPageId, setSelectedPageId] = useState<string>("");
+  const [showManualForm, setShowManualForm] = useState(false);
 
   useEffect(() => {
-    if (!open) setForm({});
+    if (autoOpen) {
+      setOpen(true);
+    }
+  }, [autoOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      setForm({});
+      setShowManualForm(false);
+    }
   }, [open]);
+
+  useEffect(() => {
+    if (pages.length > 0) {
+      if (!selectedPageId || !pages.some((p) => p.id === selectedPageId)) {
+        const firstUnconnected = pages.find((p) => !p.isConnected);
+        setSelectedPageId(firstUnconnected ? firstUnconnected.id : pages[0].id);
+      }
+    }
+  }, [pages, selectedPageId]);
+
+  const selectedPage = pages.find((p) => p.id === selectedPageId);
+
+  const connectPageMutation = useMutation({
+    mutationFn: async (pageId: string) => {
+      return connectSelectedPageFn({
+        data: { workspace_id: wid!, provider, page_id: pageId },
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(`Connected "${res.name}" successfully!`);
+      qc.invalidateQueries({ queryKey: ["integrations", wid] });
+      qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const unlinkFbMutation = useMutation({
+    mutationFn: async () => {
+      return disconnectFacebookFn({ data: { workspace_id: wid! } });
+    },
+    onSuccess: () => {
+      toast.success("Facebook account unlinked");
+      qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
+      qc.invalidateQueries({ queryKey: ["integrations", wid] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const connect = useMutation({
     mutationFn: async () => {
@@ -179,6 +265,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
       toast.success(`${meta.label} account connected`);
       setForm({});
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
+      qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -189,6 +276,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
       await disconnectFn({ data: { workspace_id: wid!, provider, integration_id: id } });
       toast.success(`${name || meta.label} disconnected`);
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
+      qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
     } catch (err: any) {
       toast.error(err?.message || "Failed to disconnect account");
     } finally {
@@ -233,6 +321,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
           </SheetHeader>
 
           <div className="mt-6 space-y-6">
+            {/* Webhook Info */}
             <div className="rounded-lg border bg-secondary/30 p-3">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Webhook</div>
               <div className="space-y-2">
@@ -243,60 +332,231 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
               </div>
             </div>
 
-            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
-              <div className="mb-2 flex items-center gap-2">
-                <Facebook className="h-4 w-4 text-blue-600" />
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Recommended
+            {/* Meta OAuth / Page Selector Section */}
+            {(provider === "messenger" || provider === "instagram") && isFacebookConnected ? (
+              <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Facebook className="h-4 w-4 text-blue-600" />
+                    <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                      Facebook Account
+                    </span>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30 bg-emerald-500/10">
+                    Active
+                  </Badge>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-background/60 p-2.5 border">
+                  <div className="text-xs">
+                    <div className="text-[10px] text-muted-foreground uppercase font-medium">Linked Profile</div>
+                    <div className="font-semibold text-foreground">{facebookUserName}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => startOAuth.mutate()}
+                      disabled={startOAuth.isPending}
+                      title="Re-login to Facebook to grant access to more pages"
+                    >
+                      {startOAuth.isPending ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                      )}
+                      Re-authorize
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:bg-destructive/10"
+                      onClick={() => unlinkFbMutation.mutate()}
+                      disabled={unlinkFbMutation.isPending}
+                      title="Disconnect this Facebook profile"
+                    >
+                      {unlinkFbMutation.isPending ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <Unlink className="h-3 w-3 mr-1" />
+                      )}
+                      Unlink
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-medium">
+                      {provider === "instagram" ? "Select Instagram / Facebook Page" : "Select Facebook Page to Connect"}
+                    </Label>
+                    <button
+                      type="button"
+                      onClick={() => qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] })}
+                      className="text-[11px] text-primary hover:underline inline-flex items-center gap-1"
+                      disabled={discoveredQuery.isFetching}
+                    >
+                      <RefreshCw className={`h-2.5 w-2.5 ${discoveredQuery.isFetching ? "animate-spin" : ""}`} />
+                      Refresh
+                    </button>
+                  </div>
+
+                  {discoveredQuery.isLoading ? (
+                    <div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" /> Fetching your managed pages...
+                    </div>
+                  ) : pages.length === 0 ? (
+                    <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground space-y-1">
+                      <p>No managed pages found for this Facebook account.</p>
+                      <p className="text-[11px]">
+                        Click <strong>Re-authorize</strong> above and make sure you select your pages in the Facebook popup.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <select
+                        value={selectedPageId}
+                        onChange={(e) => setSelectedPageId(e.target.value)}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                      >
+                        {pages.map((p) => {
+                          const extra = [
+                            p.category ? p.category : null,
+                            provider === "instagram" && p.ig_username ? `@${p.ig_username}` : null,
+                            p.isConnected ? "✓ (Already Connected)" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" • ");
+
+                          return (
+                            <option key={p.id} value={p.id}>
+                              {p.name} {extra ? `(${extra})` : ""}
+                            </option>
+                          );
+                        })}
+                      </select>
+
+                      {selectedPage && (
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                          <div>
+                            Page ID: <span className="font-mono">{selectedPage.id}</span>
+                          </div>
+                          {provider === "instagram" &&
+                            (selectedPage.ig_business_id ? (
+                              <span className="text-emerald-600 font-medium">
+                                IG: @{selectedPage.ig_username || selectedPage.ig_business_id}
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 font-medium">No Instagram linked to this page</span>
+                            ))}
+                        </div>
+                      )}
+
+                      <Button
+                        size="sm"
+                        className="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white"
+                        disabled={
+                          connectPageMutation.isPending ||
+                          !selectedPageId ||
+                          selectedPage?.isConnected ||
+                          (provider === "instagram" && !selectedPage?.ig_business_id)
+                        }
+                        onClick={() => connectPageMutation.mutate(selectedPageId)}
+                      >
+                        {connectPageMutation.isPending ? (
+                          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Plug className="mr-2 h-3.5 w-3.5" />
+                        )}
+                        {selectedPage?.isConnected
+                          ? "Page Already Connected"
+                          : provider === "instagram" && !selectedPage?.ig_business_id
+                          ? "No Instagram Linked"
+                          : `Connect "${selectedPage?.name || "Selected Page"}"`}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Facebook login diye ek-click e connect koro — Orbit automatically tomar {meta.label} account, tokens ar webhooks setup kore nibe.
-              </p>
-              <Button
-                className="mt-3 w-full bg-blue-600 text-white hover:bg-blue-700"
-                onClick={() => startOAuth.mutate()}
-                disabled={startOAuth.isPending || !oauthAvailable || !wid}
-              >
-                {startOAuth.isPending ? (
-                  <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Facebook className="mr-2 h-3.5 w-3.5" />
-                )}
-                Continue with Facebook
-              </Button>
-              {!oauthAvailable && (
-                <p className="mt-2 text-[11px] text-amber-600">
-                  Platform admin ekhono Meta app setup koreni. Manual credentials use koro nicher form theke.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Add Account with Credentials
-              </div>
-              <div className="space-y-3">
-                {meta.fields.map((f) => (
-                  <div key={f.key}>
-                    <Label className="text-xs">{f.label}</Label>
-                    <Input
-                      type={f.type === "password" ? "password" : "text"}
-                      value={form[f.key] ?? ""}
-                      onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))}
-                      className="mt-1"
-                      placeholder={f.help}
-                    />
-                    {f.help && <div className="mt-1 text-[10px] text-muted-foreground">{f.help}</div>}
+            ) : (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Facebook className="h-4 w-4 text-blue-600" />
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Recommended
                   </div>
-                ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Connect with Facebook to choose and link any of your Facebook Pages or Instagram accounts directly to Orbit.
+                </p>
+                <Button
+                  className="mt-2 w-full bg-blue-600 text-white hover:bg-blue-700"
+                  onClick={() => startOAuth.mutate()}
+                  disabled={startOAuth.isPending || !oauthAvailable || !wid}
+                >
+                  {startOAuth.isPending ? (
+                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Facebook className="mr-2 h-3.5 w-3.5" />
+                  )}
+                  Continue with Facebook
+                </Button>
+                <p className="text-[10px] text-muted-foreground">
+                  * Tip: Click <strong>"Edit Settings"</strong> in Facebook login to check all pages you want to manage.
+                </p>
+                {!oauthAvailable && (
+                  <p className="mt-1 text-[11px] text-amber-600">
+                    Platform admin has not set up Meta App ID/Secret yet. Manual credentials use koro nicher form theke.
+                  </p>
+                )}
               </div>
-              <div className="mt-4 flex justify-end">
-                <Button onClick={() => connect.mutate()} disabled={connect.isPending || !form.access_token} className="w-full sm:w-auto">
-                  {connect.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                  Save & test connection
+            )}
+
+            {/* Manual Credentials (Collapsible) */}
+            <div className="rounded-lg border bg-secondary/15 p-3 space-y-3">
+              <div
+                className="flex items-center justify-between cursor-pointer select-none"
+                onClick={() => setShowManualForm(!showManualForm)}
+              >
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Add Account with Manual Credentials
+                </div>
+                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs">
+                  {showManualForm ? "Hide" : "Show"}
+                  <ChevronDown
+                    className={`ml-1 h-3.5 w-3.5 transition-transform ${showManualForm ? "rotate-180" : ""}`}
+                  />
                 </Button>
               </div>
+
+              {showManualForm && (
+                <div className="space-y-3 pt-2">
+                  {meta.fields.map((f) => (
+                    <div key={f.key}>
+                      <Label className="text-xs">{f.label}</Label>
+                      <Input
+                        type={f.type === "password" ? "password" : "text"}
+                        value={form[f.key] ?? ""}
+                        onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))}
+                        className="mt-1"
+                        placeholder={f.help}
+                      />
+                      {f.help && <div className="mt-1 text-[10px] text-muted-foreground">{f.help}</div>}
+                    </div>
+                  ))}
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      onClick={() => connect.mutate()}
+                      disabled={connect.isPending || !form.access_token}
+                      className="w-full sm:w-auto text-xs"
+                    >
+                      {connect.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                      Save & test connection
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Connected Accounts List */}
@@ -319,18 +579,30 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
               ) : (
                 <div className="divide-y rounded-md border">
                   {connectedRows.map((acct: any) => {
-                    const acctName = (acct.metadata as any)?.display_name || (provider === "whatsapp" ? "WhatsApp Number" : "Facebook Page");
+                    const acctName =
+                      (acct.metadata as any)?.display_name ||
+                      (provider === "whatsapp" ? "WhatsApp Number" : "Facebook Page");
                     const extId = acct.external_account_id;
                     const isDeleting = disconnectingId === acct.id;
 
                     return (
-                      <div key={acct.id} className="flex items-center justify-between gap-3 p-3 transition hover:bg-muted/30">
+                      <div
+                        key={acct.id}
+                        className="flex items-center justify-between gap-3 p-3 transition hover:bg-muted/30"
+                      >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className={"grid h-8 w-8 shrink-0 place-items-center rounded-md text-white " + meta.color}>
+                          <div
+                            className={
+                              "grid h-8 w-8 shrink-0 place-items-center rounded-md text-white " +
+                              meta.color
+                            }
+                          >
                             <Icon className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-semibold text-foreground">{acctName}</div>
+                            <div className="truncate text-xs font-semibold text-foreground">
+                              {acctName}
+                            </div>
                             {extId && (
                               <div className="truncate font-mono text-[10px] text-muted-foreground">
                                 ID: {extId}
@@ -362,6 +634,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
 
             <Separator />
 
+            {/* Setup Guide */}
             <div>
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Setup guide</div>
               <ol className="space-y-2">

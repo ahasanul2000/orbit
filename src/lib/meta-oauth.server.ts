@@ -169,7 +169,7 @@ export async function extendToLongLived(opts: {
   return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
 }
 
-async function graphGet(path: string, accessToken: string) {
+export async function graphGet(path: string, accessToken: string) {
   const res = await fetch(
     `${GRAPH}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`,
   );
@@ -177,7 +177,7 @@ async function graphGet(path: string, accessToken: string) {
   return { ok: res.ok, body };
 }
 
-async function graphPost(path: string, accessToken: string, payload: unknown) {
+export async function graphPost(path: string, accessToken: string, payload: unknown) {
   const res = await fetch(`${GRAPH}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },

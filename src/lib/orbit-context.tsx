@@ -53,6 +53,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [role, setRole] = useState<Ctx["role"]>(null);
   const [loading, setLoading] = useState(true);
+  const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const qc = useQueryClient();
 
   const loadForUser = useCallback(async (uid: string) => {
@@ -87,12 +88,20 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       setRole(activeRole ?? null);
     } catch (err) {
       console.error("Error loading user data:", err);
+    } finally {
+      setWorkspacesLoaded(true);
     }
   }, []);
 
-
   const refresh = useCallback(async () => {
-    if (session?.user) await loadForUser(session.user.id);
+    if (session?.user) {
+      setLoading(true);
+      try {
+        await loadForUser(session.user.id);
+      } finally {
+        setLoading(false);
+      }
+    }
   }, [session, loadForUser]);
 
   useEffect(() => {
@@ -101,11 +110,15 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       setSession(data.session);
       if (data.session?.user) {
-        loadForUser(data.session.user.id).finally(() => setLoading(false));
+        setLoading(true);
+        loadForUser(data.session.user.id).finally(() => {
+          if (mounted) setLoading(false);
+        });
       } else {
         setLoading(false);
       }
     });
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       setSession(s);
@@ -114,12 +127,18 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         setWorkspaces([]);
         setCurrentId(null);
         setRole(null);
+        setWorkspacesLoaded(false);
+        setLoading(false);
         qc.clear();
       } else if (s?.user) {
-        loadForUser(s.user.id);
+        setLoading(true);
+        loadForUser(s.user.id).finally(() => {
+          if (mounted) setLoading(false);
+        });
         qc.invalidateQueries();
       }
     });
+
     return () => {
       mounted = false;
       sub.subscription.unsubscribe();
@@ -190,10 +209,12 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   }, [qc]);
 
+  const isActuallyLoading = loading || (!!session && !workspacesLoaded);
+
   const value = useMemo<Ctx>(() => {
     const workspace = workspaces.find((w) => w.id === currentId) ?? null;
     return {
-      loading,
+      loading: isActuallyLoading,
       session,
       user: session?.user ?? null,
       profile,
@@ -205,7 +226,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       signOut,
       createWorkspace,
     };
-  }, [loading, session, profile, workspaces, currentId, role, setWorkspace, refresh, signOut, createWorkspace]);
+  }, [isActuallyLoading, session, profile, workspaces, currentId, role, setWorkspace, refresh, signOut, createWorkspace]);
 
   return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>;
 }

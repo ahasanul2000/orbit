@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Bell, Copy, CreditCard, Key, Mail, Palette, Plug, Shield, User, Users2 } from "lucide-react";
 import { EmailDomainCard } from "@/components/orbit/email-domain-card";
@@ -17,14 +17,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrbit } from "@/lib/orbit-context";
 
-export const Route = createFileRoute("/_app/settings")({
-  head: () => ({ meta: [{ title: "Settings — Orbit Chatbot" }] }),
-  component: SettingsPage,
-});
-
 import { MetaIntegrationCard } from "@/components/orbit/meta-integration-card";
 import { TikTokIntegrationCard } from "@/components/orbit/tiktok-integration-card";
 import { WebChatIntegrationCard } from "@/components/orbit/webchat-integration-card";
+
+export const Route = createFileRoute("/_app/settings")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    tab: typeof search.tab === "string" ? search.tab : "general",
+    meta_selector: typeof search.meta_selector === "string" ? search.meta_selector : undefined,
+  }),
+  head: () => ({ meta: [{ title: "Settings — Orbit Chatbot" }] }),
+  component: SettingsPage,
+});
 
 const OTHER_INTEGRATIONS = [
   { name: "Gmail", color: "bg-red-500" },
@@ -36,10 +40,18 @@ const OTHER_INTEGRATIONS = [
 ];
 
 function SettingsPage() {
+  const search = Route.useSearch();
   const { profile, workspace, user } = useOrbit();
+  const [tab, setTab] = useState(search?.tab || "general");
   const [name, setName] = useState(profile?.full_name ?? "");
   const [wsName, setWsName] = useState(workspace?.name ?? "");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (search?.tab) {
+      setTab(search.tab);
+    }
+  }, [search?.tab]);
 
   async function saveProfile() {
     if (!user) return;
@@ -48,6 +60,7 @@ function SettingsPage() {
     setSaving(false);
     if (error) toast.error(error.message); else toast.success("Profile updated");
   }
+
   async function saveWorkspace() {
     if (!workspace) return;
     setSaving(true);
@@ -58,7 +71,7 @@ function SettingsPage() {
 
   return (
     <PageShell title="Settings" description="Manage your workspace, team, security and integrations.">
-      <Tabs defaultValue="general">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="general"><User className="mr-1.5 h-3.5 w-3.5" /> Profile</TabsTrigger>
           <TabsTrigger value="workspace"><Users2 className="mr-1.5 h-3.5 w-3.5" /> Workspace</TabsTrigger>
@@ -211,8 +224,14 @@ function SettingsPage() {
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Messaging channels</div>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
               <MetaIntegrationCard provider="whatsapp" />
-              <MetaIntegrationCard provider="messenger" />
-              <MetaIntegrationCard provider="instagram" />
+              <MetaIntegrationCard
+                provider="messenger"
+                autoOpen={search.meta_selector === "messenger"}
+              />
+              <MetaIntegrationCard
+                provider="instagram"
+                autoOpen={search.meta_selector === "instagram"}
+              />
               <TikTokIntegrationCard />
               <WebChatIntegrationCard />
             </div>

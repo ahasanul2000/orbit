@@ -6,7 +6,7 @@ import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Building2, CheckCircle2, CreditCard, Database, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
-  Plug, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
+  Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, type LucideIcon,
 } from "lucide-react";
 import {
@@ -47,7 +47,8 @@ import {
   useSystemHealth, useUpdateAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
-  useTestEmailProvider, useRunMetaIntegrationDiagnostics,
+  useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
+  useSetWorkspaceStatus,
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 
@@ -388,6 +389,7 @@ function WorkspacesTab() {
   const { data = [], isLoading } = useAdminWorkspaces(q || undefined);
   const { data: plans = [] } = useAdminPlans();
   const setPlan = useSetWorkspacePlan();
+  const setStatus = useSetWorkspaceStatus();
   const del = useDeleteWorkspace();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [planTarget, setPlanTarget] = useState<WorkspaceRow | null>(null);
@@ -417,41 +419,78 @@ function WorkspacesTab() {
             </thead>
             <tbody>
               {isLoading && <tr><td colSpan={7} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-              {(data as WorkspaceRow[]).map((w) => (
-                <tr key={w.id} className="border-t hover:bg-muted/30">
-                  <td className="cursor-pointer p-3" onClick={() => setDetailId(w.id)}>
-                    <div className="font-medium">{w.name}</div>
-                    <div className="text-xs text-muted-foreground">{w.slug}</div>
-                  </td>
-                  <td className="p-3 text-muted-foreground">{w.owner_email ?? "—"}</td>
-                  <td className="p-3"><Badge variant="outline" className="capitalize">{w.plan}</Badge></td>
-                  <td className="p-3">
-                    <Badge variant={w.subscription_status === "active" ? "default" : "secondary"} className="capitalize">
-                      {w.subscription_status ?? "—"}
-                    </Badge>
-                  </td>
-                  <td className="p-3">{w.member_count}</td>
-                  <td className="p-3 text-xs text-muted-foreground">
-                    {formatDistanceToNowStrict(new Date(w.created_at), { addSuffix: true })}
-                  </td>
-                  <td className="p-3 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>{w.name}</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => setDetailId(w.id)}>View details & flags</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setPlanTarget(w)}>Change plan…</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive" onClick={() => setDelTarget(w)}>
-                          Delete workspace
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
-              ))}
+              {(data as WorkspaceRow[]).map((w) => {
+                const isActive = w.subscription_status === "active";
+                return (
+                  <tr key={w.id} className="border-t hover:bg-muted/30">
+                    <td className="cursor-pointer p-3" onClick={() => setDetailId(w.id)}>
+                      <div className="font-medium">{w.name}</div>
+                      <div className="text-xs text-muted-foreground">{w.slug}</div>
+                    </td>
+                    <td className="p-3 text-muted-foreground">{w.owner_email ?? "—"}</td>
+                    <td className="p-3"><Badge variant="outline" className="capitalize">{w.plan}</Badge></td>
+                    <td className="p-3">
+                      {isActive ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/20">
+                          Active
+                        </Badge>
+                      ) : w.subscription_status === "canceled" || w.subscription_status === "paused" ? (
+                        <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-500/30">
+                          Inactive
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="capitalize text-muted-foreground">
+                          {w.subscription_status ?? "—"}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="p-3">{w.member_count}</td>
+                    <td className="p-3 text-xs text-muted-foreground">
+                      {formatDistanceToNowStrict(new Date(w.created_at), { addSuffix: true })}
+                    </td>
+                    <td className="p-3 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>{w.name}</DropdownMenuLabel>
+                          {isActive ? (
+                            <DropdownMenuItem
+                              className="text-amber-600 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 cursor-pointer font-medium"
+                              disabled={setStatus.isPending}
+                              onClick={() =>
+                                setStatus.mutate({ workspaceId: w.id, status: "canceled" })
+                              }
+                            >
+                              <PowerOff className="mr-2 h-4 w-4" />
+                              Deactivate (Inactive)
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              className="text-emerald-600 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 cursor-pointer font-medium"
+                              disabled={setStatus.isPending}
+                              onClick={() =>
+                                setStatus.mutate({ workspaceId: w.id, status: "active" })
+                              }
+                            >
+                              <Power className="mr-2 h-4 w-4" />
+                              Activate (Active)
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => setDetailId(w.id)}>View details & flags</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setPlanTarget(w)}>Change plan…</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive" onClick={() => setDelTarget(w)}>
+                            Delete workspace
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2393,6 +2432,7 @@ function MetaAppConfigCard() {
   const [form, setForm] = useState({ meta_app_id: "", meta_app_secret: "", meta_config_id: "" });
   const rotate = useRotateMetaWebhookVerifyToken();
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const diagQuery = useMetaIntegrationDiagnosticsQuery(origin);
   const redirectUri = `${origin}/api/public/oauth/meta/callback`;
   const webhookUrls = [
     { label: "WhatsApp webhook", value: `${origin}/api/public/webhooks/whatsapp`, fields: "messages" },
@@ -2410,6 +2450,67 @@ function MetaAppConfigCard() {
     navigator.clipboard.writeText(value);
     toast.success(label);
   };
+
+  const oauthCheck = diagQuery.data?.checks.find((c) => c.name.includes("OAuth callback"));
+  const metaApiCheck = diagQuery.data?.checks.find((c) => c.name.includes("Meta Graph API"));
+  const webhookCheck = diagQuery.data?.checks.find((c) => c.name.includes("Webhook GET /messenger"));
+
+  const progressSteps = [
+    {
+      label: "Orbit callback endpoint",
+      status: diagQuery.isLoading
+        ? "testing"
+        : oauthCheck?.ok
+        ? "done"
+        : oauthCheck
+        ? "error"
+        : "done",
+      detail: oauthCheck?.ok
+        ? "Live & ready (HTTP 400 verified)"
+        : oauthCheck?.detail || "Endpoint ready in router",
+    },
+    {
+      label: "Meta App ID saved",
+      status: cur.meta_app_id?.value ? "done" : "todo",
+      detail: cur.meta_app_id?.value ? `ID: ${cur.meta_app_id.value}` : "Missing in platform settings",
+    },
+    {
+      label: "Meta App Secret & Graph API",
+      status: diagQuery.isLoading && cur.meta_app_secret?.value
+        ? "testing"
+        : metaApiCheck?.ok
+        ? "done"
+        : metaApiCheck && cur.meta_app_secret?.value
+        ? "error"
+        : cur.meta_app_secret?.value
+        ? "done"
+        : "todo",
+      detail: metaApiCheck?.ok
+        ? metaApiCheck.detail
+        : metaApiCheck?.detail || (cur.meta_app_secret?.value ? "Secret saved" : "Missing App Secret"),
+    },
+    {
+      label: "Webhook handshake & verify token",
+      status: diagQuery.isLoading && cur.meta_webhook_verify_token?.value
+        ? "testing"
+        : webhookCheck?.ok
+        ? "done"
+        : webhookCheck && cur.meta_webhook_verify_token?.value
+        ? "error"
+        : cur.meta_webhook_verify_token?.value
+        ? "done"
+        : "todo",
+      detail: webhookCheck?.ok
+        ? "Challenge echoed (200 OK)"
+        : webhookCheck?.detail || (cur.meta_webhook_verify_token?.value ? "Token saved" : "Verify token missing"),
+    },
+    {
+      label: "WhatsApp Config ID",
+      optional: true,
+      status: cur.meta_config_id?.value ? "done" : "optional",
+      detail: cur.meta_config_id?.value ? `Config ID: ${cur.meta_config_id.value}` : "Optional — standard OAuth used",
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -2445,22 +2546,58 @@ function MetaAppConfigCard() {
           </div>
 
           <div className="border-t bg-background/65 p-5 lg:border-l lg:border-t-0">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Setup progress</div>
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-primary" />
+                Setup progress (Live Test)
+              </div>
+              <button
+                type="button"
+                onClick={() => diagQuery.refetch()}
+                disabled={diagQuery.isFetching}
+                className="text-[11px] text-primary hover:underline inline-flex items-center gap-1"
+                title="Run live tests on Meta Graph API and Webhook endpoints"
+              >
+                <RefreshCw className={cn("h-3 w-3", diagQuery.isFetching && "animate-spin")} />
+                {diagQuery.isFetching ? "Testing..." : "Verify Live"}
+              </button>
+            </div>
+
             <div className="mt-3 space-y-2">
-              {[
-                { done: true, label: "Orbit callback endpoints ready" },
-                { done: !!cur.meta_app_id?.value, label: "Meta App ID saved" },
-                { done: !!cur.meta_app_secret?.value, label: "Meta App Secret saved" },
-                { done: !!cur.meta_webhook_verify_token?.value, label: "Webhook verify token generated" },
-                { done: !!cur.meta_config_id?.value, label: "WhatsApp Config ID saved", optional: true },
-              ].map((step) => (
+              {progressSteps.map((step) => (
                 <div key={step.label} className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-xs">
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className={cn("h-3.5 w-3.5", step.done ? "text-emerald-500" : "text-muted-foreground")} />
-                    {step.label}
-                  </span>
-                  <Badge variant={step.done ? "default" : "secondary"} className={step.done ? "bg-emerald-500/15 text-emerald-600" : ""}>
-                    {step.done ? "done" : step.optional ? "optional" : "todo"}
+                  <div className="min-w-0 flex-1 pr-2">
+                    <div className="flex items-center gap-2">
+                      {step.status === "testing" ? (
+                        <Loader2 className="h-3.5 w-3.5 text-blue-500 animate-spin shrink-0" />
+                      ) : step.status === "done" ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                      ) : step.status === "error" ? (
+                        <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      )}
+                      <span className="font-medium text-foreground truncate">{step.label}</span>
+                    </div>
+                    {step.detail && (
+                      <div className="ml-5 text-[10px] text-muted-foreground truncate" title={step.detail}>
+                        {step.detail}
+                      </div>
+                    )}
+                  </div>
+                  <Badge
+                    variant={step.status === "done" ? "default" : step.status === "error" ? "destructive" : "secondary"}
+                    className={
+                      step.status === "done"
+                        ? "bg-emerald-500/15 text-emerald-600 shrink-0"
+                        : step.status === "error"
+                        ? "bg-red-500/15 text-red-600 shrink-0"
+                        : step.status === "testing"
+                        ? "bg-blue-500/15 text-blue-600 shrink-0"
+                        : "shrink-0"
+                    }
+                  >
+                    {step.status}
                   </Badge>
                 </div>
               ))}

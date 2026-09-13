@@ -57,3 +57,178 @@ export const isMetaOAuthConfigured = createServerFn({ method: "GET" })
     const cfg = await loadMetaAppConfig();
     return { configured: cfg.configured };
   });
+
+/** Fetch all pages available from the connected Facebook account in this workspace */
+export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        workspace_id: z.string().uuid(),
+        provider: providerSchema,
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: fbInteg } = await context.supabase
+      .from("integrations")
+      .select("id, credentials, metadata")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", "facebook_account")
+      .maybeSingle();
+
+    if (!fbInteg || !(fbInteg.credentials as any)?.user_access_token) {
+      return { connected: false, userName: null, pages: [] };
+    }
+
+    const userToken = (fbInteg.credentials as any).user_access_token;
+    const userName = (fbInteg.metadata as any)?.user_name ?? "Facebook User";
+
+    const { graphGet } = await import("@/lib/meta-oauth.server");
+    const pagesRes = await graphGet(
+      `/me/accounts?fields=id,name,access_token,category,instagram_business_account{id,username}`,
+      userToken,
+    );
+
+    if (!pagesRes.ok) {
+      return { connected: true, userName, error: pagesRes.body?.error?.message ?? "Failed to fetch pages", pages: [] };
+    }
+
+    // Check which pages are currently connected
+    const { data: connectedRows } = await context.supabase
+      .from("integrations")
+      .select("id, external_account_id, status")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", data.provider)
+      .eq("status", "connected");
+
+    const connectedSet = new Set((connectedRows ?? []).map((r) => r.external_account_id));
+
+    const rawPages: any[] = pagesRes.body?.data ?? [];
+    const pages = rawPages.map((p) => {
+      const ig = p.instagram_business_account;
+      const targetId = data.provider === "instagram" ? ig?.id : p.id;
+      return {
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        ig_business_id: ig?.id ?? null,
+        ig_username: ig?.username ?? null,
+        isConnected: targetId ? connectedSet.has(targetId) : false,
+      };
+    });
+
+    return { connected: true, userName, pages };
+  });
+
+/** Connect a specific page chosen by the user from their Facebook account */
+export const connectSelectedMetaPage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        workspace_id: z.string().uuid(),
+        provider: providerSchema,
+        page_id: z.string().min(1),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: fbInteg } = await context.supabase
+      .from("integrations")
+      .select("id, credentials")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", "facebook_account")
+      .maybeSingle();
+
+    if (!fbInteg || !(fbInteg.credentials as any)?.user_access_token) {
+      throw new Error("Facebook account is not connected. Please click Continue with Facebook first.");
+    }
+
+    const userToken = (fbInteg.credentials as any).user_access_token;
+    const appSecret = (fbInteg.credentials as any).app_secret;
+
+    const { graphGet, autoSubscribe } = await import("@/lib/meta-oauth.server");
+
+    // Fetch this page's details and page-scoped token
+    const pageRes = await graphGet(
+      `/${data.page_id}?fields=id,name,access_token,instagram_business_account{id,username}`,
+      userToken,
+    );
+
+    if (!pageRes.ok || !pageRes.body?.id) {
+      throw new Error(pageRes.body?.error?.message ?? "Unable to fetch selected page details from Facebook");
+    }
+
+    const page = pageRes.body;
+    const pageToken = page.access_token || userToken;
+    let externalId = page.id;
+    let displayName = page.name;
+
+    if (data.provider === "instagram") {
+      const ig = page.instagram_business_account;
+      if (!ig) {
+        throw new Error(`The Facebook Page "${page.name}" does not have a linked Instagram Business account.`);
+      }
+      externalId = ig.id;
+      displayName = ig.username ?? page.name;
+    }
+
+    // Subscribe webhook
+    const sub = await autoSubscribe(data.provider, pageToken, {
+      page_id: page.id,
+    });
+
+    const credentials: Record<string, unknown> = {
+      access_token: pageToken,
+      page_id: page.id,
+    };
+    if (appSecret) credentials.app_secret = appSecret;
+    if (page.instagram_business_account?.id) {
+      credentials.ig_business_id = page.instagram_business_account.id;
+    }
+
+    // Upsert the specific page into integrations
+    const { data: row, error } = await context.supabase
+      .from("integrations")
+      .upsert(
+        {
+          workspace_id: data.workspace_id,
+          provider: data.provider,
+          status: "connected",
+          credentials: credentials as any,
+          external_account_id: externalId,
+          metadata: {
+            display_name: displayName,
+            connected_via: "meta_oauth_page_selector",
+            webhook_subscribed: sub.ok,
+            webhook_error: sub.ok ? null : sub.error,
+          } as any,
+          last_error: null,
+          connected_at: new Date().toISOString(),
+        },
+        { onConflict: "workspace_id,provider,external_account_id" },
+      )
+      .select("id, provider, status, external_account_id, metadata")
+      .single();
+
+    if (error) throw new Error(error.message);
+    return { ok: true, name: displayName };
+  });
+
+/** Unlink the Facebook user account from this workspace */
+export const disconnectFacebookUserAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ workspace_id: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("integrations")
+      .delete()
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", "facebook_account");
+
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });

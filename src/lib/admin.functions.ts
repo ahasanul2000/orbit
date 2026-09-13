@@ -298,6 +298,55 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const setWorkspaceStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z.object({
+      workspaceId: z.string().uuid(),
+      status: z.enum(["active", "canceled", "paused", "trialing"]),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context, "super_admin");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: sub } = await supabaseAdmin
+      .from("subscriptions")
+      .select("id")
+      .eq("workspace_id", data.workspaceId)
+      .maybeSingle();
+
+    if (sub) {
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          status: data.status,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("workspace_id", data.workspaceId);
+      if (error) throw new Error(error.message);
+    } else {
+      const { data: ws } = await supabaseAdmin
+        .from("workspaces")
+        .select("plan")
+        .eq("id", data.workspaceId)
+        .single();
+      const planCode = ws?.plan || "free";
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .insert({
+          workspace_id: data.workspaceId,
+          plan: planCode,
+          status: data.status,
+          billing_interval: "monthly",
+          updated_at: new Date().toISOString(),
+        });
+      if (error) throw new Error(error.message);
+    }
+
+    return { ok: true, status: data.status };
+  });
+
 export const deleteWorkspace = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>

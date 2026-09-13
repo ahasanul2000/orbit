@@ -31,6 +31,7 @@ import {
   revokePlatformAdmin,
   setWorkspaceFlag,
   setWorkspacePlan,
+  setWorkspaceStatus,
   updateAdminPlan,
   upsertAnnouncement,
   upsertCoupon,
@@ -177,6 +178,22 @@ export function useSetWorkspacePlan() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin"] });
       toast.success("Workspace plan updated");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useSetWorkspaceStatus() {
+  const qc = useQueryClient();
+  const fn = useServerFn(setWorkspaceStatus);
+  return useMutation({
+    mutationFn: (input: { workspaceId: string; status: "active" | "canceled" | "paused" | "trialing" }) =>
+      fn({ data: input }),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast.success(
+        vars.status === "active" ? "Workspace marked as Active" : "Workspace marked as Inactive",
+      );
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -410,9 +427,23 @@ export function useTestEmailProvider() {
 import { runMetaIntegrationDiagnostics } from "@/lib/admin.functions";
 
 export function useRunMetaIntegrationDiagnostics() {
+  const qc = useQueryClient();
   const fn = useServerFn(runMetaIntegrationDiagnostics);
   return useMutation({
     mutationFn: (input: { origin: string }) => fn({ data: input }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "meta-diagnostics-query"] });
+    },
     onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useMetaIntegrationDiagnosticsQuery(origin: string) {
+  const fn = useServerFn(runMetaIntegrationDiagnostics);
+  return useQuery({
+    queryKey: ["admin", "meta-diagnostics-query", origin],
+    queryFn: () => fn({ data: { origin } }),
+    enabled: !!origin,
+    staleTime: 60 * 1000,
   });
 }
