@@ -243,36 +243,13 @@ function Hero() {
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center overflow-hidden"
       >
-        <div className="absolute -top-32 h-[450px] w-[650px] rounded-full bg-primary/10 blur-[130px]" />
-        <div className="absolute top-48 -left-28 h-[280px] w-[380px] rounded-full bg-indigo-500/10 blur-[100px]" />
-        <div className="absolute top-36 -right-28 h-[280px] w-[380px] rounded-full bg-cyan-500/10 blur-[100px]" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
+        <div className="absolute -top-32 h-[450px] w-[800px] rounded-full bg-primary/15 blur-[120px]" />
+        <div className="absolute top-24 left-1/2 -translate-x-1/2 h-[300px] w-[90%] max-w-5xl rounded-full bg-gradient-to-r from-indigo-500/10 via-primary/10 to-violet-500/10 blur-[100px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_75%_55%_at_50%_0%,#000_70%,transparent_100%)]" />
       </div>
 
       <div className="mx-auto max-w-7xl px-3 sm:px-4 lg:px-6">
-        <div className="relative mx-auto max-w-5xl text-center">
-          {/* Left Decorative Floating Badge */}
-          <div className="pointer-events-none absolute -left-6 top-8 hidden items-center gap-2.5 rounded-2xl border border-border/75 bg-card/85 px-3.5 py-2 shadow-xl backdrop-blur-md ring-1 ring-white/10 lg:flex">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
-              <MessageCircle className="h-4 w-4" />
-            </span>
-            <div className="text-left text-xs leading-tight">
-              <div className="font-semibold text-foreground">WhatsApp & Messenger</div>
-              <div className="text-[10px] text-muted-foreground">Unified Omni-Channel</div>
-            </div>
-          </div>
-
-          {/* Right Decorative Floating Badge */}
-          <div className="pointer-events-none absolute -right-6 top-8 hidden items-center gap-2.5 rounded-2xl border border-border/75 bg-card/85 px-3.5 py-2 shadow-xl backdrop-blur-md ring-1 ring-white/10 lg:flex">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-primary/15 text-primary">
-              <Bot className="h-4 w-4" />
-            </span>
-            <div className="text-left text-xs leading-tight">
-              <div className="font-semibold text-foreground">AI Sales Agent</div>
-              <div className="text-[10px] font-semibold text-emerald-500">Auto-Replies in 0.8s</div>
-            </div>
-          </div>
-
+        <div className="mx-auto max-w-5xl text-center">
           {/* Top Pill Announcement Badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3.5 py-1 text-xs font-medium shadow-xs backdrop-blur-md transition-all hover:border-primary/35">
             <span className="relative flex h-2 w-2">
@@ -283,8 +260,8 @@ function Hero() {
             <span className="font-semibold text-primary">· WhatsApp & Meta Verified →</span>
           </div>
 
-          {/* Main Headline (Bold, Grand, Wide) */}
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[54px] xl:text-[58px] lg:leading-[1.12]">
+          {/* Main Headline (Bold, Wide, Spans Gracefully) */}
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[54px] xl:text-[60px] lg:leading-[1.12]">
             Turn Every Chat Into a Sale With{" "}
             <span className="bg-gradient-to-r from-indigo-500 via-primary to-violet-600 bg-clip-text text-transparent">
               Autonomous AI
@@ -292,7 +269,7 @@ function Hero() {
           </h1>
 
           {/* Subheading */}
-          <p className="mx-auto mt-4 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base md:text-[17px]">
+          <p className="mx-auto mt-4 max-w-4xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base md:text-[17px]">
             One unified inbox for <strong>WhatsApp, Facebook Messenger, Instagram & TikTok</strong>. Train intelligent AI agents on your product catalog to reply in Bengali & English, recommend items, and close sales 24/7.
           </p>
 
