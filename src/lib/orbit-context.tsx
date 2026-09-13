@@ -141,6 +141,17 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     const userId = session?.user?.id;
     if (!userId) throw new Error("User not authenticated");
 
+    if (workspaces.length > 0) {
+      const { data: adminRow } = await supabase
+        .from('platform_admins')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (!adminRow) {
+        throw new Error("Each account is limited to one workspace.");
+      }
+    }
+
     const baseSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
 

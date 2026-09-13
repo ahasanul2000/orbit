@@ -245,6 +245,83 @@ export async function discoverAccounts(provider: Provider, userToken: string): P
   };
 }
 
+export type DiscoveredAccount = {
+  waba_id?: string;
+  phone_number_id?: string;
+  page_id?: string;
+  ig_business_id?: string;
+  access_token: string;
+  display_name: string;
+};
+
+/** After OAuth, discover all connectable accounts / pages for the provider. */
+export async function discoverAllAccounts(provider: Provider, userToken: string): Promise<{
+  ok: boolean;
+  error?: string;
+  accounts: DiscoveredAccount[];
+}> {
+  if (provider === "whatsapp") {
+    const biz = await graphGet(`/me/businesses?fields=id,name`, userToken);
+    if (!biz.ok) return { ok: false, error: biz.body?.error?.message ?? "list businesses failed", accounts: [] };
+    const accounts: DiscoveredAccount[] = [];
+    for (const business of (biz.body?.data ?? [])) {
+      const wabas = await graphGet(`/${business.id}/owned_whatsapp_business_accounts?fields=id,name`, userToken);
+      for (const waba of (wabas.body?.data ?? [])) {
+        const phones = await graphGet(`/${waba.id}/phone_numbers?fields=id,display_phone_number,verified_name`, userToken);
+        for (const phone of (phones.body?.data ?? [])) {
+          accounts.push({
+            waba_id: waba.id,
+            phone_number_id: phone.id,
+            access_token: userToken,
+            display_name: phone.verified_name ?? phone.display_phone_number,
+          });
+        }
+      }
+    }
+    if (accounts.length === 0) return { ok: false, error: "No WhatsApp numbers found", accounts: [] };
+    return { ok: true, accounts };
+  }
+
+  const pages = await graphGet(
+    `/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}`,
+    userToken,
+  );
+  if (!pages.ok) return { ok: false, error: pages.body?.error?.message ?? "list pages failed", accounts: [] };
+  const rawPages: any[] = pages.body?.data ?? [];
+  if (rawPages.length === 0) return { ok: false, error: "No Facebook Pages found", accounts: [] };
+
+  const accounts: DiscoveredAccount[] = [];
+  for (const page of rawPages) {
+    if (provider === "messenger") {
+      accounts.push({
+        page_id: page.id,
+        access_token: page.access_token ?? userToken,
+        display_name: page.name,
+      });
+    } else if (provider === "instagram") {
+      const ig = page.instagram_business_account;
+      if (ig) {
+        accounts.push({
+          page_id: page.id,
+          ig_business_id: ig.id,
+          access_token: page.access_token ?? userToken,
+          display_name: ig.username ?? page.name,
+        });
+      }
+    }
+  }
+
+  if (accounts.length === 0) {
+    return {
+      ok: false,
+      error: provider === "instagram" ? "None of your Facebook Pages have a linked Instagram Business account" : "No accounts found",
+      accounts: [],
+    };
+  }
+
+  return { ok: true, accounts };
+}
+
 /** Subscribe the app to receive webhooks for the WABA / Page. Best-effort. */
 export async function autoSubscribe(
   provider: Provider,

@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
           verifyState,
           exchangeCodeForToken,
           extendToLongLived,
-          discoverAccounts,
+          discoverAllAccounts,
           autoSubscribe,
         } = await import("@/lib/meta-oauth.server");
 
@@ -59,50 +59,51 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
         });
         const userToken = long.ok ? long.access_token : tok.access_token;
 
-        const disc = await discoverAccounts(provider, userToken);
-        if (!disc.ok) return errorPage(`Account discovery failed: ${disc.error}`);
-
-        // For Messenger/Instagram we prefer the page access token (long-lived by default).
-        const providerToken = disc.page_access_token ?? userToken;
-
-        // Best-effort subscribe to webhooks (won't fail the whole flow).
-        const sub = await autoSubscribe(provider, providerToken, {
-          waba_id: disc.waba_id,
-          page_id: disc.page_id,
-        });
-
-        const credentials: Record<string, unknown> = {
-          access_token: providerToken,
-          app_secret: cfg.app_secret,
-        };
-        if (disc.waba_id) credentials.waba_id = disc.waba_id;
-        if (disc.phone_number_id) credentials.phone_number_id = disc.phone_number_id;
-        if (disc.page_id) credentials.page_id = disc.page_id;
-        if (disc.ig_business_id) credentials.ig_business_id = disc.ig_business_id;
-
-        const externalId =
-          disc.phone_number_id ?? disc.ig_business_id ?? disc.page_id ?? null;
+        const disc = await discoverAllAccounts(provider, userToken);
+        if (!disc.ok || disc.accounts.length === 0) return errorPage(`Account discovery failed: ${disc.error || "No accounts found"}`);
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { error: upErr } = await supabaseAdmin.from("integrations").upsert(
-          {
-            workspace_id,
-            provider,
-            status: "connected",
-            credentials: credentials as any,
-            external_account_id: externalId,
-            metadata: {
-              display_name: disc.display_name ?? null,
-              connected_via: "meta_oauth",
-              webhook_subscribed: sub.ok,
-              webhook_error: sub.ok ? null : sub.error,
-            } as any,
-            last_error: null,
-            connected_at: new Date().toISOString(),
-          },
-          { onConflict: "workspace_id,provider" },
-        );
-        if (upErr) return errorPage(`Save failed: ${upErr.message}`);
+
+        for (const acct of disc.accounts) {
+          const providerToken = acct.access_token ?? userToken;
+          const externalId = acct.phone_number_id ?? acct.ig_business_id ?? acct.page_id ?? null;
+          if (!externalId) continue;
+
+          // Best-effort subscribe to webhooks
+          const sub = await autoSubscribe(provider, providerToken, {
+            waba_id: acct.waba_id,
+            page_id: acct.page_id,
+          });
+
+          const credentials: Record<string, unknown> = {
+            access_token: providerToken,
+            app_secret: cfg.app_secret,
+          };
+          if (acct.waba_id) credentials.waba_id = acct.waba_id;
+          if (acct.phone_number_id) credentials.phone_number_id = acct.phone_number_id;
+          if (acct.page_id) credentials.page_id = acct.page_id;
+          if (acct.ig_business_id) credentials.ig_business_id = acct.ig_business_id;
+
+          const { error: upErr } = await supabaseAdmin.from("integrations").upsert(
+            {
+              workspace_id,
+              provider,
+              status: "connected",
+              credentials: credentials as any,
+              external_account_id: externalId,
+              metadata: {
+                display_name: acct.display_name ?? null,
+                connected_via: "meta_oauth",
+                webhook_subscribed: sub.ok,
+                webhook_error: sub.ok ? null : sub.error,
+              } as any,
+              last_error: null,
+              connected_at: new Date().toISOString(),
+            },
+            { onConflict: "workspace_id,provider,external_account_id" },
+          );
+          if (upErr) console.error(`[meta callback] failed to upsert account ${externalId}:`, upErr.message);
+        }
 
         return new Response(null, {
           status: 302,

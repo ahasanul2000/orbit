@@ -63,6 +63,7 @@ import {
   type InboxConversationDTO,
   type InboxMessageDTO,
 } from "@/lib/inbox.functions";
+import { listIntegrations } from "@/lib/integrations.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ type ConvState = {
   starred: boolean;
   pinned: boolean;
   contact: InboxConversationDTO["contact"];
+  integrationId: string | null;
 };
 
 type MsgAttachment = { type: string; url: string; name?: string; mime?: string };
@@ -129,6 +131,7 @@ function toConvState(c: InboxConversationDTO): ConvState {
     starred: false,
     pinned: false,
     contact: c.contact,
+    integrationId: c.integrationId ?? null,
   };
 }
 
@@ -203,7 +206,26 @@ function InboxPage() {
   const sendFn = useServerFn(sendInboxReply);
   const updateFn = useServerFn(updateInboxConversation);
   const syncFn = useServerFn(syncMetaInbox);
+  const listIntegrationsFn = useServerFn(listIntegrations);
   const qc = useQueryClient();
+
+  const { data: integrationsData } = useQuery({
+    queryKey: ["integrations", workspaceId],
+    enabled: !!workspaceId,
+    queryFn: () => listIntegrationsFn({ data: { workspace_id: workspaceId! } }),
+  });
+
+  const connectedIntegrations = useMemo(() => {
+    return (integrationsData ?? []).filter((r: any) => r.status === "connected");
+  }, [integrationsData]);
+
+  const integrationMap = useMemo(() => {
+    return new Map<string, any>(connectedIntegrations.map((i: any) => [i.id, i]));
+  }, [connectedIntegrations]);
+
+  const getAccountsForChannel = (ch: string) => {
+    return connectedIntegrations.filter((i: any) => i.provider === ch);
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ["inbox-threads", workspaceId],
@@ -349,6 +371,7 @@ function InboxPage() {
   // ---- ui state ----------------------------------------------------------
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>("all");
   const [channelFilter, setChannelFilter] = useState<(typeof CHANNEL_OPTIONS)[number]>("all");
+  const [selectedIntegrationId, setSelectedIntegrationId] = useState<string | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -368,6 +391,7 @@ function InboxPage() {
       .filter((c) => {
         if (statusFilter !== "all" && c.status !== statusFilter) return false;
         if (channelFilter !== "all" && c.channel !== channelFilter) return false;
+        if (selectedIntegrationId && c.integrationId !== selectedIntegrationId) return false;
         if (unreadOnly && c.unread === 0) return false;
         if (query) {
           const q = query.toLowerCase();
@@ -381,7 +405,7 @@ function InboxPage() {
         return true;
       })
       .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
-  }, [conversations, statusFilter, channelFilter, unreadOnly, query]);
+  }, [conversations, statusFilter, channelFilter, selectedIntegrationId, unreadOnly, query]);
 
   const totalUnread = conversations.reduce((a, c) => a + c.unread, 0);
 
@@ -643,18 +667,114 @@ function InboxPage() {
             {CHANNEL_OPTIONS.map((ch) => {
               const active = channelFilter === ch;
               const label = ch === "all" ? "All channels" : channelMeta(ch).label;
+
+              if (ch === "all") {
+                return (
+                  <button
+                    key={ch}
+                    onClick={() => {
+                      setChannelFilter("all");
+                      setSelectedIntegrationId(null);
+                    }}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                      active
+                        ? "border-primary bg-primary/10 text-primary font-medium"
+                        : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              }
+
+              const channelAccounts = getAccountsForChannel(ch);
+              const hasMultipleAccounts = channelAccounts.length > 1;
+
+              if (hasMultipleAccounts) {
+                const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
+                const activeLabel =
+                  active && selectedAccount?.metadata?.display_name
+                    ? `${channelMeta(ch).label}: ${selectedAccount.metadata.display_name}`
+                    : channelMeta(ch).label;
+
+                return (
+                  <DropdownMenu key={ch}>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        className={cn(
+                          "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                          active
+                            ? "border-primary bg-primary/10 text-primary font-medium"
+                            : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                        )}
+                      >
+                        <ChannelIcon channel={ch} className="h-3.5 w-3.5" />
+                        <span className="max-w-[130px] truncate">{activeLabel}</span>
+                        <ChevronDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                        Select {channelMeta(ch).label} Page
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setChannelFilter(ch);
+                          setSelectedIntegrationId(null);
+                        }}
+                        className="text-xs flex items-center justify-between cursor-pointer"
+                      >
+                        <span>All {channelMeta(ch).label} Pages</span>
+                        {active && selectedIntegrationId === null && (
+                          <Check className="h-3.5 w-3.5 text-primary" />
+                        )}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      {channelAccounts.map((acct: any) => {
+                        const name = acct.metadata?.display_name || `${channelMeta(ch).label} Page`;
+                        const isSelected = active && selectedIntegrationId === acct.id;
+                        return (
+                          <DropdownMenuItem
+                            key={acct.id}
+                            onClick={() => {
+                              setChannelFilter(ch);
+                              setSelectedIntegrationId(acct.id);
+                            }}
+                            className="text-xs flex items-center justify-between cursor-pointer"
+                          >
+                            <div className="min-w-0 pr-2">
+                              <div className="truncate font-medium">{name}</div>
+                              {acct.external_account_id && (
+                                <div className="truncate text-[10px] text-muted-foreground font-mono">
+                                  ID: {acct.external_account_id}
+                                </div>
+                              )}
+                            </div>
+                            {isSelected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              }
+
               return (
                 <button
                   key={ch}
-                  onClick={() => setChannelFilter(ch)}
+                  onClick={() => {
+                    setChannelFilter(ch);
+                    setSelectedIntegrationId(null);
+                  }}
                   className={cn(
                     "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
                     active
-                      ? "border-primary bg-primary/10 text-primary"
+                      ? "border-primary bg-primary/10 text-primary font-medium"
                       : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
                   )}
                 >
-                  {ch !== "all" && <ChannelIcon channel={ch} className="h-3.5 w-3.5" />}
+                  <ChannelIcon channel={ch} className="h-3.5 w-3.5" />
                   {label}
                 </button>
               );
@@ -664,7 +784,7 @@ function InboxPage() {
               className={cn(
                 "ml-1 shrink-0 rounded-full border px-2 py-0.5 text-[10px] transition",
                 unreadOnly
-                  ? "border-primary bg-primary/10 text-primary"
+                  ? "border-primary bg-primary/10 text-primary font-medium"
                   : "border-border text-muted-foreground hover:bg-secondary/50",
               )}
             >
@@ -679,75 +799,85 @@ function InboxPage() {
               No conversations match these filters.
             </div>
           ) : (
-            filtered.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => {
-                  setActiveId(c.id);
-                  setMobileOpen(true);
-                }}
-                className={cn(
-                  "flex w-full items-start gap-3 border-b p-3 text-left transition hover:bg-secondary/40",
-                  activeId === c.id && "bg-secondary/60",
-                )}
-              >
-                <div className="relative">
-                  <Avatar className="h-9 w-9">
-                    <AvatarFallback className="text-[11px]">{c.contact.initials}</AvatarFallback>
-                  </Avatar>
-                  <ChannelIcon
-                    channel={c.channel}
-                    className="absolute -bottom-1 -right-1 h-4 w-4 ring-2 ring-card"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span
+            filtered.map((c) => {
+              const matchedInteg = c.integrationId ? integrationMap.get(c.integrationId) : null;
+              const pageDisplayName = matchedInteg?.metadata?.display_name;
+
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    setActiveId(c.id);
+                    setMobileOpen(true);
+                  }}
+                  className={cn(
+                    "flex w-full items-start gap-3 border-b p-3 text-left transition hover:bg-secondary/40",
+                    activeId === c.id && "bg-secondary/60",
+                  )}
+                >
+                  <div className="relative">
+                    <Avatar className="h-9 w-9">
+                      <AvatarFallback className="text-[11px]">{c.contact.initials}</AvatarFallback>
+                    </Avatar>
+                    <ChannelIcon
+                      channel={c.channel}
+                      className="absolute -bottom-1 -right-1 h-4 w-4 ring-2 ring-card"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "truncate text-sm",
+                          c.unread > 0 ? "font-semibold" : "font-medium",
+                        )}
+                      >
+                        {c.contact.name}
+                      </span>
+                      {c.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
+                      {c.starred && (
+                        <Star className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />
+                      )}
+                      <span className="ml-auto text-[10px] text-muted-foreground">
+                        {fbTimestamp(c.lastAt)}
+                      </span>
+                    </div>
+                    <div
                       className={cn(
-                        "truncate text-sm",
-                        c.unread > 0 ? "font-semibold" : "font-medium",
+                        "line-clamp-2 text-xs",
+                        c.unread > 0 ? "text-foreground" : "text-muted-foreground",
                       )}
                     >
-                      {c.contact.name}
-                    </span>
-                    {c.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
-                    {c.starred && (
-                      <Star className="h-3 w-3 shrink-0 fill-yellow-400 text-yellow-400" />
-                    )}
-                    <span className="ml-auto text-[10px] text-muted-foreground">
-                      {fbTimestamp(c.lastAt)}
-                    </span>
+                      {c.preview}
+                    </div>
+                    <div className="mt-1 flex items-center gap-1 flex-wrap">
+                      <StatusDot status={c.status} />
+                      <span className="text-[9px] capitalize text-muted-foreground">{c.status}</span>
+                      {pageDisplayName && (
+                        <Badge variant="outline" className="max-w-28 truncate text-[9px] border-primary/30 bg-primary/5 text-primary">
+                          {pageDisplayName}
+                        </Badge>
+                      )}
+                      {c.selectedChatAgent && (
+                        <Badge variant="secondary" className="max-w-28 truncate text-[9px]">
+                          {c.selectedChatAgent.name}
+                        </Badge>
+                      )}
+                      {c.tags.map((t) => (
+                        <Badge key={t} variant="outline" className="text-[9px]">
+                          {t}
+                        </Badge>
+                      ))}
+                      {c.unread > 0 && (
+                        <span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
+                          {c.unread}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div
-                    className={cn(
-                      "line-clamp-2 text-xs",
-                      c.unread > 0 ? "text-foreground" : "text-muted-foreground",
-                    )}
-                  >
-                    {c.preview}
-                  </div>
-                  <div className="mt-1 flex items-center gap-1">
-                    <StatusDot status={c.status} />
-                    <span className="text-[9px] capitalize text-muted-foreground">{c.status}</span>
-                    {c.selectedChatAgent && (
-                      <Badge variant="secondary" className="max-w-28 truncate text-[9px]">
-                        {c.selectedChatAgent.name}
-                      </Badge>
-                    )}
-                    {c.tags.map((t) => (
-                      <Badge key={t} variant="outline" className="text-[9px]">
-                        {t}
-                      </Badge>
-                    ))}
-                    {c.unread > 0 && (
-                      <span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
-                        {c.unread}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            ))
+                </button>
+              );
+            })
           )}
         </ScrollArea>
       </aside>

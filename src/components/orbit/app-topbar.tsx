@@ -51,41 +51,42 @@ export function AppTopbar() {
         <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
         <Separator orientation="vertical" className="h-5" />
 
-        {/* Workspace switcher */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary/60">
-              <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground">
-                {workspace?.name?.[0]?.toUpperCase() ?? "W"}
-              </div>
-              <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
-              <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
-            <DropdownMenuLabel>{t("top.workspaces")}</DropdownMenuLabel>
-            {workspaces.map((w) => (
-              <DropdownMenuItem key={w.id} onClick={() => setWorkspace(w.id)} className="flex items-center gap-2">
-                <div className="grid h-5 w-5 place-items-center rounded bg-primary/10 text-[10px] font-semibold text-primary">
-                  {w.name[0]?.toUpperCase()}
+        {/* Workspace display / switcher */}
+        {platformRole.data && workspaces.length > 1 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary/60">
+                <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground">
+                  {workspace?.name?.[0]?.toUpperCase() ?? "W"}
                 </div>
-                <div className="flex-1 truncate">
-                  <div className="truncate text-sm">{w.name}</div>
-                  <div className="text-[10px] uppercase text-muted-foreground">{w.plan}</div>
-                </div>
-                {w.id === workspace?.id && <Check className="h-4 w-4 text-primary" />}
-              </DropdownMenuItem>
-            ))}
-            {platformRole.data && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
-                  <Plus className="mr-2 h-4 w-4" /> {t("top.createWorkspace")}
+                <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
+                <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuLabel>{t("top.workspaces")}</DropdownMenuLabel>
+              {workspaces.map((w) => (
+                <DropdownMenuItem key={w.id} onClick={() => setWorkspace(w.id)} className="flex items-center gap-2">
+                  <div className="grid h-5 w-5 place-items-center rounded bg-primary/10 text-[10px] font-semibold text-primary">
+                    {w.name[0]?.toUpperCase()}
+                  </div>
+                  <div className="flex-1 truncate">
+                    <div className="truncate text-sm">{w.name}</div>
+                    <div className="text-[10px] uppercase text-muted-foreground">{w.plan}</div>
+                  </div>
+                  {w.id === workspace?.id && <Check className="h-4 w-4 text-primary" />}
                 </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+            <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground">
+              {workspace?.name?.[0]?.toUpperCase() ?? "W"}
+            </div>
+            <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
+          </div>
+        )}
 
         <Separator orientation="vertical" className="hidden h-5 md:block" />
         <span className="hidden truncate text-[13px] text-muted-foreground md:inline">{title}</span>

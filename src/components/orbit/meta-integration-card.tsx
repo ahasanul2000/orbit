@@ -154,11 +154,13 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
     enabled: !!wid,
   });
 
-  const row = (query.data ?? []).find((r: any) => r.provider === provider);
-  const status = row?.status ?? "disconnected";
+  const connectedRows = (query.data ?? []).filter((r: any) => r.provider === provider && r.status === "connected");
+  const count = connectedRows.length;
+  const isConnected = count > 0;
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) setForm({});
@@ -174,21 +176,25 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
       return connectFn({ data: { workspace_id: wid!, provider, credentials } });
     },
     onSuccess: () => {
-      toast.success(`${meta.label} connected`);
+      toast.success(`${meta.label} account connected`);
+      setForm({});
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
-      setOpen(false);
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const disconnect = useMutation({
-    mutationFn: () => disconnectFn({ data: { workspace_id: wid!, provider } }),
-    onSuccess: () => {
-      toast.success(`${meta.label} disconnected`);
+  const disconnectAccount = async (id: string, name?: string) => {
+    setDisconnectingId(id);
+    try {
+      await disconnectFn({ data: { workspace_id: wid!, provider, integration_id: id } });
+      toast.success(`${name || meta.label} disconnected`);
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to disconnect account");
+    } finally {
+      setDisconnectingId(null);
+    }
+  };
 
   return (
     <Card className="p-5">
@@ -196,30 +202,34 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
         <div className={"grid h-9 w-9 place-items-center rounded-lg text-white " + meta.color}>
           <Icon className="h-4 w-4" />
         </div>
-        {status === "connected" && <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>}
-        {status === "error" && <Badge variant="destructive">Error</Badge>}
-        {status === "disconnected" && <Badge variant="secondary">Not connected</Badge>}
+        {count > 1 ? (
+          <Badge className="bg-emerald-500/15 text-emerald-600">{count} connected</Badge>
+        ) : count === 1 ? (
+          <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>
+        ) : (
+          <Badge variant="secondary">Not connected</Badge>
+        )}
       </div>
       <div className="mt-3 text-sm font-semibold">{meta.label}</div>
-      <div className="text-xs text-muted-foreground">
-        {status === "connected"
-          ? (row?.metadata as any)?.display_name ?? row?.external_account_id ?? "Live"
-          : status === "error"
-          ? row?.last_error ?? "Reconnect required"
+      <div className="text-xs text-muted-foreground truncate">
+        {count > 1
+          ? `${count} active accounts connected`
+          : count === 1
+          ? (connectedRows[0]?.metadata as any)?.display_name ?? connectedRows[0]?.external_account_id ?? "Live"
           : "Two-way messaging via Meta Graph API"}
       </div>
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button variant={status === "connected" ? "outline" : "default"} size="sm" className="mt-3 w-full">
+          <Button variant={isConnected ? "outline" : "default"} size="sm" className="mt-3 w-full">
             <Plug className="mr-2 h-3.5 w-3.5" />
-            {status === "connected" ? "Manage" : "Connect"}
+            {count > 1 ? `Manage (${count})` : count === 1 ? "Manage" : "Connect"}
           </Button>
         </SheetTrigger>
         <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>{meta.label}</SheetTitle>
-            <SheetDescription>Meta Graph API v21.0 — production ready.</SheetDescription>
+            <SheetDescription>Meta Graph API v21.0 — connect multiple pages or numbers.</SheetDescription>
           </SheetHeader>
 
           <div className="mt-6 space-y-6">
@@ -264,7 +274,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
 
             <div>
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Manual credentials (advanced)
+                Add Account with Credentials
               </div>
               <div className="space-y-3">
                 {meta.fields.map((f) => (
@@ -281,6 +291,73 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
                   </div>
                 ))}
               </div>
+              <div className="mt-4 flex justify-end">
+                <Button onClick={() => connect.mutate()} disabled={connect.isPending || !form.access_token} className="w-full sm:w-auto">
+                  {connect.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                  Save & test connection
+                </Button>
+              </div>
+            </div>
+
+            {/* Connected Accounts List */}
+            <div className="rounded-lg border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Connected Accounts ({count})
+                </div>
+                {count > 0 && (
+                  <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30 bg-emerald-500/10">
+                    {count} Active
+                  </Badge>
+                )}
+              </div>
+
+              {count === 0 ? (
+                <div className="rounded-md border border-dashed py-6 px-4 text-center text-xs text-muted-foreground">
+                  No accounts connected yet. Connect using Facebook above or enter credentials to save.
+                </div>
+              ) : (
+                <div className="divide-y rounded-md border">
+                  {connectedRows.map((acct: any) => {
+                    const acctName = (acct.metadata as any)?.display_name || (provider === "whatsapp" ? "WhatsApp Number" : "Facebook Page");
+                    const extId = acct.external_account_id;
+                    const isDeleting = disconnectingId === acct.id;
+
+                    return (
+                      <div key={acct.id} className="flex items-center justify-between gap-3 p-3 transition hover:bg-muted/30">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={"grid h-8 w-8 shrink-0 place-items-center rounded-md text-white " + meta.color}>
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-foreground">{acctName}</div>
+                            {extId && (
+                              <div className="truncate font-mono text-[10px] text-muted-foreground">
+                                ID: {extId}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          disabled={isDeleting}
+                          onClick={() => disconnectAccount(acct.id, acctName)}
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                          )}
+                          Disconnect
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <Separator />
@@ -298,33 +375,7 @@ export function MetaIntegrationCard({ provider }: { provider: Provider }) {
                 ))}
               </ol>
             </div>
-
-            {row?.last_error && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
-                {row.last_error}
-              </div>
-            )}
           </div>
-
-          <SheetFooter className="mt-6 gap-2 sm:justify-between">
-            {status === "connected" ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive"
-                onClick={() => disconnect.mutate()}
-                disabled={disconnect.isPending}
-              >
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Disconnect
-              </Button>
-            ) : (
-              <span />
-            )}
-            <Button onClick={() => connect.mutate()} disabled={connect.isPending || !form.access_token}>
-              {connect.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-              Save & test connection
-            </Button>
-          </SheetFooter>
         </SheetContent>
       </Sheet>
     </Card>

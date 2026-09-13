@@ -184,6 +184,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       .select("id")
       .eq("workspace_id", integ.workspace_id)
       .eq("channel", provider)
+      .eq("integration_id", integ.id)
       .eq("external_thread_id", ev.externalThreadId)
       .order("created_at", { ascending: true })
       .limit(1);

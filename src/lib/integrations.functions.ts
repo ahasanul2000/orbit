@@ -53,35 +53,70 @@ export const connectIntegration = createServerFn({ method: "POST" })
       ping = await pingProvider(data.provider, data.credentials);
     }
 
+    const externalId = ping.externalId ?? data.credentials.page_id ?? data.credentials.phone_number_id ?? data.credentials.ig_business_id ?? null;
+
     if (!ping.ok) {
-      // still save credentials in error state so the user can fix and retry
-      await context.supabase.from("integrations").upsert(
-        {
-          workspace_id: data.workspace_id,
-          provider: data.provider,
-          status: "error",
-          credentials: data.credentials as any,
-          last_error: ping.error ?? "Unknown error",
-        },
-        { onConflict: "workspace_id,provider" },
-      );
       throw new Error(ping.error ?? `Failed to verify credentials with ${data.provider}`);
     }
-    const { data: row, error } = await context.supabase
+
+    // Best-effort auto-subscribe webhooks for Meta channels
+    if (data.provider === "whatsapp" || data.provider === "messenger" || data.provider === "instagram") {
+      try {
+        const { autoSubscribe } = await import("@/lib/meta-oauth.server");
+        await autoSubscribe(data.provider, data.credentials.access_token, {
+          waba_id: data.credentials.waba_id,
+          page_id: data.credentials.page_id,
+        });
+      } catch (subErr) {
+        console.warn("[connectIntegration] Webhook auto-subscribe notice:", subErr);
+      }
+    }
+
+    // Check if account already exists in this workspace
+    let existingQuery = context.supabase
       .from("integrations")
-      .upsert(
-        {
-          workspace_id: data.workspace_id,
-          provider: data.provider,
+      .select("id")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", data.provider);
+
+    if (externalId) {
+      existingQuery = existingQuery.eq("external_account_id", externalId);
+    }
+
+    const { data: existingList } = await existingQuery;
+    const existing = existingList?.[0];
+
+    if (existing) {
+      const { data: row, error } = await context.supabase
+        .from("integrations")
+        .update({
           status: "connected",
           credentials: data.credentials as any,
-          external_account_id: ping.externalId ?? null,
+          external_account_id: externalId,
           metadata: { display_name: ping.displayName ?? null } as any,
           last_error: null,
           connected_at: new Date().toISOString(),
-        },
-        { onConflict: "workspace_id,provider" },
-      )
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id)
+        .select("id, provider, status, external_account_id, webhook_verify_token, metadata")
+        .single();
+      if (error) throw new Error(error.message);
+      return row;
+    }
+
+    const { data: row, error } = await context.supabase
+      .from("integrations")
+      .insert({
+        workspace_id: data.workspace_id,
+        provider: data.provider,
+        status: "connected",
+        credentials: data.credentials as any,
+        external_account_id: externalId,
+        metadata: { display_name: ping.displayName ?? null } as any,
+        last_error: null,
+        connected_at: new Date().toISOString(),
+      })
       .select("id, provider, status, external_account_id, webhook_verify_token, metadata")
       .single();
     if (error) throw new Error(error.message);
@@ -91,12 +126,28 @@ export const connectIntegration = createServerFn({ method: "POST" })
 export const disconnectIntegration = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
-    z.object({ workspace_id: z.string().uuid(), provider: providerSchema }).parse(data),
+    z
+      .object({
+        workspace_id: z.string().uuid(),
+        provider: providerSchema,
+        integration_id: z.string().uuid().optional(),
+      })
+      .parse(data),
   )
   .handler(async ({ data, context }) => {
+    if (data.integration_id) {
+      const { error } = await context.supabase
+        .from("integrations")
+        .delete()
+        .eq("workspace_id", data.workspace_id)
+        .eq("id", data.integration_id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+
     const { error } = await context.supabase
       .from("integrations")
-      .update({ status: "disconnected", credentials: {} as any, external_account_id: null, connected_at: null, last_error: null })
+      .delete()
       .eq("workspace_id", data.workspace_id)
       .eq("provider", data.provider);
     if (error) throw new Error(error.message);
