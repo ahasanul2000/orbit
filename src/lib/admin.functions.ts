@@ -633,6 +633,7 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
         "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
         "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
         "google_oauth_client_id", "google_oauth_client_secret",
+        "webchat_enabled", "webchat_rate_limit", "webchat_allowed_domains",
       ]);
     if (error) throw new Error(error.message);
     const editorIds = Array.from(new Set((data ?? []).map((r) => (r as any).updated_by).filter(Boolean))) as string[];
@@ -1194,4 +1195,87 @@ export const runMetaIntegrationDiagnostics = createServerFn({ method: "POST" })
       checks,
       ran_at: new Date().toISOString(),
     };
+  });
+
+/* ─── Web chat admin widgets list ─── */
+
+export type AdminWebChatWidgetRow = {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  owner_email: string | null;
+  status: string;
+  site_key: string;
+  website_url: string;
+  allowed_hostname: string;
+  display_name: string;
+  primary_color: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export const listAdminWebChatWidgets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: rows, error } = await supabaseAdmin
+      .from("integrations")
+      .select(`
+        id,
+        workspace_id,
+        status,
+        external_account_id,
+        metadata,
+        created_at,
+        updated_at,
+        workspace:workspaces(id, name, slug, owner_id)
+      `)
+      .eq("provider", "webchat")
+      .order("created_at", { ascending: false });
+
+    if (error) throw new Error(error.message);
+
+    const ownerIds = Array.from(
+      new Set(
+        (rows ?? [])
+          .map((r: any) => r.workspace?.owner_id)
+          .filter(Boolean),
+      ),
+    );
+
+    const ownerMap: Record<string, string> = {};
+    if (ownerIds.length) {
+      const { data: profiles } = await supabaseAdmin
+        .from("profiles")
+        .select("id, email")
+        .in("id", ownerIds);
+      for (const p of profiles ?? []) {
+        ownerMap[p.id] = p.email;
+      }
+    }
+
+    const items: AdminWebChatWidgetRow[] = (rows ?? []).map((r: any) => {
+      const meta = (r.metadata as Record<string, any>) ?? {};
+      const ws = r.workspace as Record<string, any> | null;
+      return {
+        id: r.id,
+        workspace_id: r.workspace_id,
+        workspace_name: ws?.name ?? "Unknown workspace",
+        workspace_slug: ws?.slug ?? "",
+        owner_email: ws?.owner_id ? ownerMap[ws.owner_id] ?? null : null,
+        status: r.status,
+        site_key: r.external_account_id ?? "",
+        website_url: meta.website_url ?? "",
+        allowed_hostname: meta.allowed_hostname ?? "",
+        display_name: meta.display_name ?? "Chat",
+        primary_color: meta.primary_color ?? "#0f172a",
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    });
+
+    return items;
   });

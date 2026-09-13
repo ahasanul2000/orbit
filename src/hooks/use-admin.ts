@@ -447,3 +447,14 @@ export function useMetaIntegrationDiagnosticsQuery(origin: string) {
     staleTime: 60 * 1000,
   });
 }
+
+import { listAdminWebChatWidgets } from "@/lib/admin.functions";
+
+export function useAdminWebChatWidgets() {
+  const fn = useServerFn(listAdminWebChatWidgets);
+  return useQuery({
+    queryKey: ["admin", "webchat-widgets"],
+    queryFn: () => fn(),
+    staleTime: 30_000,
+  });
+}

@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatDistanceToNowStrict, format } from "date-fns";
 import {
-  Activity, AlertCircle, AlertTriangle, Bell, Building2, CheckCircle2, CreditCard, Database, Flag, Globe,
+  Activity, AlertCircle, AlertTriangle, Bell, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, type LucideIcon,
@@ -48,7 +48,7 @@ import {
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
-  useSetWorkspaceStatus,
+  useSetWorkspaceStatus, useAdminWebChatWidgets,
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 
@@ -158,8 +158,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social", render: () => <SocialAccountsTab /> },
 
-  { value: "webchat", label: "Web chat overview", icon: Globe, group: "Web chat", render: () => <WebchatOverviewTab /> },
-  { value: "webchat-config", label: "Widget config", icon: Plug, group: "Web chat", render: () => <WebchatConfigTab /> },
+  { value: "webchat", label: "Websites & Overview", icon: Globe, group: "Web chat", render: () => <WebchatOverviewTab /> },
+  { value: "webchat-config", label: "Global Settings", icon: ShieldCheck, group: "Web chat", render: () => <WebchatConfigTab /> },
 
   { value: "email", label: "Email overview", icon: Mail, group: "Email", render: () => <EmailOverviewTab /> },
   { value: "email-provider", label: "Provider config", icon: Plug, group: "Email", render: () => <EmailProviderTab /> },
@@ -1632,38 +1632,200 @@ function SocialAccountsTab() {
 
 /* ─── Web chat widget ─── */
 
+/* ─── Web chat widget monitoring & global controls ─── */
+
 function WebchatOverviewTab() {
-  const { data: settings, isLoading } = usePlatformSettings();
-  if (isLoading) return <Spinner />;
+  const { data: widgets = [], isLoading: isWidgetsLoading } = useAdminWebChatWidgets();
+  const { data: settings, isLoading: isSettingsLoading } = usePlatformSettings();
+  const saveSetting = useSetPlatformSetting();
+  const [search, setSearch] = useState("");
+
   const cur = settings ?? {};
-  const enabled = cur.webchat_enabled?.value === "true";
-  const configured = !!cur.webchat_widget_color?.value || !!cur.webchat_greeting?.value;
+  const isGloballyEnabled = cur.webchat_enabled?.value !== "false";
+  const rateLimit = cur.webchat_rate_limit?.value ?? "60";
+
+  const filtered = useMemo(() => {
+    if (!search.trim()) return widgets;
+    const q = search.toLowerCase();
+    return widgets.filter(
+      (w) =>
+        w.website_url.toLowerCase().includes(q) ||
+        w.allowed_hostname.toLowerCase().includes(q) ||
+        w.workspace_name.toLowerCase().includes(q) ||
+        (w.owner_email && w.owner_email.toLowerCase().includes(q)),
+    );
+  }, [widgets, search]);
+
+  const toggleGlobal = async () => {
+    const nextVal = isGloballyEnabled ? "false" : "true";
+    await saveSetting.mutateAsync({
+      key: "webchat_enabled",
+      value: nextVal,
+    });
+    toast.success(nextVal === "true" ? "Web chat widgets enabled globally" : "Web chat widgets paused globally");
+  };
+
+  const copy = (val: string, msg = "Copied") => {
+    navigator.clipboard.writeText(val);
+    toast.success(msg);
+  };
+
+  if (isWidgetsLoading || isSettingsLoading) return <Spinner />;
 
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MiniStat label="Widget" value={enabled ? "Enabled" : "Disabled"} icon={Globe} tone={enabled ? "ok" : "default"} />
-        <MiniStat label="Configuration" value={configured ? "Customized" : "Defaults"} icon={Plug} />
-        <MiniStat label="Allowed domains" value={String((cur.webchat_allowed_domains?.value ?? "").split(",").filter(Boolean).length || 0)} icon={ShieldCheck} />
-        <MiniStat label="Rate limit / min" value={cur.webchat_rate_limit?.value ?? "60"} icon={Activity} />
+        <MiniStat
+          label="Total Websites"
+          value={String(widgets.length)}
+          icon={Globe}
+        />
+        <MiniStat
+          label="Global Service"
+          value={isGloballyEnabled ? "Active Globally" : "Paused"}
+          icon={Activity}
+          tone={isGloballyEnabled ? "ok" : "warn"}
+        />
+        <MiniStat
+          label="Rate Limit"
+          value={`${rateLimit} msgs/min`}
+          icon={ShieldCheck}
+        />
+        <MiniStat
+          label="Connected Workspaces"
+          value={String(new Set(widgets.map((w) => w.workspace_id)).size)}
+          icon={Building2}
+        />
       </div>
 
-      <Card className="p-5">
-        <div className="text-sm font-semibold">About the web chat widget</div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Users embed a small script on their site to run the Orbit chat widget. These platform-level settings
-          control default appearance, security, and rate limits. Per-workspace overrides live inside each workspace's
-          integrations page.
-        </p>
-        <div className="mt-4 rounded-md border bg-secondary/30 p-3">
-          <Label className="text-xs">Embed snippet (users paste this on their site)</Label>
-          <Textarea
-            readOnly
-            className="mt-2 font-mono text-xs"
-            rows={3}
-            value={`<script defer src="${typeof window !== "undefined" ? window.location.origin : "https://orbitchatbot.com"}/api/public/webchat/widget" data-site-key="YOUR_SITE_KEY"></script>`}
-          />
+      {/* Master Switch Card */}
+      <Card className="p-5 border-primary/20 bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm">Global Web Chat Master Switch</span>
+              <Badge
+                variant={isGloballyEnabled ? "default" : "destructive"}
+                className={isGloballyEnabled ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30" : ""}
+              >
+                {isGloballyEnabled ? "Active" : "Disabled (Maintenance)"}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isGloballyEnabled
+                ? "Live chat widgets across all connected client websites are currently accepting messages and routing to workspaces."
+                : "Live chat widgets across all client websites are currently paused. Visitors will see an offline maintenance notice."}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant={isGloballyEnabled ? "outline" : "default"}
+            className={isGloballyEnabled ? "text-destructive hover:bg-destructive/10" : "bg-emerald-600 text-white hover:bg-emerald-700"}
+            disabled={saveSetting.isPending}
+            onClick={toggleGlobal}
+          >
+            {saveSetting.isPending ? (
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+            ) : isGloballyEnabled ? (
+              <PowerOff className="mr-2 h-3.5 w-3.5" />
+            ) : (
+              <Power className="mr-2 h-3.5 w-3.5" />
+            )}
+            {isGloballyEnabled ? "Disable Globally" : "Enable Globally"}
+          </Button>
         </div>
+      </Card>
+
+      {/* Connected Websites List */}
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <div className="text-sm font-semibold">Connected Client Websites ({filtered.length})</div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Live websites where workspaces have configured and embedded the Orbit Chat widget.
+            </p>
+          </div>
+          <div className="w-full sm:w-64">
+            <Input
+              placeholder="Search website, workspace, email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 text-xs"
+            />
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-md border border-dashed p-8 text-center text-xs text-muted-foreground">
+            {search ? "No connected websites match your search." : "No client websites have connected a Web Chat widget yet. When a workspace adds a website in Settings → Integrations, it will appear here."}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/40 text-muted-foreground">
+                <tr className="border-b text-left">
+                  <th className="p-3 font-medium">Website / Hostname</th>
+                  <th className="p-3 font-medium">Workspace</th>
+                  <th className="p-3 font-medium">Owner</th>
+                  <th className="p-3 font-medium">Site Key</th>
+                  <th className="p-3 font-medium">Status</th>
+                  <th className="p-3 font-medium">Connected</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filtered.map((w) => (
+                  <tr key={w.id} className="hover:bg-muted/30">
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <Globe className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <a
+                          href={w.website_url.startsWith("http") ? w.website_url : `https://${w.allowed_hostname}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:underline flex items-center gap-1 text-foreground"
+                        >
+                          {w.allowed_hostname || w.website_url}
+                          <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                        </a>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
+                        {w.display_name}
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{w.workspace_name}</div>
+                      <div className="text-[11px] text-muted-foreground">{w.workspace_slug}</div>
+                    </td>
+                    <td className="p-3 text-muted-foreground">
+                      {w.owner_email ?? "—"}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                        <span className="truncate max-w-[120px]">{w.site_key}</span>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6"
+                          onClick={() => copy(w.site_key, "Site Key copied")}
+                        >
+                          <Copy className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30">
+                        {w.status}
+                      </Badge>
+                    </td>
+                    <td className="p-3 text-muted-foreground">
+                      {formatDistanceToNowStrict(new Date(w.created_at), { addSuffix: true })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -1674,13 +1836,8 @@ function WebchatConfigTab() {
   const save = useSetPlatformSetting();
   const cur = data ?? {};
   const [form, setForm] = useState({
-    webchat_enabled: "",
-    webchat_widget_color: "",
-    webchat_greeting: "",
-    webchat_bubble_position: "",
-    webchat_allowed_domains: "",
     webchat_rate_limit: "",
-    webchat_require_email: "",
+    webchat_allowed_domains: "",
     webchat_offline_message: "",
   });
 
@@ -1692,23 +1849,18 @@ function WebchatConfigTab() {
     type?: string;
     textarea?: boolean;
   }> = [
-    { key: "webchat_enabled", label: "Widget enabled globally", placeholder: "true | false", hint: "Master switch across all workspaces." },
-    { key: "webchat_widget_color", label: "Default accent color", placeholder: "#4f46e5" },
-    { key: "webchat_greeting", label: "Default greeting", placeholder: "Hi! How can we help?", textarea: true },
-    { key: "webchat_bubble_position", label: "Bubble position", placeholder: "bottom-right | bottom-left" },
-    { key: "webchat_allowed_domains", label: "Allowed domains (comma separated)", placeholder: "example.com, app.example.com", hint: "Empty = allow all. Enforced server-side on widget load." },
-    { key: "webchat_rate_limit", label: "Rate limit (msgs / minute / visitor)", placeholder: "60", type: "number" },
-    { key: "webchat_require_email", label: "Require email before chat", placeholder: "true | false" },
-    { key: "webchat_offline_message", label: "Offline message", placeholder: "We're away. Leave a message and we'll reply by email.", textarea: true },
+    { key: "webchat_rate_limit", label: "Global rate limit (messages / minute / visitor)", placeholder: "60", type: "number", hint: "Prevents spam and abusive traffic across all web chat widgets." },
+    { key: "webchat_allowed_domains", label: "Allowed domain whitelist (comma separated)", placeholder: "Leave empty to allow all websites configured by workspaces", hint: "Optional. If set, only websites matching these domains can load the widget." },
+    { key: "webchat_offline_message", label: "Global maintenance message", placeholder: "Web chat is temporarily offline for maintenance. Please check back shortly.", textarea: true, hint: "Message shown when the global master switch is turned off." },
   ];
 
   return (
     <Card className="p-5">
       <div className="flex items-start justify-between">
         <div>
-          <div className="text-base font-semibold">Web chat widget config</div>
+          <div className="text-base font-semibold">Web Chat Global Security & Controls</div>
           <div className="mt-1 text-xs text-muted-foreground">
-            Platform-level defaults for the embeddable Orbit chat widget. Workspaces can override these individually.
+            Platform-wide security policies, rate limits, and fallback messages. Individual website customizations (colors, branding, welcome greetings) are managed by each workspace.
           </div>
         </div>
       </div>
@@ -1751,9 +1903,9 @@ function WebchatConfigTab() {
           variant="outline"
           onClick={() =>
             setForm({
-              webchat_enabled: "", webchat_widget_color: "", webchat_greeting: "",
-              webchat_bubble_position: "", webchat_allowed_domains: "", webchat_rate_limit: "",
-              webchat_require_email: "", webchat_offline_message: "",
+              webchat_rate_limit: "",
+              webchat_allowed_domains: "",
+              webchat_offline_message: "",
             })
           }
         >
@@ -1768,14 +1920,15 @@ function WebchatConfigTab() {
               await save.mutateAsync({ key: f.key, value: v });
             }
             setForm({
-              webchat_enabled: "", webchat_widget_color: "", webchat_greeting: "",
-              webchat_bubble_position: "", webchat_allowed_domains: "", webchat_rate_limit: "",
-              webchat_require_email: "", webchat_offline_message: "",
+              webchat_rate_limit: "",
+              webchat_allowed_domains: "",
+              webchat_offline_message: "",
             });
+            toast.success("Web chat global settings saved");
           }}
         >
-          {save.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-          Save
+          {save.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
+          Save settings
         </Button>
       </div>
     </Card>

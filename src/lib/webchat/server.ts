@@ -543,12 +543,56 @@ async function autoReply(
 }
 
 async function authorize(siteKey: string, request: Request) {
-  const integration = await loadIntegration(siteKey);
-  if (!integration) return { error: json({ error: "Web Chat is not available" }, 404) } as const;
-  const config = readWebChatConfig(integration.metadata);
   const origin = request.headers.get("origin");
+
+  // 1. Check global platform master switch
+  try {
+    const { data: globalSetting } = await supabaseAdmin
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "webchat_enabled")
+      .maybeSingle();
+
+    if (globalSetting?.value && (globalSetting.value as any)?.value === "false") {
+      return {
+        error: json(
+          { error: "Web chat is temporarily disabled for maintenance." },
+          503,
+          corsHeaders(origin),
+        ),
+      } as const;
+    }
+  } catch {
+    // Fail open if platform_settings check errors, so client widgets don't break
+  }
+
+  const integration = await loadIntegration(siteKey);
+  if (!integration) return { error: json({ error: "Web Chat is not available" }, 404, corsHeaders(origin)) } as const;
+
+  // 2. Check if workspace is suspended/inactive
+  try {
+    const { data: ws } = await supabaseAdmin
+      .from("workspaces")
+      .select("status")
+      .eq("id", integration.workspace_id)
+      .maybeSingle();
+
+    if (ws && (ws.status === "inactive" || ws.status === "canceled" || ws.status === "suspended")) {
+      return {
+        error: json(
+          { error: "This workspace is currently inactive." },
+          403,
+          corsHeaders(origin),
+        ),
+      } as const;
+    }
+  } catch {
+    // Fail open
+  }
+
+  const config = readWebChatConfig(integration.metadata);
   if (!isAllowedWebChatOrigin(origin, config)) {
-    return { error: json({ error: "This website is not allowed" }, 403) } as const;
+    return { error: json({ error: "This website is not allowed" }, 403, corsHeaders(origin)) } as const;
   }
   return { integration, config, origin } as const;
 }

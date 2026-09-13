@@ -52,8 +52,8 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social" },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social" },
 
-  { value: "webchat", label: "Overview", icon: Globe, group: "Web chat" },
-  { value: "webchat-config", label: "Widget config", icon: Plug, group: "Web chat" },
+  { value: "webchat", label: "Websites & Overview", icon: Globe, group: "Web chat" },
+  { value: "webchat-config", label: "Global Settings", icon: ShieldCheck, group: "Web chat" },
 
   { value: "email", label: "Overview", icon: Mail, group: "Email" },
   { value: "email-provider", label: "Provider config", icon: Plug, group: "Email" },
