@@ -129,7 +129,12 @@ jobs:
             fi
 
             echo "=== Step 3: Applying Release Files to Live App ==="
-            cp -r "\$STAGE_DIR"/* "\$APP_DIR/"
+            if [ -d "\$STAGE_DIR/.output" ]; then
+              rm -rf "\$APP_DIR/.output"
+              cp -r "\$STAGE_DIR/.output" "\$APP_DIR/"
+            fi
+            shopt -s dotglob
+            cp -r "\$STAGE_DIR"/* "\$APP_DIR/" 2>/dev/null || true
             rm -rf "\$STAGE_DIR"
 
             echo "=== Step 4: Graceful PM2 Process Reload ==="
