@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -11,6 +12,19 @@ import {
   Zap,
   BarChart3,
   Globe2,
+  Play,
+  TrendingUp,
+  Clock,
+  Send,
+  Lock,
+  Search,
+  Check,
+  Flame,
+  MessageSquare,
+  ShoppingBag,
+  Activity,
+  Package,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { useOrbit } from "@/lib/orbit-context";
@@ -95,41 +109,210 @@ function SiteNav() {
 
 /* ---------------- Hero ---------------- */
 
+const DEMO_CHATS = [
+  {
+    id: "chat-1",
+    name: "Nusrat Jahan",
+    channel: "WhatsApp",
+    channelColor: "text-emerald-500 bg-emerald-500/10 border-emerald-500/25",
+    channelBg: "bg-emerald-500",
+    time: "Just now",
+    unread: true,
+    tag: "🔥 Hot Lead",
+    tagColor: "text-amber-500 bg-amber-500/10 border-amber-500/20",
+    phone: "+880 1712-493821",
+    location: "Dhanmondi, Dhaka",
+    initials: "NJ",
+    messages: [
+      {
+        id: "m1",
+        side: "left",
+        text: "Bhaiya, Eid collection er Navy Blue Panjabi (Size 42) ki stock e ache? Kal dupur er moddhe delivery lagbe.",
+        time: "10:14 AM",
+      },
+      {
+        id: "m2",
+        isSystem: true,
+        text: "⚡ Orbit Knowledge Engine: Matched SKU #PAN-NV-42 · Stock: 14 units · Free Dhaka Express delivery verified.",
+      },
+      {
+        id: "m3",
+        side: "right",
+        ai: true,
+        text: "Ji apu! Navy Blue Premium Cotton Panjabi (Size 42) stock e ache. Price ৳2,850. Dhaka metro te cash on delivery te kal dupur 2tar moddhe delivery peye jaben 🚀 Order confirm korte apnar thikana pathiye din please!",
+        time: "10:14 AM · 0.6s",
+      },
+      {
+        id: "m4",
+        side: "left",
+        text: "Ami ek piece nebo. Address: House 24, Road 8, Dhanmondi, Dhaka.",
+        time: "10:15 AM",
+      },
+      {
+        id: "m5",
+        isOrder: true,
+        orderId: "#ORB-8941",
+        item: "Navy Blue Premium Cotton Panjabi (Size 42)",
+        amount: "৳2,850",
+        method: "Cash on Delivery",
+        status: "Auto-Confirmed by Orbit AI",
+      },
+    ],
+  },
+  {
+    id: "chat-2",
+    name: "Tanvir Ahmed",
+    channel: "Messenger",
+    channelColor: "text-blue-500 bg-blue-500/10 border-blue-500/25",
+    channelBg: "bg-blue-500",
+    time: "3m ago",
+    unread: false,
+    tag: "⚡ Order Query",
+    tagColor: "text-blue-500 bg-blue-500/10 border-blue-500/20",
+    phone: "+880 1823-991204",
+    location: "Uttara, Dhaka",
+    initials: "TA",
+    messages: [
+      {
+        id: "m1",
+        side: "left",
+        text: "Amar order #7820 er live tracking link ta dite parben?",
+        time: "10:11 AM",
+      },
+      {
+        id: "m2",
+        isSystem: true,
+        text: "⚡ Courier Integration: Pathao Express Consignment #PTH-89210 · Status: Out for Delivery.",
+      },
+      {
+        id: "m3",
+        side: "right",
+        ai: true,
+        text: "Hello Tanvir vai! Apnar order #7820 aaj sokal 9:30 tay delivery rider er kache handover hoyeche. Live tracking link: orbit.app/t/7820. Rider apnake call korbe 🛵",
+        time: "10:11 AM · 0.7s",
+      },
+      {
+        id: "m4",
+        side: "left",
+        text: "Onek dhonnobad fast reply er jonno! Awesome support 🙌",
+        time: "10:12 AM",
+      },
+    ],
+  },
+  {
+    id: "chat-3",
+    name: "Zubair Faruq",
+    channel: "Instagram",
+    channelColor: "text-pink-500 bg-pink-500/10 border-pink-500/25",
+    channelBg: "bg-pink-500",
+    time: "8m ago",
+    unread: false,
+    tag: "💼 Wholesale B2B",
+    tagColor: "text-purple-500 bg-purple-500/10 border-purple-500/20",
+    phone: "+880 1911-332211",
+    location: "Chittagong",
+    initials: "ZF",
+    messages: [
+      {
+        id: "m1",
+        side: "left",
+        text: "Ami 50 pcs wholesale order korte chai, kono bulk catalog ache?",
+        time: "10:06 AM",
+      },
+      {
+        id: "m2",
+        isSystem: true,
+        text: "⚡ Lead Scoring: 98/100 High-Value B2B Prospect · Wholesale Pricing Rule Applied.",
+      },
+      {
+        id: "m3",
+        side: "right",
+        ai: true,
+        text: "Assalamu Alaikum Zubair vai! Amader wholesale catalog (PDF) send kora holo 📄 50+ quantity te apnar jonno 25% flat B2B discount active ache. Apnar WhatsApp number ta dile amader Key Account Manager call korbe.",
+        time: "10:06 AM · 0.8s",
+      },
+    ],
+  },
+];
+
 function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="relative overflow-hidden pt-12 sm:pt-16 lg:pt-20">
+      {/* Background glowing gradients & tech grid */}
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,color-mix(in_oklch,var(--primary)_18%,transparent)_0%,transparent_60%)]"
-      />
-      <div className="mx-auto max-w-6xl px-4 pb-20 pt-16 sm:px-6 sm:pt-24 lg:pt-32">
+        className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center overflow-hidden"
+      >
+        <div className="absolute -top-32 h-[550px] w-[750px] rounded-full bg-primary/15 blur-[140px]" />
+        <div className="absolute top-64 -left-32 h-[350px] w-[450px] rounded-full bg-indigo-500/10 blur-[120px]" />
+        <div className="absolute top-48 -right-32 h-[350px] w-[450px] rounded-full bg-cyan-500/10 blur-[120px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
+      </div>
+
+      <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
         <div className="mx-auto max-w-3xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/60 px-3 py-1 text-xs font-medium text-muted-foreground">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
-            Built for Bangladesh · WhatsApp · Instagram · Messenger
-          </span>
-          <h1 className="mt-6 text-balance text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">
-            The AI customer platform your business actually needs.
+          {/* Top Pill Announcement Badge */}
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-primary/10 px-4 py-1.5 text-xs font-semibold shadow-xs backdrop-blur-md transition-all hover:border-primary/40 hover:shadow-primary/10">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
+            <span className="font-medium text-foreground/90">Autonomous AI Operating System v2.4</span>
+            <span className="font-bold text-primary">· WhatsApp & Meta Verified →</span>
+          </div>
+
+          {/* Main Headline */}
+          <h1 className="mt-6 text-balance text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
+            Turn Every Chat Into a Sale With{" "}
+            <span className="bg-gradient-to-r from-indigo-500 via-primary to-violet-500 bg-clip-text text-transparent">
+              Autonomous AI
+            </span>
           </h1>
-          <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-            One inbox for every channel. AI agents that reply 24/7. Automations that close sales
-            while you sleep. All in one clean workspace, priced in Taka.
+
+          {/* Subheading */}
+          <p className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
+            One unified inbox for <strong>WhatsApp, Facebook Messenger, Instagram & TikTok</strong>. Train intelligent AI agents on your product catalog to reply in Bengali & English, recommend items, and close sales 24/7.
           </p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button asChild size="lg" className="w-full sm:w-auto">
+
+          {/* CTA Buttons */}
+          <div className="mt-8 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
+            <Button
+              asChild
+              size="lg"
+              className="h-12 w-full px-8 text-base shadow-lg shadow-primary/25 transition-all hover:scale-[1.02] hover:shadow-primary/40 active:scale-[0.98] sm:w-auto"
+            >
               <Link to="/auth">
-                Start free <ArrowRight className="ml-1 h-4 w-4" />
+                Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
-              <a href="#features">See how it works</a>
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="h-12 w-full border-border/80 px-6 text-base backdrop-blur-sm hover:bg-muted/50 sm:w-auto"
+            >
+              <a href="#features" className="inline-flex items-center gap-2">
+                <Play className="h-4 w-4 fill-foreground/20 text-foreground/80" />
+                Explore Features
+              </a>
             </Button>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            No credit card required · Setup in under 5 minutes
-          </p>
+
+          {/* Trust Highlights */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <CheckCircle2 className="h-3.5 w-3.5 text-primary" /> No credit card required
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Zap className="h-3.5 w-3.5 text-amber-500" /> 2-minute instant setup
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Official Meta & TikTok APIs
+            </span>
+          </div>
         </div>
 
+        {/* Interactive Hero Showcase */}
         <HeroPreview />
       </div>
     </section>
@@ -137,85 +320,274 @@ function Hero() {
 }
 
 function HeroPreview() {
+  const [selectedChatId, setSelectedChatId] = useState("chat-1");
+  const [channelFilter, setChannelFilter] = useState<string>("all");
+
+  const activeChat = DEMO_CHATS.find((c) => c.id === selectedChatId) || DEMO_CHATS[0];
+
+  const filteredChats =
+    channelFilter === "all"
+      ? DEMO_CHATS
+      : DEMO_CHATS.filter((c) => c.channel.toLowerCase() === channelFilter.toLowerCase());
+
   return (
     <div className="relative mx-auto mt-14 max-w-5xl">
-      <div className="absolute inset-x-8 -top-6 h-24 rounded-full bg-primary/20 blur-3xl" />
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-        <div className="flex items-center gap-1.5 border-b border-border bg-muted/40 px-4 py-3">
-          <span className="h-2.5 w-2.5 rounded-full bg-destructive/60" />
-          <span className="h-2.5 w-2.5 rounded-full bg-warning/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-success/70" />
-          <span className="ml-3 text-xs text-muted-foreground">orbit.app / inbox</span>
+      {/* Ambient glow behind preview card */}
+      <div className="absolute inset-x-12 -top-8 h-32 rounded-full bg-primary/20 blur-3xl" />
+
+      {/* Floating Badge: Top-Right (Speed & Autonomous Resolution) */}
+      <div className="absolute -top-6 -right-3 z-20 hidden items-center gap-3 rounded-2xl border border-border/80 bg-card/90 p-3.5 shadow-2xl backdrop-blur-xl ring-1 ring-white/10 sm:flex">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+          <Zap className="h-5 w-5" />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-[220px_1fr]">
-          <aside className="hidden border-r border-border bg-muted/20 p-3 md:block">
-            {["All conversations", "Unassigned", "Mine", "WhatsApp", "Instagram", "Messenger"].map(
-              (l, i) => (
-                <div
-                  key={l}
-                  className={`mb-1 rounded-md px-2.5 py-1.5 text-xs ${
-                    i === 0 ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  {l}
-                </div>
-              ),
-            )}
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <span>0.8s Avg AI Reply</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          </div>
+          <p className="text-[11px] text-muted-foreground">96.8% Auto-Resolved</p>
+        </div>
+      </div>
+
+      {/* Floating Badge: Bottom-Left (Conversion & Sales Velocity) */}
+      <div className="absolute -bottom-6 -left-3 z-20 hidden items-center gap-3 rounded-2xl border border-border/80 bg-card/90 p-3.5 shadow-2xl backdrop-blur-xl ring-1 ring-white/10 sm:flex">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
+          <TrendingUp className="h-5 w-5" />
+        </div>
+        <div>
+          <div className="text-xs font-bold text-foreground">+340% Sales Velocity</div>
+          <p className="text-[11px] text-muted-foreground">1,420 Orders Closed This Week</p>
+        </div>
+      </div>
+
+      {/* Main Showcase Container */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl ring-1 ring-border/50">
+        {/* Browser / App Titlebar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="h-3 w-3 rounded-full bg-rose-500/80" />
+            <span className="h-3 w-3 rounded-full bg-amber-500/80" />
+            <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
+            <div className="ml-2 flex items-center gap-1.5 rounded-md border border-border/70 bg-background/70 px-2.5 py-1 text-xs text-muted-foreground">
+              <Lock className="h-3 w-3 text-emerald-500" />
+              <span>orbitchatbot.com/inbox</span>
+            </div>
+          </div>
+
+          {/* Channel Filter Pills */}
+          <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/60 p-1 text-xs">
+            {[
+              { id: "all", label: "All Channels" },
+              { id: "whatsapp", label: "WhatsApp", dot: "bg-emerald-500" },
+              { id: "messenger", label: "Messenger", dot: "bg-blue-500" },
+              { id: "instagram", label: "Instagram", dot: "bg-pink-500" },
+            ].map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setChannelFilter(ch.id);
+                  const firstMatch =
+                    ch.id === "all"
+                      ? DEMO_CHATS[0]
+                      : DEMO_CHATS.find((c) => c.channel.toLowerCase() === ch.id);
+                  if (firstMatch) setSelectedChatId(firstMatch.id);
+                }}
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-all ${
+                  channelFilter === ch.id
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {ch.dot && <span className={`h-1.5 w-1.5 rounded-full ${ch.dot}`} />}
+                {ch.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Dashboard Content Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-[280px_1fr]">
+          {/* Left Sidebar: Conversation List */}
+          <aside className="border-b border-border bg-muted/20 md:border-b-0 md:border-r">
+            <div className="flex items-center justify-between border-b border-border/60 p-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                <span>Active Conversations</span>
+              </div>
+              <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                AI Auto-Pilot
+              </span>
+            </div>
+
+            <div className="divide-y divide-border/60">
+              {filteredChats.map((chat) => {
+                const isSelected = chat.id === selectedChatId;
+                return (
+                  <button
+                    key={chat.id}
+                    type="button"
+                    onClick={() => setSelectedChatId(chat.id)}
+                    className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
+                      isSelected ? "bg-primary/10" : "hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="relative">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                        {chat.initials}
+                      </div>
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-background ${chat.channelBg}`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`truncate text-xs ${
+                            isSelected ? "font-bold text-foreground" : "font-medium text-foreground/90"
+                          }`}
+                        >
+                          {chat.name}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">{chat.time}</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-1">
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${chat.tagColor}`}
+                        >
+                          {chat.tag}
+                        </span>
+                        <span
+                          className={`rounded border px-1.5 py-0.2 text-[9px] font-medium ${chat.channelColor}`}
+                        >
+                          {chat.channel}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </aside>
-          <div className="flex flex-col">
-            <ChatRow name="Nusrat Jahan" msg="Bhai er delivery kobe pabo?" time="2m" unread />
-            <ChatRow name="Arif Hossain" msg="Ordered 2 pcs, need invoice" time="6m" />
-            <ChatRow name="Meherun Nesa" msg="AI agent replied — resolved ✅" time="14m" muted />
-            <div className="border-t border-border bg-muted/20 p-4">
-              <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
-                <Bot className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+
+          {/* Right Pane: Live Chat & AI Agent Flow */}
+          <div className="flex flex-col bg-background/50">
+            {/* Chat Header */}
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                    {activeChat.initials}
+                  </div>
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-background ${activeChat.channelBg}`}
+                  />
+                </div>
                 <div>
-                  <div className="font-medium text-foreground">AI suggested reply</div>
-                  <div className="mt-1 text-muted-foreground">
-                    "Apnar order #4821 aaj bikel 5tar moddhe delivery hobe. Track link:
-                    orbit.bd/t/4821"
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-foreground">{activeChat.name}</span>
+                    <span
+                      className={`rounded border px-1.5 py-0.2 text-[9px] font-semibold ${activeChat.channelColor}`}
+                    >
+                      {activeChat.channel}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {activeChat.phone} · {activeChat.location}
                   </div>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
+                <Bot className="h-3 w-3" />
+                <span className="hidden sm:inline">Orbit AI Auto-Pilot:</span>
+                <span>Active</span>
+              </div>
+            </div>
+
+            {/* Conversation Stream */}
+            <div className="flex-1 space-y-3 p-4">
+              {activeChat.messages.map((m) => {
+                if (m.isSystem) {
+                  return (
+                    <div
+                      key={m.id}
+                      className="mx-auto my-1 flex max-w-lg items-center gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[11px] text-primary"
+                    >
+                      <Zap className="h-3.5 w-3.5 shrink-0" />
+                      <span>{m.text}</span>
+                    </div>
+                  );
+                }
+
+                if (m.isOrder) {
+                  return (
+                    <div
+                      key={m.id}
+                      className="mx-auto my-2 max-w-md rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs shadow-xs"
+                    >
+                      <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+                        <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                          <Package className="h-4 w-4" /> {m.orderId} Confirmed
+                        </span>
+                        <span className="font-extrabold text-foreground">{m.amount}</span>
+                      </div>
+                      <div className="mt-2 space-y-1 text-muted-foreground">
+                        <div className="flex justify-between">
+                          <span>Item:</span>
+                          <span className="font-medium text-foreground">{m.item}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Payment:</span>
+                          <span className="font-medium text-foreground">{m.method}</span>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{m.status}</span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const isRight = m.side === "right";
+                return (
+                  <div key={m.id} className={`flex ${isRight ? "justify-end" : "justify-start"}`}>
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-xs ${
+                        isRight
+                          ? "rounded-br-xs bg-primary text-primary-foreground"
+                          : "rounded-bl-xs border border-border/80 bg-muted/60 text-foreground"
+                      }`}
+                    >
+                      {m.ai && (
+                        <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold tracking-wider uppercase opacity-90">
+                          <Bot className="h-3 w-3" /> Orbit AI Agent · {m.time}
+                        </div>
+                      )}
+                      <div>{m.text}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* AI Copilot Suggestion Bar */}
+            <div className="border-t border-border bg-muted/30 p-3">
+              <div className="flex items-center gap-2">
+                <div className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
+                  <Bot className="h-4 w-4 text-primary" />
+                  <span className="truncate">Orbit AI is monitoring and ready to assist...</span>
+                </div>
+                <Button size="sm" className="h-9 px-3 text-xs">
+                  <Send className="h-3.5 w-3.5" />
+                </Button>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function ChatRow({
-  name,
-  msg,
-  time,
-  unread,
-  muted,
-}: {
-  name: string;
-  msg: string;
-  time: string;
-  unread?: boolean;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-medium">
-        {name
-          .split(" ")
-          .map((n) => n[0])
-          .join("")}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between">
-          <span className={`text-sm ${unread ? "font-semibold" : "font-medium"}`}>{name}</span>
-          <span className="text-[11px] text-muted-foreground">{time}</span>
-        </div>
-        <div className={`truncate text-xs ${muted ? "text-muted-foreground" : "text-foreground/80"}`}>
-          {msg}
-        </div>
-      </div>
-      {unread && <span className="h-2 w-2 rounded-full bg-primary" />}
     </div>
   );
 }
