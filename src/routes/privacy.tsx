@@ -1,19 +1,42 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Lock } from "lucide-react";
+import { OrbitLogo } from "@/components/orbit/logo";
 
 export const Route = createFileRoute("/privacy")({
+  head: () => ({
+    meta: [
+      { title: "Privacy Policy — Orbit Chatbot" },
+      {
+        name: "description",
+        content: "Privacy Policy and data protection guidelines for Orbit Chatbot.",
+      },
+    ],
+  }),
   component: PrivacyPolicyComponent,
 });
 
 function PrivacyPolicyComponent() {
   return (
     <div className="min-h-screen bg-background text-foreground px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-4xl space-y-8 rounded-xl border bg-card p-6 sm:p-10 shadow-sm">
-        <div className="border-b pb-6">
-          <Link to="/" className="text-sm font-semibold text-primary hover:underline">
-            &larr; Back to Orbit Chatbot
+      <div className="mx-auto max-w-4xl space-y-8 rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-sm">
+        <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <OrbitLogo size="md" />
+          </div>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Orbit Chatbot
           </Link>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Privacy Policy</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Last updated: August 13, 2026</p>
+        </div>
+
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            <Lock className="h-3.5 w-3.5" /> Privacy & Security
+          </div>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Privacy Policy</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Last updated: September 13, 2026</p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
@@ -54,7 +77,7 @@ function PrivacyPolicyComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">5. Data Deletion and Your Rights</h2>
             <p>
-              You have the right to request access to, correction of, or deletion of your personal data at any time. To request data deletion or disconnect third-party integrations, you may contact our support team at <strong>support@allahcan.cyou</strong> or use the settings panel inside your Orbit Chatbot workspace.
+              You have the right to request access to, correction of, or deletion of your personal data at any time. To request data deletion or disconnect third-party integrations, you may contact our support team at <strong>support@orbitchatbot.com</strong> or use the settings panel inside your Orbit Chatbot workspace.
             </p>
           </section>
 
@@ -63,9 +86,12 @@ function PrivacyPolicyComponent() {
             <p>
               If you have any questions or concerns regarding this Privacy Policy, please contact us at:
               <br />
-              <strong>Email:</strong> support@allahcan.cyou
+              <strong>Email:</strong> support@orbitchatbot.com / orbitacimotors@gmail.com
               <br />
-              <strong>Website:</strong> https://orbit.allahcan.cyou
+              <strong>Website:</strong>{" "}
+              <a href="https://orbitchatbot.com" className="text-primary hover:underline">
+                https://orbitchatbot.com
+              </a>
             </p>
           </section>
         </div>

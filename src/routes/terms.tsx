@@ -1,26 +1,53 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, FileText, ShieldCheck } from "lucide-react";
+import { OrbitLogo } from "@/components/orbit/logo";
 
 export const Route = createFileRoute("/terms")({
+  head: () => ({
+    meta: [
+      { title: "Terms & Conditions — Orbit Chatbot" },
+      {
+        name: "description",
+        content: "Terms of Service and Conditions for using the Orbit Chatbot platform.",
+      },
+    ],
+  }),
   component: TermsOfServiceComponent,
 });
 
 function TermsOfServiceComponent() {
   return (
     <div className="min-h-screen bg-background text-foreground px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-4xl space-y-8 rounded-xl border bg-card p-6 sm:p-10 shadow-sm">
-        <div className="border-b pb-6">
-          <Link to="/" className="text-sm font-semibold text-primary hover:underline">
-            &larr; Back to Orbit Chatbot
+      <div className="mx-auto max-w-4xl space-y-8 rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-sm">
+        <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <OrbitLogo size="md" />
+          </div>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Orbit Chatbot
           </Link>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Terms of Service</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Last updated: August 13, 2026</p>
+        </div>
+
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            <ShieldCheck className="h-3.5 w-3.5" /> Legal Document
+          </div>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Terms & Conditions</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Last updated: September 13, 2026</p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">1. Agreement to Terms</h2>
             <p>
-              By accessing or using <strong>Orbit Chatbot</strong> ("Platform", "we", "us"), accessible at https://orbit.allahcan.cyou, you agree to be bound by these Terms of Service. If you disagree with any part of the terms, you may not access the Platform.
+              By accessing or using <strong>Orbit Chatbot</strong> ("Platform", "we", "us"), accessible at{" "}
+              <a href="https://orbitchatbot.com" className="text-primary hover:underline">
+                https://orbitchatbot.com
+              </a>
+              , you agree to be bound by these Terms & Conditions (Terms of Service). If you disagree with any part of the terms, you may not access or use the Platform.
             </p>
           </section>
 
@@ -65,11 +92,14 @@ function TermsOfServiceComponent() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">7. Contact Information</h2>
             <p>
-              If you have any questions about these Terms of Service, please contact us:
+              If you have any questions about these Terms & Conditions, please contact us:
               <br />
-              <strong>Email:</strong> support@allahcan.cyou
+              <strong>Email:</strong> support@orbitchatbot.com / orbitacimotors@gmail.com
               <br />
-              <strong>Website:</strong> https://orbit.allahcan.cyou
+              <strong>Website:</strong>{" "}
+              <a href="https://orbitchatbot.com" className="text-primary hover:underline">
+                https://orbitchatbot.com
+              </a>
             </p>
           </section>
         </div>

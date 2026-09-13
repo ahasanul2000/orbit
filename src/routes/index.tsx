@@ -539,18 +539,25 @@ function SiteFooter() {
   return (
     <footer className="border-t border-border bg-muted/20 py-10">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 sm:px-6 md:flex-row">
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+        <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground sm:flex-row sm:gap-3">
           <Logo />
-          <span className="hidden md:inline">·</span>
+          <span className="hidden sm:inline">·</span>
           <span>© {new Date().getFullYear()} Orbit Chatbot</span>
-        </div>
-        <div className="flex items-center gap-6 text-sm text-muted-foreground">
-          <a href="#features" className="hover:text-foreground">Features</a>
-          <a href="#pricing" className="hover:text-foreground">Pricing</a>
-          <Link to="/auth" className="hover:text-foreground">Sign in</Link>
+          <span className="hidden sm:inline">·</span>
           <span className="inline-flex items-center gap-1 text-xs">
             <Globe2 className="h-3.5 w-3.5" /> Made in Bangladesh
           </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-5 text-sm text-muted-foreground sm:gap-6">
+          <a href="#features" className="transition-colors hover:text-foreground">Features</a>
+          <a href="#pricing" className="transition-colors hover:text-foreground">Pricing</a>
+          <Link to="/terms" className="transition-colors hover:text-foreground">
+            Terms & Conditions
+          </Link>
+          <Link to="/privacy" className="transition-colors hover:text-foreground">
+            Privacy Policy
+          </Link>
+          <Link to="/auth" className="transition-colors hover:text-foreground">Sign in</Link>
         </div>
       </div>
     </footer>
