@@ -5,6 +5,23 @@ import { timingSafeEqual } from "node:crypto";
 import { verifyMetaSignature, sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
+import {
+  describeAttachments,
+  ingestAttachment,
+  isReadableByModel,
+  videoModel,
+  visionModel,
+  type MediaAttachment,
+} from "@/lib/media.server";
+
+/** What the provider told us about a media item, before we fetch it.
+ *  WhatsApp gives an id to exchange for bytes; the others give a URL. */
+type RawMedia = {
+  whatsappMediaId?: string;
+  sourceUrl?: string;
+  mime?: string;
+  name?: string;
+};
 
 type Inbound = {
   provider: Provider;
@@ -12,9 +29,43 @@ type Inbound = {
   externalThreadId: string; // sender wa id / psid / ig user id
   externalMessageId: string;
   text: string;
+  media: RawMedia[];
   senderName?: string;
   timestampMs?: number;
 };
+
+// WhatsApp puts the payload under a key named after the type.
+const WHATSAPP_MEDIA_TYPES = ["image", "video", "audio", "voice", "document", "sticker"] as const;
+
+function extractWhatsAppMedia(msg: any): RawMedia[] {
+  const out: RawMedia[] = [];
+  for (const type of WHATSAPP_MEDIA_TYPES) {
+    const node = msg?.[type];
+    if (!node?.id) continue;
+    out.push({
+      whatsappMediaId: node.id,
+      mime: node.mime_type,
+      name: node.filename,
+    });
+  }
+  return out;
+}
+
+function extractMetaMedia(message: any): RawMedia[] {
+  const out: RawMedia[] = [];
+  for (const a of message?.attachments ?? []) {
+    const url = a?.payload?.url ?? a?.url;
+    if (!url) continue;
+    // Messenger reports a kind ("image"/"video"/"audio"/"file") rather than a
+    // mime type; map it so the model and the inbox agree on what this is.
+    const kind = typeof a?.type === "string" ? a.type : "file";
+    const mime =
+      a?.payload?.mime_type ??
+      (kind === "image" ? "image/jpeg" : kind === "video" ? "video/mp4" : kind === "audio" ? "audio/mpeg" : undefined);
+    out.push({ sourceUrl: url, mime, name: a?.payload?.name });
+  }
+  return out;
+}
 
 function extractInbound(provider: Provider, payload: any): Inbound[] {
   const out: Inbound[] = [];
@@ -25,14 +76,19 @@ function extractInbound(provider: Provider, payload: any): Inbound[] {
         const externalAccountId = value?.metadata?.phone_number_id;
         const contacts = value?.contacts ?? [];
         for (const msg of value?.messages ?? []) {
-          if (msg.type !== "text") continue;
+          const media = extractWhatsAppMedia(msg);
+          // Previously anything that was not plain text was dropped here, so a
+          // customer's photo never reached the inbox at all.
+          if (msg.type !== "text" && media.length === 0) continue;
           const contact = contacts.find((c: any) => c.wa_id === msg.from);
           out.push({
             provider,
             externalAccountId,
             externalThreadId: msg.from,
             externalMessageId: msg.id,
-            text: msg.text?.body ?? "",
+            // Media messages carry their caption here.
+            text: msg.text?.body ?? msg.image?.caption ?? msg.video?.caption ?? msg.document?.caption ?? "",
+            media,
             senderName: contact?.profile?.name,
             timestampMs: Number(msg.timestamp) * 1000,
           });
@@ -44,14 +100,18 @@ function extractInbound(provider: Provider, payload: any): Inbound[] {
     for (const entry of payload?.entry ?? []) {
       const externalAccountId = entry?.id;
       for (const ev of entry?.messaging ?? []) {
-        const text = ev?.message?.text;
-        if (!text || ev?.message?.is_echo) continue;
+        if (ev?.message?.is_echo) continue;
+        const text = ev?.message?.text ?? "";
+        const media = extractMetaMedia(ev?.message);
+        // A photo-only message has no text, which used to fail this check.
+        if (!text && media.length === 0) continue;
         out.push({
           provider,
           externalAccountId,
           externalThreadId: ev.sender?.id,
           externalMessageId: ev.message?.mid,
           text,
+          media,
           timestampMs: ev.timestamp,
         });
       }
@@ -219,11 +279,37 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
     if (!conversationId) continue;
 
+    // Pull any media into our own storage before recording the message, so the
+    // inbox keeps working after the provider's links expire.
+    const attachments: MediaAttachment[] = [];
+    if (ev.media.length > 0) {
+      const accessToken = (integ.credentials as any)?.access_token ?? "";
+      for (let i = 0; i < ev.media.length; i++) {
+        const raw = ev.media[i];
+        const stored = await ingestAttachment(supabaseAdmin as never, {
+          workspaceId: integ.workspace_id,
+          messageExternalId: ev.externalMessageId ?? `${Date.now()}`,
+          index: i,
+          whatsappMediaId: raw.whatsappMediaId,
+          accessToken,
+          sourceUrl: raw.sourceUrl,
+          mime: raw.mime,
+          name: raw.name,
+        });
+        if (stored) attachments.push(stored);
+      }
+    }
+
+    // The inbox hides this label when it has the attachment to show, but the
+    // agent's history and any list view still need words.
+    const messageBody = ev.text || describeAttachments(attachments);
+
     await supabaseAdmin.from("messages").insert({
       workspace_id: integ.workspace_id,
       conversation_id: conversationId,
       direction: "inbound",
-      body: ev.text,
+      body: messageBody,
+      attachments: attachments as unknown as never,
       external_message_id: ev.externalMessageId,
       delivery_status: "delivered",
     });
@@ -297,11 +383,23 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
           content: String(m.body),
         }));
 
+      // A message with media goes to a vision-capable model for that one turn,
+      // whatever the agent is normally set to. The customer never sees this —
+      // the local model cannot read images, and picking the model for them is
+      // better than answering "I can't see that".
+      const readable = attachments.filter(isReadableByModel);
+      const modelForTurn = readable.some((a) => a.type === "video")
+        ? videoModel()
+        : readable.length > 0
+          ? visionModel()
+          : agent.model;
+
       const result = await runAgentTurn({
-        model: agent.model,
+        model: modelForTurn,
         temperature: Number(agent.temperature),
         systemPrompt: agent.system_prompt,
-        userText: ev.text,
+        userText: messageBody,
+        attachments: attachments.length > 0 ? attachments : undefined,
         history,
         toolIds,
         workspaceId: integ.workspace_id,
