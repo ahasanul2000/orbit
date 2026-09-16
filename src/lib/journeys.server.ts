@@ -60,9 +60,9 @@ function personalize(text: string | null, meta: Record<string, unknown> | null, 
   if (!text) return text ?? "";
   const map: Record<string, string> = {
     email,
-    first_name: String((meta?.first_name as string) ?? ""),
+    first_name: String((meta?.first_name as string) ?? "") || "there",
     last_name: String((meta?.last_name as string) ?? ""),
-    name: String((meta?.name as string) ?? ""),
+    name: String((meta?.name as string) ?? "") || "Valued Customer",
   };
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k) => map[k] ?? "");
 }
@@ -162,7 +162,11 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       recipientId: enr.id,
       recipientEmail: enr.recipient_email,
       workspaceId: j.workspace_id,
-      unsubFooterHtml: `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #e5e7eb;font-family:Arial,sans-serif;font-size:11px;color:#6b7280;text-align:center"><a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a></div>`,
+      unsubFooterHtml: `<div style="margin-top:32px;padding-top:20px;border-top:1px solid #e0e0e0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#999999;line-height:1.5;text-align:center;">
+<p style="margin:0 0 8px 0;">You received this email because you are subscribed to updates.</p>
+<p style="margin:0;"><a href="{{unsubscribe_url}}" style="color:#999999;text-decoration:underline;">Unsubscribe</a> from these emails.</p>
+<p style="margin:8px 0 0 0;font-size:11px;color:#bbbbbb;">Sent by Orbit Chatbot &middot; orbitchatbot.com</p>
+</div>`,
     });
 
     const payload: SendPayload = {
@@ -173,7 +177,11 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       fromName: (sender.from_name as string) ?? j.from_name ?? undefined,
       fromEmail: sender.from_email as string,
       replyTo: (sender.reply_to as string) ?? j.reply_to ?? undefined,
-      headers: listUnsubHeaders(unsubUrl),
+      headers: {
+        ...listUnsubHeaders(unsubUrl),
+        "Precedence": "bulk",
+        "X-Auto-Response-Suppress": "OOF, AutoReply",
+      },
     };
 
     let ok = false, errMsg: string | undefined;

@@ -19,7 +19,7 @@ export type JourneyTemplate = {
   steps: TemplateStep[];
 };
 
-const p = (html: string) => `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.6;color:#111">${html}</div>`;
+const p = (html: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#333333;">${html}</td></tr></table>`;
 
 export const JOURNEY_TEMPLATES: JourneyTemplate[] = [
   {

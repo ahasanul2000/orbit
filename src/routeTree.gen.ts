@@ -32,6 +32,13 @@ import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
+import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
+import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
+import { Route as ApiAuthSignupRouteImport } from './routes/api/auth/signup'
+import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
+import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
+import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
 import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
 import { Route as ApiPublicWebhooksWhatsappRouteImport } from './routes/api/public/webhooks/whatsapp'
 import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
@@ -166,6 +173,41 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiDbQueryRoute = ApiDbQueryRouteImport.update({
+  id: '/api/db/query',
+  path: '/api/db/query',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthVerifyRoute = ApiAuthVerifyRouteImport.update({
+  id: '/api/auth/verify',
+  path: '/api/auth/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthUserRoute = ApiAuthUserRouteImport.update({
+  id: '/api/auth/user',
+  path: '/api/auth/user',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
+  id: '/api/auth/signup',
+  path: '/api/auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthResetPasswordRoute = ApiAuthResetPasswordRouteImport.update({
+  id: '/api/auth/reset-password',
+  path: '/api/auth/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
+  id: '/api/auth/login',
+  path: '/api/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthForgotPasswordRoute = ApiAuthForgotPasswordRouteImport.update({
+  id: '/api/auth/forgot-password',
+  path: '/api/auth/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAiChatRoute = ApiAiChatRouteImport.update({
   id: '/api/ai/chat',
   path: '/api/ai/chat',
@@ -299,6 +341,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
   '/api/ai/chat': typeof ApiAiChatRoute
+  '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/auth/user': typeof ApiAuthUserRoute
+  '/api/auth/verify': typeof ApiAuthVerifyRoute
+  '/api/db/query': typeof ApiDbQueryRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -342,6 +391,13 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
   '/api/ai/chat': typeof ApiAiChatRoute
+  '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/auth/user': typeof ApiAuthUserRoute
+  '/api/auth/verify': typeof ApiAuthVerifyRoute
+  '/api/db/query': typeof ApiDbQueryRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -387,6 +443,13 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
   '/api/ai/chat': typeof ApiAiChatRoute
+  '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/auth/user': typeof ApiAuthUserRoute
+  '/api/auth/verify': typeof ApiAuthVerifyRoute
+  '/api/db/query': typeof ApiDbQueryRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -432,6 +495,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/team'
     | '/api/ai/chat'
+    | '/api/auth/forgot-password'
+    | '/api/auth/login'
+    | '/api/auth/reset-password'
+    | '/api/auth/signup'
+    | '/api/auth/user'
+    | '/api/auth/verify'
+    | '/api/db/query'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -475,6 +545,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/team'
     | '/api/ai/chat'
+    | '/api/auth/forgot-password'
+    | '/api/auth/login'
+    | '/api/auth/reset-password'
+    | '/api/auth/signup'
+    | '/api/auth/user'
+    | '/api/auth/verify'
+    | '/api/db/query'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -519,6 +596,13 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/team'
     | '/api/ai/chat'
+    | '/api/auth/forgot-password'
+    | '/api/auth/login'
+    | '/api/auth/reset-password'
+    | '/api/auth/signup'
+    | '/api/auth/user'
+    | '/api/auth/verify'
+    | '/api/db/query'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -549,6 +633,13 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
+  ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
+  ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
+  ApiAuthSignupRoute: typeof ApiAuthSignupRoute
+  ApiAuthUserRoute: typeof ApiAuthUserRoute
+  ApiAuthVerifyRoute: typeof ApiAuthVerifyRoute
+  ApiDbQueryRoute: typeof ApiDbQueryRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
@@ -731,6 +822,55 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/db/query': {
+      id: '/api/db/query'
+      path: '/api/db/query'
+      fullPath: '/api/db/query'
+      preLoaderRoute: typeof ApiDbQueryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/verify': {
+      id: '/api/auth/verify'
+      path: '/api/auth/verify'
+      fullPath: '/api/auth/verify'
+      preLoaderRoute: typeof ApiAuthVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/user': {
+      id: '/api/auth/user'
+      path: '/api/auth/user'
+      fullPath: '/api/auth/user'
+      preLoaderRoute: typeof ApiAuthUserRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/signup': {
+      id: '/api/auth/signup'
+      path: '/api/auth/signup'
+      fullPath: '/api/auth/signup'
+      preLoaderRoute: typeof ApiAuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/reset-password': {
+      id: '/api/auth/reset-password'
+      path: '/api/auth/reset-password'
+      fullPath: '/api/auth/reset-password'
+      preLoaderRoute: typeof ApiAuthResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/login': {
+      id: '/api/auth/login'
+      path: '/api/auth/login'
+      fullPath: '/api/auth/login'
+      preLoaderRoute: typeof ApiAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/forgot-password': {
+      id: '/api/auth/forgot-password'
+      path: '/api/auth/forgot-password'
+      fullPath: '/api/auth/forgot-password'
+      preLoaderRoute: typeof ApiAuthForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/ai/chat': {
       id: '/api/ai/chat'
@@ -916,6 +1056,13 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   ApiAiChatRoute: ApiAiChatRoute,
+  ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
+  ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
+  ApiAuthSignupRoute: ApiAuthSignupRoute,
+  ApiAuthUserRoute: ApiAuthUserRoute,
+  ApiAuthVerifyRoute: ApiAuthVerifyRoute,
+  ApiDbQueryRoute: ApiDbQueryRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,

@@ -205,12 +205,22 @@ export const sendTestEmail = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const fromName = settings?.from_name ?? "Orbit Chatbot";
-    const fromEmail = settings?.from_email ?? process.env.DEFAULT_FROM_EMAIL ?? "orbit@tasnuvaoshin.com";
+    const fromEmail = settings?.from_email ?? process.env.DEFAULT_FROM_EMAIL ?? "noreply@orbitchatbot.com";
     const provider = settings?.provider ?? "smtp";
     const startedAt = Date.now();
 
-    const subject = `Test email from ${fromName}`;
-    const body = `This is a test email sent from your Marketing settings.\n\nProvider: ${provider}\nFrom: ${fromName} <${fromEmail}>\nSent at: ${new Date().toISOString()}`;
+    const subject = `Email Configuration Test — ${fromName}`;
+    const bodyText = `Hello,\n\nThis is a test email sent from your Orbit Chatbot email settings to confirm your configuration is working correctly.\n\nProvider: ${provider}\nFrom: ${fromName} <${fromEmail}>\nSent at: ${new Date().toISOString()}\n\nIf you received this email, your email settings are configured correctly.\n\nBest regards,\n${fromName}`;
+    const bodyHtml = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#333333;">
+  <p style="margin:0 0 16px 0;">Hello,</p>
+  <p style="margin:0 0 16px 0;">This is a test email sent from your <strong>Orbit Chatbot</strong> email settings to confirm your configuration is working correctly.</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0;font-size:14px;color:#555555;">
+    <tr><td style="padding:4px 12px 4px 0;font-weight:600;">Provider</td><td style="padding:4px 0;">${provider}</td></tr>
+    <tr><td style="padding:4px 12px 4px 0;font-weight:600;">From</td><td style="padding:4px 0;">${fromName} &lt;${fromEmail}&gt;</td></tr>
+    <tr><td style="padding:4px 12px 4px 0;font-weight:600;">Sent at</td><td style="padding:4px 0;">${new Date().toISOString()}</td></tr>
+  </table>
+  <p style="margin:16px 0 0 0;color:#666666;font-size:13px;">If you received this email, your email settings are configured correctly.</p>
+</div>`;
 
     // Try the built-in enqueue_email RPC (present when email infra is scaffolded).
     try {
@@ -223,8 +233,8 @@ export const sendTestEmail = createServerFn({ method: "POST" })
           from_name: fromName,
           from_email: fromEmail,
           subject,
-          body_text: body,
-          body_html: `<p>${body.replace(/\n/g, "<br/>")}</p>`,
+          body_text: bodyText,
+          body_html: bodyHtml,
         },
       });
 

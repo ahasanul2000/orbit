@@ -1,36 +1,154 @@
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "./types";
+/**
+ * Native Orbit Server Client.
+ * 100% independent from Supabase: connects directly to PostgreSQL 18.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createOrbitQueryClient } from '@/lib/orbit-db.server';
+import { getUserFromSessionToken, verifyJwt } from '@/lib/auth.server';
+import { sql } from '@/lib/db.server';
+import type { Database } from './types';
 
 try {
   process.loadEnvFile?.();
 } catch (error) {
-  const code = error instanceof Error && "code" in error ? error.code : null;
-  if (code !== "ENOENT") console.error("[orbit] could not load runtime .env", error);
+  const code = error instanceof Error && 'code' in error ? error.code : null;
+  if (code !== 'ENOENT') console.error('[orbit] could not load runtime .env', error);
 }
 
 export const orbitUrl =
   process.env.ORBIT_API_URL ||
   process.env.VITE_ORBIT_API_URL ||
-  (import.meta as any).env?.VITE_ORBIT_API_URL ||
-  "https://orbitchatbot.com";
+  'https://orbitchatbot.com';
 
 export const orbitAnonKey =
   process.env.ORBIT_ANON_KEY ||
   process.env.VITE_ORBIT_ANON_KEY ||
-  (import.meta as any).env?.VITE_ORBIT_ANON_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzg5MDA3ODE2LCJleHAiOjIxMDQzNjc4MTZ9.qhJsKeSZk0xp6-4kqLOjOO2zDECqfXq-swg8UZmlzno";
+  'orbit_anon_key_native_2026';
 
 export const orbitServiceKey =
   process.env.ORBIT_SERVICE_ROLE_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoic3VwYWJhc2UiLCJpYXQiOjE3ODkwMDc4MTYsImV4cCI6MjEwNDM2NzgxNn0.EVpb-Q1L-7T617DdqLFDFg1V1OfhbES24GYC-JHhKpM";
+  'orbit_service_key_native_2026';
 
-// orbitAdmin uses service role key — bypasses RLS for server-side queries
-export const orbitAdmin = createClient<Database>(orbitUrl, orbitServiceKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
+const APP_URL =
+  process.env.APP_URL ||
+  process.env.PUBLIC_APP_URL ||
+  orbitUrl;
 
-export const createOrbitServerClient = () =>
-  createClient<Database>(orbitUrl, orbitAnonKey);
+function createStorageClient() {
+  return {
+    from: (bucket: string) => ({
+      upload: async (
+        filePath: string,
+        fileData: Uint8Array | Buffer | ArrayBuffer | string,
+        _options?: { contentType?: string; upsert?: boolean }
+      ) => {
+        try {
+          const uploadsDir = path.resolve(process.cwd(), 'public', 'uploads', bucket);
+          const fullPath = path.join(uploadsDir, filePath);
+          await fs.mkdir(path.dirname(fullPath), { recursive: true });
+
+          const buffer =
+            Buffer.isBuffer(fileData)
+              ? fileData
+              : typeof fileData === 'string'
+              ? Buffer.from(fileData)
+              : Buffer.from(fileData as ArrayBuffer);
+
+          await fs.writeFile(fullPath, buffer);
+          return { data: { path: filePath }, error: null };
+        } catch (err: any) {
+          console.error('[orbit.storage] Upload error:', err);
+          return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+        }
+      },
+      getPublicUrl: (filePath: string) => {
+        const publicUrl = `${APP_URL}/uploads/${bucket}/${filePath}`;
+        return { data: { publicUrl } };
+      },
+      download: async (filePath: string) => {
+        try {
+          const fullPath = path.resolve(process.cwd(), 'public', 'uploads', bucket, filePath);
+          const data = await fs.readFile(fullPath);
+          return { data, error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      },
+      remove: async (paths: string[]) => {
+        try {
+          for (const p of paths) {
+            const fullPath = path.resolve(process.cwd(), 'public', 'uploads', bucket, p);
+            await fs.unlink(fullPath).catch(() => null);
+          }
+          return { data: paths, error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      },
+    }),
+  };
+}
+
+function createAuthServerApi() {
+  return {
+    getUser: async (token?: string) => {
+      if (!token) return { data: { user: null }, error: new Error('Token required') };
+      const user = await getUserFromSessionToken(token);
+      if (!user) return { data: { user: null }, error: new Error('Invalid token') };
+      return { data: { user }, error: null };
+    },
+    admin: {
+      getUserById: async (uid: string) => {
+        try {
+          const res = await sql<{ id: string; email: string; raw_user_meta_data: any }>(
+            `SELECT id, email, raw_user_meta_data FROM auth.users WHERE id = $1 LIMIT 1`,
+            [uid]
+          );
+          if (res.rows.length === 0) return { data: { user: null }, error: new Error('User not found') };
+          const row = res.rows[0];
+          return {
+            data: {
+              user: {
+                id: row.id,
+                email: row.email,
+                user_metadata: typeof row.raw_user_meta_data === 'string' ? JSON.parse(row.raw_user_meta_data) : (row.raw_user_meta_data || {}),
+              },
+            },
+            error: null,
+          };
+        } catch (err: any) {
+          return { data: { user: null }, error: err };
+        }
+      },
+      deleteUser: async (uid: string) => {
+        try {
+          await sql(`DELETE FROM auth.users WHERE id = $1`, [uid]);
+          return { data: { user: null }, error: null };
+        } catch (err: any) {
+          return { data: null, error: err };
+        }
+      },
+    },
+  };
+}
+
+export function createOrbitServer() {
+  const queryClient = createOrbitQueryClient();
+  const storageClient = createStorageClient();
+  const authApi = createAuthServerApi();
+
+  return {
+    ...queryClient,
+    storage: storageClient,
+    auth: authApi,
+  };
+}
+
+// orbitAdmin uses direct PostgreSQL connection pool
+export const orbitAdmin = createOrbitServer() as any;
+
+export const createOrbitServerClient = () => createOrbitServer() as any;
 
 // Aliases for backwards compatibility with any remaining code
 export const supabaseUrl = orbitUrl;

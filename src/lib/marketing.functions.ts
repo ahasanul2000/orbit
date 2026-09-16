@@ -357,8 +357,8 @@ export const sendTestCampaign = createServerFn({ method: "POST" })
     if (!campaign.subject || !campaign.body_html)
       throw new Error("Add a subject and body before sending a test");
 
-    const subject = `[TEST] ${campaign.subject}`;
-    const bannerHtml = `<div style="padding:12px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-family:sans-serif;font-size:13px;margin-bottom:16px;">Test send — this is a preview of campaign "${campaign.name}".</div>`;
+    const subject = `${campaign.subject} (Preview)`;
+    const previewNotice = `<div style="padding:12px 16px;background-color:#f0f4f8;border-left:3px solid #3b82f6;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;margin-bottom:20px;border-radius:0 4px 4px 0;">Preview of campaign: <strong>${campaign.name.replace(/</g, "&lt;")}</strong></div>`;
 
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -368,8 +368,8 @@ export const sendTestCampaign = createServerFn({ method: "POST" })
           to: data.to,
           recipient_email: data.to,
           subject,
-          html: `${bannerHtml}${campaign.body_html}`,
-          body_html: `${bannerHtml}${campaign.body_html}`,
+          html: `${previewNotice}${campaign.body_html}`,
+          body_html: `${previewNotice}${campaign.body_html}`,
           text: campaign.body_text ?? undefined,
           body_text: campaign.body_text ?? undefined,
           from_name: campaign.from_name ?? undefined,

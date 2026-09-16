@@ -1,18 +1,424 @@
-import { createClient } from '@supabase/supabase-js';
-import type { Database } from './types';
+/**
+ * Native Orbit Client (Supabase-free).
+ * Handles Auth and Database operations directly against Orbit's self-hosted API.
+ */
 
-export const orbitApiUrl =
-  (import.meta as any).env?.VITE_ORBIT_API_URL ||
-  (typeof window !== 'undefined' ? window.location.origin : '') ||
-  process.env.VITE_ORBIT_API_URL ||
-  process.env.ORBIT_API_URL ||
-  'https://orbitchatbot.com';
+type AuthChangeEvent =
+  | 'SIGNED_IN'
+  | 'SIGNED_OUT'
+  | 'TOKEN_REFRESHED'
+  | 'USER_UPDATED'
+  | 'PASSWORD_RECOVERY'
+  | 'INITIAL_SESSION';
 
-export const orbitAnonKey =
-  (import.meta as any).env?.VITE_ORBIT_ANON_KEY ||
-  process.env.VITE_ORBIT_ANON_KEY ||
-  process.env.ORBIT_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzg5MDA3ODE2LCJleHAiOjIxMDQzNjc4MTZ9.qhJsKeSZk0xp6-4kqLOjOO2zDECqfXq-swg8UZmlzno';
+type AuthListener = (event: AuthChangeEvent, session: any) => void;
 
-export const orbit = createClient<Database>(orbitApiUrl, orbitAnonKey);
+const listeners = new Set<AuthListener>();
+
+const TOKEN_KEY = 'orbit_token';
+const SESSION_KEY = 'orbit_session';
+
+const storage = {
+  getToken: (): string | null => {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(TOKEN_KEY);
+  },
+  getSession: (): any => {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+  setSession: (session: any) => {
+    if (typeof localStorage === 'undefined') return;
+    if (session && session.access_token) {
+      localStorage.setItem(TOKEN_KEY, session.access_token);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(SESSION_KEY);
+    }
+  },
+};
+
+class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error | null; count?: number | null }> {
+  private tableName: string;
+  private operation = 'select';
+  private selectedColumns = '*';
+  private filters: Array<{ column: string; operator: string; value: any }> = [];
+  private orderBy?: { column: string; ascending: boolean };
+  private limitCount?: number;
+  private offsetCount?: number;
+  private payload: any = null;
+  private onConflictColumn?: string;
+  private wantSingle = false;
+  private wantMaybeSingle = false;
+
+  constructor(table: string) {
+    this.tableName = table;
+  }
+
+  select(columns = '*'): this {
+    this.selectedColumns = columns;
+    return this;
+  }
+
+  eq(column: string, value: any): this {
+    this.filters.push({ column, operator: '=', value });
+    return this;
+  }
+
+  neq(column: string, value: any): this {
+    this.filters.push({ column, operator: '!=', value });
+    return this;
+  }
+
+  gt(column: string, value: any): this {
+    this.filters.push({ column, operator: '>', value });
+    return this;
+  }
+
+  gte(column: string, value: any): this {
+    this.filters.push({ column, operator: '>=', value });
+    return this;
+  }
+
+  lt(column: string, value: any): this {
+    this.filters.push({ column, operator: '<', value });
+    return this;
+  }
+
+  lte(column: string, value: any): this {
+    this.filters.push({ column, operator: '<=', value });
+    return this;
+  }
+
+  like(column: string, pattern: string): this {
+    this.filters.push({ column, operator: 'LIKE', value: pattern });
+    return this;
+  }
+
+  ilike(column: string, pattern: string): this {
+    this.filters.push({ column, operator: 'ILIKE', value: pattern });
+    return this;
+  }
+
+  is(column: string, value: any): this {
+    this.filters.push({ column, operator: 'IS', value });
+    return this;
+  }
+
+  in(column: string, values: any[]): this {
+    this.filters.push({ column, operator: 'IN', value: values });
+    return this;
+  }
+
+  order(column: string, options: { ascending?: boolean } = {}): this {
+    this.orderBy = { column, ascending: options.ascending !== false };
+    return this;
+  }
+
+  limit(count: number): this {
+    this.limitCount = count;
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.offsetCount = from;
+    this.limitCount = Math.max(0, to - from + 1);
+    return this;
+  }
+
+  single(): this {
+    this.wantSingle = true;
+    return this;
+  }
+
+  maybeSingle(): this {
+    this.wantMaybeSingle = true;
+    return this;
+  }
+
+  insert(values: any): this {
+    this.operation = 'insert';
+    this.payload = values;
+    return this;
+  }
+
+  update(values: any): this {
+    this.operation = 'update';
+    this.payload = values;
+    return this;
+  }
+
+  upsert(values: any, options: { onConflict?: string } = {}): this {
+    this.operation = 'upsert';
+    this.payload = values;
+    if (options.onConflict) this.onConflictColumn = options.onConflict;
+    return this;
+  }
+
+  delete(): this {
+    this.operation = 'delete';
+    return this;
+  }
+
+  async run(): Promise<{ data: T | null; error: Error | null; count?: number | null }> {
+    try {
+      const token = storage.getToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/db/query', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          table: this.tableName,
+          operation: this.operation,
+          columns: this.selectedColumns,
+          filters: this.filters,
+          orderBy: this.orderBy,
+          limit: this.limitCount,
+          offset: this.offsetCount,
+          payload: this.payload,
+          onConflict: this.onConflictColumn,
+          wantSingle: this.wantSingle,
+          wantMaybeSingle: this.wantMaybeSingle,
+        }),
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: null, error: new Error(json?.error || `HTTP ${res.status}`), count: null };
+      }
+
+      return { data: json.data as T, error: null, count: json.count };
+    } catch (err: any) {
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)), count: null };
+    }
+  }
+
+  then<TResult1 = { data: T | null; error: Error | null; count?: number | null }, TResult2 = never>(
+    onfulfilled?: ((value: { data: T | null; error: Error | null; count?: number | null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null
+  ): Promise<TResult1 | TResult2> {
+    return this.run().then(onfulfilled, onrejected);
+  }
+}
+
+export const nativeAuth = {
+  async signInWithPassword({ email, password }: { email: string; password: string }) {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: { user: null, session: null }, error: new Error(json?.error || 'Invalid credentials') };
+      }
+
+      storage.setSession(json.session);
+      listeners.forEach((cb) => {
+        try {
+          cb('SIGNED_IN', json.session);
+        } catch (e) {
+          console.error('[auth] listener error', e);
+        }
+      });
+
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: { user: null, session: null }, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
+  async signUp({
+    email,
+    password,
+    options,
+  }: {
+    email: string;
+    password: string;
+    options?: { data?: { full_name?: string; name?: string }; emailRedirectTo?: string };
+  }) {
+    try {
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          password,
+          fullName: options?.data?.full_name || options?.data?.name || '',
+          autoConfirm: false,
+        }),
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: { user: null, session: null }, error: new Error(json?.error || 'Sign up failed') };
+      }
+
+      if (json.session) {
+        storage.setSession(json.session);
+        listeners.forEach((cb) => cb('SIGNED_IN', json.session));
+      }
+
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: { user: null, session: null }, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
+  async signInWithOAuth({ provider, options }: { provider: string; options?: any }) {
+    // Redirect to OAuth endpoint
+    if (typeof window !== 'undefined') {
+      window.location.href = `/api/public/oauth/${provider}/start?redirect_to=${encodeURIComponent(options?.redirectTo || window.location.origin)}`;
+    }
+    return { data: null, error: null };
+  },
+
+  async getSession() {
+    const session = storage.getSession();
+    return { data: { session }, error: null };
+  },
+
+  async getUser() {
+    const session = storage.getSession();
+    if (session?.user) {
+      return { data: { user: session.user }, error: null };
+    }
+
+    const token = storage.getToken();
+    if (!token) return { data: { user: null }, error: null };
+
+    try {
+      const res = await fetch('/api/auth/user', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.user) {
+        storage.setSession(null);
+        return { data: { user: null }, error: null };
+      }
+      return { data: { user: json.user }, error: null };
+    } catch {
+      return { data: { user: null }, error: null };
+    }
+  },
+
+  async signOut() {
+    storage.setSession(null);
+    listeners.forEach((cb) => {
+      try {
+        cb('SIGNED_OUT', null);
+      } catch (e) {
+        console.error('[auth] listener error', e);
+      }
+    });
+    return { error: null };
+  },
+
+  onAuthStateChange(callback: AuthListener) {
+    listeners.add(callback);
+
+    // Initial check
+    if (typeof window !== 'undefined') {
+      const currentSession = storage.getSession();
+      setTimeout(() => {
+        try {
+          callback('INITIAL_SESSION', currentSession);
+        } catch (e) {
+          console.error('[auth] initial session listener error', e);
+        }
+      }, 0);
+    }
+
+    return {
+      data: {
+        subscription: {
+          unsubscribe: () => {
+            listeners.delete(callback);
+          },
+        },
+      },
+    };
+  },
+
+  async resetPasswordForEmail(email: string, _options?: { redirectTo?: string }) {
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: null, error: new Error(json?.error || 'Failed to send reset email') };
+      }
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
+  async updateUser({ password }: { password?: string }) {
+    try {
+      // Find token from URL search or hash
+      let token = '';
+      if (typeof window !== 'undefined') {
+        const searchParams = new URLSearchParams(window.location.search);
+        token = searchParams.get('token') || '';
+      }
+
+      if (!token) {
+        return { data: null, error: new Error('Missing password reset token') };
+      }
+
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, newPassword: password }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: null, error: new Error(json?.error || 'Failed to update password') };
+      }
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+};
+
+export const orbit = {
+  from: <T = any>(table: string) => new ClientQuery<T>(table),
+  auth: nativeAuth,
+  channel: (_name: string) => ({
+    on: function () {
+      return this;
+    },
+    subscribe: function () {
+      return this;
+    },
+  }),
+  removeChannel: () => {},
+  rpc: async (_name: string, _args: any = {}) => {
+    return { data: null, error: null };
+  },
+  storage: {
+    from: (_bucket: string) => ({
+      upload: async () => ({ data: null, error: new Error('Direct upload via server functions is recommended') }),
+      getPublicUrl: (path: string) => ({ data: { publicUrl: `/uploads/${path}` } }),
+    }),
+  },
+};
+
 export const supabase = orbit;

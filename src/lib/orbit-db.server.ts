@@ -1,0 +1,420 @@
+/**
+ * Native PostgreSQL Query Engine for Orbit Chatbot.
+ * Replaces @supabase/supabase-js with direct parameterized SQL queries over node-postgres.
+ */
+import { sql } from './db.server';
+
+export interface QueryResultWrapper<T = any> {
+  data: T | null;
+  error: Error | null;
+  count?: number | null;
+}
+
+interface Filter {
+  column: string;
+  operator: '=' | '!=' | '>' | '>=' | '<' | '<=' | 'LIKE' | 'ILIKE' | 'IS' | 'IS NOT' | 'IN';
+  value: any;
+}
+
+export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
+  private tableName: string;
+  private operation: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select';
+  private selectedColumns = '*';
+  private filters: Filter[] = [];
+  private orderColumn?: string;
+  private isAscending = true;
+  private limitNum?: number;
+  private offsetNum?: number;
+  private payload: any = null;
+  private onConflictColumn?: string;
+  private wantSingle = false;
+  private wantMaybeSingle = false;
+
+  constructor(table: string) {
+    this.tableName = table;
+  }
+
+  select(columns = '*'): this {
+    this.selectedColumns = columns;
+    return this;
+  }
+
+  eq(column: string, value: any): this {
+    this.filters.push({ column, operator: '=', value });
+    return this;
+  }
+
+  neq(column: string, value: any): this {
+    this.filters.push({ column, operator: '!=', value });
+    return this;
+  }
+
+  gt(column: string, value: any): this {
+    this.filters.push({ column, operator: '>', value });
+    return this;
+  }
+
+  gte(column: string, value: any): this {
+    this.filters.push({ column, operator: '>=', value });
+    return this;
+  }
+
+  lt(column: string, value: any): this {
+    this.filters.push({ column, operator: '<', value });
+    return this;
+  }
+
+  lte(column: string, value: any): this {
+    this.filters.push({ column, operator: '<=', value });
+    return this;
+  }
+
+  like(column: string, pattern: string): this {
+    this.filters.push({ column, operator: 'LIKE', value: pattern });
+    return this;
+  }
+
+  ilike(column: string, pattern: string): this {
+    this.filters.push({ column, operator: 'ILIKE', value: pattern });
+    return this;
+  }
+
+  is(column: string, value: any): this {
+    if (value === null) {
+      this.filters.push({ column, operator: 'IS', value: null });
+    } else {
+      this.filters.push({ column, operator: '=', value });
+    }
+    return this;
+  }
+
+  not(column: string, operator: string, value: any): this {
+    if (operator === 'is' && value === null) {
+      this.filters.push({ column, operator: 'IS NOT', value: null });
+    } else if (operator === 'eq') {
+      this.filters.push({ column, operator: '!=', value });
+    } else {
+      this.filters.push({ column, operator: '!=', value });
+    }
+    return this;
+  }
+
+  in(column: string, values: any[]): this {
+    this.filters.push({ column, operator: 'IN', value: values });
+    return this;
+  }
+
+  order(column: string, options: { ascending?: boolean } = {}): this {
+    this.orderColumn = column;
+    this.isAscending = options.ascending !== false;
+    return this;
+  }
+
+  limit(count: number): this {
+    this.limitNum = count;
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.offsetNum = from;
+    this.limitNum = Math.max(0, to - from + 1);
+    return this;
+  }
+
+  single(): this {
+    this.wantSingle = true;
+    return this;
+  }
+
+  maybeSingle(): this {
+    this.wantMaybeSingle = true;
+    return this;
+  }
+
+  insert(values: any): this {
+    this.operation = 'insert';
+    this.payload = values;
+    return this;
+  }
+
+  update(values: any): this {
+    this.operation = 'update';
+    this.payload = values;
+    return this;
+  }
+
+  upsert(values: any, options: { onConflict?: string } = {}): this {
+    this.operation = 'upsert';
+    this.payload = values;
+    if (options.onConflict) this.onConflictColumn = options.onConflict;
+    return this;
+  }
+
+  delete(): this {
+    this.operation = 'delete';
+    return this;
+  }
+
+  async execute(): Promise<QueryResultWrapper<T>> {
+    try {
+      const sanitizedTable = sanitizeIdentifier(this.tableName);
+
+      if (this.operation === 'select') {
+        return await this.executeSelect(sanitizedTable);
+      }
+      if (this.operation === 'insert') {
+        return await this.executeInsert(sanitizedTable);
+      }
+      if (this.operation === 'update') {
+        return await this.executeUpdate(sanitizedTable);
+      }
+      if (this.operation === 'upsert') {
+        return await this.executeUpsert(sanitizedTable);
+      }
+      if (this.operation === 'delete') {
+        return await this.executeDelete(sanitizedTable);
+      }
+
+      throw new Error(`Unsupported operation: ${this.operation}`);
+    } catch (err: any) {
+      console.error(`[orbit-db.server] Query execution failed on ${this.tableName}:`, err?.message || err);
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)), count: null };
+    }
+  }
+
+  private async executeSelect(table: string): Promise<QueryResultWrapper<T>> {
+    const params: any[] = [];
+    const whereParts: string[] = [];
+
+    this.buildWhere(whereParts, params);
+
+    // Normalize selected columns
+    let cols = this.selectedColumns.trim();
+    if (!cols || cols === '*') {
+      cols = '*';
+    } else {
+      // Clean up column list
+      cols = cols
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean)
+        .map((c) => (c.includes('(') || c.includes(':') || c.includes('*') ? c : sanitizeIdentifier(c)))
+        .join(', ');
+    }
+
+    let queryText = `SELECT ${cols} FROM ${table}`;
+    if (whereParts.length > 0) {
+      queryText += ` WHERE ${whereParts.join(' AND ')}`;
+    }
+
+    if (this.orderColumn) {
+      const orderCol = sanitizeIdentifier(this.orderColumn);
+      queryText += ` ORDER BY ${orderCol} ${this.isAscending ? 'ASC' : 'DESC'}`;
+    }
+
+    if (this.limitNum !== undefined) {
+      params.push(this.limitNum);
+      queryText += ` LIMIT $${params.length}`;
+    }
+
+    if (this.offsetNum !== undefined) {
+      params.push(this.offsetNum);
+      queryText += ` OFFSET $${params.length}`;
+    }
+
+    const res = await sql(queryText, params);
+
+    if (this.wantSingle) {
+      if (res.rows.length === 0) {
+        return { data: null, error: new Error('JSON object requested, multiple (or no) rows returned'), count: 0 };
+      }
+      return { data: res.rows[0] as unknown as T, error: null, count: 1 };
+    }
+
+    if (this.wantMaybeSingle) {
+      return { data: (res.rows[0] ?? null) as unknown as T, error: null, count: res.rows.length };
+    }
+
+    return { data: res.rows as unknown as T, error: null, count: res.rowCount };
+  }
+
+  private async executeInsert(table: string): Promise<QueryResultWrapper<T>> {
+    const rows = Array.isArray(this.payload) ? this.payload : [this.payload];
+    if (rows.length === 0) return { data: [] as unknown as T, error: null, count: 0 };
+
+    const keys = Object.keys(rows[0]);
+    const quotedCols = keys.map(sanitizeIdentifier).join(', ');
+
+    const params: any[] = [];
+    const valuesRows: string[] = [];
+
+    for (const row of rows) {
+      const valPlaceholders: string[] = [];
+      for (const k of keys) {
+        params.push(row[k] === undefined ? null : row[k]);
+        valPlaceholders.push(`$${params.length}`);
+      }
+      valuesRows.push(`(${valPlaceholders.join(', ')})`);
+    }
+
+    const queryText = `INSERT INTO ${table} (${quotedCols}) VALUES ${valuesRows.join(', ')} RETURNING *`;
+    const res = await sql(queryText, params);
+
+    const resultData = Array.isArray(this.payload) ? res.rows : (res.rows[0] ?? null);
+    return { data: resultData as unknown as T, error: null, count: res.rowCount };
+  }
+
+  private async executeUpdate(table: string): Promise<QueryResultWrapper<T>> {
+    const keys = Object.keys(this.payload || {});
+    if (keys.length === 0) {
+      return { data: null, error: new Error('Update requires at least one column'), count: 0 };
+    }
+
+    const params: any[] = [];
+    const setClauses: string[] = [];
+
+    for (const k of keys) {
+      params.push(this.payload[k] === undefined ? null : this.payload[k]);
+      setClauses.push(`${sanitizeIdentifier(k)} = $${params.length}`);
+    }
+
+    const whereParts: string[] = [];
+    this.buildWhere(whereParts, params);
+
+    let queryText = `UPDATE ${table} SET ${setClauses.join(', ')}`;
+    if (whereParts.length > 0) {
+      queryText += ` WHERE ${whereParts.join(' AND ')}`;
+    } else {
+      throw new Error('Update statement without where filter is prohibited');
+    }
+
+    queryText += ' RETURNING *';
+    const res = await sql(queryText, params);
+
+    const resultData = this.wantSingle || this.wantMaybeSingle ? (res.rows[0] ?? null) : res.rows;
+    return { data: resultData as unknown as T, error: null, count: res.rowCount };
+  }
+
+  private async executeUpsert(table: string): Promise<QueryResultWrapper<T>> {
+    const rows = Array.isArray(this.payload) ? this.payload : [this.payload];
+    if (rows.length === 0) return { data: [] as unknown as T, error: null, count: 0 };
+
+    const keys = Object.keys(rows[0]);
+    const quotedCols = keys.map(sanitizeIdentifier).join(', ');
+    const conflictCol = sanitizeIdentifier(this.onConflictColumn || 'id');
+
+    const updateCols = keys
+      .filter((k) => k !== (this.onConflictColumn || 'id'))
+      .map((k) => `${sanitizeIdentifier(k)} = EXCLUDED.${sanitizeIdentifier(k)}`)
+      .join(', ');
+
+    const params: any[] = [];
+    const valuesRows: string[] = [];
+
+    for (const row of rows) {
+      const valPlaceholders: string[] = [];
+      for (const k of keys) {
+        params.push(row[k] === undefined ? null : row[k]);
+        valPlaceholders.push(`$${params.length}`);
+      }
+      valuesRows.push(`(${valPlaceholders.join(', ')})`);
+    }
+
+    const doUpdate = updateCols.length > 0 ? `DO UPDATE SET ${updateCols}` : 'DO NOTHING';
+    const queryText = `INSERT INTO ${table} (${quotedCols}) VALUES ${valuesRows.join(', ')} ON CONFLICT (${conflictCol}) ${doUpdate} RETURNING *`;
+
+    const res = await sql(queryText, params);
+    const resultData = Array.isArray(this.payload) ? res.rows : (res.rows[0] ?? null);
+    return { data: resultData as unknown as T, error: null, count: res.rowCount };
+  }
+
+  private async executeDelete(table: string): Promise<QueryResultWrapper<T>> {
+    const params: any[] = [];
+    const whereParts: string[] = [];
+    this.buildWhere(whereParts, params);
+
+    let queryText = `DELETE FROM ${table}`;
+    if (whereParts.length > 0) {
+      queryText += ` WHERE ${whereParts.join(' AND ')}`;
+    } else {
+      throw new Error('Delete statement without where filter is prohibited');
+    }
+
+    queryText += ' RETURNING *';
+    const res = await sql(queryText, params);
+
+    const resultData = this.wantSingle || this.wantMaybeSingle ? (res.rows[0] ?? null) : res.rows;
+    return { data: resultData as unknown as T, error: null, count: res.rowCount };
+  }
+
+  private buildWhere(whereParts: string[], params: any[]): void {
+    for (const filter of this.filters) {
+      const col = sanitizeIdentifier(filter.column);
+      if (filter.operator === 'IS') {
+        whereParts.push(`${col} IS NULL`);
+      } else if (filter.operator === 'IS NOT') {
+        whereParts.push(`${col} IS NOT NULL`);
+      } else if (filter.operator === 'IN') {
+        const arr = Array.isArray(filter.value) ? filter.value : [filter.value];
+        if (arr.length === 0) {
+          whereParts.push('FALSE');
+        } else {
+          const inPlaceholders = arr.map((v) => {
+            params.push(v);
+            return `$${params.length}`;
+          });
+          whereParts.push(`${col} IN (${inPlaceholders.join(', ')})`);
+        }
+      } else {
+        params.push(filter.value);
+        whereParts.push(`${col} ${filter.operator} $${params.length}`);
+      }
+    }
+  }
+
+  then<TResult1 = QueryResultWrapper<T>, TResult2 = never>(
+    onfulfilled?: ((value: QueryResultWrapper<T>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null
+  ): Promise<TResult1 | TResult2> {
+    return this.execute().then(onfulfilled, onrejected);
+  }
+}
+
+function sanitizeIdentifier(name: string): string {
+  if (!/^[a-zA-Z0-9_.]+$/.test(name)) {
+    throw new Error(`Invalid SQL identifier: ${name}`);
+  }
+  // Support schema.table format (e.g. auth.users or public.profiles)
+  if (name.includes('.')) {
+    return name
+      .split('.')
+      .map((part) => `"${part}"`)
+      .join('.');
+  }
+  return `"${name}"`;
+}
+
+export function createOrbitQueryClient() {
+  return {
+    from: <T = any>(table: string) => new OrbitQuery<T>(table),
+    rpc: async (functionName: string, args: Record<string, any> = {}): Promise<QueryResultWrapper> => {
+      try {
+        const keys = Object.keys(args);
+        const params: any[] = [];
+        const placeholders: string[] = [];
+
+        for (const k of keys) {
+          params.push(args[k]);
+          placeholders.push(`$${params.length}`);
+        }
+
+        const queryText = `SELECT * FROM ${sanitizeIdentifier(functionName)}(${placeholders.join(', ')})`;
+        const res = await sql(queryText, params);
+        return { data: res.rows, error: null };
+      } catch (err: any) {
+        console.error(`[orbit-db.server] RPC call ${functionName} failed:`, err?.message || err);
+        return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+      }
+    },
+  };
+}

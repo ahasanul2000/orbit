@@ -144,9 +144,11 @@ export async function runCampaignSend(
   const addressBlock = [addressLine, cityLine, w.mailing_country].filter(Boolean).join(" · ");
   const escapedLegal = String(legalName).replace(/</g, "&lt;");
   const escapedAddress = addressBlock.replace(/</g, "&lt;");
-  const workspaceFooter = `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #e5e7eb;font-family:Arial,sans-serif;font-size:11px;color:#6b7280;line-height:1.5;text-align:center">
-  <div><strong>${escapedLegal}</strong>${escapedAddress ? ` · ${escapedAddress}` : ""}</div>
-  <div style="margin-top:6px">You received this email because you subscribed to updates from ${escapedLegal}. <a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a>.</div>
+  const workspaceFooter = `<div style="margin-top:32px;padding-top:20px;border-top:1px solid #e0e0e0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;text-align:center;color:#999999;">
+  <div style="margin-bottom:6px;"><strong>${escapedLegal}</strong>${escapedAddress ? ` &middot; ${escapedAddress}` : ""}</div>
+  <div>You received this email because you subscribed to updates from ${escapedLegal}.</div>
+  <div style="margin-top:8px;"><a href="{{unsubscribe_url}}" style="color:#999999;text-decoration:underline;">Unsubscribe</a> from these emails.</div>
+  <div style="margin-top:8px;font-size:11px;color:#bbbbbb;">Sent by Orbit Chatbot &middot; orbitchatbot.com</div>
 </div>`;
   // Always use per-workspace footer so the sender's legal address is present (CAN-SPAM).
   const footerHtml = workspaceFooter;
@@ -222,7 +224,11 @@ export async function runCampaignSend(
       fromName: fromName ?? undefined,
       fromEmail: fromEmail as string,
       replyTo: senderReplyTo ?? undefined,
-      headers: listUnsubHeaders(unsubUrl),
+      headers: {
+        ...listUnsubHeaders(unsubUrl),
+        "Precedence": "bulk",
+        "X-Auto-Response-Suppress": "OOF, AutoReply",
+      },
     };
 
     let attempts = (r.attempts as number) ?? 0;

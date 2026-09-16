@@ -4,7 +4,74 @@
  * Supports: resend, sendgrid, mailgun, postmark, brevo, mailtrap, ses.
  * SMTP is NOT supported in the Worker runtime — falls back to enqueue_email.
  */
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
+
+/* ---------- Anti-spam helpers ---------- */
+
+/** Wrap bare HTML content in a full HTML5 email document. */
+export function wrapInHtmlDocument(bodyHtml: string, subject?: string): string {
+  // If it already has a doctype or <html> tag, return as-is
+  if (/<!doctype\s+html/i.test(bodyHtml) || /<html[\s>]/i.test(bodyHtml)) return bodyHtml;
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  ${subject ? `<title>${subject.replace(/</g, "&lt;")}</title>` : ""}
+  <style type="text/css">
+    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
+    body { margin: 0; padding: 0; width: 100% !important; -webkit-font-smoothing: antialiased; }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f6f6f6;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f6f6f6;">
+    <tr>
+      <td align="center" style="padding:24px 16px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+          <tr>
+            <td style="padding:32px 24px;">
+              ${bodyHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+/** Strip HTML tags to produce a plain-text fallback. */
+export function stripHtmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<\/div>/gi, "\n")
+    .replace(/<\/tr>/gi, "\n")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "  • ")
+    .replace(/<a[^>]+href=["']([^"']+)["'][^>]*>([^<]*)<\/a>/gi, "$2 ($1)")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Generate a domain-based Message-ID for anti-spam compliance. */
+export function generateMessageId(domain = "orbitchatbot.com"): string {
+  const id = randomUUID().replace(/-/g, "");
+  const ts = Date.now().toString(36);
+  return `<${ts}.${id}@${domain}>`;
+}
 
 export type ProviderName =
   | "resend" | "sendgrid" | "mailgun" | "postmark"
@@ -126,6 +193,17 @@ export async function sendEmailViaActiveProvider(
   const from = payload.fromEmail;
   const fromName = payload.fromName ?? "";
   const fromLine = fromName ? `${fromName} <${from}>` : from;
+
+  // Anti-spam: wrap HTML, ensure text fallback, inject required headers
+  payload.html = wrapInHtmlDocument(payload.html, payload.subject);
+  if (!payload.text) payload.text = stripHtmlToText(payload.html);
+  const msgId = generateMessageId(from.split("@")[1] || "orbitchatbot.com");
+  payload.headers = {
+    "Message-ID": msgId,
+    "MIME-Version": "1.0",
+    "X-Mailer": "Orbit Chatbot (https://orbitchatbot.com)",
+    ...payload.headers,
+  };
 
   try {
     switch (provider) {
@@ -277,7 +355,11 @@ export function renderTrackedHtml(html: string, ctx: RenderContext): string {
   } else {
     const footer = (ctx.unsubFooterHtml ?? "").includes("{{unsubscribe_url}}")
       ? ctx.unsubFooterHtml!.replaceAll("{{unsubscribe_url}}", unsubUrl)
-      : `<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-family:sans-serif;font-size:12px;color:#6b7280;text-align:center;">You received this email because you subscribed. <a href="${unsubUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></div>`;
+      : `<div style="margin-top:32px;padding-top:20px;border-top:1px solid #e0e0e0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#999999;line-height:1.5;text-align:center;">
+<p style="margin:0 0 8px 0;">You received this email because you are subscribed to updates.</p>
+<p style="margin:0;"><a href="${unsubUrl}" style="color:#999999;text-decoration:underline;">Unsubscribe</a> from these emails.</p>
+<p style="margin:8px 0 0 0;font-size:11px;color:#bbbbbb;">Sent by Orbit Chatbot &middot; orbitchatbot.com</p>
+</div>`;
     out = out + footer;
   }
   return out + pixel;

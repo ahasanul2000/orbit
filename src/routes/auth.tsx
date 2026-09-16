@@ -1,5 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +43,19 @@ function AuthPage() {
   const { session, loading } = useOrbit();
   const platformRole = usePlatformRole(!!session);
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.get("verified") === "true") {
+        toast.success("Email verified successfully! You can now sign in.");
+      }
+      const err = searchParams.get("error");
+      if (err) {
+        toast.error(decodeURIComponent(err));
+      }
+    }
+  }, []);
 
   if (loading || (!!session && platformRole.isLoading)) {
     return (
@@ -129,7 +142,7 @@ function GoogleButton() {
           },
         });
         if (error) {
-          toast.error("Google sign-in failed: " + error.message);
+          toast.error("Google sign-in failed: " + (error as any)?.message);
           setBusy(false);
         }
       }}

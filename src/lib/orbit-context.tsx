@@ -7,10 +7,26 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Session, User } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
+
+export type User = {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, any>;
+  created_at?: string;
+  [key: string]: any;
+};
+
+export type Session = {
+  access_token: string;
+  token_type?: string;
+  expires_in?: number;
+  expires_at?: number;
+  user: User;
+  [key: string]: any;
+};
 
 export type Workspace = {
   id: string;
@@ -107,22 +123,22 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      if (data.session?.user) {
-        setLoading(true);
-        loadForUser(data.session.user.id).finally(() => {
-          if (mounted) setLoading(false);
-        });
-      } else {
-        setLoading(false);
-      }
-    });
 
+    // IMPORTANT: Set up onAuthStateChange BEFORE getSession() per Supabase docs.
+    // This ensures hash-based token exchange (email confirmation links) is captured.
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      // Handle INITIAL_SESSION — this fires when the SDK initializes,
+      // including when processing hash fragments from email confirmation links.
+      if (
+        event !== "INITIAL_SESSION" &&
+        event !== "SIGNED_IN" &&
+        event !== "SIGNED_OUT" &&
+        event !== "USER_UPDATED"
+      ) return;
+
+      if (!mounted) return;
       setSession(s);
+
       if (event === "SIGNED_OUT") {
         setProfile(null);
         setWorkspaces([]);
@@ -136,9 +152,15 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         loadForUser(s.user.id).finally(() => {
           if (mounted) setLoading(false);
         });
-        qc.invalidateQueries();
+        if (event !== "INITIAL_SESSION") qc.invalidateQueries();
+      } else {
+        // No session (e.g. first load with no stored session)
+        setLoading(false);
       }
     });
+
+    // getSession() triggers INITIAL_SESSION event above, which handles loading.
+    supabase.auth.getSession();
 
     return () => {
       mounted = false;

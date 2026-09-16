@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
 import { AGENT_TOOLS, getToolDefs } from "@/lib/agent-tools";
+import { orbitAdmin } from "@/integrations/orbit/client.server";
 
 type ChatMsg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -15,15 +14,8 @@ type ChatMsg = {
   name?: string;
 };
 
-import { orbitUrl, orbitAnonKey } from "@/integrations/orbit/client.server";
-
-function makeUserClient(token: string) {
-  const url = process.env.ORBIT_API_URL || process.env.SUPABASE_URL || orbitUrl;
-  const key = process.env.ORBIT_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || orbitAnonKey;
-  return createClient<Database>(url, key, {
-    global: { headers: { Authorization: `Bearer ${token}`, apikey: key } },
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
+function makeUserClient(_token?: string) {
+  return orbitAdmin;
 }
 
 async function trackUsage(

@@ -23,12 +23,16 @@ function ResetPassword() {
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    // 1. Check if the URL hash or query contains error information from GoTrue
     if (typeof window !== "undefined") {
-      const hash = window.location.hash.substring(1);
-      const search = window.location.search.substring(1);
-      const hashParams = new URLSearchParams(hash);
-      const searchParams = new URLSearchParams(search);
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.substring(1));
+      const token = searchParams.get("token") || hashParams.get("token");
+
+      if (token) {
+        setErrorNotice(null);
+        setChecking(false);
+        return;
+      }
 
       const errorDescription =
         hashParams.get("error_description") ||
@@ -41,7 +45,6 @@ function ResetPassword() {
       }
     }
 
-    // 2. Listen to auth state changes (e.g. PASSWORD_RECOVERY or SIGNED_IN)
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
@@ -54,7 +57,6 @@ function ResetPassword() {
       }
     });
 
-    // 3. Check existing session with a short timer to allow client hash parser to finish
     const timer = setTimeout(async () => {
       const {
         data: { session },
@@ -62,13 +64,13 @@ function ResetPassword() {
       if (session) {
         setErrorNotice(null);
       } else {
-        const hash = typeof window !== "undefined" ? window.location.hash : "";
-        if (!hash.includes("access_token") && !hash.includes("type=recovery")) {
-          setErrorNotice("No active password reset session found. Please request a new link.");
+        const search = typeof window !== "undefined" ? window.location.search : "";
+        if (!search.includes("token=")) {
+          setErrorNotice("No active password reset link found. Please request a new reset link.");
         }
       }
       setChecking(false);
-    }, 1000);
+    }, 500);
 
     return () => {
       clearTimeout(timer);
