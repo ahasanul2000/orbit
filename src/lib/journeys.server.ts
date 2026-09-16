@@ -49,7 +49,16 @@ async function pickSender(workspaceId: string, preferred?: string | null) {
     .select("from_email, from_name, reply_to, verification_status, is_default, provider")
     .eq("workspace_id", workspaceId);
   const verified = (data ?? []).filter((s) => (s.verification_status as string) === "verified");
-  if (!verified.length) return null;
+  if (!verified.length) {
+    return {
+      from_email: "noreply@orbitchatbot.com",
+      from_name: "Orbit Chatbot",
+      reply_to: "noreply@orbitchatbot.com",
+      verification_status: "verified",
+      is_default: true,
+      provider: null,
+    };
+  }
   const chosen = preferred
     ? verified.find((s) => (s.from_email as string).toLowerCase() === preferred.toLowerCase())
     : verified.find((s) => s.is_default) ?? verified[0];
@@ -188,20 +197,23 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
     if (provider) {
       const r = await sendEmailViaActiveProvider(payload, { providerOverride: provider });
       ok = r.ok; errMsg = r.error;
-    } else {
-      // Fallback: enqueue on transactional queue
-      const { error: qErr } = await orbitAdmin.rpc("enqueue_email" as never, {
-        queue_name: "transactional_emails",
-        payload: {
-          to: payload.to, recipient_email: payload.to, subject: payload.subject,
-          html: payload.html, body_html: payload.html, text: payload.text, body_text: payload.text,
-          from_name: payload.fromName, from_email: payload.fromEmail, reply_to: payload.replyTo,
-          headers: payload.headers, template_name: `journey-${j.id}`,
-          message_id: `journey-${enr.id}-${enr.current_step}`,
-          idempotency_key: `journey-${enr.id}-${enr.current_step}`,
-        },
-      } as never);
-      ok = !qErr; errMsg = qErr?.message;
+    }
+    if (!ok) {
+      // Fallback: send via VPS Postfix / SMTP transporter
+      try {
+        const { sendSystemMail } = await import("@/lib/email-service.server");
+        const r = await sendSystemMail({
+          to: payload.to,
+          subject: payload.subject,
+          html: payload.html,
+          text: payload.text,
+          from: payload.fromName ? `"${payload.fromName}" <${payload.fromEmail}>` : payload.fromEmail,
+        });
+        ok = r.success;
+        errMsg = r.error;
+      } catch (e: any) {
+        errMsg = e?.message || "Failed to send email";
+      }
     }
 
     if (ok) {

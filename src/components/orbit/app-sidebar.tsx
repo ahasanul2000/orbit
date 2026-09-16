@@ -44,15 +44,6 @@ export function AppSidebar() {
     .join("")
     .toUpperCase();
 
-  const wsName = workspace?.name || "Workspace";
-  const wsPlan = workspace?.plan ? `${workspace.plan.toUpperCase()} workspace` : "Workspace";
-  const wsInitials = (wsName || "W")
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
   return (
     <Sidebar
       collapsible="icon"
@@ -66,22 +57,6 @@ export function AppSidebar() {
             <OrbitLogo iconOnly className="mx-auto" />
           )}
         </div>
-
-        {!collapsed && (
-          <div
-            className="flex w-full items-center gap-2 rounded-lg border border-sidebar-border bg-white/5 px-2.5 py-2 text-left"
-          >
-            <Avatar className="h-6 w-6 rounded-md">
-              <AvatarFallback className="rounded-md bg-primary text-[10px] font-semibold text-primary-foreground">
-                {wsInitials}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-white">{wsName}</p>
-              <p className="truncate text-[11px] text-sidebar-foreground/60">{wsPlan}</p>
-            </div>
-          </div>
-        )}
 
         {!collapsed && (
           <button

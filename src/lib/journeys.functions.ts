@@ -42,9 +42,9 @@ const journeyInput = z.object({
   description: z.string().max(500).optional().nullable(),
   trigger_type: z.enum(["manual", "event", "signup", "tag_added", "segment"]).default("manual"),
   trigger_config: z.record(z.string(), z.any()).default({}),
-  from_name: z.string().max(120).optional().nullable(),
-  from_email: z.string().email().max(200).optional().nullable(),
-  reply_to: z.string().email().max(200).optional().nullable(),
+  from_name: z.string().max(120).optional().nullable().or(z.literal("")),
+  from_email: z.string().email().max(200).optional().nullable().or(z.literal("")),
+  reply_to: z.string().email().max(200).optional().nullable().or(z.literal("")),
   status: z.enum(["draft", "active", "paused", "archived"]).default("draft"),
   steps: z.array(stepSchema).max(50).default([]),
 });
@@ -55,18 +55,24 @@ export const upsertJourney = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
     const { steps, id, workspaceId, ...rest } = data;
+    const payload = {
+      ...rest,
+      from_name: rest.from_name?.trim() || null,
+      from_email: rest.from_email?.trim() || null,
+      reply_to: rest.reply_to?.trim() || null,
+    };
     let journeyId = id;
     if (journeyId) {
       const { error } = await context.orbit
         .from("email_journeys")
-        .update(rest)
+        .update(payload)
         .eq("id", journeyId)
         .eq("workspace_id", workspaceId);
       if (error) throw new Error(error.message);
     } else {
       const { data: created, error } = await context.orbit
         .from("email_journeys")
-        .insert({ ...rest, workspace_id: workspaceId, created_by: context.userId })
+        .insert({ ...payload, workspace_id: workspaceId, created_by: context.userId })
         .select("id")
         .single();
       if (error) throw new Error(error.message);

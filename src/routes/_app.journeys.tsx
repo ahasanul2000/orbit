@@ -343,14 +343,14 @@ function JourneyEditor({
     };
   });
 
-  useMemo(() => {
+  useEffect(() => {
     if (existing && journeyId) {
       const e = existing as any;
       setForm({
-        name: e.name, description: e.description,
-        trigger_type: e.trigger_type, status: e.status as Journey["status"],
-        from_name: e.from_name, from_email: e.from_email,
-        reply_to: e.reply_to, trigger_config: (typeof e.trigger_config === "object" && e.trigger_config) ? e.trigger_config : {},
+        name: e.name || "", description: e.description || "",
+        trigger_type: e.trigger_type || "manual", status: (e.status || "draft") as Journey["status"],
+        from_name: e.from_name || "", from_email: e.from_email || "",
+        reply_to: e.reply_to || "", trigger_config: (typeof e.trigger_config === "object" && e.trigger_config) ? e.trigger_config : {},
         steps: (e.steps?.length ? e.steps : [{ step_order: 0, step_type: "email", delay_minutes: 0, subject: "", body_html: "", body_text: "", condition: null }]) as Step[],
       });
     }

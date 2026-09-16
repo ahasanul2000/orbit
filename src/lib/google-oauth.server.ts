@@ -148,36 +148,6 @@ export async function handleGoogleCallback(
       [userId, cleanEmail, fullName, avatarUrl]
     );
 
-    // Check if user has ANY workspace. If none, auto-provision one!
-    const wsCheck = await sql(
-      `SELECT w.id FROM public.workspaces w
-       LEFT JOIN public.workspace_members wm ON wm.workspace_id = w.id
-       WHERE w.owner_id = $1 OR wm.user_id = $1
-       LIMIT 1`,
-      [userId]
-    );
-
-    if (wsCheck.rows.length === 0) {
-      const workspaceName = `${fullName}'s Workspace`;
-      const baseSlug = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
-      const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
-
-      const wsInsert = await sql<{ id: string }>(
-        `INSERT INTO public.workspaces (name, slug, owner_id, plan, status, created_at, updated_at)
-         VALUES ($1, $2, $3, 'trial', 'active', NOW(), NOW())
-         RETURNING id`,
-        [workspaceName, finalSlug, userId]
-      );
-
-      if (wsInsert.rows.length > 0) {
-        await sql(
-          `INSERT INTO public.workspace_members (workspace_id, user_id, role, created_at)
-           VALUES ($1, $2, 'owner', NOW())
-           ON CONFLICT DO NOTHING`,
-          [wsInsert.rows[0].id, userId]
-        );
-      }
-    }
   } else {
     // Create new user in auth.users
     userId = crypto.randomUUID();
@@ -226,27 +196,6 @@ export async function handleGoogleCallback(
            updated_at = NOW()`,
       [userId, cleanEmail, fullName, avatarUrl]
     );
-
-    // Automatically create a default workspace for new Google sign-up
-    const workspaceName = `${fullName}'s Workspace`;
-    const baseSlug = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
-    const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
-
-    const wsInsert = await sql<{ id: string }>(
-      `INSERT INTO public.workspaces (name, slug, owner_id, plan, status, created_at, updated_at)
-       VALUES ($1, $2, $3, 'trial', 'active', NOW(), NOW())
-       RETURNING id`,
-      [workspaceName, finalSlug, userId]
-    );
-
-    if (wsInsert.rows.length > 0) {
-      await sql(
-        `INSERT INTO public.workspace_members (workspace_id, user_id, role, created_at)
-         VALUES ($1, $2, 'owner', NOW())
-         ON CONFLICT DO NOTHING`,
-        [wsInsert.rows[0].id, userId]
-      );
-    }
   }
 
   // Generate JWT token

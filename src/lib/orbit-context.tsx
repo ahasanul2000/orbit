@@ -111,36 +111,6 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
               role: 'owner',
             }).catch(() => {});
           }
-        } else {
-          // If the user is authenticated but has no workspace record, auto-create a default one
-          try {
-            const userName = (p as any)?.full_name || 'My';
-            const defaultName = `${userName}'s Workspace`;
-            const baseSlug = defaultName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
-            const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
-            const { data: createdWs } = await orbit
-              .from('workspaces')
-              .insert({
-                name: defaultName,
-                slug: finalSlug,
-                owner_id: uid,
-                plan: 'free',
-                status: 'active',
-              })
-              .select('*')
-              .single();
-
-            if (createdWs) {
-              await orbit.from('workspace_members').insert({
-                workspace_id: (createdWs as any).id,
-                user_id: uid,
-                role: 'owner' as any,
-              });
-              ws = [createdWs as Workspace];
-            }
-          } catch (autoErr) {
-            console.error('Failed to auto-create default workspace:', autoErr);
-          }
         }
       }
 
