@@ -158,6 +158,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       console.error("Error loading user data:", err);
     } finally {
       setWorkspacesLoaded(true);
+      setLoading(false);
     }
   }, []);
 
@@ -190,7 +191,9 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       setSession(s);
       if (s?.user) {
-        loadForUser(s.user.id);
+        loadForUser(s.user.id).finally(() => {
+          if (mounted) setLoading(false);
+        });
         // Sync custom claims / app_metadata: is_super_admin
         (async () => {
           try {
@@ -212,15 +215,23 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         setRole(null);
         setProfile(null);
         setWorkspacesLoaded(true);
+        setLoading(false);
       }
     });
 
-    orbit.auth.getSession().then(({ data }: any) => {
+    orbit.auth.getSession().then(async ({ data }: any) => {
       if (!mounted) return;
       const s = data?.session ?? null;
       setSession(s);
       if (s?.user) {
-        loadForUser(s.user.id);
+        try {
+          await loadForUser(s.user.id);
+        } finally {
+          if (mounted) {
+            setWorkspacesLoaded(true);
+            setLoading(false);
+          }
+        }
       } else {
         setLoading(false);
         setWorkspacesLoaded(true);
