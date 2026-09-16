@@ -25,8 +25,23 @@ export const Route = createFileRoute('/auth/v1/callback')({
             return new Response('Missing authorization code', { status: 400 });
           }
 
-          const redirectUri = `${url.origin}/auth/v1/callback`;
+          const stateParam = url.searchParams.get('state');
+          let redirectUri = 'https://orbitchatbot.com/auth/v1/callback';
+          let targetRedirect = '/dashboard';
+
+          if (stateParam) {
+            try {
+              const stateJson = Buffer.from(stateParam, 'base64url').toString('utf8');
+              const parsed = JSON.parse(stateJson);
+              if (parsed.redirectUri) redirectUri = parsed.redirectUri;
+              if (parsed.redirectTo) targetRedirect = parsed.redirectTo;
+            } catch (e) {
+              console.warn('[auth/v1/callback] could not parse state:', e);
+            }
+          }
+
           const { session, redirectTo } = await handleGoogleCallback(code, redirectUri);
+          const finalDestination = redirectTo || targetRedirect || '/dashboard';
 
           // Return auto-login HTML page that sets localStorage and redirects
           const html = `<!doctype html>
@@ -56,7 +71,7 @@ export const Route = createFileRoute('/auth/v1/callback')({
     } catch (e) {
       console.error('Failed to store session in localStorage', e);
     }
-    window.location.replace('${redirectTo || '/dashboard'}');
+    window.location.replace('${finalDestination}');
   </script>
 </body>
 </html>`;
