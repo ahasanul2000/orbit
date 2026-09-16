@@ -87,6 +87,7 @@ type ConvState = {
   pinned: boolean;
   contact: InboxConversationDTO["contact"];
   integrationId: string | null;
+  pageId: string | null;
 };
 
 type MsgAttachment = { type: string; url: string; name?: string; mime?: string };
@@ -132,6 +133,7 @@ function toConvState(c: InboxConversationDTO): ConvState {
     pinned: false,
     contact: c.contact,
     integrationId: c.integrationId ?? null,
+    pageId: c.pageId ?? null,
   };
 }
 
@@ -387,11 +389,34 @@ function InboxPage() {
 
   // ---- derived list ------------------------------------------------------
   const filtered = useMemo(() => {
+    const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
+    const selectedPageId = selectedAccount?.external_account_id
+      ? String(selectedAccount.external_account_id)
+      : null;
+
+    const channelAccounts = channelFilter !== "all" ? getAccountsForChannel(channelFilter) : [];
+    const connectedIntegrationIds = new Set(channelAccounts.map((a: any) => a.id));
+    const connectedPageIds = new Set(
+      channelAccounts
+        .map((a: any) => (a.external_account_id ? String(a.external_account_id) : null))
+        .filter(Boolean),
+    );
+
     return conversations
       .filter((c) => {
         if (statusFilter !== "all" && c.status !== statusFilter) return false;
         if (channelFilter !== "all" && c.channel !== channelFilter) return false;
-        if (selectedIntegrationId && c.integrationId !== selectedIntegrationId) return false;
+
+        if (selectedIntegrationId) {
+          const matchIntegration = c.integrationId === selectedIntegrationId;
+          const matchPage = Boolean(selectedPageId && c.pageId && String(c.pageId) === selectedPageId);
+          if (!matchIntegration && !matchPage) return false;
+        } else if (channelFilter !== "all" && channelAccounts.length > 0) {
+          const matchIntegration = Boolean(c.integrationId && connectedIntegrationIds.has(c.integrationId));
+          const matchPage = Boolean(c.pageId && connectedPageIds.has(String(c.pageId)));
+          if (!matchIntegration && !matchPage) return false;
+        }
+
         if (unreadOnly && c.unread === 0) return false;
         if (query) {
           const q = query.toLowerCase();
@@ -405,7 +430,7 @@ function InboxPage() {
         return true;
       })
       .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
-  }, [conversations, statusFilter, channelFilter, selectedIntegrationId, unreadOnly, query]);
+  }, [conversations, statusFilter, channelFilter, selectedIntegrationId, integrationMap, connectedIntegrations, unreadOnly, query]);
 
   const totalUnread = conversations.reduce((a, c) => a + c.unread, 0);
 
@@ -800,7 +825,13 @@ function InboxPage() {
             </div>
           ) : (
             filtered.map((c) => {
-              const matchedInteg = c.integrationId ? integrationMap.get(c.integrationId) : null;
+              const matchedInteg =
+                (c.integrationId ? integrationMap.get(c.integrationId) : null) ||
+                (c.pageId
+                  ? connectedIntegrations.find(
+                      (i: any) => String(i.external_account_id) === String(c.pageId),
+                    )
+                  : null);
               const pageDisplayName = matchedInteg?.metadata?.display_name;
 
               return (

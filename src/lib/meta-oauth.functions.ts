@@ -213,6 +213,32 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
       .single();
 
     if (error) throw new Error(error.message);
+
+    if (row?.id) {
+      try {
+        const { data: matchedContacts } = await context.orbit
+          .from("contacts")
+          .select("id, custom_fields")
+          .eq("workspace_id", data.workspace_id);
+        const contactIds = (matchedContacts ?? [])
+          .filter((c: any) => {
+            const f = (c.custom_fields as any) ?? {};
+            return f.page_id === externalId || f.meta_account_id === externalId;
+          })
+          .map((c: any) => c.id);
+        if (contactIds.length > 0) {
+          await context.orbit
+            .from("conversations")
+            .update({ integration_id: row.id })
+            .eq("workspace_id", data.workspace_id)
+            .eq("channel", data.provider)
+            .in("contact_id", contactIds);
+        }
+      } catch (err) {
+        console.error("[connectSelectedMetaPage] failed to re-link existing conversations", err);
+      }
+    }
+
     return { ok: true, name: displayName };
   });
 

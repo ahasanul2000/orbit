@@ -323,17 +323,23 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
   const messageAt = Number.isFinite(ev.timestampMs) ? new Date(ev.timestampMs).toISOString() : new Date().toISOString();
   const { data: existingConversations } = await orbitAdmin
     .from("conversations")
-    .select("id, unread_count")
+    .select("id, integration_id, unread_count")
     .eq("workspace_id", integration.workspace_id)
     .eq("channel", ev.provider)
-    .eq("integration_id", integration.id)
     .eq("external_thread_id", ev.externalThreadId)
     .order("created_at", { ascending: true })
     .limit(1);
 
   let conversationId = existingConversations?.[0]?.id ?? null;
 
-  if (!conversationId) {
+  if (conversationId) {
+    if (existingConversations[0].integration_id !== integration.id) {
+      await orbitAdmin
+        .from("conversations")
+        .update({ integration_id: integration.id })
+        .eq("id", conversationId);
+    }
+  } else {
     const { data: created, error } = await orbitAdmin
       .from("conversations")
       .insert({
@@ -355,7 +361,6 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
           .select("id")
           .eq("workspace_id", integration.workspace_id)
           .eq("channel", ev.provider)
-          .eq("integration_id", integration.id)
           .eq("external_thread_id", ev.externalThreadId)
           .maybeSingle();
         conversationId = racedConversation?.id ?? null;

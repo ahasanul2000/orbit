@@ -12,6 +12,7 @@ export type InboxConversationDTO = {
   tags: string[];
   assignee: string;
   integrationId: string | null;
+  pageId: string | null;
   externalThreadId: string | null;
   selectedAgent: { id: string | null; name: string } | null;
   selectedChatAgent: { key: string; name: string } | null;
@@ -74,7 +75,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     const { data: convs, error: cErr } = await context.orbit
       .from("conversations")
       .select(
-        "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name, contact:contacts(id, full_name, email, phone, tags, lead_score)",
+        "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name, contact:contacts(id, full_name, email, phone, tags, lead_score, custom_fields)",
       )
       .eq("workspace_id", data.workspaceId)
       .order("last_message_at", { ascending: false })
@@ -173,6 +174,8 @@ export const listInboxThreads = createServerFn({ method: "POST" })
       const msgs2 = messagesByConv[c.id] ?? [];
       for (const m of msgs2) if (m.direction === "inbound" && !m.sender) m.sender = name;
       const effectiveAt = new Date(dateMs(c.last_message_at) || dateMs(c.created_at)).toISOString();
+      const contactFields = (contact.custom_fields as any) ?? {};
+      const pageId: string | null = contactFields.page_id ?? contactFields.meta_account_id ?? null;
       return {
         id: c.id,
         channel: chan,
@@ -183,6 +186,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         tags: Array.isArray(c.tags) ? c.tags : [],
         assignee: c.assignee_id ? (assigneeMap.get(c.assignee_id) ?? "Teammate") : "Unassigned",
         integrationId: c.integration_id,
+        pageId,
         externalThreadId: c.external_thread_id,
         selectedAgent: c.selected_agent_name
           ? { id: c.selected_agent_id ?? null, name: c.selected_agent_name }
