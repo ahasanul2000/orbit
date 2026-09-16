@@ -326,10 +326,18 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
 
     const keys = Object.keys(rows[0]);
     const quotedCols = keys.map(sanitizeIdentifier).join(', ');
-    const conflictCol = sanitizeIdentifier(this.onConflictColumn || 'id');
+
+    // Support single or composite conflict columns (e.g. "workspace_id,provider,external_account_id")
+    const rawConflict = (this.onConflictColumn || 'id').trim();
+    const conflictColsArray = rawConflict
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const conflictCol = conflictColsArray.map(sanitizeIdentifier).join(', ');
+    const conflictSet = new Set(conflictColsArray);
 
     const updateCols = keys
-      .filter((k) => k !== (this.onConflictColumn || 'id'))
+      .filter((k) => !conflictSet.has(k))
       .map((k) => `${sanitizeIdentifier(k)} = EXCLUDED.${sanitizeIdentifier(k)}`)
       .join(', ');
 
@@ -349,7 +357,17 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     const queryText = `INSERT INTO ${table} (${quotedCols}) VALUES ${valuesRows.join(', ')} ON CONFLICT (${conflictCol}) ${doUpdate} RETURNING *`;
 
     const res = await sql(queryText, params);
-    const resultData = Array.isArray(this.payload) ? res.rows : (res.rows[0] ?? null);
+    let resultData: any;
+    if (this.wantSingle) {
+      if (res.rows.length === 0) {
+        return { data: null, error: new Error('JSON object requested, multiple (or no) rows returned'), count: 0 };
+      }
+      resultData = res.rows[0];
+    } else if (this.wantMaybeSingle) {
+      resultData = res.rows[0] ?? null;
+    } else {
+      resultData = Array.isArray(this.payload) ? res.rows : (res.rows[0] ?? null);
+    }
     return { data: resultData as unknown as T, error: null, count: res.rowCount };
   }
 
