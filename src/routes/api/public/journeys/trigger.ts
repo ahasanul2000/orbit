@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/public/journeys/trigger")({
       POST: async ({ request }) => {
         const raw = await request.text();
         const signature = request.headers.get("x-signature") ?? "";
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
         const { data: secretRow } = await supabaseAdmin
           .from("platform_settings").select("value").eq("key", "journey_trigger_secret").maybeSingle();

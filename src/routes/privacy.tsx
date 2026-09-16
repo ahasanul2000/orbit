@@ -213,8 +213,9 @@ function PrivacyPolicyComponent() {
             </p>
             <ul className="list-disc pl-5 space-y-1">
               <li>
-                <strong>Supabase</strong> — managed database and authentication hosting, where
-                account data, contacts and conversations are stored.
+                <strong>Self-Hosted Infrastructure (PostgreSQL 18)</strong> — secure, isolated database
+                and authentication services running on our dedicated servers where account data,
+                contacts and conversations are stored.
               </li>
               <li>
                 <strong>Google</strong> — AI processing, only when a business selects a Gemini model

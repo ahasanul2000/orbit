@@ -26,7 +26,7 @@ import {
 const MAX_ATTEMPTS = 3;
 
 async function getGlobalDefaults() {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("key, value")
@@ -47,13 +47,13 @@ async function getGlobalDefaults() {
 }
 
 async function markRecipient(recipientId: string, patch: Record<string, unknown>) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   await supabaseAdmin.from("campaign_recipients").update(patch as never).eq("id", recipientId);
 }
 
 async function fallbackEnqueue(payload: SendPayload, tag: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
     const { error } = await supabaseAdmin.rpc("enqueue_email" as never, {
       queue_name: "transactional_emails",
       payload: {
@@ -86,7 +86,7 @@ export async function runCampaignSend(
   campaignId: string,
   workspaceId: string,
 ): Promise<{ sent: number; failed: number; suppressed: number; provider: string }> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
   const { data: campaign, error: e1 } = await supabaseAdmin
     .from("campaigns")

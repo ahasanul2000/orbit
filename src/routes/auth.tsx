@@ -2,7 +2,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useRef, useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 import { OrbitLogo } from "@/components/orbit/logo";
 import { Button } from "@/components/ui/button";

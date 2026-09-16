@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 type SupabaseClient<T = any> = any;
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import type { Database } from "@/integrations/orbit/types";
 
 export type PlatformRole = "super_admin";
 
@@ -181,7 +181,7 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
       throw new Error("Only super admins can create admin users");
     });
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
@@ -308,7 +308,7 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context, "super_admin");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     // 1. Update status directly on workspaces table
     const wsStatus = data.status === "active" ? "active" : "inactive";
@@ -752,7 +752,7 @@ export const getEmailAdminOverview = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     const [sendersRes, suppRes, recentSuppRes, recentSendersRes, campaignsRes] = await Promise.all([
       supabaseAdmin.from("workspace_email_senders").select("id, verification_status", { count: "exact", head: false }),
@@ -822,7 +822,7 @@ export const getSocialAdminOverview = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     const [allRes, recentRes] = await Promise.all([
       supabaseAdmin.from("integrations").select("id, provider, status"),
@@ -872,7 +872,7 @@ const providerTestInput = z.object({
 });
 
 async function loadProviderSettings(provider: string): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const prefix = `email_${provider}_`;
   const { data, error } = await supabaseAdmin
     .from("platform_settings")
@@ -889,7 +889,7 @@ async function loadProviderSettings(provider: string): Promise<Record<string, st
 }
 
 async function loadGlobalDefaults(): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("key, value")
@@ -1220,7 +1220,7 @@ export const listAdminWebChatWidgets = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     const { data: rows, error } = await supabaseAdmin
       .from("integrations")

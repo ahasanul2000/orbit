@@ -557,7 +557,7 @@ async function sendSyncedHandoff(
 }
 
 export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<MetaInboxSyncResult> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data: rows, error } = await supabaseAdmin
     .from("integrations")
     .select("id, workspace_id, provider, external_account_id, credentials, metadata, connected_at")

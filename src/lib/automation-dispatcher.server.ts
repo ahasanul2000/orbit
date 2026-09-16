@@ -5,7 +5,7 @@
  * message_received, deal_stage_changed, form_submitted, trial_started, webhook, custom).
  * Filters, dedup keys, and per-hour rate limits are enforced before execution.
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { supabaseAdmin } from "@/integrations/orbit/client.server";
 import { executeGraph, type RuntimeContext, type RuntimeGraph, type RetryPolicy } from "@/lib/automation-runtime.server";
 
 export type DispatchInput = {

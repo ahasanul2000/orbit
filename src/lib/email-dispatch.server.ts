@@ -97,7 +97,7 @@ export interface SendResult {
 }
 
 async function loadPrefix(prefix: string): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("key, value")
@@ -111,7 +111,7 @@ async function loadPrefix(prefix: string): Promise<Record<string, string>> {
 }
 
 export async function loadActiveProvider(): Promise<ProviderName | null> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("value")

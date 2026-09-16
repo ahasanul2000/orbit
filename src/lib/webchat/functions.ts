@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 type SupabaseClient = any;
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import type { Database } from "@/integrations/orbit/types";
 import {
   DEFAULT_WEBCHAT_CONFIG,
   normalizeWebsiteUrl,

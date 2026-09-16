@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
 
 const initInput = z.object({
   workspaceId: z.string().uuid(),
@@ -52,7 +52,7 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     const currency = (plan as { currency?: string }).currency ?? "BDT";
 
     // Insert session row FIRST via service role
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
     const { error: insErr } = await supabaseAdmin.from("payment_sessions").insert({
       workspace_id: data.workspaceId,
       user_id: context.userId,

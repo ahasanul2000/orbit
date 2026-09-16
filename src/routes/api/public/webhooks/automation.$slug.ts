@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/public/webhooks/automation/$slug")({
       POST: async ({ params, request }) => {
         const started = Date.now();
         const rawBody = await request.text();
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
         const { data: hook, error } = await supabaseAdmin
           .from("automation_webhooks")

@@ -43,7 +43,7 @@ type JourneyRow = {
 };
 
 async function pickSender(workspaceId: string, preferred?: string | null) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("workspace_email_senders")
     .select("from_email, from_name, reply_to, verification_status, is_default, provider")
@@ -68,7 +68,7 @@ function personalize(text: string | null, meta: Record<string, unknown> | null, 
 }
 
 export async function processDueEnrollments(limit = 25): Promise<{ processed: number; sent: number; failed: number }> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
   const { data: dueList, error } = await supabaseAdmin
     .from("journey_enrollments")

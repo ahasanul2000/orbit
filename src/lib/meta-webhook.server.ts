@@ -124,7 +124,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
   const raw = await request.text();
   const signatureHeader = request.headers.get("x-hub-signature-256");
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
   const payload = JSON.parse(raw || "{}");
   const events = extractInbound(provider, payload);
@@ -430,7 +430,7 @@ async function sendAndLog(
   conversationId: string,
   text: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1];
   const send = await sendProviderMessage(ev.provider, creds, ev.externalThreadId, text);
   await supabaseAdmin.from("messages").insert({
@@ -451,7 +451,7 @@ async function handoff(
   conversationId: string,
   reason: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { resolveAssignment } = await import("@/lib/assignment-rules.server");
 
   // Look up contact for this conversation so tag/business-unit rules can match

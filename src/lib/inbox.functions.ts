@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
 
 export type InboxConversationDTO = {
   id: string;
@@ -246,7 +246,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
     if (cErr) throw new Error(cErr.message);
     if (!conv) throw new Error("Conversation not found");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
     let externalId: string | null = null;
     let deliveryStatus: "sent" | "failed" = "sent";

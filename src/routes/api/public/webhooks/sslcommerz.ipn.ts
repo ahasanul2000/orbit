@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
           return new Response("Missing fields", { status: 400 });
         }
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
         const { data: session } = await supabaseAdmin
           .from("payment_sessions")

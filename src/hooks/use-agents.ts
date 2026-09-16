@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/orbit/client";
 
 import { createAgent, deleteAgent, listAgents, updateAgent } from "@/lib/agents.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";

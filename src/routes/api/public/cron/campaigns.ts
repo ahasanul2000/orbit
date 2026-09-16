@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/public/cron/campaigns")({
   server: {
     handlers: {
       POST: async () => {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
         const { data: due, error } = await supabaseAdmin
           .from("campaigns")
           .select("id, workspace_id")

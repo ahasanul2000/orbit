@@ -15,7 +15,7 @@ const dispatchTrigger = vi.fn(async () => {});
 
 vi.mock("@/lib/automation-dispatcher.server", () => ({ dispatchTrigger }));
 
-vi.mock("@/integrations/supabase/client.server", () => {
+vi.mock("@/integrations/orbit/client.server", () => {
   const integRow = {
     id: INTEGRATION_ID,
     workspace_id: WORKSPACE_ID,

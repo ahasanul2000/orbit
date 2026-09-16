@@ -20,7 +20,7 @@ export async function loadMetaAppConfig(): Promise<{
   config_id: string | null;
   configured: boolean;
 }> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("key, value")
@@ -43,7 +43,7 @@ export async function getMetaWebhookVerifyToken(): Promise<string> {
   if (process.env.META_WEBHOOK_VERIFY_TOKEN && process.env.META_WEBHOOK_VERIFY_TOKEN.trim()) {
     return process.env.META_WEBHOOK_VERIFY_TOKEN.trim();
   }
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings")
     .select("value")

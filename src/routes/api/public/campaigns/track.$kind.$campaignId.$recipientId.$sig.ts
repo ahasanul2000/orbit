@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/public/campaigns/track/$kind/$campaig
         if (!verify(campaignId, recipientId, sig)) {
           return new Response("Invalid signature", { status: 401 });
         }
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
         if (kind === "o") {
           const now = new Date().toISOString();

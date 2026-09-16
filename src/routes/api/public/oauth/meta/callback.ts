@@ -64,7 +64,7 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
         const fbUserId = meRes.ok && meRes.body?.id ? String(meRes.body.id) : "fb_user";
         const fbUserName = meRes.ok && meRes.body?.name ? String(meRes.body.name) : "Facebook User";
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
 
         // Save or update the Facebook user account link
         await supabaseAdmin.from("integrations").upsert(

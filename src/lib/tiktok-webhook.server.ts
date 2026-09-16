@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { supabaseAdmin } from "@/integrations/orbit/client.server";
 import { verifyTikTokSignature, sendTikTokMessage } from "@/lib/tiktok.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
 
@@ -365,7 +365,7 @@ async function sendTikTokAndLog(
   conversationId: string,
   text: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as any;
   const send = await sendTikTokMessage(creds, ev.externalThreadId, text);
   await supabaseAdmin.from("messages").insert({
@@ -386,7 +386,7 @@ async function tiktokHandoff(
   conversationId: string,
   reason: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { resolveAssignment } = await import("@/lib/assignment-rules.server");
 
   const { data: convRow } = await supabaseAdmin

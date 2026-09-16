@@ -19,7 +19,7 @@ type ParsedEvent = {
 
 async function suppressMany(workspaceId: string, events: ParsedEvent[]) {
   if (!events.length) return 0;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const rows = events.map((e) => ({
     workspace_id: workspaceId,
     email: e.email.toLowerCase(),
@@ -96,7 +96,7 @@ function parseSes(body: unknown): ParsedEvent[] {
 }
 
 async function verifyProviderSignature(provider: string, request: Request, raw: string): Promise<boolean> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await supabaseAdmin
     .from("platform_settings").select("value").eq("key", `email_${provider}_webhook_secret`).maybeSingle();
   const secret = (data?.value as { value?: string } | null)?.value;

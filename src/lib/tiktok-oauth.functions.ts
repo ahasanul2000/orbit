@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
 
 /** Called from TikTokIntegrationCard. Returns TikTok authorize URL for 1-click OAuth redirect. */
 export const startTikTokOAuth = createServerFn({ method: "POST" })

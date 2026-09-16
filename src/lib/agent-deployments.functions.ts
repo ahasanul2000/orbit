@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 type SupabaseClient = any;
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database, Json } from "@/integrations/supabase/types";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import type { Database, Json } from "@/integrations/orbit/types";
 
 type DeploymentInsert = Database["public"]["Tables"]["agent_deployments"]["Insert"];
 

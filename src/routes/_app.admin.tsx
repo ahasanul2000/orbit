@@ -3221,7 +3221,7 @@ function GoogleAuthCard() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="text-[11px] text-muted-foreground">
-              Save korar por Backend → Users → Authentication Settings → Google e "Use custom credentials" toggle on kore ei value gulo paste kora hobe. (Provider config Supabase Auth e apply kora dorkar.)
+              Google OAuth credentials save korar por Platform Settings-e apply hoye jabe.
             </div>
             <div className="flex gap-2">
               <Button

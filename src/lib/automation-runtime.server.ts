@@ -8,7 +8,7 @@
  *
  * Supports per-action retries with exponential backoff and a broad action library.
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { supabaseAdmin } from "@/integrations/orbit/client.server";
 import { sendEmailViaActiveProvider } from "@/lib/email-dispatch.server";
 
 export type RuntimeNode = {

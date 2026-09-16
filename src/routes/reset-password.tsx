@@ -3,7 +3,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AlertCircle, Loader2 } from "lucide-react";
 
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/orbit/client";
 import { OrbitLogo } from "@/components/orbit/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

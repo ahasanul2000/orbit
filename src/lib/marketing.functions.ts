@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -361,7 +361,7 @@ export const sendTestCampaign = createServerFn({ method: "POST" })
     const previewNotice = `<div style="padding:12px 16px;background-color:#f0f4f8;border-left:3px solid #3b82f6;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;margin-bottom:20px;border-radius:0 4px 4px 0;">Preview of campaign: <strong>${campaign.name.replace(/</g, "&lt;")}</strong></div>`;
 
     try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
       const { error: rpcError } = await supabaseAdmin.rpc("enqueue_email" as never, {
         queue_name: "transactional_emails",
         payload: {

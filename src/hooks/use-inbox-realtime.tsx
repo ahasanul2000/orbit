@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 import { channelMeta } from "@/components/orbit/channel-badge";
 
