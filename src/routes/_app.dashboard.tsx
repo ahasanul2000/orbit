@@ -147,9 +147,11 @@ function DashboardPage() {
   const tasks = lists?.tasks ?? [];
   const recent = lists?.recentContacts ?? [];
 
+  const userFullName = profile?.full_name?.trim() || "";
+
   return (
     <PageShell
-      title={`Welcome back${profile?.full_name ? `, ${profile.full_name.split(" ")[0]}` : ""}`}
+      title={`Welcome back${userFullName ? `, ${userFullName}` : ""}`}
       description="Here's a live overview of your conversational growth and automated intelligence."
       actions={
         <div className="flex items-center gap-2">
