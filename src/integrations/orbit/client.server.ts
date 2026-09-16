@@ -133,8 +133,8 @@ function createAuthServerApi() {
   };
 }
 
-export function createOrbitServer() {
-  const queryClient = createOrbitQueryClient();
+export function createOrbitServer(userId?: string) {
+  const queryClient = createOrbitQueryClient(userId);
   const storageClient = createStorageClient();
   const authApi = createAuthServerApi();
 
@@ -145,10 +145,10 @@ export function createOrbitServer() {
   };
 }
 
-// orbitAdmin uses direct PostgreSQL connection pool
+// orbitAdmin uses direct PostgreSQL connection pool (with super admin fallback for service role)
 export const orbitAdmin = createOrbitServer() as any;
 
-export const createOrbitServerClient = () => createOrbitServer() as any;
+export const createOrbitServerClient = (userId?: string) => createOrbitServer(userId) as any;
 
 export type OrbitClient<T = any> = any;
 

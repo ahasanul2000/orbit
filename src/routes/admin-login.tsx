@@ -21,13 +21,13 @@ export const Route = createFileRoute("/admin-login")({
 });
 
 function AdminLoginPage() {
-  const { session, loading } = useOrbit();
+  const { session, loading, workspacesLoaded } = useOrbit();
   const platformRole = usePlatformRole(!!session);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (loading || (!!session && platformRole.isLoading)) {
+  if (loading || (!!session && (!workspacesLoaded || platformRole.isLoading))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />

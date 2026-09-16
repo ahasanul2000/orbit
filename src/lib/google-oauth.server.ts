@@ -170,7 +170,7 @@ export async function handleGoogleCallback(
         recovery_sent_at, email_change_token_new, email_change, email_change_sent_at,
         last_sign_in_at, raw_app_meta_data, raw_user_meta_data, is_super_admin,
         created_at, updated_at, phone, phone_confirmed_at, phone_change,
-        phone_change_token, phone_change_sent_at, confirmed_at, email_change_token_current,
+        phone_change_token, phone_change_sent_at, email_change_token_current,
         email_change_confirm_status, banned_until, reauthentication_token, reauthentication_sent_at,
         is_sso_user, deleted_at, is_anonymous
       ) VALUES (
@@ -179,7 +179,7 @@ export async function handleGoogleCallback(
         NULL, '', '', NULL,
         NOW(), $4, $5, false,
         NOW(), NOW(), NULL, NULL, '',
-        '', NULL, NOW(), '',
+        '', NULL, '',
         0, NULL, '', NULL,
         false, NULL, false
       )`,
@@ -217,5 +217,14 @@ export async function handleGoogleCallback(
     user: authUser,
   };
 
-  return { session, redirectTo: `${APP_URL.replace(/\/$/, '')}/dashboard` };
-}
+    const wsCheck = await sql<{ id: string }>(
+      `SELECT id FROM public.workspaces WHERE owner_id = $1
+       UNION
+       SELECT workspace_id AS id FROM public.workspace_members WHERE user_id = $1
+       LIMIT 1`,
+      [userId]
+    );
+    const hasWorkspace = (wsCheck.rows?.length ?? 0) > 0;
+
+    return { session, redirectTo: `${APP_URL.replace(/\/$/, '')}/dashboard`, hasWorkspace };
+  }

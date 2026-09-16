@@ -164,13 +164,13 @@ function WorkspaceOnboarding() {
 }
 
 function AppLayout() {
-  const { loading, session, workspace } = useOrbit();
+  const { loading, session, workspace, workspacesLoaded, workspaces } = useOrbit();
   const platformRole = usePlatformRole(!!session);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = pathname.startsWith("/admin");
   useInboxRealtime();
 
-  if (loading || (isAdmin && platformRole.isLoading)) {
+  if (loading || !workspacesLoaded || (!!session && platformRole.isLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -178,15 +178,47 @@ function AppLayout() {
     );
   }
   if (!session) return <Navigate to="/auth" replace />;
-  if (isAdmin && !platformRole.data) return <Navigate to="/dashboard" replace />;
-  if (!workspace) {
-    return <WorkspaceOnboarding />;
-  }
 
-  // Block access to inactive workspaces (Super Admins can still access /admin)
-  const isInactive = workspace.status === "inactive" || workspace.status === "canceled" || workspace.status === "paused";
-  if (isInactive && !isAdmin) {
-    return <WorkspaceSuspendedView workspace={workspace} isSuperAdmin={!!platformRole.data} />;
+  if (isAdmin) {
+    if (!platformRole.data) return <Navigate to="/dashboard" replace />;
+  } else {
+    const activeWorkspace = workspace || (workspaces && workspaces.length > 0 ? workspaces[0] : null);
+
+    // If the user is a super admin and has no workspace, redirect directly to /admin
+    if (platformRole.data && !activeWorkspace && (!workspaces || workspaces.length === 0)) {
+      return <Navigate to="/admin" search={{ section: "overview" }} replace />;
+    }
+
+    if (!activeWorkspace) {
+      // If workspaces are still loading, wait with spinner
+      if (!workspacesLoaded || loading) {
+        return (
+          <div className="flex min-h-screen items-center justify-center bg-background">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          </div>
+        );
+      }
+
+      // If workspacesLoaded is true and server confirmed user has 0 workspaces:
+      // Clear any stale persistent storage flags (e.g. if super admin deleted the workspace)
+      if (typeof window !== 'undefined' && session?.user?.id) {
+        localStorage.removeItem(`orbit:has_ws:${session.user.id}`);
+        localStorage.removeItem("orbit:cached_workspaces");
+        localStorage.removeItem("orbit:ws");
+      }
+
+      if (!workspaces || workspaces.length === 0) {
+        return <WorkspaceOnboarding />;
+      }
+    }
+
+    // Block access to inactive workspaces (Super Admins can still access /admin)
+    if (activeWorkspace) {
+      const isInactive = activeWorkspace.status === "inactive" || activeWorkspace.status === "canceled" || activeWorkspace.status === "paused";
+      if (isInactive) {
+        return <WorkspaceSuspendedView workspace={activeWorkspace} isSuperAdmin={!!platformRole.data} />;
+      }
+    }
   }
 
   return (

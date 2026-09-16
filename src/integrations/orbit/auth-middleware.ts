@@ -1,6 +1,6 @@
 import { createMiddleware } from '@tanstack/react-start';
 import { getRequest } from '@tanstack/react-start/server';
-import { orbitAdmin } from './client.server';
+import { createOrbitServerClient } from './client.server';
 import { getUserFromSessionToken } from '@/lib/auth.server';
 
 export const requireOrbitAuth = createMiddleware({ type: 'function' }).server(async ({ next }) => {
@@ -14,7 +14,7 @@ export const requireOrbitAuth = createMiddleware({ type: 'function' }).server(as
 
   return next({
     context: {
-      orbit: orbitAdmin,
+      orbit: createOrbitServerClient(user.id),
       userId: user.id,
       claims: { sub: user.id, email: user.email },
     },

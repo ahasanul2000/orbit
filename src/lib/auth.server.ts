@@ -236,7 +236,17 @@ export async function signInUser(params: {
       user: userObj,
     };
 
-    return { data: { user: userObj, session: sessionObj }, error: null };
+    // Check if user already has a workspace
+    const wsCheck = await sql<{ id: string }>(
+      `SELECT id FROM public.workspaces WHERE owner_id = $1
+       UNION
+       SELECT workspace_id AS id FROM public.workspace_members WHERE user_id = $1
+       LIMIT 1`,
+      [user.id]
+    );
+    const hasWorkspace = (wsCheck.rows?.length ?? 0) > 0;
+
+    return { data: { user: userObj, session: sessionObj, has_workspace: hasWorkspace } as any, error: null };
   } catch (err: any) {
     console.error('[auth.server] signInUser error:', err);
     return { data: { user: null, session: null }, error: new Error(err?.message || 'Authentication failed') };

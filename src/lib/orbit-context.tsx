@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -48,6 +49,7 @@ export type Profile = {
 
 type Ctx = {
   loading: boolean;
+  workspacesLoaded: boolean;
   session: Session | null;
   user: User | null;
   profile: Profile | null;
@@ -66,14 +68,28 @@ const WS_KEY = "orbit:ws";
 export function OrbitProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const cached = localStorage.getItem("orbit:cached_workspaces");
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [currentId, setCurrentId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem(WS_KEY);
+  });
   const [role, setRole] = useState<Ctx["role"]>(null);
   const [loading, setLoading] = useState(true);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
+  const inFlightUser = useRef<string | null>(null);
   const qc = useQueryClient();
 
   const loadForUser = useCallback(async (uid: string) => {
+    if (inFlightUser.current === uid) return;
+    inFlightUser.current = uid;
     try {
       // 1. Fetch Profile
       const { data: p } = await orbit
@@ -120,6 +136,19 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       const active =
         ws.find((w) => w.id === stored) ?? ws[0] ?? null;
       setCurrentId(active?.id ?? null);
+      if (typeof window !== "undefined") {
+        if (active?.id) {
+          localStorage.setItem(WS_KEY, active.id);
+        }
+        if (ws.length > 0) {
+          localStorage.setItem(`orbit:has_ws:${uid}`, "true");
+          localStorage.setItem("orbit:cached_workspaces", JSON.stringify(ws));
+        } else {
+          localStorage.removeItem(`orbit:has_ws:${uid}`);
+          localStorage.removeItem("orbit:cached_workspaces");
+          localStorage.removeItem(WS_KEY);
+        }
+      }
       const activeRole = (mems ?? []).find(
         (m: any) => m.workspace?.id === active?.id,
       )?.role as Ctx["role"] || (active?.owner_id === uid ? 'owner' : null);
@@ -127,6 +156,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error("Error loading user data:", err);
     } finally {
+      inFlightUser.current = null;
       setWorkspacesLoaded(true);
       setLoading(false);
     }
@@ -146,11 +176,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    // IMPORTANT: Set up onAuthStateChange BEFORE getSession()
-    // This ensures hash-based token exchange (email confirmation links) is captured.
     const { data: sub } = orbit.auth.onAuthStateChange((event, s) => {
-      // Handle INITIAL_SESSION — this fires when the SDK initializes,
-      // including when processing hash fragments from email confirmation links.
       if (
         event !== "INITIAL_SESSION" &&
         event !== "SIGNED_IN" &&
@@ -161,8 +187,13 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       setSession(s);
       if (s?.user) {
+        setWorkspacesLoaded(false);
+        setLoading(true);
         loadForUser(s.user.id).finally(() => {
-          if (mounted) setLoading(false);
+          if (mounted) {
+            setWorkspacesLoaded(true);
+            setLoading(false);
+          }
         });
         // Sync custom claims / app_metadata: is_super_admin
         (async () => {
@@ -186,25 +217,6 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setWorkspacesLoaded(true);
         setLoading(false);
-      }
-    });
-
-    orbit.auth.getSession().then(async ({ data }: any) => {
-      if (!mounted) return;
-      const s = data?.session ?? null;
-      setSession(s);
-      if (s?.user) {
-        try {
-          await loadForUser(s.user.id);
-        } finally {
-          if (mounted) {
-            setWorkspacesLoaded(true);
-            setLoading(false);
-          }
-        }
-      } else {
-        setLoading(false);
-        setWorkspacesLoaded(true);
       }
     });
 
@@ -271,6 +283,10 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
     if (memberError) throw memberError;
 
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`orbit:has_ws:${userId}`, "true");
+    }
+
     await loadForUser(userId);
     qc.invalidateQueries();
   }, [loadForUser, qc, session, workspaces]);
@@ -278,15 +294,26 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await qc.cancelQueries();
     qc.clear();
+    setWorkspaces([]);
+    setCurrentId(null);
+    setRole(null);
+    setProfile(null);
+    setSession(null);
+    setWorkspacesLoaded(false);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("orbit:cached_workspaces");
+      localStorage.removeItem(WS_KEY);
+    }
     await orbit.auth.signOut();
   }, [qc]);
 
   const isActuallyLoading = loading || (!!session && !workspacesLoaded);
 
   const value = useMemo<Ctx>(() => {
-    const workspace = workspaces.find((w) => w.id === currentId) ?? null;
+    const workspace = workspaces.find((w) => w.id === currentId) ?? (workspaces.length > 0 ? workspaces[0] : null);
     return {
       loading: isActuallyLoading,
+      workspacesLoaded,
       session,
       user: session?.user ?? null,
       profile,
@@ -298,7 +325,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       signOut,
       createWorkspace,
     };
-  }, [isActuallyLoading, session, profile, workspaces, currentId, role, setWorkspace, refresh, signOut, createWorkspace]);
+  }, [isActuallyLoading, workspacesLoaded, session, profile, workspaces, currentId, role, setWorkspace, refresh, signOut, createWorkspace]);
 
   return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>;
 }

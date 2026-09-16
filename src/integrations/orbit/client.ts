@@ -226,6 +226,9 @@ export const nativeAuth = {
       }
 
       storage.setSession(json.session);
+      if (typeof localStorage !== 'undefined' && json?.session?.user?.id && json.has_workspace) {
+        localStorage.setItem(`orbit:has_ws:${json.session.user.id}`, 'true');
+      }
       listeners.forEach((cb) => {
         try {
           cb('SIGNED_IN', json.session);

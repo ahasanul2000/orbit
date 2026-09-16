@@ -57,6 +57,7 @@ export const claimSuperAdmin = createServerFn({ method: "POST" })
 export const getAdminStats = createServerFn({ method: "GET" })
   .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
     const { data, error } = await context.orbit.rpc("admin_platform_stats");
     if (error) throw new Error(error.message);
     return data as {
@@ -717,6 +718,29 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+
+    let metaChanged = false;
+    if (data.key === "meta_app_id" || data.key === "meta_app_secret") {
+      const { data: existing } = await context.orbit
+        .from("platform_settings")
+        .select("value")
+        .eq("key", data.key)
+        .maybeSingle();
+
+      const existingRaw = existing?.value;
+      const existingVal =
+        typeof existingRaw === "object" && existingRaw !== null
+          ? (existingRaw as any).value
+          : typeof existingRaw === "string"
+          ? existingRaw
+          : null;
+
+      if (existingVal && existingVal.trim() !== data.value.trim()) {
+        metaChanged = true;
+      }
+    }
+
     const { error } = await context.orbit.rpc("admin_set_platform_setting", {
       _key: data.key,
       _value: { value: data.value } as never,
@@ -724,11 +748,38 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
     } as never);
     if (error) throw new Error(error.message);
 
+    if (metaChanged) {
+      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+      // Disconnect all connected Meta accounts/channels across all workspaces
+      await orbitAdmin
+        .from("integrations")
+        .update({
+          status: "disconnected",
+          last_error:
+            "Platform Meta credentials were updated by administrator. Please reconnect your account.",
+        })
+        .in("provider", ["facebook_account", "whatsapp", "messenger", "instagram"])
+        .eq("status", "connected");
+
+      try {
+        await orbitAdmin.from("audit_logs").insert({
+          actor_id: context.userId,
+          action: "meta_credentials_rotated",
+          target: "integrations",
+          metadata: {
+            setting: data.key,
+            reason:
+              "Platform Meta app credentials changed — disconnected user accounts to prevent invalid token failures",
+          },
+        });
+      } catch {}
+    }
+
     if (data.key === "google_oauth_client_id" || data.key === "google_oauth_client_secret") {
       await syncGoogleOAuthToGoTrue(context.orbit);
     }
 
-    return { ok: true };
+    return { ok: true, metaChanged };
   });
 
 export const rotateMetaWebhookVerifyToken = createServerFn({ method: "POST" })

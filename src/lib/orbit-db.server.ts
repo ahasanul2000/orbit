@@ -2,7 +2,7 @@
  * Native PostgreSQL Query Engine for Orbit Chatbot.
  * Executes direct parameterized SQL queries over node-postgres connection pool.
  */
-import { sql } from './db.server';
+import { sql, pool } from './db.server';
 
 export interface QueryResultWrapper<T = any> {
   data: T | null;
@@ -437,26 +437,75 @@ function sanitizeIdentifier(name: string): string {
   return `"${name}"`;
 }
 
-export function createOrbitQueryClient() {
+let cachedSuperAdminId: string | null = null;
+let lastSuperAdminLookup = 0;
+
+async function getDefaultSuperAdminId(): Promise<string | null> {
+  const now = Date.now();
+  if (cachedSuperAdminId && now - lastSuperAdminLookup < 60_000) {
+    return cachedSuperAdminId;
+  }
+  try {
+    const res = await pool.query<{ user_id: string }>(
+      "SELECT user_id FROM public.platform_admins WHERE role = 'super_admin' LIMIT 1"
+    );
+    if (res.rows.length > 0) {
+      cachedSuperAdminId = res.rows[0].user_id;
+      lastSuperAdminLookup = now;
+      return cachedSuperAdminId;
+    }
+  } catch (e) {
+    console.warn('[orbit-db.server] Failed to query default super admin ID:', e);
+  }
+  return null;
+}
+
+export function createOrbitQueryClient(userId?: string) {
   return {
     from: <T = any>(table: string) => new OrbitQuery<T>(table),
     rpc: async (functionName: string, args: Record<string, any> = {}): Promise<QueryResultWrapper> => {
+      const client = await pool.connect();
       try {
+        await client.query('BEGIN');
+
+        let effectiveUid = userId;
+        if (!effectiveUid) {
+          effectiveUid = (await getDefaultSuperAdminId()) ?? undefined;
+        }
+
+        if (effectiveUid) {
+          await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [effectiveUid]);
+        }
+
         const keys = Object.keys(args);
         const params: any[] = [];
         const placeholders: string[] = [];
 
         for (const k of keys) {
-          params.push(args[k]);
+          params.push(args[k] === undefined ? null : args[k]);
           placeholders.push(`$${params.length}`);
         }
 
         const queryText = `SELECT * FROM ${sanitizeIdentifier(functionName)}(${placeholders.join(', ')})`;
-        const res = await sql(queryText, params);
-        return { data: res.rows, error: null };
+        const res = await client.query(queryText, params);
+        await client.query('COMMIT');
+
+        let resultData: any = res.rows;
+        if (
+          res.rows.length === 1 &&
+          Object.keys(res.rows[0]).length === 1 &&
+          Object.prototype.hasOwnProperty.call(res.rows[0], functionName)
+        ) {
+          resultData = res.rows[0][functionName];
+        }
+
+        return { data: resultData, error: null };
       } catch (err: any) {
+        await client.query('ROLLBACK').catch(() => {});
         console.error(`[orbit-db.server] RPC call ${functionName} failed:`, err?.message || err);
         return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+      } finally {
+        client.release();
       }
     },
   };

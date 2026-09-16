@@ -40,7 +40,7 @@ export const Route = createFileRoute('/auth/v1/callback')({
             }
           }
 
-          const { session, redirectTo } = await handleGoogleCallback(code, redirectUri);
+          const { session, redirectTo, hasWorkspace } = await handleGoogleCallback(code, redirectUri);
           const finalDestination = redirectTo || targetRedirect || '/dashboard';
 
           // Return auto-login HTML page that sets localStorage and redirects
@@ -66,6 +66,9 @@ export const Route = createFileRoute('/auth/v1/callback')({
       const session = ${JSON.stringify(session)};
       localStorage.setItem('orbit_token', session.access_token);
       localStorage.setItem('orbit_session', JSON.stringify(session));
+      if (${Boolean(hasWorkspace)}) {
+        localStorage.setItem('orbit:has_ws:' + session.user.id, 'true');
+      }
       // Dispatch storage event for active tabs
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
