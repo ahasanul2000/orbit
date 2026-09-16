@@ -162,13 +162,26 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [magicSent, setMagicSent] = useState(false);
+  const [authMethod, setAuthMethod] = useState<"password" | "magic">("password");
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await orbit.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (error) toast.error(getErrorMessage(error, "Invalid email or password"));
+    if (authMethod === "magic") {
+      const { error } = await orbit.auth.signInWithOtp({ email: email.trim().toLowerCase() });
+      setBusy(false);
+      if (error) {
+        toast.error(getErrorMessage(error, "Failed to send login link"));
+      } else {
+        setMagicSent(true);
+        toast.success("Sign-in link sent to " + email);
+      }
+    } else {
+      const { error } = await orbit.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      setBusy(false);
+      if (error) toast.error(getErrorMessage(error, "Invalid email or password"));
+    }
   }
 
   return (
@@ -182,22 +195,64 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
         <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
         <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">or</span></div>
       </div>
-      <form onSubmit={onSubmit} className="space-y-4">
-        <div>
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      {magicSent ? (
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 text-center space-y-2">
+          <p className="font-semibold text-foreground">Check your email</p>
+          <p className="text-xs text-muted-foreground">
+            We sent a secure sign-in link to <span className="font-medium text-foreground">{email}</span> from <code>noreply@orbitchatbot.com</code>.
+          </p>
+          <p className="text-xs text-muted-foreground pt-2">
+            Click the link in your email to sign in instantly.
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mt-2 text-xs"
+            onClick={() => setMagicSent(false)}
+          >
+            ← Back to sign in
+          </Button>
         </div>
-        <div>
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <button type="button" onClick={onForgot} className="text-xs text-primary hover:underline">Forgot?</button>
+      ) : (
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="name@company.com" />
           </div>
-          <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        </div>
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-        </Button>
-      </form>
+          {authMethod === "password" ? (
+            <div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <button type="button" onClick={onForgot} className="text-xs text-primary hover:underline">Forgot?</button>
+              </div>
+              <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </div>
+          ) : null}
+          <Button type="submit" className="w-full" disabled={busy}>
+            {busy ? "Please wait…" : authMethod === "magic" ? "Send sign-in link to email" : "Sign in"}
+          </Button>
+          <div className="text-center">
+            {authMethod === "password" ? (
+              <button
+                type="button"
+                onClick={() => setAuthMethod("magic")}
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                Sign in with email link (Magic Link) instead
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthMethod("password")}
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                Sign in with password instead
+              </button>
+            )}
+          </div>
+        </form>
+      )}
     </div>
   );
 }

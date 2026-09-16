@@ -144,3 +144,42 @@ export async function sendPasswordResetEmail(params: {
     html: bodyHtml,
   });
 }
+
+export async function sendMagicLinkEmail(params: {
+  to: string;
+  token: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const loginUrl = `${APP_URL}/api/auth/verify?token=${encodeURIComponent(params.token)}&type=magiclink`;
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 16px 0;font-size:22px;font-weight:600;color:#111827;letter-spacing:-0.02em;">
+      Your sign-in link
+    </h2>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:24px;color:#374151;">
+      Click the button below to instantly sign in to your Orbit Chatbot workspace. No password required.
+    </p>
+    <div style="margin:28px 0;text-align:center;">
+      <a href="${loginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#2563eb;color:#ffffff;font-size:15px;font-weight:600;line-height:44px;text-align:center;text-decoration:none;padding:0 28px;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+        Sign In to Orbit Chatbot
+      </a>
+    </div>
+    <p style="margin:24px 0 8px 0;font-size:13px;line-height:20px;color:#6b7280;">
+      Or copy and paste this link in your browser:
+    </p>
+    <p style="margin:0 0 24px 0;font-size:13px;line-height:20px;word-break:break-all;">
+      <a href="${loginUrl}" style="color:#2563eb;text-decoration:underline;">${loginUrl}</a>
+    </p>
+    <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
+    <p style="margin:0;font-size:12px;line-height:18px;color:#9ca3af;">
+      This link will expire in 15 minutes. If you did not request this link, you can safely ignore this message.
+    </p>
+  `;
+
+  return sendSystemMail({
+    to: params.to,
+    from: 'Orbit Chatbot <noreply@orbitchatbot.com>',
+    subject: 'Sign in to Orbit Chatbot',
+    html: bodyHtml,
+  });
+}
+

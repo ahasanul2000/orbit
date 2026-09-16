@@ -193,12 +193,37 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     if (!cols || cols === '*') {
       cols = '*';
     } else {
-      // Clean up column list
-      cols = cols
-        .split(',')
-        .map((c) => c.trim())
-        .filter(Boolean)
-        .map((c) => (c.includes('(') || c.includes(':') || c.includes('*') ? c : sanitizeIdentifier(c)))
+      // Split by commas taking parentheses into account
+      const rawCols: string[] = [];
+      let current = '';
+      let depth = 0;
+      for (let i = 0; i < cols.length; i++) {
+        const char = cols[i];
+        if (char === '(') depth++;
+        else if (char === ')') depth = Math.max(0, depth - 1);
+        else if (char === ',' && depth === 0) {
+          if (current.trim()) rawCols.push(current.trim());
+          current = '';
+          continue;
+        }
+        current += char;
+      }
+      if (current.trim()) rawCols.push(current.trim());
+
+      cols = rawCols
+        .map((c) => {
+          const relMatch = c.match(/^([a-zA-Z0-9_]+):([a-zA-Z0-9_]+)\((.*?)\)$/);
+          if (relMatch) {
+            const [, alias, relTable, innerCols] = relMatch;
+            const fk =
+              this.tableName === 'workspace_members' || this.tableName === 'integrations'
+                ? 'workspace_id'
+                : `${alias}_id`;
+            const selectedFields = innerCols.trim() || '*';
+            return `(SELECT row_to_json(_sub) FROM (SELECT ${selectedFields} FROM "public"."${relTable}" WHERE "public"."${relTable}"."id" = "${this.tableName}"."${fk}") _sub) AS "${alias}"`;
+          }
+          return c.includes('(') || c.includes('*') ? c : sanitizeIdentifier(c);
+        })
         .join(', ');
     }
 

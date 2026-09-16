@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sql } from './db.server';
-import { sendVerificationEmail, sendPasswordResetEmail } from './email-service.server';
+import { sendVerificationEmail, sendPasswordResetEmail, sendMagicLinkEmail } from './email-service.server';
 
 try {
   process.loadEnvFile?.();
@@ -243,12 +243,12 @@ export async function signInUser(params: {
   }
 }
 
-export async function verifyEmailToken(token: string): Promise<{ success: boolean; email?: string; error?: string }> {
+export async function verifyEmailToken(token: string): Promise<{ success: boolean; email?: string; session?: AuthSession; error?: string }> {
   try {
     if (!token) return { success: false, error: 'Confirmation token is required' };
 
-    const res = await sql<{ id: string; email: string }>(
-      `SELECT id, email FROM auth.users WHERE confirmation_token = $1 LIMIT 1`,
+    const res = await sql<{ id: string; email: string; raw_user_meta_data: any }>(
+      `SELECT id, email, raw_user_meta_data FROM auth.users WHERE confirmation_token = $1 OR recovery_token = $1 LIMIT 1`,
       [token]
     );
 
@@ -259,12 +259,25 @@ export async function verifyEmailToken(token: string): Promise<{ success: boolea
     const user = res.rows[0];
     await sql(
       `UPDATE auth.users
-       SET email_confirmed_at = NOW(), confirmation_token = '', updated_at = NOW()
+       SET email_confirmed_at = NOW(), confirmation_token = '', recovery_token = '', updated_at = NOW()
        WHERE id = $1`,
       [user.id]
     );
 
-    return { success: true, email: user.email };
+    const jwtToken = createJwt({ id: user.id, email: user.email });
+    const authUser: AuthUser = {
+      id: user.id,
+      email: user.email,
+      user_metadata: typeof user.raw_user_meta_data === 'string' ? JSON.parse(user.raw_user_meta_data) : (user.raw_user_meta_data || {}),
+    };
+    const session: AuthSession = {
+      access_token: jwtToken,
+      token_type: 'bearer',
+      expires_in: 30 * 24 * 3600,
+      user: authUser,
+    };
+
+    return { success: true, email: user.email, session };
   } catch (err: any) {
     console.error('[auth.server] verifyEmailToken error:', err);
     return { success: false, error: err?.message || 'Verification failed' };
@@ -374,3 +387,52 @@ export async function getUserFromSessionToken(token: string): Promise<AuthUser |
     user_metadata: typeof row.raw_user_meta_data === 'string' ? JSON.parse(row.raw_user_meta_data) : (row.raw_user_meta_data || {}),
   };
 }
+
+export async function requestMagicLink(email: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return { success: false, error: 'Email is required' };
+
+    // Check if user exists, if not create them
+    const userRes = await sql<{ id: string; email: string }>(
+      `SELECT id, email FROM auth.users WHERE lower(email) = $1 LIMIT 1`,
+      [cleanEmail]
+    );
+
+    let userId: string;
+    if (userRes.rows.length === 0) {
+      // Auto-create user for magic link sign-in
+      const signUpRes = await signUpUser({
+        email: cleanEmail,
+        password: crypto.randomBytes(24).toString('hex'),
+        autoConfirm: true,
+      });
+      if (signUpRes.error || !signUpRes.data.user) {
+        return { success: false, error: signUpRes.error?.message || 'Failed to create user account' };
+      }
+      userId = signUpRes.data.user.id;
+    } else {
+      userId = userRes.rows[0].id;
+    }
+
+    const magicToken = crypto.randomBytes(32).toString('hex');
+
+    await sql(
+      `UPDATE auth.users
+       SET recovery_token = $1, recovery_sent_at = NOW(), updated_at = NOW()
+       WHERE id = $2`,
+      [magicToken, userId]
+    );
+
+    await sendMagicLinkEmail({
+      to: cleanEmail,
+      token: magicToken,
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    console.error('[auth.server] requestMagicLink error:', err);
+    return { success: false, error: err?.message || 'Failed to send magic link' };
+  }
+}
+

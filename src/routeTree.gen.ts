@@ -32,11 +32,13 @@ import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
 import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
 import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
 import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth/signup'
 import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
+import { Route as ApiAuthMagicLinkRouteImport } from './routes/api/auth/magic-link'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
 import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
 import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
@@ -56,6 +58,8 @@ import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api
 import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
 import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
 import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
+import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
+import { Route as ApiPublicOauthGoogleCallbackRouteImport } from './routes/api/public/oauth/google/callback'
 import { Route as ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport } from './routes/api/public/unsubscribe/$workspaceId/$email/$sig'
 import { Route as ApiPublicCampaignsTrackKindCampaignIdRecipientIdSigRouteImport } from './routes/api/public/campaigns/track.$kind.$campaignId.$recipientId.$sig'
 
@@ -173,6 +177,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
+  id: '/v1/callback',
+  path: '/v1/callback',
+  getParentRoute: () => AuthRoute,
+} as any)
 const ApiDbQueryRoute = ApiDbQueryRouteImport.update({
   id: '/api/db/query',
   path: '/api/db/query',
@@ -196,6 +205,11 @@ const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
 const ApiAuthResetPasswordRoute = ApiAuthResetPasswordRouteImport.update({
   id: '/api/auth/reset-password',
   path: '/api/auth/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthMagicLinkRoute = ApiAuthMagicLinkRouteImport.update({
+  id: '/api/auth/magic-link',
+  path: '/api/auth/magic-link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
@@ -304,6 +318,18 @@ const ApiPublicOauthMetaCallbackRoute =
     path: '/api/public/oauth/meta/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOauthGoogleStartRoute =
+  ApiPublicOauthGoogleStartRouteImport.update({
+    id: '/api/public/oauth/google/start',
+    path: '/api/public/oauth/google/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthGoogleCallbackRoute =
+  ApiPublicOauthGoogleCallbackRouteImport.update({
+    id: '/api/public/oauth/google/callback',
+    path: '/api/public/oauth/google/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicUnsubscribeWorkspaceIdEmailSigRoute =
   ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport.update({
     id: '/api/public/unsubscribe/$workspaceId/$email/$sig',
@@ -320,7 +346,7 @@ const ApiPublicCampaignsTrackKindCampaignIdRecipientIdSigRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin-login': typeof AdminLoginRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -343,11 +369,13 @@ export interface FileRoutesByFullPath {
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
+  '/auth/v1/callback': typeof AuthV1CallbackRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -358,6 +386,8 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
+  '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
+  '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -370,7 +400,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin-login': typeof AdminLoginRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -393,11 +423,13 @@ export interface FileRoutesByTo {
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
+  '/auth/v1/callback': typeof AuthV1CallbackRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -408,6 +440,8 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
+  '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
+  '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -422,7 +456,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/admin-login': typeof AdminLoginRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -445,11 +479,13 @@ export interface FileRoutesById {
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
+  '/auth/v1/callback': typeof AuthV1CallbackRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -460,6 +496,8 @@ export interface FileRoutesById {
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
+  '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
+  '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -497,11 +535,13 @@ export interface FileRouteTypes {
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/magic-link'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
     | '/api/auth/verify'
     | '/api/db/query'
+    | '/auth/v1/callback'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -512,6 +552,8 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
+    | '/api/public/oauth/google/callback'
+    | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -547,11 +589,13 @@ export interface FileRouteTypes {
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/magic-link'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
     | '/api/auth/verify'
     | '/api/db/query'
+    | '/auth/v1/callback'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -562,6 +606,8 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
+    | '/api/public/oauth/google/callback'
+    | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -598,11 +644,13 @@ export interface FileRouteTypes {
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/magic-link'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
     | '/api/auth/verify'
     | '/api/db/query'
+    | '/auth/v1/callback'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -613,6 +661,8 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
     | '/api/public/webhooks/whatsapp'
+    | '/api/public/oauth/google/callback'
+    | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -627,7 +677,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AdminLoginRoute: typeof AdminLoginRoute
-  AuthRoute: typeof AuthRoute
+  AuthRoute: typeof AuthRouteWithChildren
   DataDeletionRoute: typeof DataDeletionRoute
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -635,6 +685,7 @@ export interface RootRouteChildren {
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthMagicLinkRoute: typeof ApiAuthMagicLinkRoute
   ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiAuthUserRoute: typeof ApiAuthUserRoute
@@ -650,6 +701,8 @@ export interface RootRouteChildren {
   ApiPublicWebhooksMessengerRoute: typeof ApiPublicWebhooksMessengerRoute
   ApiPublicWebhooksTiktokRoute: typeof ApiPublicWebhooksTiktokRoute
   ApiPublicWebhooksWhatsappRoute: typeof ApiPublicWebhooksWhatsappRoute
+  ApiPublicOauthGoogleCallbackRoute: typeof ApiPublicOauthGoogleCallbackRoute
+  ApiPublicOauthGoogleStartRoute: typeof ApiPublicOauthGoogleStartRoute
   ApiPublicOauthMetaCallbackRoute: typeof ApiPublicOauthMetaCallbackRoute
   ApiPublicOauthTiktokCallbackRoute: typeof ApiPublicOauthTiktokCallbackRoute
   ApiPublicWebhooksAutomationSlugRoute: typeof ApiPublicWebhooksAutomationSlugRoute
@@ -823,6 +876,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
+    '/auth/v1/callback': {
+      id: '/auth/v1/callback'
+      path: '/v1/callback'
+      fullPath: '/auth/v1/callback'
+      preLoaderRoute: typeof AuthV1CallbackRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/api/db/query': {
       id: '/api/db/query'
       path: '/api/db/query'
@@ -856,6 +916,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/reset-password'
       fullPath: '/api/auth/reset-password'
       preLoaderRoute: typeof ApiAuthResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/magic-link': {
+      id: '/api/auth/magic-link'
+      path: '/api/auth/magic-link'
+      fullPath: '/api/auth/magic-link'
+      preLoaderRoute: typeof ApiAuthMagicLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/login': {
@@ -991,6 +1058,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicOauthMetaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/oauth/google/start': {
+      id: '/api/public/oauth/google/start'
+      path: '/api/public/oauth/google/start'
+      fullPath: '/api/public/oauth/google/start'
+      preLoaderRoute: typeof ApiPublicOauthGoogleStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/google/callback': {
+      id: '/api/public/oauth/google/callback'
+      path: '/api/public/oauth/google/callback'
+      fullPath: '/api/public/oauth/google/callback'
+      preLoaderRoute: typeof ApiPublicOauthGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/unsubscribe/$workspaceId/$email/$sig': {
       id: '/api/public/unsubscribe/$workspaceId/$email/$sig'
       path: '/api/public/unsubscribe/$workspaceId/$email/$sig'
@@ -1046,11 +1127,21 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface AuthRouteChildren {
+  AuthV1CallbackRoute: typeof AuthV1CallbackRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthV1CallbackRoute: AuthV1CallbackRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AdminLoginRoute: AdminLoginRoute,
-  AuthRoute: AuthRoute,
+  AuthRoute: AuthRouteWithChildren,
   DataDeletionRoute: DataDeletionRoute,
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
@@ -1058,6 +1149,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthMagicLinkRoute: ApiAuthMagicLinkRoute,
   ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiAuthUserRoute: ApiAuthUserRoute,
@@ -1073,6 +1165,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebhooksMessengerRoute: ApiPublicWebhooksMessengerRoute,
   ApiPublicWebhooksTiktokRoute: ApiPublicWebhooksTiktokRoute,
   ApiPublicWebhooksWhatsappRoute: ApiPublicWebhooksWhatsappRoute,
+  ApiPublicOauthGoogleCallbackRoute: ApiPublicOauthGoogleCallbackRoute,
+  ApiPublicOauthGoogleStartRoute: ApiPublicOauthGoogleStartRoute,
   ApiPublicOauthMetaCallbackRoute: ApiPublicOauthMetaCallbackRoute,
   ApiPublicOauthTiktokCallbackRoute: ApiPublicOauthTiktokCallbackRoute,
   ApiPublicWebhooksAutomationSlugRoute: ApiPublicWebhooksAutomationSlugRoute,

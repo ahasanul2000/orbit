@@ -277,6 +277,23 @@ export const nativeAuth = {
     }
   },
 
+  async signInWithOtp({ email }: { email: string; options?: any }) {
+    try {
+      const res = await fetch('/api/auth/magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: null, error: new Error(json?.error || 'Failed to send login link') };
+      }
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
   async signInWithOAuth({ provider, options }: { provider: string; options?: any }) {
     // Redirect to OAuth endpoint
     if (typeof window !== 'undefined') {

@@ -90,9 +90,30 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         .select('role, workspace:workspaces(*)')
         .eq('user_id', uid);
 
-      const ws = (mems ?? [])
+      let ws = (mems ?? [])
         .map((m: any) => m.workspace)
         .filter(Boolean) as Workspace[];
+
+      // Fallback: If no membership records returned, check for workspaces owned by this user
+      if (ws.length === 0) {
+        const { data: ownedWs } = await orbit
+          .from('workspaces')
+          .select('*')
+          .eq('owner_id', uid);
+
+        if (ownedWs && ownedWs.length > 0) {
+          ws = ownedWs as Workspace[];
+          // Auto-repair membership in background
+          for (const w of ownedWs) {
+            orbit.from('workspace_members').insert({
+              workspace_id: w.id,
+              user_id: uid,
+              role: 'owner',
+            }).catch(() => {});
+          }
+        }
+      }
+
       setWorkspaces(ws);
 
       const stored = typeof window !== "undefined" ? localStorage.getItem(WS_KEY) : null;
@@ -101,7 +122,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       setCurrentId(active?.id ?? null);
       const activeRole = (mems ?? []).find(
         (m: any) => m.workspace?.id === active?.id,
-      )?.role as Ctx["role"];
+      )?.role as Ctx["role"] || (active?.owner_id === uid ? 'owner' : null);
       setRole(activeRole ?? null);
     } catch (err) {
       console.error("Error loading user data:", err);
