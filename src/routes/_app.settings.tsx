@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 
 import { MetaIntegrationCard } from "@/components/orbit/meta-integration-card";
@@ -59,7 +59,7 @@ function SettingsPage() {
   async function saveProfile() {
     if (!user) return;
     setSaving(true);
-    const { error } = await supabase.from("profiles").update({ full_name: name }).eq("id", user.id);
+    const { error } = await orbit.from("profiles").update({ full_name: name }).eq("id", user.id);
     setSaving(false);
     if (error) toast.error(error.message); else toast.success("Profile updated");
   }
@@ -67,7 +67,7 @@ function SettingsPage() {
   async function saveWorkspace() {
     if (!workspace) return;
     setSaving(true);
-    const { error } = await supabase.from("workspaces").update({ name: wsName }).eq("id", workspace.id);
+    const { error } = await orbit.from("workspaces").update({ name: wsName }).eq("id", workspace.id);
     setSaving(false);
     if (error) toast.error(error.message); else toast.success("Workspace updated");
   }

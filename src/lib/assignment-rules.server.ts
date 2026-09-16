@@ -23,7 +23,7 @@ export type AssignmentMatch = {
 };
 
 export async function resolveAssignment(
-  supabase: {
+  orbit: {
     from: (t: string) => any;
   },
   input: {
@@ -33,7 +33,7 @@ export async function resolveAssignment(
     contactId: string | null;
   },
 ): Promise<AssignmentMatch | null> {
-  const { data: rules } = await supabase
+  const { data: rules } = await orbit
     .from("assignment_rules")
     .select(
       "id, name, is_enabled, match_all, priority, keywords, contact_tags, business_unit, channels, assignee_id, queue_tag",
@@ -48,7 +48,7 @@ export async function resolveAssignment(
   let contactTags: string[] = [];
   let contactBU: string | null = null;
   if (input.contactId) {
-    const { data: c } = await supabase
+    const { data: c } = await orbit
       .from("contacts")
       .select("tags, business_unit")
       .eq("id", input.contactId)

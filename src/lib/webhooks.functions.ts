@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createHmac } from "node:crypto";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -17,12 +17,12 @@ function randomToken(bytes = 24) {
 }
 
 export const listWebhooks = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ workspaceId: z.string().uuid(), automationId: z.string().uuid().optional() }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    let q = context.orbit
       .from("automation_webhooks")
       .select("*, automations(name)")
       .eq("workspace_id", data.workspaceId)
@@ -34,7 +34,7 @@ export const listWebhooks = createServerFn({ method: "POST" })
   });
 
 export const createWebhook = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -45,7 +45,7 @@ export const createWebhook = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automation_webhooks")
       .insert({
         workspace_id: data.workspaceId,
@@ -62,12 +62,12 @@ export const createWebhook = createServerFn({ method: "POST" })
   });
 
 export const rotateWebhookSecret = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automation_webhooks")
       .update({ secret: randomToken(32) })
       .eq("id", data.id)
@@ -79,14 +79,14 @@ export const rotateWebhookSecret = createServerFn({ method: "POST" })
   });
 
 export const toggleWebhook = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({ id: z.string().uuid(), workspaceId: z.string().uuid(), is_active: z.boolean() })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automation_webhooks")
       .update({ is_active: data.is_active })
       .eq("id", data.id)
@@ -98,12 +98,12 @@ export const toggleWebhook = createServerFn({ method: "POST" })
   });
 
 export const deleteWebhook = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("automation_webhooks")
       .delete()
       .eq("id", data.id)
@@ -113,7 +113,7 @@ export const deleteWebhook = createServerFn({ method: "POST" })
   });
 
 export const listDeliveries = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -124,7 +124,7 @@ export const listDeliveries = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    let q = context.orbit
       .from("webhook_deliveries")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -138,7 +138,7 @@ export const listDeliveries = createServerFn({ method: "POST" })
 
 /** Fire an outbound signed webhook (for testing action nodes). */
 export const sendOutboundWebhook = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -192,7 +192,7 @@ export const sendOutboundWebhook = createServerFn({ method: "POST" })
     }
     const duration = Date.now() - started;
 
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("webhook_deliveries")
       .insert({
         workspace_id: data.workspaceId,

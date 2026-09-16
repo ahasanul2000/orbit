@@ -8,7 +8,7 @@ Orbit is an AI-powered customer business operating system that unifies messaging
 
 ### 1. Prerequisites
 - **Node.js**: v24 LTS (or Node.js v18+)
-- **Supabase**: Active Supabase project with database & service role credentials.
+- **PostgreSQL**: PostgreSQL 18 database (`acimotors_orbitchatbot`)
 
 ### 2. Environment Setup (`.env`)
 Create or edit your `.env` file with the required credentials:
@@ -17,11 +17,11 @@ Create or edit your `.env` file with the required credentials:
 VITE_API_URL=https://orbitchatbot.com/api
 API_URL=https://orbitchatbot.com/api
 
-# Supabase Credentials
-SUPABASE_PROJECT_ID="your_supabase_project_id"
-SUPABASE_PUBLISHABLE_KEY="your_supabase_publishable_key"
-SUPABASE_URL="https://your_supabase_project.supabase.co"
-SUPABASE_SERVICE_ROLE_KEY="your_supabase_service_role_key"
+# Orbit Self-Hosted Backend & Database
+DATABASE_URL="postgres://orbitchatbot:PASSWORD@66.29.143.196:5432/acimotors_orbitchatbot"
+JWT_SECRET="your_jwt_secret"
+ORBIT_API_URL="https://orbitchatbot.com"
+DEFAULT_FROM_EMAIL="noreply@orbitchatbot.com"
 
 # TikTok App OAuth Credentials (TikTok Business Messaging API)
 TIKTOK_CLIENT_KEY="YOUR_TIKTOK_APP_CLIENT_KEY"

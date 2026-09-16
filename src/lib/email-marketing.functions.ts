@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const uuid = z.string().uuid();
 const email = z.string().trim().toLowerCase().email().max(255);
 
-async function assertAdmin(supabase: any, workspaceId: string, userId: string) {
-  const { data: m } = await supabase
+async function assertAdmin(orbit: any, workspaceId: string, userId: string) {
+  const { data: m } = await orbit
     .from("workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
@@ -20,12 +20,12 @@ async function assertAdmin(supabase: any, workspaceId: string, userId: string) {
 /* ─── Sender identities ─── */
 
 export const listSenders = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i: { workspaceId: string }) =>
     z.object({ workspaceId: uuid }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("workspace_email_senders")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -36,7 +36,7 @@ export const listSenders = createServerFn({ method: "GET" })
   });
 
 export const upsertSender = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -54,10 +54,10 @@ export const upsertSender = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, data.workspaceId, context.userId);
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
 
     if (data.is_default) {
-      await context.supabase
+      await context.orbit
         .from("workspace_email_senders")
         .update({ is_default: false })
         .eq("workspace_id", data.workspaceId);
@@ -74,7 +74,7 @@ export const upsertSender = createServerFn({ method: "POST" })
     };
 
     if (data.id) {
-      const { data: row, error } = await context.supabase
+      const { data: row, error } = await context.orbit
         .from("workspace_email_senders")
         .update(payload)
         .eq("id", data.id)
@@ -85,7 +85,7 @@ export const upsertSender = createServerFn({ method: "POST" })
       return row;
     }
 
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("workspace_email_senders")
       .insert(payload)
       .select()
@@ -95,13 +95,13 @@ export const upsertSender = createServerFn({ method: "POST" })
   });
 
 export const deleteSender = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ id: uuid, workspaceId: uuid }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, data.workspaceId, context.userId);
-    const { error } = await context.supabase
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
+    const { error } = await context.orbit
       .from("workspace_email_senders")
       .delete()
       .eq("id", data.id)
@@ -113,12 +113,12 @@ export const deleteSender = createServerFn({ method: "POST" })
 /* ─── Suppressions ─── */
 
 export const listSuppressions = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i: { workspaceId: string; search?: string }) =>
     z.object({ workspaceId: uuid, search: z.string().trim().max(120).optional() }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    let q = context.orbit
       .from("email_suppressions")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -131,7 +131,7 @@ export const listSuppressions = createServerFn({ method: "GET" })
   });
 
 export const addSuppression = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -142,8 +142,8 @@ export const addSuppression = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, data.workspaceId, context.userId);
-    const { data: row, error } = await context.supabase
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
+    const { data: row, error } = await context.orbit
       .from("email_suppressions")
       .upsert(
         {
@@ -161,11 +161,11 @@ export const addSuppression = createServerFn({ method: "POST" })
   });
 
 export const removeSuppression = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: uuid, workspaceId: uuid }).parse(i))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, data.workspaceId, context.userId);
-    const { error } = await context.supabase
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
+    const { error } = await context.orbit
       .from("email_suppressions")
       .delete()
       .eq("id", data.id)

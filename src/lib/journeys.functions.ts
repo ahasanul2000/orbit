@@ -1,22 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsId = z.object({ workspaceId: z.string().uuid() });
 
-async function assertMember(ctx: { supabase: any; userId: string }, workspaceId: string) {
-  const { data, error } = await ctx.supabase.rpc("is_workspace_member", {
+async function assertMember(ctx: { orbit: any; userId: string }, workspaceId: string) {
+  const { data, error } = await ctx.orbit.rpc("is_workspace_member", {
     _workspace_id: workspaceId, _user_id: ctx.userId,
   });
   if (error || !data) throw new Error("Not a workspace member");
 }
 
 export const listJourneys = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string }) => wsId.parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("email_journeys")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -50,21 +50,21 @@ const journeyInput = z.object({
 });
 
 export const upsertJourney = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: unknown) => journeyInput.parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
     const { steps, id, workspaceId, ...rest } = data;
     let journeyId = id;
     if (journeyId) {
-      const { error } = await context.supabase
+      const { error } = await context.orbit
         .from("email_journeys")
         .update(rest)
         .eq("id", journeyId)
         .eq("workspace_id", workspaceId);
       if (error) throw new Error(error.message);
     } else {
-      const { data: created, error } = await context.supabase
+      const { data: created, error } = await context.orbit
         .from("email_journeys")
         .insert({ ...rest, workspace_id: workspaceId, created_by: context.userId })
         .select("id")
@@ -73,48 +73,48 @@ export const upsertJourney = createServerFn({ method: "POST" })
       journeyId = created.id;
     }
     // Replace steps
-    await context.supabase.from("journey_steps").delete().eq("journey_id", journeyId);
+    await context.orbit.from("journey_steps").delete().eq("journey_id", journeyId);
     if (steps.length) {
       const rows = steps.map((s) => ({ ...s, journey_id: journeyId }));
-      const { error } = await context.supabase.from("journey_steps").insert(rows);
+      const { error } = await context.orbit.from("journey_steps").insert(rows);
       if (error) throw new Error(error.message);
     }
     return { id: journeyId };
   });
 
 export const getJourney = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; id: string }) =>
     z.object({ workspaceId: z.string().uuid(), id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: journey, error } = await context.supabase
+    const { data: journey, error } = await context.orbit
       .from("email_journeys").select("*").eq("id", data.id).eq("workspace_id", data.workspaceId).single();
     if (error) throw new Error(error.message);
-    const { data: steps } = await context.supabase
+    const { data: steps } = await context.orbit
       .from("journey_steps").select("*").eq("journey_id", data.id).order("step_order");
     return { ...journey, steps: steps ?? [] };
   });
 
 export const deleteJourney = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; id: string }) =>
     z.object({ workspaceId: z.string().uuid(), id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("email_journeys").delete().eq("id", data.id).eq("workspace_id", data.workspaceId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
 export const listEnrollments = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; journeyId: string }) =>
     z.object({ workspaceId: z.string().uuid(), journeyId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("journey_enrollments")
       .select("*")
       .eq("journey_id", data.journeyId)
@@ -125,7 +125,7 @@ export const listEnrollments = createServerFn({ method: "POST" })
   });
 
 export const enrollContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: unknown) => z.object({
     workspaceId: z.string().uuid(),
     journeyId: z.string().uuid(),
@@ -135,7 +135,7 @@ export const enrollContact = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: id, error } = await context.supabase.rpc("enroll_in_journey", {
+    const { data: id, error } = await context.orbit.rpc("enroll_in_journey", {
       _workspace_id: data.workspaceId,
       _journey_id: data.journeyId,
       _email: data.email,
@@ -162,12 +162,12 @@ export const enrollContact = createServerFn({ method: "POST" })
   });
 
 export const cancelEnrollment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; id: string }) =>
     z.object({ workspaceId: z.string().uuid(), id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("journey_enrollments").update({ status: "cancelled" })
       .eq("id", data.id).eq("workspace_id", data.workspaceId);
     if (error) throw new Error(error.message);
@@ -175,7 +175,7 @@ export const cancelEnrollment = createServerFn({ method: "POST" })
   });
 
 export const processJourneysNow = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string }) => wsId.parse(d))
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);

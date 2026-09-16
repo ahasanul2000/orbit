@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 export type InboxConversationDTO = {
   id: string;
@@ -68,10 +68,10 @@ const CHANNEL_ALLOWED: InboxConversationDTO["channel"][] = [
 ];
 
 export const listInboxThreads = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: convs, error: cErr } = await context.supabase
+    const { data: convs, error: cErr } = await context.orbit
       .from("conversations")
       .select(
         "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name, contact:contacts(id, full_name, email, phone, tags, lead_score)",
@@ -87,7 +87,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     const convIds = rows.map((c) => c.id);
 
     const { data: msgs, error: mErr } = convIds.length
-      ? await context.supabase
+      ? await context.orbit
           .from("messages")
           .select(
             "id, conversation_id, direction, body, created_at, is_ai, delivery_status, attachments",
@@ -103,7 +103,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
     );
     let assigneeMap = new Map<string, string>();
     if (assigneeIds.length) {
-      const { data: profs } = await context.supabase
+      const { data: profs } = await context.orbit
         .from("profiles")
         .select("id, full_name")
         .in("id", assigneeIds);
@@ -209,10 +209,10 @@ export const listInboxThreads = createServerFn({ method: "POST" })
   });
 
 export const syncMetaInbox = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: member, error: memberError } = await context.supabase
+    const { data: member, error: memberError } = await context.orbit
       .from("workspace_members")
       .select("workspace_id")
       .eq("workspace_id", data.workspaceId)
@@ -226,7 +226,7 @@ export const syncMetaInbox = createServerFn({ method: "POST" })
   });
 
 export const sendInboxReply = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -237,7 +237,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: conv, error: cErr } = await context.supabase
+    const { data: conv, error: cErr } = await context.orbit
       .from("conversations")
       .select("id, workspace_id, channel, integration_id, external_thread_id")
       .eq("id", data.conversationId)
@@ -246,13 +246,13 @@ export const sendInboxReply = createServerFn({ method: "POST" })
     if (cErr) throw new Error(cErr.message);
     if (!conv) throw new Error("Conversation not found");
 
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
     let externalId: string | null = null;
     let deliveryStatus: "sent" | "failed" = "sent";
     if (conv.integration_id && conv.external_thread_id) {
       try {
-        const { data: integ } = await supabaseAdmin
+        const { data: integ } = await orbitAdmin
           .from("integrations")
           .select("provider, credentials")
           .eq("id", conv.integration_id)
@@ -276,7 +276,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
     }
 
     const nowIso = new Date().toISOString();
-    const { data: inserted, error: iErr } = await supabaseAdmin
+    const { data: inserted, error: iErr } = await orbitAdmin
       .from("messages")
       .insert({
         workspace_id: data.workspaceId,
@@ -291,7 +291,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       .single();
     if (iErr) throw new Error(iErr.message);
 
-    await supabaseAdmin
+    await orbitAdmin
       .from("conversations")
       .update({ last_message_at: nowIso })
       .eq("id", data.conversationId);
@@ -304,7 +304,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
   });
 
 export const updateInboxConversation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -322,7 +322,7 @@ export const updateInboxConversation = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("conversations")
       .update(data.patch as never)
       .eq("id", data.conversationId)

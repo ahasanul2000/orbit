@@ -69,8 +69,8 @@ export const Route = createFileRoute("/api/public/oauth/tiktok/callback")({
         const displayName = (ping.ok ? ping.displayName : null) ?? `TikTok User (${externalAccountId.slice(-6)})`;
         const avatarUrl = ping.ok ? ping.avatarUrl : null;
 
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-        const { error: upErr } = await supabaseAdmin.from("integrations").upsert(
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+        const { error: upErr } = await orbitAdmin.from("integrations").upsert(
           {
             workspace_id,
             provider: "tiktok",

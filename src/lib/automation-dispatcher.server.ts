@@ -5,7 +5,7 @@
  * message_received, deal_stage_changed, form_submitted, trial_started, webhook, custom).
  * Filters, dedup keys, and per-hour rate limits are enforced before execution.
  */
-import { supabaseAdmin } from "@/integrations/orbit/client.server";
+import { orbitAdmin } from "@/integrations/orbit/client.server";
 import { executeGraph, type RuntimeContext, type RuntimeGraph, type RetryPolicy } from "@/lib/automation-runtime.server";
 
 export type DispatchInput = {
@@ -44,7 +44,7 @@ function matchesFilter(filter: Record<string, unknown> | null | undefined, ctx: 
 }
 
 export async function dispatchTrigger(input: DispatchInput): Promise<{ dispatched: number; skipped: number }> {
-  const { data: autos, error } = await supabaseAdmin
+  const { data: autos, error } = await orbitAdmin
     .from("automations")
     .select("id, workspace_id, graph, published_graph, trigger_filter, dedup_key_template, retry_policy, max_runs_per_hour, status")
     .eq("workspace_id", input.workspaceId)
@@ -65,7 +65,7 @@ export async function dispatchTrigger(input: DispatchInput): Promise<{ dispatche
     const maxPerHour = Number((a as { max_runs_per_hour?: number }).max_runs_per_hour ?? 0);
     if (maxPerHour > 0) {
       const since = new Date(Date.now() - 3600_000).toISOString();
-      const { count } = await supabaseAdmin
+      const { count } = await orbitAdmin
         .from("automation_runs")
         .select("id", { count: "exact", head: true })
         .eq("automation_id", a.id)
@@ -82,7 +82,7 @@ export async function dispatchTrigger(input: DispatchInput): Promise<{ dispatche
     if (tpl) {
       dedupKey = interpolate(tpl, input.context).trim() || null;
       if (dedupKey) {
-        const { data: existing } = await supabaseAdmin
+        const { data: existing } = await orbitAdmin
           .from("automation_runs")
           .select("id")
           .eq("automation_id", a.id)
@@ -122,7 +122,7 @@ export async function runAndPersist(
     persistWaits: true,
   });
 
-  const { data: run } = await supabaseAdmin
+  const { data: run } = await orbitAdmin
     .from("automation_runs")
     .insert({
       workspace_id: a.workspace_id,
@@ -140,7 +140,7 @@ export async function runAndPersist(
     .single();
 
   if (result.status === "paused" && result.resume_node_id && result.resume_at) {
-    await supabaseAdmin.from("automation_queue").insert({
+    await orbitAdmin.from("automation_queue").insert({
       workspace_id: a.workspace_id,
       automation_id: a.id,
       run_id: run?.id,
@@ -152,14 +152,14 @@ export async function runAndPersist(
   }
 
   try {
-    await supabaseAdmin.rpc("increment_usage" as never, {
+    await orbitAdmin.rpc("increment_usage" as never, {
       _workspace_id: a.workspace_id, _metric: "automation_runs", _delta: 1,
     } as never);
   } catch { /* usage tracking non-fatal */ }
 
 
-  const { data: cur } = await supabaseAdmin.from("automations").select("runs").eq("id", a.id).single();
-  await supabaseAdmin.from("automations")
+  const { data: cur } = await orbitAdmin.from("automations").select("runs").eq("id", a.id).single();
+  await orbitAdmin.from("automations")
     .update({ runs: (cur?.runs ?? 0) + 1, last_run_at: new Date().toISOString() } as never)
     .eq("id", a.id);
 }
@@ -167,7 +167,7 @@ export async function runAndPersist(
 /** Called by the cron tick: pull due queue entries and resume them. */
 export async function processDueQueue(limit = 25): Promise<{ processed: number; failed: number }> {
   const nowIso = new Date().toISOString();
-  const { data: due } = await supabaseAdmin
+  const { data: due } = await orbitAdmin
     .from("automation_queue")
     .select("*")
     .eq("status", "pending")
@@ -179,17 +179,17 @@ export async function processDueQueue(limit = 25): Promise<{ processed: number; 
   let failed = 0;
 
   for (const q of due ?? []) {
-    await supabaseAdmin.from("automation_queue")
+    await orbitAdmin.from("automation_queue")
       .update({ status: "running", attempts: (q.attempts ?? 0) + 1, updated_at: nowIso } as never)
       .eq("id", q.id);
 
-    const { data: auto } = await supabaseAdmin
+    const { data: auto } = await orbitAdmin
       .from("automations")
       .select("id, workspace_id, graph, published_graph, retry_policy, status")
       .eq("id", q.automation_id)
       .single();
     if (!auto || auto.status === "paused") {
-      await supabaseAdmin.from("automation_queue").update({ status: "cancelled" } as never).eq("id", q.id);
+      await orbitAdmin.from("automation_queue").update({ status: "cancelled" } as never).eq("id", q.id);
       continue;
     }
 
@@ -202,10 +202,10 @@ export async function processDueQueue(limit = 25): Promise<{ processed: number; 
 
       // Merge into the original run row if present, else create a new run
       if (q.run_id) {
-        const { data: existingRun } = await supabaseAdmin
+        const { data: existingRun } = await orbitAdmin
           .from("automation_runs").select("context, duration_ms").eq("id", q.run_id).maybeSingle();
         const prior = ((existingRun?.context as { steps?: unknown[] } | null)?.steps ?? []) as unknown[];
-        await supabaseAdmin.from("automation_runs").update({
+        await orbitAdmin.from("automation_runs").update({
           status: result.status,
           duration_ms: (existingRun?.duration_ms ?? 0) + result.duration_ms,
           context: { steps: [...prior, ...result.steps] } as never,
@@ -216,7 +216,7 @@ export async function processDueQueue(limit = 25): Promise<{ processed: number; 
       }
 
       if (result.status === "paused" && result.resume_node_id && result.resume_at) {
-        await supabaseAdmin.from("automation_queue").insert({
+        await orbitAdmin.from("automation_queue").insert({
           workspace_id: q.workspace_id,
           automation_id: q.automation_id,
           run_id: q.run_id,
@@ -226,11 +226,11 @@ export async function processDueQueue(limit = 25): Promise<{ processed: number; 
           status: "pending",
         } as never);
       }
-      await supabaseAdmin.from("automation_queue").update({ status: "done" } as never).eq("id", q.id);
+      await orbitAdmin.from("automation_queue").update({ status: "done" } as never).eq("id", q.id);
       processed++;
     } catch (e) {
       failed++;
-      await supabaseAdmin.from("automation_queue").update({
+      await orbitAdmin.from("automation_queue").update({
         status: (q.attempts ?? 0) >= 4 ? "failed" : "pending",
         last_error: (e as Error).message,
         resume_at: new Date(Date.now() + 60_000 * Math.pow(2, q.attempts ?? 0)).toISOString(),

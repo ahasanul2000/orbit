@@ -15,8 +15,8 @@ export async function loadTikTokAppConfig(): Promise<{
   const envKey = process.env.TIKTOK_CLIENT_KEY || process.env.VITE_TIKTOK_CLIENT_KEY || null;
   const envSecret = process.env.TIKTOK_CLIENT_SECRET || process.env.VITE_TIKTOK_CLIENT_SECRET || null;
 
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .in("key", ["tiktok_client_key", "tiktok_client_secret"]);
@@ -37,8 +37,8 @@ export async function loadTikTokAppConfig(): Promise<{
 
 /** Save platform-wide TikTok App credentials into platform_settings table. */
 export async function saveTikTokAppConfig(clientKey: string, clientSecret: string): Promise<void> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  await supabaseAdmin.from("platform_settings").upsert(
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  await orbitAdmin.from("platform_settings").upsert(
     [
       { key: "tiktok_client_key", value: { value: clientKey } as any, is_secret: false },
       { key: "tiktok_client_secret", value: { value: clientSecret } as any, is_secret: true },

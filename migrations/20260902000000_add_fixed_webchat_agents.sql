@@ -116,7 +116,7 @@ language plpgsql
 set search_path = public
 as $$
 declare
-  privileged boolean := current_user in ('postgres', 'supabase_admin')
+  privileged boolean := current_user in ('postgres', 'orbitchatbot')
     or coalesce(auth.role(), '') = 'service_role';
 begin
   if privileged then

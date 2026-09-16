@@ -1,6 +1,6 @@
 /**
- * Native Orbit Server Client.
- * 100% independent from Supabase: connects directly to PostgreSQL 18.
+ * Server-side native Orbit Database Client.
+ * Connects directly to PostgreSQL 18.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -150,9 +150,5 @@ export const orbitAdmin = createOrbitServer() as any;
 
 export const createOrbitServerClient = () => createOrbitServer() as any;
 
-// Aliases for backwards compatibility with any remaining code
-export const supabaseUrl = orbitUrl;
-export const supabaseAnonKey = orbitAnonKey;
-export const supabaseServiceKey = orbitServiceKey;
-export const supabaseAdmin = orbitAdmin;
-export const createSupabaseServerClient = createOrbitServerClient;
+export type OrbitClient<T = any> = any;
+

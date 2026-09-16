@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 import { channelMeta } from "@/components/orbit/channel-badge";
 
@@ -40,12 +40,12 @@ export function useInboxRealtime() {
     const wsId = workspace.id;
     convCache.current = new Map();
 
-    const channel = supabase
+    const channel = orbit
       .channel(`inbox:${wsId}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `workspace_id=eq.${wsId}` },
-        async (payload) => {
+        async (payload: any) => {
           const msg = payload.new as MessageRow;
           qc.invalidateQueries({ queryKey: ["conversations"] });
           qc.invalidateQueries({ queryKey: ["messages", msg.conversation_id] });
@@ -55,7 +55,7 @@ export function useInboxRealtime() {
 
           let conv = convCache.current.get(msg.conversation_id) ?? null;
           if (!conv) {
-            const { data } = await supabase
+            const { data } = await orbit
               .from("conversations")
               .select("id, workspace_id, channel, contact_id")
               .eq("id", msg.conversation_id)
@@ -80,25 +80,24 @@ export function useInboxRealtime() {
             ),
             action: {
               label: "Open",
-              onClick: () => navigate({ to: "/inbox" }),
+              onClick: () => {
+                navigate({
+                  to: "/inbox",
+                  search: {
+                    c: msg.conversation_id,
+                    channel: channelKey,
+                  } as any,
+                });
+              },
             },
+            duration: 6000,
           });
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "conversations", filter: `workspace_id=eq.${wsId}` },
-        (payload) => {
-          const conv = payload.new as ConversationRow;
-          convCache.current.set(conv.id, conv);
-          qc.invalidateQueries({ queryKey: ["conversations"] });
-          qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
         },
       )
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      orbit.removeChannel(channel);
     };
   }, [workspace?.id, user?.id, qc, navigate]);
 }

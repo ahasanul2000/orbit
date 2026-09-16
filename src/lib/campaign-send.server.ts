@@ -26,8 +26,8 @@ import {
 const MAX_ATTEMPTS = 3;
 
 async function getGlobalDefaults() {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .in("key", [
@@ -47,14 +47,14 @@ async function getGlobalDefaults() {
 }
 
 async function markRecipient(recipientId: string, patch: Record<string, unknown>) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  await supabaseAdmin.from("campaign_recipients").update(patch as never).eq("id", recipientId);
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  await orbitAdmin.from("campaign_recipients").update(patch as never).eq("id", recipientId);
 }
 
 async function fallbackEnqueue(payload: SendPayload, tag: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-    const { error } = await supabaseAdmin.rpc("enqueue_email" as never, {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { error } = await orbitAdmin.rpc("enqueue_email" as never, {
       queue_name: "transactional_emails",
       payload: {
         to: payload.to,
@@ -86,9 +86,9 @@ export async function runCampaignSend(
   campaignId: string,
   workspaceId: string,
 ): Promise<{ sent: number; failed: number; suppressed: number; provider: string }> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-  const { data: campaign, error: e1 } = await supabaseAdmin
+  const { data: campaign, error: e1 } = await orbitAdmin
     .from("campaigns")
     .select("*")
     .eq("id", campaignId)
@@ -97,7 +97,7 @@ export async function runCampaignSend(
   if (e1 || !campaign) throw new Error(e1?.message ?? "Campaign not found");
   if (campaign.channel !== "email") {
     // Non-email channels retain existing simulated behavior — mark sent.
-    await supabaseAdmin.from("campaigns").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", campaignId);
+    await orbitAdmin.from("campaigns").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", campaignId);
     return { sent: 0, failed: 0, suppressed: 0, provider: "n/a" };
   }
   if (!campaign.subject || !campaign.body_html) throw new Error("Email campaigns need a subject and body");
@@ -106,7 +106,7 @@ export async function runCampaignSend(
   let fromEmail = campaign.from_email as string | null;
   let fromName = campaign.from_name as string | null;
   let providerOverride: ProviderName | null = null;
-  const { data: senders } = await supabaseAdmin
+  const { data: senders } = await orbitAdmin
     .from("workspace_email_senders")
     .select("from_email, from_name, reply_to, verification_status, is_default, provider")
     .eq("workspace_id", workspaceId);
@@ -130,7 +130,7 @@ export async function runCampaignSend(
     || "https://orbitchatbot.com";
 
   // Workspace mailing address for CAN-SPAM footer
-  const { data: ws } = await supabaseAdmin
+  const { data: ws } = await orbitAdmin
     .from("workspaces")
     .select(
       "name, company_legal_name, mailing_address_line1, mailing_address_line2, mailing_city, mailing_state, mailing_postal_code, mailing_country" as never,
@@ -154,7 +154,7 @@ export async function runCampaignSend(
   const footerHtml = workspaceFooter;
 
   // Compute audience
-  const { data: matches, error: e2 } = await supabaseAdmin.rpc("match_contacts_for_segment", {
+  const { data: matches, error: e2 } = await orbitAdmin.rpc("match_contacts_for_segment", {
     _workspace_id: workspaceId,
     _segment: (campaign.segment ?? {}) as never,
   });
@@ -164,14 +164,14 @@ export async function runCampaignSend(
 
   // Suppressions
   const emails = list.map((m) => m.email).filter((e): e is string => !!e).map((e) => e.toLowerCase());
-  const { data: sups } = await supabaseAdmin
+  const { data: sups } = await orbitAdmin
     .from("email_suppressions")
     .select("email")
     .eq("workspace_id", workspaceId)
     .in("email", emails.length ? emails : ["__none__"]);
   const suppressedSet = new Set((sups ?? []).map((s) => (s.email as string).toLowerCase()));
 
-  await supabaseAdmin
+  await orbitAdmin
     .from("campaigns")
     .update({
       status: "sending",
@@ -193,12 +193,12 @@ export async function runCampaignSend(
       : m.email ? "queued" : "failed",
     error: m.email ? null : "No email address",
   }));
-  await supabaseAdmin
+  await orbitAdmin
     .from("campaign_recipients")
     .upsert(rows as never, { onConflict: "campaign_id,contact_id", ignoreDuplicates: false });
 
   // Fetch back with ids
-  const { data: recipients } = await supabaseAdmin
+  const { data: recipients } = await orbitAdmin
     .from("campaign_recipients")
     .select("id, recipient_email, status, attempts")
     .eq("campaign_id", campaignId);
@@ -273,7 +273,7 @@ export async function runCampaignSend(
     if (delayMs > 0) await sleep(delayMs);
   }
 
-  await supabaseAdmin
+  await orbitAdmin
     .from("campaigns")
     .update({ status: "sent", sent_count: sent, failed_count: failed })
     .eq("id", campaignId);

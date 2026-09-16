@@ -8,8 +8,8 @@ export const Route = createFileRoute("/api/public/cron/journeys")({
         const { processDueEnrollments } = await import("@/lib/journeys.server");
         try {
           // Sync segment-triggered journeys before advancing steps
-          const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-          const { data: syncRows } = await supabaseAdmin.rpc("sync_segment_journeys", {
+          const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+          const { data: syncRows } = await orbitAdmin.rpc("sync_segment_journeys", {
             _limit_journeys: 20,
           } as never);
           const r = await processDueEnrollments(50);

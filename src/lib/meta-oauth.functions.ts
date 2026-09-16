@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const providerSchema = z.enum(["whatsapp", "messenger", "instagram"]);
 
 /** Called from MetaIntegrationCard. Returns a Facebook authorize URL to redirect the user to. */
 export const startMetaOAuth = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -18,7 +18,7 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Verify caller is a member of the workspace
-    const { data: member, error: mErr } = await context.supabase
+    const { data: member, error: mErr } = await context.orbit
       .from("workspace_members")
       .select("workspace_id")
       .eq("workspace_id", data.workspace_id)
@@ -60,7 +60,7 @@ export const isMetaOAuthConfigured = createServerFn({ method: "GET" })
 
 /** Fetch all pages available from the connected Facebook account in this workspace */
 export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -70,7 +70,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: fbInteg } = await context.supabase
+    const { data: fbInteg } = await context.orbit
       .from("integrations")
       .select("id, credentials, metadata")
       .eq("workspace_id", data.workspace_id)
@@ -95,7 +95,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
     }
 
     // Check which pages are currently connected
-    const { data: connectedRows } = await context.supabase
+    const { data: connectedRows } = await context.orbit
       .from("integrations")
       .select("id, external_account_id, status")
       .eq("workspace_id", data.workspace_id)
@@ -123,7 +123,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
 
 /** Connect a specific page chosen by the user from their Facebook account */
 export const connectSelectedMetaPage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -134,7 +134,7 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: fbInteg } = await context.supabase
+    const { data: fbInteg } = await context.orbit
       .from("integrations")
       .select("id, credentials")
       .eq("workspace_id", data.workspace_id)
@@ -189,7 +189,7 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
     }
 
     // Upsert the specific page into integrations
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("integrations")
       .upsert(
         {
@@ -218,12 +218,12 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
 
 /** Unlink the Facebook user account from this workspace */
 export const disconnectFacebookUserAccount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) =>
     z.object({ workspace_id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("integrations")
       .delete()
       .eq("workspace_id", data.workspace_id)

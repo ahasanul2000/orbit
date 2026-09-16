@@ -2,7 +2,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useRef, useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 import { OrbitLogo } from "@/components/orbit/logo";
 import { Button } from "@/components/ui/button";
@@ -135,7 +135,7 @@ function GoogleButton() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        const { error } = await supabase.auth.signInWithOAuth({
+        const { error } = await orbit.auth.signInWithOAuth({
           provider: "google",
           options: {
             redirectTo: `${window.location.origin}/auth`,
@@ -166,7 +166,7 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await orbit.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) toast.error(getErrorMessage(error, "Invalid email or password"));
   }
@@ -215,7 +215,7 @@ function SignUpForm() {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await orbit.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
       options: {
@@ -233,7 +233,7 @@ function SignUpForm() {
       );
       return;
     }
-    // Supabase only returns a session here when email confirmation is disabled.
+    // Auth only returns a session here when email confirmation is disabled.
     // When confirmation is enabled, the user must verify their email before signing in.
     if (!data.session) {
       setConfirmationEmail(email);
@@ -309,7 +309,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    const { error } = await orbit.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setBusy(false);

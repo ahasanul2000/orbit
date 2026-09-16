@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const filterSchema = z
   .object({
@@ -17,8 +17,8 @@ const filterSchema = z
   })
   .default({});
 
-async function assertMember(ctx: { supabase: any; userId: string }, workspaceId: string) {
-  const { data, error } = await ctx.supabase.rpc("is_workspace_member", {
+async function assertMember(ctx: { orbit: any; userId: string }, workspaceId: string) {
+  const { data, error } = await ctx.orbit.rpc("is_workspace_member", {
     _workspace_id: workspaceId,
     _user_id: ctx.userId,
   });
@@ -26,13 +26,13 @@ async function assertMember(ctx: { supabase: any; userId: string }, workspaceId:
 }
 
 export const listSegments = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string }) =>
     z.object({ workspaceId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("contact_segments")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -42,7 +42,7 @@ export const listSegments = createServerFn({ method: "POST" })
   });
 
 export const upsertSegment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -62,16 +62,16 @@ export const upsertSegment = createServerFn({ method: "POST" })
       filter: data.filter as never,
     };
     if (data.id) {
-      const { error } = await context.supabase
+      const { error } = await context.orbit
         .from("contact_segments")
         .update(patch)
         .eq("id", data.id)
         .eq("workspace_id", data.workspaceId);
       if (error) throw new Error(error.message);
-      await context.supabase.rpc("recount_segment", { _segment_id: data.id });
+      await context.orbit.rpc("recount_segment", { _segment_id: data.id });
       return { id: data.id };
     }
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("contact_segments")
       .insert({
         workspace_id: data.workspaceId,
@@ -81,18 +81,18 @@ export const upsertSegment = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
-    await context.supabase.rpc("recount_segment", { _segment_id: row.id });
+    await context.orbit.rpc("recount_segment", { _segment_id: row.id });
     return { id: row.id };
   });
 
 export const deleteSegment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; id: string }) =>
     z.object({ workspaceId: z.string().uuid(), id: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("contact_segments")
       .delete()
       .eq("id", data.id)
@@ -102,13 +102,13 @@ export const deleteSegment = createServerFn({ method: "POST" })
   });
 
 export const previewSegmentFilter = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: unknown) =>
     z.object({ workspaceId: z.string().uuid(), filter: filterSchema }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: rows, error } = await context.supabase.rpc("match_contacts_for_segment", {
+    const { data: rows, error } = await context.orbit.rpc("match_contacts_for_segment", {
       _workspace_id: data.workspaceId,
       _segment: data.filter as never,
     });
@@ -117,13 +117,13 @@ export const previewSegmentFilter = createServerFn({ method: "POST" })
   });
 
 export const recountSegment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string; id: string }) =>
     z.object({ workspaceId: z.string().uuid(), id: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: n, error } = await context.supabase.rpc("recount_segment", {
+    const { data: n, error } = await context.orbit.rpc("recount_segment", {
       _segment_id: data.id,
     });
     if (error) throw new Error(error.message);
@@ -141,7 +141,7 @@ const csvRow = z.object({
 });
 
 export const importContactsCsv = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -171,7 +171,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
     const emails = cleaned.map((r) => r.email?.toLowerCase()).filter(Boolean) as string[];
     let existing = new Set<string>();
     if (emails.length) {
-      const { data: existRows } = await context.supabase
+      const { data: existRows } = await context.orbit
         .from("contacts")
         .select("email")
         .eq("workspace_id", data.workspaceId)
@@ -192,7 +192,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
       try {
         if (emailLc && existing.has(emailLc)) {
           // Update: append tags, keep existing
-          const { data: cur } = await context.supabase
+          const { data: cur } = await context.orbit
             .from("contacts")
             .select("id, tags")
             .eq("workspace_id", data.workspaceId)
@@ -200,7 +200,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
             .maybeSingle();
           if (cur) {
             const newTags = Array.from(new Set([...(cur.tags ?? []), ...mergedTags]));
-            const { error } = await context.supabase
+            const { error } = await context.orbit
               .from("contacts")
               .update({
                 full_name: r.full_name,
@@ -214,7 +214,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
             else updated++;
           }
         } else {
-          const { error } = await context.supabase.from("contacts").insert({
+          const { error } = await context.orbit.from("contacts").insert({
             workspace_id: data.workspaceId,
             owner_id: context.userId,
             full_name: r.full_name,
@@ -235,7 +235,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
     // Optionally create a segment for these imported rows
     let segment_id: string | null = null;
     if (data.create_segment && extraTags.includes(data.create_segment.tag)) {
-      const { data: seg, error } = await context.supabase
+      const { data: seg, error } = await context.orbit
         .from("contact_segments")
         .insert({
           workspace_id: data.workspaceId,
@@ -248,7 +248,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
         .single();
       if (!error && seg) {
         segment_id = seg.id;
-        await context.supabase.rpc("recount_segment", { _segment_id: seg.id });
+        await context.orbit.rpc("recount_segment", { _segment_id: seg.id });
       }
     }
 
@@ -263,13 +263,13 @@ export const importContactsCsv = createServerFn({ method: "POST" })
   });
 
 export const syncSegmentJourneysNow = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d: { workspaceId: string }) =>
     z.object({ workspaceId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertMember(context, data.workspaceId);
-    const { data: rows, error } = await context.supabase.rpc("sync_segment_journeys", {
+    const { data: rows, error } = await context.orbit.rpc("sync_segment_journeys", {
       _limit_journeys: 20,
     });
     if (error) throw new Error(error.message);

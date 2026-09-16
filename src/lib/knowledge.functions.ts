@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 import { ollamaEmbed } from "@/lib/ollama.server";
 
@@ -70,32 +70,32 @@ async function fetchUrlContent(url: string): Promise<string> {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function reindexSourceById(supabase: any, sourceId: string) {
-  const { data: source, error: se } = await supabase
+async function reindexSourceById(orbit: any, sourceId: string) {
+  const { data: source, error: se } = await orbit
     .from("knowledge_sources")
     .select("id, workspace_id, content, url, kind")
     .eq("id", sourceId)
     .single();
   if (se || !source) throw new Error(se?.message ?? "Source not found");
 
-  await supabase.from("knowledge_sources").update({ status: "indexing", error: null }).eq("id", sourceId);
-  await supabase.from("knowledge_chunks").delete().eq("source_id", sourceId);
+  await orbit.from("knowledge_sources").update({ status: "indexing", error: null }).eq("id", sourceId);
+  await orbit.from("knowledge_chunks").delete().eq("source_id", sourceId);
 
   let text = source.content ?? "";
   try {
     if (source.kind === "website" && source.url) {
       text = await fetchUrlContent(source.url);
-      await supabase.from("knowledge_sources").update({ content: text.slice(0, 200000) }).eq("id", sourceId);
+      await orbit.from("knowledge_sources").update({ content: text.slice(0, 200000) }).eq("id", sourceId);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Fetch failed";
-    await supabase.from("knowledge_sources").update({ status: "error", error: msg }).eq("id", sourceId);
+    await orbit.from("knowledge_sources").update({ status: "error", error: msg }).eq("id", sourceId);
     throw new Error(msg);
   }
 
   const chunks = chunkText(text);
   if (chunks.length === 0) {
-    await supabase.from("knowledge_sources").update({
+    await orbit.from("knowledge_sources").update({
       status: "ready", chunk_count: 0, size_bytes: 0, updated_at: new Date().toISOString(),
     }).eq("id", sourceId);
     return { chunks: 0 };
@@ -110,7 +110,7 @@ async function reindexSourceById(supabase: any, sourceId: string) {
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Embedding failed";
-    await supabase.from("knowledge_sources").update({ status: "error", error: msg }).eq("id", sourceId);
+    await orbit.from("knowledge_sources").update({ status: "error", error: msg }).eq("id", sourceId);
     throw new Error(msg);
   }
 
@@ -120,12 +120,12 @@ async function reindexSourceById(supabase: any, sourceId: string) {
     ord, content,
     embedding: JSON.stringify(vectors[ord]),
   }));
-  const { error } = await supabase.from("knowledge_chunks").insert(rows);
+  const { error } = await orbit.from("knowledge_chunks").insert(rows);
   if (error) {
-    await supabase.from("knowledge_sources").update({ status: "error", error: error.message }).eq("id", sourceId);
+    await orbit.from("knowledge_sources").update({ status: "error", error: error.message }).eq("id", sourceId);
     throw new Error(error.message);
   }
-  await supabase.from("knowledge_sources").update({
+  await orbit.from("knowledge_sources").update({
     status: "ready", chunk_count: chunks.length, size_bytes: text.length,
     updated_at: new Date().toISOString(), error: null,
   }).eq("id", sourceId);
@@ -133,10 +133,10 @@ async function reindexSourceById(supabase: any, sourceId: string) {
 }
 
 export const listSources = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("knowledge_sources")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -146,7 +146,7 @@ export const listSources = createServerFn({ method: "POST" })
   });
 
 export const createSource = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({
       workspaceId: z.string().uuid(),
@@ -157,7 +157,7 @@ export const createSource = createServerFn({ method: "POST" })
     }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("knowledge_sources")
       .insert({
         workspace_id: data.workspaceId,
@@ -171,7 +171,7 @@ export const createSource = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     try {
-      await reindexSourceById(context.supabase, row.id);
+      await reindexSourceById(context.orbit, row.id);
     } catch (e) {
       console.error("[knowledge] index failed", e);
     }
@@ -179,12 +179,12 @@ export const createSource = createServerFn({ method: "POST" })
   });
 
 export const reindexSource = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
-  .handler(async ({ data, context }) => reindexSourceById(context.supabase, data.id));
+  .handler(async ({ data, context }) => reindexSourceById(context.orbit, data.id));
 
 export const updateSourceContent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({
     id: z.string().uuid(),
     title: z.string().min(1).max(200).optional(),
@@ -194,23 +194,23 @@ export const updateSourceContent = createServerFn({ method: "POST" })
     const patch: { title?: string; content?: string } = {};
     if (data.title !== undefined) patch.title = data.title;
     if (data.content !== undefined) patch.content = data.content;
-    const { error } = await context.supabase.from("knowledge_sources").update(patch).eq("id", data.id);
+    const { error } = await context.orbit.from("knowledge_sources").update(patch).eq("id", data.id);
     if (error) throw new Error(error.message);
-    if (data.content !== undefined) await reindexSourceById(context.supabase, data.id);
+    if (data.content !== undefined) await reindexSourceById(context.orbit, data.id);
     return { ok: true };
   });
 
 export const deleteSource = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("knowledge_sources").delete().eq("id", data.id);
+    const { error } = await context.orbit.from("knowledge_sources").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
 export const searchKnowledge = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({
     workspaceId: z.string().uuid(),
     query: z.string().min(1).max(500),
@@ -218,7 +218,7 @@ export const searchKnowledge = createServerFn({ method: "POST" })
   }).parse(i))
   .handler(async ({ data, context }) => {
     const [vec] = await embed([data.query]);
-    const { data: rows, error } = await context.supabase.rpc("match_workspace_knowledge", {
+    const { data: rows, error } = await context.orbit.rpc("match_workspace_knowledge", {
       _workspace_id: data.workspaceId,
       _query: JSON.stringify(vec) as unknown as string,
       _limit: data.limit ?? 5,
@@ -228,10 +228,10 @@ export const searchKnowledge = createServerFn({ method: "POST" })
   });
 
 export const getAgentSources = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ agentId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("agent_knowledge_sources")
       .select("source_id")
       .eq("agent_id", data.agentId);
@@ -240,19 +240,19 @@ export const getAgentSources = createServerFn({ method: "POST" })
   });
 
 export const setAgentSources = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({
     agentId: z.string().uuid(),
     sourceIds: z.array(z.string().uuid()),
   }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error: delErr } = await context.supabase
+    const { error: delErr } = await context.orbit
       .from("agent_knowledge_sources")
       .delete()
       .eq("agent_id", data.agentId);
     if (delErr) throw new Error(delErr.message);
     if (data.sourceIds.length) {
-      const { error } = await context.supabase
+      const { error } = await context.orbit
         .from("agent_knowledge_sources")
         .insert(data.sourceIds.map((sid) => ({ agent_id: data.agentId, source_id: sid })));
       if (error) throw new Error(error.message);

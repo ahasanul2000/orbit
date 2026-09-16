@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -18,8 +18,8 @@ const updateInput = z.object({
   reply_to: z.string().email().max(200).optional().nullable(),
 });
 
-async function assertMember(supabase: any, workspaceId: string, userId: string) {
-  const { data, error } = await supabase
+async function assertMember(orbit: any, workspaceId: string, userId: string) {
+  const { data, error } = await orbit
     .from("workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
@@ -31,12 +31,12 @@ async function assertMember(supabase: any, workspaceId: string, userId: string) 
 }
 
 export const getEmailSettings = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d) => wsInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context as any;
-    await assertMember(supabase, data.workspaceId, userId);
-    const { data: row, error } = await supabase
+    const { orbit, userId } = context as any;
+    await assertMember(orbit, data.workspaceId, userId);
+    const { data: row, error } = await orbit
       .from("email_settings")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -46,11 +46,11 @@ export const getEmailSettings = createServerFn({ method: "GET" })
   });
 
 export const updateEmailSettings = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d) => updateInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context as any;
-    const role = await assertMember(supabase, data.workspaceId, userId);
+    const { orbit, userId } = context as any;
+    const role = await assertMember(orbit, data.workspaceId, userId);
     if (role !== "owner" && role !== "admin") throw new Error("Insufficient permissions");
 
     const payload = {
@@ -68,7 +68,7 @@ export const updateEmailSettings = createServerFn({ method: "POST" })
       verified_at: null,
     };
 
-    const { data: row, error } = await supabase
+    const { data: row, error } = await orbit
       .from("email_settings")
       .upsert(payload, { onConflict: "workspace_id" })
       .select("*")
@@ -78,13 +78,13 @@ export const updateEmailSettings = createServerFn({ method: "POST" })
   });
 
 export const verifyEmailDomain = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d) => wsInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context as any;
-    await assertMember(supabase, data.workspaceId, userId);
+    const { orbit, userId } = context as any;
+    await assertMember(orbit, data.workspaceId, userId);
 
-    const { data: current, error: cErr } = await supabase
+    const { data: current, error: cErr } = await orbit
       .from("email_settings")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -166,7 +166,7 @@ export const verifyEmailDomain = createServerFn({ method: "POST" })
 
     const verified = mx_ok && spf_ok && dkim_ok;
 
-    const { data: row, error } = await supabase
+    const { data: row, error } = await orbit
       .from("email_settings")
       .update({
         spf_ok,
@@ -192,13 +192,13 @@ const testInput = z.object({
 });
 
 export const sendTestEmail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d) => testInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context as any;
-    await assertMember(supabase, data.workspaceId, userId);
+    const { orbit, userId } = context as any;
+    await assertMember(orbit, data.workspaceId, userId);
 
-    const { data: settings } = await supabase
+    const { data: settings } = await orbit
       .from("email_settings")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -224,7 +224,7 @@ export const sendTestEmail = createServerFn({ method: "POST" })
 
     // Try the built-in enqueue_email RPC (present when email infra is scaffolded).
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc("enqueue_email", {
+      const { data: rpcData, error: rpcError } = await orbit.rpc("enqueue_email", {
         queue_name: "transactional_emails",
         payload: {
           template_name: "test-email",

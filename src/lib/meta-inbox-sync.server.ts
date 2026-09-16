@@ -238,8 +238,8 @@ async function fetchMetaConversations(integration: IntegrationRow): Promise<{
 }
 
 
-async function persistSyncedInbound(supabaseAdmin: any, integration: IntegrationRow, ev: SyncedInbound) {
-  const { data: currentIntegration } = await supabaseAdmin
+async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow, ev: SyncedInbound) {
+  const { data: currentIntegration } = await orbitAdmin
     .from("integrations")
     .select("status, external_account_id")
     .eq("id", integration.id)
@@ -253,7 +253,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
   }
 
   if (ev.externalMessageId) {
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await orbitAdmin
       .from("messages")
       .select("id")
       .eq("external_message_id", ev.externalMessageId)
@@ -268,7 +268,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
   let contactRow: any = null;
   let contactCreated = false;
 
-  const { data: contacts } = await supabaseAdmin
+  const { data: contacts } = await orbitAdmin
     .from("contacts")
     .select("id, full_name, email, phone, tags, lead_score, custom_fields")
     .eq("workspace_id", integration.workspace_id)
@@ -282,7 +282,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
     contactId = matched.id;
     contactRow = matched;
   } else {
-    const { data: created, error } = await supabaseAdmin
+    const { data: created, error } = await orbitAdmin
       .from("contacts")
       .insert({
         workspace_id: integration.workspace_id,
@@ -321,7 +321,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
   }
 
   const messageAt = Number.isFinite(ev.timestampMs) ? new Date(ev.timestampMs).toISOString() : new Date().toISOString();
-  const { data: existingConversations } = await supabaseAdmin
+  const { data: existingConversations } = await orbitAdmin
     .from("conversations")
     .select("id, unread_count")
     .eq("workspace_id", integration.workspace_id)
@@ -334,7 +334,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
   let conversationId = existingConversations?.[0]?.id ?? null;
 
   if (!conversationId) {
-    const { data: created, error } = await supabaseAdmin
+    const { data: created, error } = await orbitAdmin
       .from("conversations")
       .insert({
         workspace_id: integration.workspace_id,
@@ -350,7 +350,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
       .single();
     if (error) {
       if (error.code === "23505") {
-        const { data: racedConversation } = await supabaseAdmin
+        const { data: racedConversation } = await orbitAdmin
           .from("conversations")
           .select("id")
           .eq("workspace_id", integration.workspace_id)
@@ -367,7 +367,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
 
   if (!conversationId) throw new Error("Conversation sync failed");
 
-  const { error: messageError } = await supabaseAdmin.from("messages").insert({
+  const { error: messageError } = await orbitAdmin.from("messages").insert({
     workspace_id: integration.workspace_id,
     conversation_id: conversationId,
     direction: ev.direction,
@@ -407,7 +407,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
       console.error("[meta inbox sync] message_received trigger failed", error);
     }
 
-    await runAutoReplyForSyncedInbound(supabaseAdmin, integration, ev, conversationId);
+    await runAutoReplyForSyncedInbound(orbitAdmin, integration, ev, conversationId);
   }
 
 
@@ -415,7 +415,7 @@ async function persistSyncedInbound(supabaseAdmin: any, integration: Integration
 }
 
 async function runAutoReplyForSyncedInbound(
-  supabaseAdmin: any,
+  orbitAdmin: any,
   integration: IntegrationRow,
   ev: SyncedInbound,
   conversationId: string,
@@ -424,7 +424,7 @@ async function runAutoReplyForSyncedInbound(
     const ageMs = Date.now() - ev.timestampMs;
     if (!Number.isFinite(ev.timestampMs) || ageMs > 2 * 60_000) return;
 
-    const { data: newerOutbound } = await supabaseAdmin
+    const { data: newerOutbound } = await orbitAdmin
       .from("messages")
       .select("id")
       .eq("conversation_id", conversationId)
@@ -433,7 +433,7 @@ async function runAutoReplyForSyncedInbound(
       .limit(1);
     if (newerOutbound && newerOutbound.length > 0) return;
 
-    const { data: dep } = await supabaseAdmin
+    const { data: dep } = await orbitAdmin
       .from("agent_deployments")
       .select("*")
       .eq("integration_id", integration.id)
@@ -444,16 +444,16 @@ async function runAutoReplyForSyncedInbound(
 
     const kwHit = matchHandoffKeyword(ev.text, dep.handoff_keywords ?? []);
     if (kwHit) {
-      await sendSyncedHandoff(supabaseAdmin, integration, ev, conversationId, dep, `keyword:${kwHit}`);
+      await sendSyncedHandoff(orbitAdmin, integration, ev, conversationId, dep, `keyword:${kwHit}`);
       return;
     }
 
     if (!isWithinBusinessHours(dep.business_hours)) {
-      await sendSyncedReply(supabaseAdmin, integration, ev, conversationId, dep.out_of_hours_message);
+      await sendSyncedReply(orbitAdmin, integration, ev, conversationId, dep.out_of_hours_message);
       return;
     }
 
-    const { data: agent } = await supabaseAdmin
+    const { data: agent } = await orbitAdmin
       .from("ai_agents")
       .select("id, model, temperature, system_prompt, tools, is_active")
       .eq("id", dep.agent_id)
@@ -464,7 +464,7 @@ async function runAutoReplyForSyncedInbound(
       ? (agent.tools as unknown[]).filter((v): v is string => typeof v === "string")
       : [];
 
-    const { data: recent } = await supabaseAdmin
+    const { data: recent } = await orbitAdmin
       .from("messages")
       .select("direction, body")
       .eq("conversation_id", conversationId)
@@ -488,23 +488,23 @@ async function runAutoReplyForSyncedInbound(
       toolIds,
       workspaceId: integration.workspace_id,
       agentId: agent.id,
-      supabase: supabaseAdmin,
+      orbit: orbitAdmin,
     });
 
     if (result.escalate) {
-      await sendSyncedHandoff(supabaseAdmin, integration, ev, conversationId, dep, `agent:${result.escalate_reason ?? "requested"}`);
+      await sendSyncedHandoff(orbitAdmin, integration, ev, conversationId, dep, `agent:${result.escalate_reason ?? "requested"}`);
       return;
     }
 
     const reply = result.content?.trim();
-    if (reply) await sendSyncedReply(supabaseAdmin, integration, ev, conversationId, reply);
+    if (reply) await sendSyncedReply(orbitAdmin, integration, ev, conversationId, reply);
   } catch (error) {
     console.error("[meta inbox sync] auto-reply failed", error);
   }
 }
 
 async function sendSyncedReply(
-  supabaseAdmin: any,
+  orbitAdmin: any,
   integration: IntegrationRow,
   ev: SyncedInbound,
   conversationId: string,
@@ -523,7 +523,7 @@ async function sendSyncedReply(
     ev.externalThreadId,
     text,
   );
-  await supabaseAdmin.from("messages").insert({
+  await orbitAdmin.from("messages").insert({
     workspace_id: integration.workspace_id,
     conversation_id: conversationId,
     direction: "outbound",
@@ -535,19 +535,19 @@ async function sendSyncedReply(
 }
 
 async function sendSyncedHandoff(
-  supabaseAdmin: any,
+  orbitAdmin: any,
   integration: IntegrationRow,
   ev: SyncedInbound,
   conversationId: string,
   dep: { handoff_message: string },
   reason: string,
 ) {
-  await supabaseAdmin
+  await orbitAdmin
     .from("conversations")
     .update({ status: "pending", tags: ["ai_handoff"] })
     .eq("id", conversationId);
-  await sendSyncedReply(supabaseAdmin, integration, ev, conversationId, dep.handoff_message);
-  await supabaseAdmin.from("activities").insert({
+  await sendSyncedReply(orbitAdmin, integration, ev, conversationId, dep.handoff_message);
+  await orbitAdmin.from("activities").insert({
     workspace_id: integration.workspace_id,
     action: "ai_handoff",
     entity_type: "conversation",
@@ -557,8 +557,8 @@ async function sendSyncedHandoff(
 }
 
 export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<MetaInboxSyncResult> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data: rows, error } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data: rows, error } = await orbitAdmin
     .from("integrations")
     .select("id, workspace_id, provider, external_account_id, credentials, metadata, connected_at")
     .eq("workspace_id", workspaceId)
@@ -597,7 +597,7 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
       }
 
       for (const ev of fetched.events) {
-        const { data: currentIntegration } = await supabaseAdmin
+        const { data: currentIntegration } = await orbitAdmin
           .from("integrations")
           .select("status, external_account_id")
           .eq("id", integration.id)
@@ -609,7 +609,7 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
         ) {
           break;
         }
-        const inserted = await persistSyncedInbound(supabaseAdmin, integration, ev);
+        const inserted = await persistSyncedInbound(orbitAdmin, integration, ev);
         if (inserted) {
           base.insertedMessages += 1;
           insertedMessages += 1;
@@ -618,7 +618,7 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
 
       const updatedMap = fetched.threadUpdatedByThreadId;
       if (updatedMap && updatedMap.size > 0) {
-        const { data: convs } = await supabaseAdmin
+        const { data: convs } = await orbitAdmin
           .from("conversations")
           .select("id, external_thread_id, last_message_at")
           .eq("workspace_id", integration.workspace_id)
@@ -628,7 +628,7 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
           const metaMs = updatedMap.get(conv.external_thread_id as string) ?? 0;
           const currentMs = conv.last_message_at ? Date.parse(conv.last_message_at as string) : 0;
           if (metaMs > currentMs) {
-            await supabaseAdmin
+            await orbitAdmin
               .from("conversations")
               .update({ last_message_at: new Date(metaMs).toISOString() })
               .eq("id", conv.id);

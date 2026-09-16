@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const initInput = z.object({
   workspaceId: z.string().uuid(),
@@ -18,7 +18,7 @@ const HOSTS = {
 
 /** Initiate an SSLCommerz checkout session and return the gateway redirect URL. */
 export const initiateSslczCheckout = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => initInput.parse(input))
   .handler(async ({ data, context }) => {
     const storeId = process.env.SSLCOMMERZ_STORE_ID;
@@ -29,7 +29,7 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     if (!baseUrl) throw new Error("APP_URL not set");
 
     // Membership check via RLS-scoped client
-    const { data: mem } = await context.supabase
+    const { data: mem } = await context.orbit
       .from("workspace_members")
       .select("role")
       .eq("workspace_id", data.workspaceId)
@@ -39,7 +39,7 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
       throw new Error("Only owners or admins can start a checkout");
 
     // Look up plan price
-    const { data: plan, error: planErr } = await context.supabase
+    const { data: plan, error: planErr } = await context.orbit
       .from("plans")
       .select("code, name, price_monthly_cents, price_yearly_cents, currency")
       .eq("code", data.planCode)
@@ -52,8 +52,8 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     const currency = (plan as { currency?: string }).currency ?? "BDT";
 
     // Insert session row FIRST via service role
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-    const { error: insErr } = await supabaseAdmin.from("payment_sessions").insert({
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { error: insErr } = await orbitAdmin.from("payment_sessions").insert({
       workspace_id: data.workspaceId,
       user_id: context.userId,
       gateway: "sslcommerz",
@@ -103,14 +103,14 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     } | null;
 
     if (!json || json.status !== "SUCCESS" || !json.GatewayPageURL) {
-      await supabaseAdmin
+      await orbitAdmin
         .from("payment_sessions")
         .update({ status: "failed", raw_response: json ?? {} })
         .eq("tran_id", tranId);
       throw new Error(json?.failedreason ?? "Failed to create SSLCommerz session");
     }
 
-    await supabaseAdmin
+    await orbitAdmin
       .from("payment_sessions")
       .update({
         gateway_session_key: json.sessionkey ?? null,
@@ -124,10 +124,10 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
 
 /** List invoices for a workspace. */
 export const listWorkspaceInvoices = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("invoices")
       .select("id, number, amount_cents, currency, status, plan_code, billing_interval, gateway, gateway_tran_id, paid_at, created_at, hosted_invoice_url")
       .eq("workspace_id", data.workspaceId)
@@ -139,10 +139,10 @@ export const listWorkspaceInvoices = createServerFn({ method: "POST" })
 
 /** Check payment status by tran_id (used by success redirect). */
 export const getPaymentStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ tranId: z.string().min(1) }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("payment_sessions")
       .select("tran_id, status, plan_code, billing_interval, amount_cents, currency")
       .eq("tran_id", data.tranId)

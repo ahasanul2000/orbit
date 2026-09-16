@@ -43,8 +43,8 @@ type JourneyRow = {
 };
 
 async function pickSender(workspaceId: string, preferred?: string | null) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("workspace_email_senders")
     .select("from_email, from_name, reply_to, verification_status, is_default, provider")
     .eq("workspace_id", workspaceId);
@@ -68,9 +68,9 @@ function personalize(text: string | null, meta: Record<string, unknown> | null, 
 }
 
 export async function processDueEnrollments(limit = 25): Promise<{ processed: number; sent: number; failed: number }> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-  const { data: dueList, error } = await supabaseAdmin
+  const { data: dueList, error } = await orbitAdmin
     .from("journey_enrollments")
     .select("id, workspace_id, journey_id, contact_id, recipient_email, current_step, metadata")
     .eq("status", "active")
@@ -85,17 +85,17 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
 
   for (const enr of (dueList ?? []) as EnrollmentRow[]) {
     processed++;
-    const { data: j } = await supabaseAdmin
+    const { data: j } = await orbitAdmin
       .from("email_journeys")
       .select("id, workspace_id, from_name, from_email, reply_to, status")
       .eq("id", enr.journey_id)
       .single<JourneyRow>();
     if (!j || j.status !== "active") {
-      await supabaseAdmin.from("journey_enrollments").update({ status: "cancelled" }).eq("id", enr.id);
+      await orbitAdmin.from("journey_enrollments").update({ status: "cancelled" }).eq("id", enr.id);
       continue;
     }
 
-    const { data: step } = await supabaseAdmin
+    const { data: step } = await orbitAdmin
       .from("journey_steps")
       .select("id, step_order, step_type, delay_minutes, subject, body_html, body_text, condition")
       .eq("journey_id", j.id)
@@ -103,21 +103,21 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       .maybeSingle<StepRow>();
 
     if (!step) {
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         status: "completed", completed_at: new Date().toISOString(),
       }).eq("id", enr.id);
       continue;
     }
 
     // Suppression check
-    const { data: sup } = await supabaseAdmin
+    const { data: sup } = await orbitAdmin
       .from("email_suppressions")
       .select("email")
       .eq("workspace_id", j.workspace_id)
       .eq("email", enr.recipient_email.toLowerCase())
       .maybeSingle();
     if (sup) {
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         status: "cancelled", metadata: { ...(enr.metadata ?? {}), cancel_reason: "suppressed" },
       }).eq("id", enr.id);
       continue;
@@ -125,10 +125,10 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
 
     if (step.step_type === "wait") {
       const nextOrder = enr.current_step + 1;
-      const { data: nextStep } = await supabaseAdmin.from("journey_steps")
+      const { data: nextStep } = await orbitAdmin.from("journey_steps")
         .select("delay_minutes").eq("journey_id", j.id).eq("step_order", nextOrder).maybeSingle();
       const delay = (nextStep?.delay_minutes as number) ?? 0;
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         current_step: nextOrder,
         next_run_at: new Date(Date.now() + delay * 60_000).toISOString(),
       }).eq("id", enr.id);
@@ -138,7 +138,7 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
     if (step.step_type !== "email" || !step.subject || !step.body_html) {
       // Skip malformed step
       const nextOrder = enr.current_step + 1;
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         current_step: nextOrder, next_run_at: new Date().toISOString(),
       }).eq("id", enr.id);
       continue;
@@ -146,7 +146,7 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
 
     const sender = await pickSender(j.workspace_id, j.from_email);
     if (!sender) {
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         status: "failed", metadata: { ...(enr.metadata ?? {}), error: "no verified sender" },
       }).eq("id", enr.id);
       failed++;
@@ -190,7 +190,7 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       ok = r.ok; errMsg = r.error;
     } else {
       // Fallback: enqueue on transactional queue
-      const { error: qErr } = await supabaseAdmin.rpc("enqueue_email" as never, {
+      const { error: qErr } = await orbitAdmin.rpc("enqueue_email" as never, {
         queue_name: "transactional_emails",
         payload: {
           to: payload.to, recipient_email: payload.to, subject: payload.subject,
@@ -207,15 +207,15 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
     if (ok) {
       sent++;
       const nextOrder = enr.current_step + 1;
-      const { data: nextStep } = await supabaseAdmin.from("journey_steps")
+      const { data: nextStep } = await orbitAdmin.from("journey_steps")
         .select("delay_minutes").eq("journey_id", j.id).eq("step_order", nextOrder).maybeSingle();
       if (!nextStep) {
-        await supabaseAdmin.from("journey_enrollments").update({
+        await orbitAdmin.from("journey_enrollments").update({
           status: "completed", completed_at: new Date().toISOString(),
           last_step_sent_at: new Date().toISOString(),
         }).eq("id", enr.id);
       } else {
-        await supabaseAdmin.from("journey_enrollments").update({
+        await orbitAdmin.from("journey_enrollments").update({
           current_step: nextOrder,
           next_run_at: new Date(Date.now() + ((nextStep.delay_minutes as number) ?? 0) * 60_000).toISOString(),
           last_step_sent_at: new Date().toISOString(),
@@ -223,7 +223,7 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       }
     } else {
       failed++;
-      await supabaseAdmin.from("journey_enrollments").update({
+      await orbitAdmin.from("journey_enrollments").update({
         status: "failed",
         metadata: { ...(enr.metadata ?? {}), error: (errMsg ?? "send failed").slice(0, 500) },
       }).eq("id", enr.id);

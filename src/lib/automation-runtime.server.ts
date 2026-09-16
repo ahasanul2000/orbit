@@ -8,7 +8,7 @@
  *
  * Supports per-action retries with exponential backoff and a broad action library.
  */
-import { supabaseAdmin } from "@/integrations/orbit/client.server";
+import { orbitAdmin } from "@/integrations/orbit/client.server";
 import { sendEmailViaActiveProvider } from "@/lib/email-dispatch.server";
 
 export type RuntimeNode = {
@@ -79,7 +79,7 @@ function nextNodes(graph: RuntimeGraph, current: RuntimeNode, branch?: "true" | 
 }
 
 async function pickDefaultSender(workspaceId: string) {
-  const { data } = await supabaseAdmin
+  const { data } = await orbitAdmin
     .from("workspace_email_senders")
     .select("*")
     .eq("workspace_id", workspaceId)
@@ -96,7 +96,7 @@ async function evalCondition(node: RuntimeNode, ctx: RuntimeContext): Promise<bo
     case "if_tag": {
       const tag = String(cfg.tag ?? "").trim().toLowerCase();
       if (!tag || !ctx.contact_id) return false;
-      const { data } = await supabaseAdmin
+      const { data } = await orbitAdmin
         .from("contacts").select("tags").eq("id", ctx.contact_id).maybeSingle();
       const tags = ((data?.tags as string[] | null) ?? []).map((t) => t.toLowerCase());
       return tags.includes(tag);
@@ -111,7 +111,7 @@ async function evalCondition(node: RuntimeNode, ctx: RuntimeContext): Promise<bo
       return String(ctx.channel ?? "").toLowerCase() === String(cfg.channel ?? "").toLowerCase();
     case "if_score_gte": {
       if (!ctx.contact_id) return false;
-      const { data } = await supabaseAdmin.from("contacts").select("lead_score").eq("id", ctx.contact_id).maybeSingle();
+      const { data } = await orbitAdmin.from("contacts").select("lead_score").eq("id", ctx.contact_id).maybeSingle();
       return Number(data?.lead_score ?? 0) >= Number(cfg.score ?? 0);
     }
     default:
@@ -141,18 +141,18 @@ async function runAction(node: RuntimeNode, ctx: RuntimeContext, workspaceId: st
     case "tag_contact": {
       const tag = String(cfg.tag ?? "").trim();
       if (!tag || !ctx.contact_id) return "skipped: missing tag or contact";
-      const { data: c } = await supabaseAdmin.from("contacts").select("tags").eq("id", ctx.contact_id).single();
+      const { data: c } = await orbitAdmin.from("contacts").select("tags").eq("id", ctx.contact_id).single();
       const tags = new Set(((c?.tags as string[] | null) ?? []));
       tags.add(tag);
-      await supabaseAdmin.from("contacts").update({ tags: Array.from(tags) }).eq("id", ctx.contact_id);
+      await orbitAdmin.from("contacts").update({ tags: Array.from(tags) }).eq("id", ctx.contact_id);
       return `tagged "${tag}"`;
     }
     case "untag_contact": {
       const tag = String(cfg.tag ?? "").trim();
       if (!tag || !ctx.contact_id) return "skipped";
-      const { data: c } = await supabaseAdmin.from("contacts").select("tags").eq("id", ctx.contact_id).single();
+      const { data: c } = await orbitAdmin.from("contacts").select("tags").eq("id", ctx.contact_id).single();
       const tags = ((c?.tags as string[] | null) ?? []).filter((t) => t !== tag);
-      await supabaseAdmin.from("contacts").update({ tags }).eq("id", ctx.contact_id);
+      await orbitAdmin.from("contacts").update({ tags }).eq("id", ctx.contact_id);
       return `removed "${tag}"`;
     }
     case "create_task": {
@@ -161,7 +161,7 @@ async function runAction(node: RuntimeNode, ctx: RuntimeContext, workspaceId: st
       const priority = (String(cfg.priority ?? "medium") as "low" | "medium" | "high" | "urgent");
       const dueDays = Number(cfg.due_in_days ?? 3);
       const due = new Date(Date.now() + dueDays * 86400_000).toISOString();
-      const { error } = await supabaseAdmin.from("tasks").insert({
+      const { error } = await orbitAdmin.from("tasks").insert({
         workspace_id: workspaceId,
         title, description: desc, priority, status: "todo",
         contact_id: ctx.contact_id ?? null,
@@ -200,20 +200,20 @@ async function runAction(node: RuntimeNode, ctx: RuntimeContext, workspaceId: st
     case "assign_user": {
       const userId = String(cfg.user_id ?? "");
       if (!userId || !ctx.contact_id) return "skipped: missing user or contact";
-      await supabaseAdmin.from("contacts").update({ owner_id: userId }).eq("id", ctx.contact_id);
+      await orbitAdmin.from("contacts").update({ owner_id: userId }).eq("id", ctx.contact_id);
       return `assigned to ${userId.slice(0, 8)}`;
     }
     case "update_contact_field": {
       const field = String(cfg.field ?? "");
       const value = cfg.value;
       if (!field || !ctx.contact_id) return "skipped";
-      await supabaseAdmin.from("contacts").update({ [field]: value } as never).eq("id", ctx.contact_id);
+      await orbitAdmin.from("contacts").update({ [field]: value } as never).eq("id", ctx.contact_id);
       return `set ${field}`;
     }
     case "add_to_journey": {
       const journeyId = String(cfg.journey_id ?? "");
       if (!journeyId || !ctx.contact_id) return "skipped: missing journey or contact";
-      const { error } = await supabaseAdmin.from("journey_enrollments").insert({
+      const { error } = await orbitAdmin.from("journey_enrollments").insert({
         workspace_id: workspaceId,
         journey_id: journeyId,
         contact_id: ctx.contact_id,
@@ -225,7 +225,7 @@ async function runAction(node: RuntimeNode, ctx: RuntimeContext, workspaceId: st
     case "remove_from_journey": {
       const journeyId = String(cfg.journey_id ?? "");
       if (!journeyId || !ctx.contact_id) return "skipped";
-      await supabaseAdmin.from("journey_enrollments")
+      await orbitAdmin.from("journey_enrollments")
         .update({ status: "removed" } as never)
         .eq("journey_id", journeyId).eq("contact_id", ctx.contact_id);
       return `removed from journey`;
@@ -254,7 +254,7 @@ async function runAction(node: RuntimeNode, ctx: RuntimeContext, workspaceId: st
       const userId = String(cfg.user_id ?? "");
       const title = interpolate(String(cfg.title ?? node.label), ctx);
       if (!userId) return "skipped: no user";
-      const { error } = await supabaseAdmin.from("notifications").insert({
+      const { error } = await orbitAdmin.from("notifications").insert({
         workspace_id: workspaceId,
         user_id: userId,
         title,

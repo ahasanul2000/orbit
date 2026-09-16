@@ -7,8 +7,8 @@ import { signUnsub } from "@/lib/email-dispatch.server";
  * POST → for List-Unsubscribe-Post=One-Click; records and returns 200.
  */
 async function suppress(workspaceId: string, email: string, source: string) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  await orbitAdmin
     .from("email_suppressions")
     .upsert(
       { workspace_id: workspaceId, email: email.toLowerCase(), reason: "unsubscribed", source } as never,

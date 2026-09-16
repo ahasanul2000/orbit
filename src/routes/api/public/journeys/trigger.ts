@@ -26,9 +26,9 @@ export const Route = createFileRoute("/api/public/journeys/trigger")({
       POST: async ({ request }) => {
         const raw = await request.text();
         const signature = request.headers.get("x-signature") ?? "";
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-        const { data: secretRow } = await supabaseAdmin
+        const { data: secretRow } = await orbitAdmin
           .from("platform_settings").select("value").eq("key", "journey_trigger_secret").maybeSingle();
         const secret = (secretRow?.value as { value?: string } | null)?.value;
         if (!secret) return new Response("Trigger not configured", { status: 503 });
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/api/public/journeys/trigger")({
         try { parsed = bodySchema.parse(JSON.parse(raw)); }
         catch (e) { return new Response(JSON.stringify({ error: (e as Error).message }), { status: 400 }); }
 
-        const { data: id, error } = await supabaseAdmin.rpc("enroll_in_journey", {
+        const { data: id, error } = await orbitAdmin.rpc("enroll_in_journey", {
           _workspace_id: parsed.workspaceId,
           _journey_id: parsed.journeyId,
           _email: parsed.email,

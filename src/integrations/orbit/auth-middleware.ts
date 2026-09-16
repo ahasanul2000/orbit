@@ -15,11 +15,8 @@ export const requireOrbitAuth = createMiddleware({ type: 'function' }).server(as
   return next({
     context: {
       orbit: orbitAdmin,
-      supabase: orbitAdmin,
       userId: user.id,
       claims: { sub: user.id, email: user.email },
     },
   });
 });
-
-export const requireSupabaseAuth = requireOrbitAuth;

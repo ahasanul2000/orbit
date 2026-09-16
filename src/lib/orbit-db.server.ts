@@ -1,6 +1,6 @@
 /**
  * Native PostgreSQL Query Engine for Orbit Chatbot.
- * Replaces @supabase/supabase-js with direct parameterized SQL queries over node-postgres.
+ * Executes direct parameterized SQL queries over node-postgres connection pool.
  */
 import { sql } from './db.server';
 

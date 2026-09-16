@@ -55,14 +55,14 @@ vi.mock("@/integrations/orbit/client.server", () => {
         eq: () => b,
         maybeSingle: () => Promise.resolve(resolve(ctx)),
         single: () => Promise.resolve(resolve(ctx)),
-        // supports `await supabase.from(...).insert(...)` with no terminal
+        // supports `await orbit.from(...).insert(...)` with no terminal
         then: (res: any, rej: any) =>
           Promise.resolve({ data: null, error: null }).then(res, rej),
       };
       return b;
     },
   };
-  return { supabaseAdmin: admin };
+  return { orbitAdmin: admin };
 });
 
 function buildWhatsAppPayload() {

@@ -97,8 +97,8 @@ export interface SendResult {
 }
 
 async function loadPrefix(prefix: string): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .like("key", `${prefix}%`);
@@ -111,8 +111,8 @@ async function loadPrefix(prefix: string): Promise<Record<string, string>> {
 }
 
 export async function loadActiveProvider(): Promise<ProviderName | null> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("value")
     .eq("key", "email_active_provider")

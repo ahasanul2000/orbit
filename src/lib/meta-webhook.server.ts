@@ -1,5 +1,5 @@
 // Server-only inbound webhook processor for Meta providers.
-// Loads supabaseAdmin (service role) to bypass RLS for legit webhook writes.
+// Loads orbitAdmin (service role) to bypass RLS for legit webhook writes.
 
 import { timingSafeEqual } from "node:crypto";
 import { verifyMetaSignature, sendProviderMessage, type Provider } from "@/lib/meta.server";
@@ -124,14 +124,14 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
   const raw = await request.text();
   const signatureHeader = request.headers.get("x-hub-signature-256");
 
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
   const payload = JSON.parse(raw || "{}");
   const events = extractInbound(provider, payload);
 
   for (const ev of events) {
     // find the integration row this belongs to
-    const { data: integ } = await supabaseAdmin
+    const { data: integ } = await orbitAdmin
       .from("integrations")
       .select("id, workspace_id, credentials, status")
       .eq("provider", provider)
@@ -147,7 +147,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
     // dedupe by external_message_id
     if (ev.externalMessageId) {
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await orbitAdmin
         .from("messages")
         .select("id")
         .eq("external_message_id", ev.externalMessageId)
@@ -163,7 +163,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     let contactRow: ContactRow | null = null;
 
     if (provider === "whatsapp") {
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await orbitAdmin
         .from("contacts")
         .select("id, full_name, email, phone, tags, lead_score")
         .eq("workspace_id", integ.workspace_id)
@@ -173,7 +173,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         contactId = existing.id;
         contactRow = existing as ContactRow;
       } else {
-        const { data: created } = await supabaseAdmin
+        const { data: created } = await orbitAdmin
           .from("contacts")
           .insert({
             workspace_id: integ.workspace_id,
@@ -190,7 +190,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       }
     } else {
       const key = provider === "messenger" ? "psid" : "ig_user_id";
-      const { data: matches } = await supabaseAdmin
+      const { data: matches } = await orbitAdmin
         .from("contacts")
         .select("id, full_name, email, phone, tags, lead_score, custom_fields")
         .eq("workspace_id", integ.workspace_id);
@@ -199,7 +199,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         contactId = match.id;
         contactRow = match as ContactRow;
       } else {
-        const { data: created } = await supabaseAdmin
+        const { data: created } = await orbitAdmin
           .from("contacts")
           .insert({
             workspace_id: integ.workspace_id,
@@ -239,7 +239,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
 
     // find or create conversation
-    const { data: convExistingList } = await supabaseAdmin
+    const { data: convExistingList } = await orbitAdmin
       .from("conversations")
       .select("id")
       .eq("workspace_id", integ.workspace_id)
@@ -252,7 +252,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     let conversationId = convExistingList?.[0]?.id ?? null;
 
     if (!conversationId) {
-      const { data: created } = await supabaseAdmin
+      const { data: created } = await orbitAdmin
         .from("conversations")
         .insert({
           workspace_id: integ.workspace_id,
@@ -268,8 +268,8 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         .single();
       conversationId = created?.id ?? null;
     } else {
-      await supabaseAdmin.rpc; // noop for type
-      await supabaseAdmin
+      await orbitAdmin.rpc; // noop for type
+      await orbitAdmin
         .from("conversations")
         .update({
           last_message_at: ev.timestampMs ? new Date(ev.timestampMs).toISOString() : new Date().toISOString(),
@@ -286,7 +286,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       const accessToken = (integ.credentials as any)?.access_token ?? "";
       for (let i = 0; i < ev.media.length; i++) {
         const raw = ev.media[i];
-        const stored = await ingestAttachment(supabaseAdmin as never, {
+        const stored = await ingestAttachment(orbitAdmin as never, {
           workspaceId: integ.workspace_id,
           messageExternalId: ev.externalMessageId ?? `${Date.now()}`,
           index: i,
@@ -304,7 +304,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     // agent's history and any list view still need words.
     const messageBody = ev.text || describeAttachments(attachments);
 
-    await supabaseAdmin.from("messages").insert({
+    await orbitAdmin.from("messages").insert({
       workspace_id: integ.workspace_id,
       conversation_id: conversationId,
       direction: "inbound",
@@ -334,7 +334,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
     // ---- Auto-reply pipeline (channel deployment + handoff) ----
     try {
-      const { data: dep } = await supabaseAdmin
+      const { data: dep } = await orbitAdmin
         .from("agent_deployments")
         .select("*")
         .eq("integration_id", integ.id)
@@ -356,7 +356,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       }
 
       // 3. Run the agent.
-      const { data: agent } = await supabaseAdmin
+      const { data: agent } = await orbitAdmin
         .from("ai_agents")
         .select("id, model, temperature, system_prompt, tools, is_active")
         .eq("id", dep.agent_id)
@@ -368,7 +368,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         : [];
 
       // Recent history for context (last 6 turns)
-      const { data: recent } = await supabaseAdmin
+      const { data: recent } = await orbitAdmin
         .from("messages")
         .select("direction, body")
         .eq("conversation_id", conversationId)
@@ -404,7 +404,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         toolIds,
         workspaceId: integ.workspace_id,
         agentId: agent.id,
-        supabase: supabaseAdmin as unknown as Parameters<typeof runAgentTurn>[0]["supabase"],
+        orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
       });
 
       if (result.escalate) {
@@ -430,10 +430,10 @@ async function sendAndLog(
   conversationId: string,
   text: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1];
   const send = await sendProviderMessage(ev.provider, creds, ev.externalThreadId, text);
-  await supabaseAdmin.from("messages").insert({
+  await orbitAdmin.from("messages").insert({
     workspace_id: integ.workspace_id,
     conversation_id: conversationId,
     direction: "outbound",
@@ -451,17 +451,17 @@ async function handoff(
   conversationId: string,
   reason: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const { resolveAssignment } = await import("@/lib/assignment-rules.server");
 
   // Look up contact for this conversation so tag/business-unit rules can match
-  const { data: convRow } = await supabaseAdmin
+  const { data: convRow } = await orbitAdmin
     .from("conversations")
     .select("contact_id")
     .eq("id", conversationId)
     .maybeSingle();
 
-  const match = await resolveAssignment(supabaseAdmin as any, {
+  const match = await resolveAssignment(orbitAdmin as any, {
     workspaceId: integ.workspace_id,
     channel: ev.provider,
     messageText: ev.text,
@@ -474,10 +474,10 @@ async function handoff(
   const patch: Record<string, unknown> = { status: "pending", tags };
   if (match?.assignee_id) patch.assignee_id = match.assignee_id;
 
-  await supabaseAdmin.from("conversations").update(patch as never).eq("id", conversationId);
+  await orbitAdmin.from("conversations").update(patch as never).eq("id", conversationId);
 
   await sendAndLog(integ, ev, conversationId, dep.handoff_message);
-  await supabaseAdmin.from("activities").insert({
+  await orbitAdmin.from("activities").insert({
     workspace_id: integ.workspace_id,
     action: "ai_handoff",
     entity_type: "conversation",

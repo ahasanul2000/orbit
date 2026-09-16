@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/integrations/orbit/client.server";
+import { orbitAdmin } from "@/integrations/orbit/client.server";
 import { verifyTikTokSignature, sendTikTokMessage } from "@/lib/tiktok.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
 
@@ -125,8 +125,8 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
   const events = extractTikTokInbound(payload);
 
   for (const ev of events) {
-    // Find the TikTok integration record in Supabase
-    let query = supabaseAdmin.from("integrations").select("id, workspace_id, credentials, status").eq("provider", "tiktok");
+    // Find the TikTok integration record in database
+    let query = orbitAdmin.from("integrations").select("id, workspace_id, credentials, status").eq("provider", "tiktok");
     if (ev.externalAccountId) {
       query = query.eq("external_account_id", ev.externalAccountId);
     }
@@ -134,7 +134,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     const { data: integList } = await query;
     let integ = integList?.[0];
     if (!integ) {
-      const { data: fallbackList } = await supabaseAdmin
+      const { data: fallbackList } = await orbitAdmin
         .from("integrations")
         .select("id, workspace_id, credentials, status")
         .eq("provider", "tiktok")
@@ -151,7 +151,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
 
     // Deduplicate by external_message_id
     if (ev.externalMessageId) {
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await orbitAdmin
         .from("messages")
         .select("id")
         .eq("external_message_id", ev.externalMessageId)
@@ -163,7 +163,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     let contactId: string | null = null;
     let contactCreated = false;
     
-    const { data: matches } = await supabaseAdmin
+    const { data: matches } = await orbitAdmin
       .from("contacts")
       .select("id, full_name, email, phone, tags, lead_score, custom_fields")
       .eq("workspace_id", integ.workspace_id);
@@ -172,7 +172,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     if (match) {
       contactId = match.id;
     } else {
-      const { data: created } = await supabaseAdmin
+      const { data: created } = await orbitAdmin
         .from("contacts")
         .insert({
           workspace_id: integ.workspace_id,
@@ -206,7 +206,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     }
 
     // Find or create conversation
-    const { data: convExisting } = await supabaseAdmin
+    const { data: convExisting } = await orbitAdmin
       .from("conversations")
       .select("id")
       .eq("workspace_id", integ.workspace_id)
@@ -216,7 +216,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
 
     let conversationId = convExisting?.id ?? null;
     if (!conversationId) {
-      const { data: created } = await supabaseAdmin
+      const { data: created } = await orbitAdmin
         .from("conversations")
         .insert({
           workspace_id: integ.workspace_id,
@@ -232,7 +232,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         .single();
       conversationId = created?.id ?? null;
     } else {
-      await supabaseAdmin
+      await orbitAdmin
         .from("conversations")
         .update({
           last_message_at: ev.timestampMs ? new Date(ev.timestampMs).toISOString() : new Date().toISOString(),
@@ -243,7 +243,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
     if (!conversationId) continue;
 
     // Insert incoming message
-    await supabaseAdmin.from("messages").insert({
+    await orbitAdmin.from("messages").insert({
       workspace_id: integ.workspace_id,
       conversation_id: conversationId,
       direction: "inbound",
@@ -274,7 +274,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
 
     // AI Auto-reply pipeline
     try {
-      let { data: dep } = await supabaseAdmin
+      let { data: dep } = await orbitAdmin
         .from("agent_deployments")
         .select("*")
         .eq("integration_id", integ.id)
@@ -282,7 +282,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         .maybeSingle();
 
       if (!dep) {
-        const { data: wsDeps } = await supabaseAdmin
+        const { data: wsDeps } = await orbitAdmin
           .from("agent_deployments")
           .select("*")
           .eq("workspace_id", integ.workspace_id)
@@ -303,7 +303,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         continue;
       }
 
-      const { data: agent } = await supabaseAdmin
+      const { data: agent } = await orbitAdmin
         .from("ai_agents")
         .select("id, model, temperature, system_prompt, tools, is_active")
         .eq("id", dep.agent_id)
@@ -314,7 +314,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         ? (agent.tools as unknown[]).filter((v): v is string => typeof v === "string")
         : [];
 
-      const { data: recent } = await supabaseAdmin
+      const { data: recent } = await orbitAdmin
         .from("messages")
         .select("direction, body")
         .eq("conversation_id", conversationId)
@@ -339,7 +339,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         toolIds,
         workspaceId: integ.workspace_id,
         agentId: agent.id,
-        supabase: supabaseAdmin as unknown as Parameters<typeof runAgentTurn>[0]["supabase"],
+        orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
       });
 
       if (result.escalate) {
@@ -365,10 +365,10 @@ async function sendTikTokAndLog(
   conversationId: string,
   text: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as any;
   const send = await sendTikTokMessage(creds, ev.externalThreadId, text);
-  await supabaseAdmin.from("messages").insert({
+  await orbitAdmin.from("messages").insert({
     workspace_id: integ.workspace_id,
     conversation_id: conversationId,
     direction: "outbound",
@@ -386,16 +386,16 @@ async function tiktokHandoff(
   conversationId: string,
   reason: string,
 ) {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const { resolveAssignment } = await import("@/lib/assignment-rules.server");
 
-  const { data: convRow } = await supabaseAdmin
+  const { data: convRow } = await orbitAdmin
     .from("conversations")
     .select("contact_id")
     .eq("id", conversationId)
     .maybeSingle();
 
-  const match = await resolveAssignment(supabaseAdmin as any, {
+  const match = await resolveAssignment(orbitAdmin as any, {
     workspaceId: integ.workspace_id,
     channel: "tiktok",
     messageText: ev.text,
@@ -408,10 +408,10 @@ async function tiktokHandoff(
   const patch: Record<string, unknown> = { status: "pending", tags };
   if (match?.assignee_id) patch.assignee_id = match.assignee_id;
 
-  await supabaseAdmin.from("conversations").update(patch as never).eq("id", conversationId);
+  await orbitAdmin.from("conversations").update(patch as never).eq("id", conversationId);
   await sendTikTokAndLog(integ, ev, conversationId, dep.handoff_message);
 
-  await supabaseAdmin.from("activities").insert({
+  await orbitAdmin.from("activities").insert({
     workspace_id: integ.workspace_id,
     action: "ai_handoff",
     entity_type: "conversation",

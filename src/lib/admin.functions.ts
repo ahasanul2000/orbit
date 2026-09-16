@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
-type SupabaseClient<T = any> = any;
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import type { OrbitClient } from "@/integrations/orbit/client.server";
 import type { Database } from "@/integrations/orbit/types";
 
 export type PlatformRole = "super_admin";
@@ -12,10 +12,10 @@ const PLATFORM_ROLE_PRIORITY: PlatformRole[] = [
 ];
 
 async function getPlatformRoles(
-  supabase: SupabaseClient<Database>,
+  orbit: OrbitClient<Database>,
   userId: string,
 ): Promise<PlatformRole[]> {
-  const { data, error } = await supabase
+  const { data, error } = await orbit
     .from("platform_admins")
     .select("role")
     .eq("user_id", userId);
@@ -28,10 +28,10 @@ async function getPlatformRoles(
 }
 
 async function requirePlatformAdmin(
-  context: { supabase: SupabaseClient<Database>; userId: string },
+  context: { orbit: OrbitClient<Database>; userId: string },
   requiredRole?: PlatformRole,
 ) {
-  const roles = await getPlatformRoles(context.supabase, context.userId);
+  const roles = await getPlatformRoles(context.orbit, context.userId);
   if (!roles.length || (requiredRole && !roles.includes(requiredRole))) {
     throw new Error("forbidden");
   }
@@ -40,24 +40,24 @@ async function requirePlatformAdmin(
 
 /** Check if the caller is any kind of platform admin. */
 export const getPlatformRole = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const roles = await getPlatformRoles(context.supabase, context.userId);
+    const roles = await getPlatformRoles(context.orbit, context.userId);
     return roles.length ? { role: roles[0], roles } : null;
   });
 
 export const claimSuperAdmin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("claim_super_admin");
+    const { data, error } = await context.orbit.rpc("claim_super_admin");
     if (error) throw new Error(error.message);
     return data;
   });
 
 export const getAdminStats = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_platform_stats");
+    const { data, error } = await context.orbit.rpc("admin_platform_stats");
     if (error) throw new Error(error.message);
     return data as {
       workspaces_total: number;
@@ -73,7 +73,7 @@ export const getAdminStats = createServerFn({ method: "GET" })
   });
 
 export const listAdminWorkspaces = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       limit: z.number().int().min(1).max(500).default(100),
@@ -82,7 +82,7 @@ export const listAdminWorkspaces = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_workspaces", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_workspaces", {
       _limit: data.limit, _offset: data.offset, _search: data.search,
     });
     if (error) throw new Error(error.message);
@@ -90,7 +90,7 @@ export const listAdminWorkspaces = createServerFn({ method: "POST" })
   });
 
 export const listAdminUsers = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       limit: z.number().int().min(1).max(500).default(100),
@@ -99,7 +99,7 @@ export const listAdminUsers = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_users", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_users", {
       _limit: data.limit, _offset: data.offset, _search: data.search,
     });
     if (error) throw new Error(error.message);
@@ -107,7 +107,7 @@ export const listAdminUsers = createServerFn({ method: "POST" })
   });
 
 export const listAdminSubscriptions = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       limit: z.number().int().min(1).max(500).default(100),
@@ -115,7 +115,7 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_subscriptions", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_subscriptions", {
       _limit: data.limit, _offset: data.offset,
     });
     if (error) throw new Error(error.message);
@@ -123,15 +123,15 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
   });
 
 export const listPlatformAdmins = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_platform_admins");
+    const { data, error } = await context.orbit.rpc("admin_platform_admins");
     if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 export const grantPlatformAdmin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       userId: z.string().uuid(),
@@ -139,7 +139,7 @@ export const grantPlatformAdmin = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("grant_platform_admin", {
+    const { error } = await context.orbit.rpc("grant_platform_admin", {
       _user_id: data.userId, _role: data.role,
     });
     if (error) throw new Error(error.message);
@@ -147,7 +147,7 @@ export const grantPlatformAdmin = createServerFn({ method: "POST" })
   });
 
 export const revokePlatformAdmin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       userId: z.string().uuid(),
@@ -155,7 +155,7 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("revoke_platform_admin", {
+    const { error } = await context.orbit.rpc("revoke_platform_admin", {
       _user_id: data.userId, _role: data.role,
     });
     if (error) throw new Error(error.message);
@@ -167,7 +167,7 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
  * Only super admins can call this; existing non-admin users can NEVER be promoted.
  */
 export const createPlatformAdmin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       email: z.string().email(),
@@ -181,9 +181,9 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
       throw new Error("Only super admins can create admin users");
     });
 
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-    const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+    const { data: created, error: createErr } = await orbitAdmin.auth.admin.createUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
@@ -193,11 +193,11 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
     const newUserId = created.user?.id;
     if (!newUserId) throw new Error("Failed to create user");
 
-    const { error: grantErr } = await supabaseAdmin
+    const { error: grantErr } = await orbitAdmin
       .from("platform_admins")
       .insert({ user_id: newUserId, role: data.role, created_by: context.userId });
     if (grantErr) {
-      await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
+      await orbitAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
       throw new Error(grantErr.message);
     }
     return { ok: true, userId: newUserId };
@@ -206,7 +206,7 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
 /* ─── new: plans / audit / workspace controls ─── */
 
 export const listAdminAuditLogs = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       limit: z.number().int().min(1).max(500).default(200),
@@ -214,7 +214,7 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_audit_logs", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_audit_logs", {
       _limit: data.limit, _offset: data.offset,
     });
     if (error) throw new Error(error.message);
@@ -222,16 +222,16 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
   });
 
 export const listAdminPlans = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_list_plans");
+    const { data, error } = await context.orbit.rpc("admin_list_plans");
     if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 const numOrNull = z.number().int().nullable().optional();
 export const updateAdminPlan = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       id: z.string().uuid(),
@@ -254,7 +254,7 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase.rpc("admin_update_plan", {
+    const { data: row, error } = await context.orbit.rpc("admin_update_plan", {
       _id: data.id,
       _name: data.name,
       _description: data.description,
@@ -278,7 +278,7 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
   });
 
 export const setWorkspacePlan = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       workspaceId: z.string().uuid(),
@@ -288,7 +288,7 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_set_workspace_plan", {
+    const { error } = await context.orbit.rpc("admin_set_workspace_plan", {
       _workspace_id: data.workspaceId,
       _plan_code: data.planCode,
       _interval: data.interval,
@@ -299,7 +299,7 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
   });
 
 export const setWorkspaceStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       workspaceId: z.string().uuid(),
@@ -308,11 +308,11 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context, "super_admin");
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
     // 1. Update status directly on workspaces table
     const wsStatus = data.status === "active" ? "active" : "inactive";
-    await (supabaseAdmin as any)
+    await (orbitAdmin as any)
       .from("workspaces")
       .update({
         status: wsStatus,
@@ -321,14 +321,14 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
       .eq("id", data.workspaceId);
 
     // 2. Update status on subscriptions table
-    const { data: sub } = await supabaseAdmin
+    const { data: sub } = await orbitAdmin
       .from("subscriptions")
       .select("id")
       .eq("workspace_id", data.workspaceId)
       .maybeSingle();
 
     if (sub) {
-      const { error } = await supabaseAdmin
+      const { error } = await orbitAdmin
         .from("subscriptions")
         .update({
           status: data.status,
@@ -337,13 +337,13 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
         .eq("workspace_id", data.workspaceId);
       if (error) throw new Error(error.message);
     } else {
-      const { data: ws } = await supabaseAdmin
+      const { data: ws } = await orbitAdmin
         .from("workspaces")
         .select("plan")
         .eq("id", data.workspaceId)
         .single();
       const planCode = ws?.plan || "free";
-      const { error } = await supabaseAdmin
+      const { error } = await orbitAdmin
         .from("subscriptions")
         .insert({
           workspace_id: data.workspaceId,
@@ -360,12 +360,12 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
   });
 
 export const deleteWorkspace = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_delete_workspace", {
+    const { error } = await context.orbit.rpc("admin_delete_workspace", {
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
@@ -373,12 +373,12 @@ export const deleteWorkspace = createServerFn({ method: "POST" })
   });
 
 export const getWorkspaceDetail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase.rpc("admin_workspace_detail", {
+    const { data: row, error } = await context.orbit.rpc("admin_workspace_detail", {
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
@@ -396,31 +396,31 @@ export const getWorkspaceDetail = createServerFn({ method: "POST" })
 /* ─── analytics ─── */
 
 export const getRevenueTrend = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ months: z.number().int().min(3).max(24).default(12) }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_revenue_trend", { _months: data.months });
+    const { data: rows, error } = await context.orbit.rpc("admin_revenue_trend", { _months: data.months });
     if (error) throw new Error(error.message);
     return (rows ?? []) as Array<{ month: string; mrr_cents: number; active_subs: number; new_subs: number; churned_subs: number }>;
   });
 
 export const getGrowthDaily = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ days: z.number().int().min(7).max(90).default(30) }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_growth_daily", { _days: data.days });
+    const { data: rows, error } = await context.orbit.rpc("admin_growth_daily", { _days: data.days });
     if (error) throw new Error(error.message);
     return (rows ?? []) as Array<{ day: string; new_workspaces: number; new_users: number }>;
   });
 
 export const getAiCostLeaderboard = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_ai_cost_leaderboard", { _limit: 20 });
+    const { data, error } = await context.orbit.rpc("admin_ai_cost_leaderboard", { _limit: 20 });
     if (error) throw new Error(error.message);
     return (data ?? []) as Array<{ workspace_id: string; workspace_name: string; tokens: number; messages: number; est_cost_cents: number }>;
   });
@@ -428,9 +428,9 @@ export const getAiCostLeaderboard = createServerFn({ method: "GET" })
 /* ─── system health ─── */
 
 export const getSystemHealth = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_system_health");
+    const { data, error } = await context.orbit.rpc("admin_system_health");
     if (error) throw new Error(error.message);
     return data as {
       db_size_bytes: number;
@@ -446,7 +446,7 @@ export const getSystemHealth = createServerFn({ method: "GET" })
 /* ─── invoices / refunds ─── */
 
 export const listAdminInvoices = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       limit: z.number().int().min(1).max(500).default(100),
@@ -455,7 +455,7 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_invoices", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_invoices", {
       _limit: data.limit, _offset: data.offset, _status: data.status ?? null,
     } as never);
     if (error) throw new Error(error.message);
@@ -463,12 +463,12 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
   });
 
 export const refundInvoice = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ invoiceId: z.string().uuid(), reason: z.string().max(500).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_refund_invoice", {
+    const { error } = await context.orbit.rpc("admin_refund_invoice", {
       _invoice_id: data.invoiceId, _reason: data.reason ?? null,
     } as never);
     if (error) throw new Error(error.message);
@@ -478,15 +478,15 @@ export const refundInvoice = createServerFn({ method: "POST" })
 /* ─── coupons ─── */
 
 export const listAdminCoupons = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_list_coupons");
+    const { data, error } = await context.orbit.rpc("admin_list_coupons");
     if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 export const upsertCoupon = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       id: z.string().uuid().nullable().optional(),
@@ -503,7 +503,7 @@ export const upsertCoupon = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase.rpc("admin_upsert_coupon", {
+    const { data: row, error } = await context.orbit.rpc("admin_upsert_coupon", {
       _id: data.id ?? null,
       _code: data.code,
       _description: data.description ?? null,
@@ -521,10 +521,10 @@ export const upsertCoupon = createServerFn({ method: "POST" })
   });
 
 export const deleteCoupon = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_delete_coupon", { _id: data.id });
+    const { error } = await context.orbit.rpc("admin_delete_coupon", { _id: data.id });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -532,15 +532,15 @@ export const deleteCoupon = createServerFn({ method: "POST" })
 /* ─── announcements ─── */
 
 export const listAdminAnnouncements = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase.rpc("admin_list_announcements");
+    const { data, error } = await context.orbit.rpc("admin_list_announcements");
     if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 export const upsertAnnouncement = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       id: z.string().uuid().nullable().optional(),
@@ -553,7 +553,7 @@ export const upsertAnnouncement = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase.rpc("admin_upsert_announcement", {
+    const { data: row, error } = await context.orbit.rpc("admin_upsert_announcement", {
       _id: data.id ?? null,
       _title: data.title,
       _body: data.body,
@@ -567,10 +567,10 @@ export const upsertAnnouncement = createServerFn({ method: "POST" })
   });
 
 export const deleteAnnouncement = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_delete_announcement", { _id: data.id });
+    const { error } = await context.orbit.rpc("admin_delete_announcement", { _id: data.id });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -578,10 +578,10 @@ export const deleteAnnouncement = createServerFn({ method: "POST" })
 /* ─── feature flags per workspace ─── */
 
 export const listWorkspaceFlags = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("admin_list_workspace_flags", {
+    const { data: rows, error } = await context.orbit.rpc("admin_list_workspace_flags", {
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
@@ -589,7 +589,7 @@ export const listWorkspaceFlags = createServerFn({ method: "POST" })
   });
 
 export const setWorkspaceFlag = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       workspaceId: z.string().uuid(),
@@ -599,7 +599,7 @@ export const setWorkspaceFlag = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_set_workspace_flag", {
+    const { error } = await context.orbit.rpc("admin_set_workspace_flag", {
       _workspace_id: data.workspaceId,
       _flag_key: data.flagKey,
       _enabled: data.enabled,
@@ -610,10 +610,10 @@ export const setWorkspaceFlag = createServerFn({ method: "POST" })
   });
 
 export const deleteWorkspaceFlag = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_delete_workspace_flag", { _id: data.id });
+    const { error } = await context.orbit.rpc("admin_delete_workspace_flag", { _id: data.id });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -621,10 +621,10 @@ export const deleteWorkspaceFlag = createServerFn({ method: "POST" })
 /* ─── Platform settings (Meta OAuth app config) ─── */
 
 export const listPlatformSettings = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
-    const { data, error } = await context.supabase
+    const { data, error } = await context.orbit
       .from("platform_settings")
       .select("key, value, is_secret, updated_at, updated_by")
       .in("key", [
@@ -640,7 +640,7 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
     const editorIds = Array.from(new Set((data ?? []).map((r) => (r as any).updated_by).filter(Boolean))) as string[];
     const editors: Record<string, { email: string | null; full_name: string | null }> = {};
     if (editorIds.length) {
-      const { data: profs } = await context.supabase
+      const { data: profs } = await context.orbit
         .from("profiles").select("id, email, full_name").in("id", editorIds);
       for (const p of profs ?? []) editors[(p as any).id] = { email: (p as any).email, full_name: (p as any).full_name };
     }
@@ -660,14 +660,14 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
   });
 
 
-async function syncGoogleOAuthToGoTrue(supabase: SupabaseClient<Database>) {
+async function syncGoogleOAuthToGoTrue(orbit: OrbitClient<Database>) {
   try {
     const fs = await import("node:fs");
     const cp = await import("node:child_process");
     const envPath = "/root/orbit-backend/.env";
     if (!fs.existsSync(envPath)) return;
 
-    const { data: rows } = await supabase
+    const { data: rows } = await orbit
       .from("platform_settings")
       .select("key, value")
       .in("key", ["google_oauth_client_id", "google_oauth_client_secret"]);
@@ -701,7 +701,7 @@ async function syncGoogleOAuthToGoTrue(supabase: SupabaseClient<Database>) {
 }
 
 export const setPlatformSetting = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
       key: z.enum([
@@ -717,7 +717,7 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("admin_set_platform_setting", {
+    const { error } = await context.orbit.rpc("admin_set_platform_setting", {
       _key: data.key,
       _value: { value: data.value } as never,
       _is_secret: data.is_secret,
@@ -725,18 +725,18 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     if (data.key === "google_oauth_client_id" || data.key === "google_oauth_client_secret") {
-      await syncGoogleOAuthToGoTrue(context.supabase);
+      await syncGoogleOAuthToGoTrue(context.orbit);
     }
 
     return { ok: true };
   });
 
 export const rotateMetaWebhookVerifyToken = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
     const token = randomBytes(24).toString("hex");
-    const { error } = await context.supabase.rpc("admin_set_platform_setting", {
+    const { error } = await context.orbit.rpc("admin_set_platform_setting", {
       _key: "meta_webhook_verify_token",
       _value: { value: token } as never,
       _is_secret: false,
@@ -748,22 +748,22 @@ export const rotateMetaWebhookVerifyToken = createServerFn({ method: "POST" })
 /* ─── Email admin overview (across all workspaces) ─── */
 
 export const getEmailAdminOverview = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
 
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
     const [sendersRes, suppRes, recentSuppRes, recentSendersRes, campaignsRes] = await Promise.all([
-      supabaseAdmin.from("workspace_email_senders").select("id, verification_status", { count: "exact", head: false }),
-      supabaseAdmin.from("email_suppressions").select("reason", { count: "exact", head: false }),
-      supabaseAdmin.from("email_suppressions")
+      orbitAdmin.from("workspace_email_senders").select("id, verification_status", { count: "exact", head: false }),
+      orbitAdmin.from("email_suppressions").select("reason", { count: "exact", head: false }),
+      orbitAdmin.from("email_suppressions")
         .select("id, email, reason, created_at, workspace_id")
         .order("created_at", { ascending: false }).limit(10),
-      supabaseAdmin.from("workspace_email_senders")
+      orbitAdmin.from("workspace_email_senders")
         .select("id, from_email, from_name, verification_status, last_verified_at, created_at, workspace_id")
         .order("created_at", { ascending: false }).limit(10),
-      supabaseAdmin.from("campaigns")
+      orbitAdmin.from("campaigns")
         .select("id, sent_count, opened_count, clicked_count, status, sent_at")
         .eq("channel", "email")
         .gte("sent_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()),
@@ -818,15 +818,15 @@ export const getEmailAdminOverview = createServerFn({ method: "GET" })
 /* ─── Social channels admin overview (across all workspaces) ─── */
 
 export const getSocialAdminOverview = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
 
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
     const [allRes, recentRes] = await Promise.all([
-      supabaseAdmin.from("integrations").select("id, provider, status"),
-      supabaseAdmin.from("integrations")
+      orbitAdmin.from("integrations").select("id, provider, status"),
+      orbitAdmin.from("integrations")
         .select("id, provider, status, external_account_id, metadata, last_error, connected_at, workspace_id")
         .order("connected_at", { ascending: false, nullsFirst: false })
         .limit(10),
@@ -872,9 +872,9 @@ const providerTestInput = z.object({
 });
 
 async function loadProviderSettings(provider: string): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const prefix = `email_${provider}_`;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .like("key", `${prefix}%`);
@@ -889,8 +889,8 @@ async function loadProviderSettings(provider: string): Promise<Record<string, st
 }
 
 async function loadGlobalDefaults(): Promise<Record<string, string>> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .in("key", ["email_reply_to", "email_default_from_name", "email_default_from_address"]);
@@ -903,7 +903,7 @@ async function loadGlobalDefaults(): Promise<Record<string, string>> {
 }
 
 export const testEmailProvider = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((d) => providerTestInput.parse(d))
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context);
@@ -1082,12 +1082,12 @@ async function timedFetch(url: string, init?: RequestInit): Promise<{ res: Respo
 }
 
 export const runMetaIntegrationDiagnostics = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) => z.object({ origin: z.string().url() }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context);
 
-    const { data: rows } = await context.supabase
+    const { data: rows } = await context.orbit
       .from("platform_settings")
       .select("key, value")
       .in("key", ["meta_app_id", "meta_app_secret", "meta_config_id", "meta_webhook_verify_token"]);
@@ -1217,12 +1217,12 @@ export type AdminWebChatWidgetRow = {
 };
 
 export const listAdminWebChatWidgets = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context);
-    const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-    const { data: rows, error } = await supabaseAdmin
+    const { data: rows, error } = await orbitAdmin
       .from("integrations")
       .select(`
         id,
@@ -1249,7 +1249,7 @@ export const listAdminWebChatWidgets = createServerFn({ method: "GET" })
 
     const ownerMap: Record<string, string> = {};
     if (ownerIds.length) {
-      const { data: profiles } = await supabaseAdmin
+      const { data: profiles } = await orbitAdmin
         .from("profiles")
         .select("id, email")
         .in("id", ownerIds);

@@ -32,8 +32,8 @@ export type AgentRunResult = {
 type ExecuteCtx = {
   workspaceId: string;
   agentId: string | null;
-  // supabase admin client (already imported by caller) — passed in to avoid re-import
-  supabase: {
+  // orbit admin client (already imported by caller) — passed in to avoid re-import
+  orbit: {
     from: (table: string) => any;
     rpc: (
       name: string,
@@ -66,14 +66,14 @@ async function embedQuery(query: string, apiKey: string): Promise<number[] | nul
 }
 
 async function retrieveKnowledge(
-  supabase: ExecuteCtx["supabase"],
+  orbit: ExecuteCtx["orbit"],
   agentId: string,
   query: string,
   apiKey: string,
 ): Promise<string | null> {
   const vec = await embedQuery(query, apiKey);
   if (!vec) return null;
-  const { data: rows, error } = await supabase.rpc("match_agent_knowledge", {
+  const { data: rows, error } = await orbit.rpc("match_agent_knowledge", {
     _agent_id: agentId,
     _query: JSON.stringify(vec),
     _limit: 5,
@@ -107,7 +107,7 @@ async function executeTool(
     if (name === "search_knowledge") {
       if (!ctx.agentId) return JSON.stringify({ error: "no agent" });
       const passages = await retrieveKnowledge(
-        ctx.supabase,
+        ctx.orbit,
         ctx.agentId,
         String(args.query ?? ""),
         apiKey,
@@ -118,7 +118,7 @@ async function executeTool(
       const query = String(args.query ?? "").trim();
       if (!query) return JSON.stringify({ contacts: [] });
       const pattern = `%${query.replace(/[%_]/g, "")}%`;
-      const { data, error } = await ctx.supabase
+      const { data, error } = await ctx.orbit
         .from("contacts")
         .select("id, full_name, email, phone")
         .eq("workspace_id", ctx.workspaceId)
@@ -133,7 +133,7 @@ async function executeTool(
       )
         ? (args.priority as string)
         : "medium";
-      const { data, error } = await ctx.supabase
+      const { data, error } = await ctx.orbit
         .from("tasks")
         .insert({
           workspace_id: ctx.workspaceId,
@@ -182,7 +182,7 @@ export async function runAgentTurn(params: {
   toolIds: string[];
   workspaceId: string;
   agentId: string;
-  supabase: ExecuteCtx["supabase"];
+  orbit: ExecuteCtx["orbit"];
 }): Promise<AgentRunResult> {
   const resolvedModel = resolveAiModel(params.model);
   const apiKey = resolvedModel.apiKey ?? "";
@@ -195,7 +195,7 @@ export async function runAgentTurn(params: {
   const ctx: ExecuteCtx = {
     workspaceId: params.workspaceId,
     agentId: params.agentId,
-    supabase: params.supabase,
+    orbit: params.orbit,
     onEscalate: (reason) => {
       escalate = true;
       escalateReason = reason;
@@ -218,7 +218,7 @@ export async function runAgentTurn(params: {
   // Implicit RAG when no search_knowledge tool is enabled
   if (!params.toolIds.includes("search_knowledge")) {
     const passages = await retrieveKnowledge(
-      params.supabase,
+      params.orbit,
       params.agentId,
       params.userText,
       apiKey || "",

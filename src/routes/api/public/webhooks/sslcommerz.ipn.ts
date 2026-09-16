@@ -32,9 +32,9 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
           return new Response("Missing fields", { status: 400 });
         }
 
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-        const { data: session } = await supabaseAdmin
+        const { data: session } = await orbitAdmin
           .from("payment_sessions")
           .select("*")
           .eq("tran_id", tranId)
@@ -72,14 +72,14 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
                 ? "canceled"
                 : "invalid";
 
-        await supabaseAdmin
+        await orbitAdmin
           .from("payment_sessions")
           .update({ status: finalStatus, raw_response: { ipn: payload, validator: validatorPayload } as never })
           .eq("id", session.id);
 
         if (finalStatus === "paid") {
           // Create invoice
-          const { data: seq } = await supabaseAdmin.rpc("nextval" as never, {} as never).single().then(
+          const { data: seq } = await orbitAdmin.rpc("nextval" as never, {} as never).single().then(
             () => ({ data: null }),
             () => ({ data: null }),
           );
@@ -87,7 +87,7 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
           // Simpler: use timestamp-based number
           const number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${tranId.slice(-6).toUpperCase()}`;
 
-          await supabaseAdmin.from("invoices").insert({
+          await orbitAdmin.from("invoices").insert({
             workspace_id: session.workspace_id,
             session_id: session.id,
             number,
@@ -106,14 +106,14 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
           });
 
           // Upgrade workspace plan via existing RPC
-          await supabaseAdmin.rpc("admin_set_workspace_plan", {
+          await orbitAdmin.rpc("admin_set_workspace_plan", {
             _workspace_id: session.workspace_id,
             _plan_code: session.plan_code,
             _interval: session.billing_interval,
             _status: "active",
           });
 
-          await supabaseAdmin
+          await orbitAdmin
             .from("subscriptions")
             .update({
               provider: "sslcommerz",

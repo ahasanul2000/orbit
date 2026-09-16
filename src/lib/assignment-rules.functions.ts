@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 import type { Database } from "@/integrations/orbit/types";
 
 type RuleInsert = Database["public"]["Tables"]["assignment_rules"]["Insert"];
@@ -20,10 +20,10 @@ export const ruleInput = z.object({
 });
 
 export const listAssignmentRules = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("assignment_rules")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -34,7 +34,7 @@ export const listAssignmentRules = createServerFn({ method: "POST" })
   });
 
 export const createAssignmentRule = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ workspaceId: z.string().uuid(), rule: ruleInput }).parse(i),
   )
@@ -44,7 +44,7 @@ export const createAssignmentRule = createServerFn({ method: "POST" })
       workspace_id: data.workspaceId,
       created_by: context.userId,
     } as RuleInsert;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("assignment_rules")
       .insert(payload)
       .select()
@@ -54,12 +54,12 @@ export const createAssignmentRule = createServerFn({ method: "POST" })
   });
 
 export const updateAssignmentRule = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ id: z.string().uuid(), patch: ruleInput.partial() }).parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("assignment_rules")
       .update(data.patch)
       .eq("id", data.id)
@@ -70,10 +70,10 @@ export const updateAssignmentRule = createServerFn({ method: "POST" })
   });
 
 export const deleteAssignmentRule = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("assignment_rules")
       .delete()
       .eq("id", data.id);
@@ -82,7 +82,7 @@ export const deleteAssignmentRule = createServerFn({ method: "POST" })
   });
 
 export const reorderAssignmentRules = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -95,7 +95,7 @@ export const reorderAssignmentRules = createServerFn({ method: "POST" })
     // Assign priorities in steps of 10 based on new order.
     let p = 10;
     for (const id of data.orderedIds) {
-      const { error } = await context.supabase
+      const { error } = await context.orbit
         .from("assignment_rules")
         .update({ priority: p })
         .eq("id", id)
@@ -108,17 +108,17 @@ export const reorderAssignmentRules = createServerFn({ method: "POST" })
 
 
 export const listAssignableMembers = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: members, error } = await context.supabase
+    const { data: members, error } = await context.orbit
       .from("workspace_members")
       .select("user_id, role")
       .eq("workspace_id", data.workspaceId);
     if (error) throw new Error(error.message);
     const ids = (members ?? []).map((m) => m.user_id);
     if (!ids.length) return [];
-    const { data: profiles } = await context.supabase
+    const { data: profiles } = await context.orbit
       .from("profiles")
       .select("id, full_name, email, avatar_url")
       .in("id", ids);

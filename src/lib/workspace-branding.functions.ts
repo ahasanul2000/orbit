@@ -1,11 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const uuid = z.string().uuid();
 
-async function assertAdmin(supabase: any, workspaceId: string, userId: string) {
-  const { data: m } = await supabase
+async function assertAdmin(orbit: any, workspaceId: string, userId: string) {
+  const { data: m } = await orbit
     .from("workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
@@ -17,10 +17,10 @@ async function assertAdmin(supabase: any, workspaceId: string, userId: string) {
 }
 
 export const getWorkspaceBranding = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i: { workspaceId: string }) => z.object({ workspaceId: uuid }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("workspaces")
       .select(
         "id, name, company_legal_name, mailing_address_line1, mailing_address_line2, mailing_city, mailing_state, mailing_postal_code, mailing_country" as never,
@@ -32,7 +32,7 @@ export const getWorkspaceBranding = createServerFn({ method: "GET" })
   });
 
 export const updateWorkspaceBranding = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -48,7 +48,7 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, data.workspaceId, context.userId);
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
     const patch: Record<string, string | null> = {};
     for (const k of [
       "company_legal_name",
@@ -61,7 +61,7 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
     ] as const) {
       patch[k] = (data[k] ?? "").toString().trim() || null;
     }
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("workspaces")
       .update(patch as never)
       .eq("id", data.workspaceId)

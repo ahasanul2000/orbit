@@ -26,17 +26,17 @@ async function trackUsage(
   model: string,
 ) {
   try {
-    const supabase = makeUserClient(token);
+    const orbit = makeUserClient(token);
     const total = promptTokens + completionTokens;
     if (total > 0) {
-      await supabase.rpc("increment_usage", {
+      await orbit.rpc("increment_usage", {
         _workspace_id: workspaceId,
         _metric: "ai_tokens",
         _delta: total,
         _metadata: { model, prompt_tokens: promptTokens, completion_tokens: completionTokens },
       });
     }
-    await supabase.rpc("increment_usage", {
+    await orbit.rpc("increment_usage", {
       _workspace_id: workspaceId,
       _metric: "monthly_messages",
       _delta: 1,
@@ -76,8 +76,8 @@ async function retrieveContext(
   const vec = await embedQuery(query);
   if (!vec) return null;
   try {
-    const supabase = makeUserClient(token);
-    const { data: rows, error } = await supabase.rpc("match_agent_knowledge", {
+    const orbit = makeUserClient(token);
+    const { data: rows, error } = await orbit.rpc("match_agent_knowledge", {
       _agent_id: agentId,
       _query: JSON.stringify(vec) as unknown as string,
       _limit: 5,
@@ -113,9 +113,9 @@ async function executeTool(
     if (name === "list_contacts") {
       const query = String(args.query ?? "").trim();
       if (!query) return JSON.stringify({ contacts: [] });
-      const supabase = makeUserClient(ctx.token);
+      const orbit = makeUserClient(ctx.token);
       const pattern = `%${query.replace(/[%_]/g, "")}%`;
-      const { data, error } = await supabase
+      const { data, error } = await orbit
         .from("contacts")
         .select("id, full_name, email, phone, lead_score")
         .eq("workspace_id", ctx.workspaceId)
@@ -125,13 +125,13 @@ async function executeTool(
       return JSON.stringify({ contacts: data ?? [] });
     }
     if (name === "create_task") {
-      const supabase = makeUserClient(ctx.token);
+      const orbit = makeUserClient(ctx.token);
       const priority = (["low", "medium", "high", "urgent"] as const).includes(
         args.priority as never,
       )
         ? (args.priority as "low" | "medium" | "high" | "urgent")
         : "medium";
-      const { data, error } = await supabase
+      const { data, error } = await orbit
         .from("tasks")
         .insert({
           workspace_id: ctx.workspaceId,
@@ -221,8 +221,8 @@ async function handle(request: Request) {
   let toolIds: string[] = [];
   if (agentId && bearer) {
     try {
-      const supabase = makeUserClient(bearer);
-      const { data: row } = await supabase
+      const orbit = makeUserClient(bearer);
+      const { data: row } = await orbit
         .from("ai_agents")
         .select("tools")
         .eq("id", agentId)

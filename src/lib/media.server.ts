@@ -174,7 +174,7 @@ type StorageClient = {
  *  Returns null on failure so the caller can fall back to the provider URL —
  *  a short-lived image still beats losing the message. */
 export async function storeMedia(
-  supabase: StorageClient,
+  orbit: StorageClient,
   workspaceId: string,
   messageExternalId: string,
   file: { bytes: Uint8Array; mime: string },
@@ -183,14 +183,14 @@ export async function storeMedia(
   const safeId = messageExternalId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60) || `${Date.now()}`;
   const path = `${workspaceId}/${safeId}-${index}.${extensionFor(file.mime)}`;
   try {
-    const { error } = await supabase.storage
+    const { error } = await orbit.storage
       .from(BUCKET)
       .upload(path, file.bytes, { contentType: file.mime, upsert: true });
     if (error) {
       console.error("[media] upload failed", path, error.message);
       return null;
     }
-    return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    return orbit.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   } catch (error) {
     console.error("[media] upload error", path, error);
     return null;
@@ -200,7 +200,7 @@ export async function storeMedia(
 /** One step for the common case: take whatever the provider gave us, get the
  *  bytes, keep our own copy, and hand back the attachment to record. */
 export async function ingestAttachment(
-  supabase: StorageClient,
+  orbit: StorageClient,
   opts: {
     workspaceId: string;
     messageExternalId: string;
@@ -238,7 +238,7 @@ export async function ingestAttachment(
 
   const mime = opts.mime ?? file.mime;
   const stored = await storeMedia(
-    supabase,
+    orbit,
     opts.workspaceId,
     opts.messageExternalId,
     { bytes: file.bytes, mime },

@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
-type SupabaseClient = any;
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import type { OrbitClient } from "@/integrations/orbit/client.server";
 import type { Database, Json } from "@/integrations/orbit/types";
 
 type DeploymentInsert = Database["public"]["Tables"]["agent_deployments"]["Insert"];
@@ -60,11 +60,11 @@ const WEBCHAT_CHAT_AGENT_DEFINITIONS = [
 ] as const;
 
 async function assertWorkspaceAdmin(
-  supabase: SupabaseClient<Database>,
+  orbit: OrbitClient<Database>,
   workspaceId: string,
   userId: string,
 ) {
-  const { data, error } = await supabase
+  const { data, error } = await orbit
     .from("workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
@@ -77,10 +77,10 @@ async function assertWorkspaceAdmin(
 }
 
 export const listDeployments = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("agent_deployments")
       .select("*")
       .eq("workspace_id", data.workspaceId);
@@ -89,10 +89,10 @@ export const listDeployments = createServerFn({ method: "POST" })
   });
 
 export const listIntegrationsForDeployment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("integrations")
       .select("id, provider, external_account_id, metadata, status")
       .eq("workspace_id", data.workspaceId)
@@ -102,7 +102,7 @@ export const listIntegrationsForDeployment = createServerFn({ method: "POST" })
   });
 
 export const upsertDeployment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z.object({ workspaceId: z.string().uuid(), deployment: deploymentInput }).parse(i),
   )
@@ -111,7 +111,7 @@ export const upsertDeployment = createServerFn({ method: "POST" })
       ...data.deployment,
       workspace_id: data.workspaceId,
     } as DeploymentInsert;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("agent_deployments")
       .upsert(payload, { onConflict: "integration_id" })
       .select()
@@ -121,16 +121,16 @@ export const upsertDeployment = createServerFn({ method: "POST" })
   });
 
 export const deleteDeployment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("agent_deployments").delete().eq("id", data.id);
+    const { error } = await context.orbit.from("agent_deployments").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
 export const getWebChatChatAgentConfiguration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -141,7 +141,7 @@ export const getWebChatChatAgentConfiguration = createServerFn({ method: "POST" 
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: integration, error: integrationError } = await context.supabase
+    const { data: integration, error: integrationError } = await context.orbit
       .from("integrations")
       .select("id")
       .eq("id", data.integrationId)
@@ -151,7 +151,7 @@ export const getWebChatChatAgentConfiguration = createServerFn({ method: "POST" 
     if (integrationError) throw new Error(integrationError.message);
     if (!integration) throw new Error("Web Chat integration not found");
 
-    const { data: profiles, error } = await context.supabase
+    const { data: profiles, error } = await context.orbit
       .from("webchat_chat_agents")
       .select("agent_key, agent_id, instructions, is_enabled")
       .eq("workspace_id", data.workspaceId)
@@ -174,7 +174,7 @@ export const getWebChatChatAgentConfiguration = createServerFn({ method: "POST" 
   });
 
 export const configureWebChatChatAgents = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({ workspaceId: z.string().uuid() })
@@ -182,8 +182,8 @@ export const configureWebChatChatAgents = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    await assertWorkspaceAdmin(context.supabase, data.workspaceId, context.userId);
-    const { error } = await context.supabase.rpc("configure_webchat_chat_agents", {
+    await assertWorkspaceAdmin(context.orbit, data.workspaceId, context.userId);
+    const { error } = await context.orbit.rpc("configure_webchat_chat_agents", {
       _workspace_id: data.workspaceId,
       _integration_id: data.integrationId,
       _agent_id: data.agentId,
@@ -201,7 +201,7 @@ export const configureWebChatChatAgents = createServerFn({ method: "POST" })
   });
 
 export const disableWebChatChatAgents = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -212,8 +212,8 @@ export const disableWebChatChatAgents = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    await assertWorkspaceAdmin(context.supabase, data.workspaceId, context.userId);
-    const { error } = await context.supabase.rpc("disable_webchat_chat_agents", {
+    await assertWorkspaceAdmin(context.orbit, data.workspaceId, context.userId);
+    const { error } = await context.orbit.rpc("disable_webchat_chat_agents", {
       _workspace_id: data.workspaceId,
       _integration_id: data.integrationId,
       _agent_id: data.agentId,

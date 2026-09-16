@@ -28,9 +28,9 @@ export const Route = createFileRoute("/api/public/webhooks/automation/$slug")({
       POST: async ({ params, request }) => {
         const started = Date.now();
         const rawBody = await request.text();
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
-        const { data: hook, error } = await supabaseAdmin
+        const { data: hook, error } = await orbitAdmin
           .from("automation_webhooks")
           .select("*, automations(status)")
           .eq("slug", params.slug)
@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/public/webhooks/automation/$slug")({
             }
           }
           if (!signatureValid) {
-            await supabaseAdmin.from("webhook_deliveries").insert({
+            await orbitAdmin.from("webhook_deliveries").insert({
               workspace_id: hook.workspace_id,
               automation_id: hook.automation_id,
               webhook_id: hook.id,
@@ -87,7 +87,7 @@ export const Route = createFileRoute("/api/public/webhooks/automation/$slug")({
         }
 
         // Record a run
-        const { data: run } = await supabaseAdmin
+        const { data: run } = await orbitAdmin
           .from("automation_runs")
           .insert({
             workspace_id: hook.workspace_id,
@@ -101,22 +101,22 @@ export const Route = createFileRoute("/api/public/webhooks/automation/$slug")({
           .single();
 
         // Bump counters
-        const { data: cur } = await supabaseAdmin
+        const { data: cur } = await orbitAdmin
           .from("automations")
           .select("runs")
           .eq("id", hook.automation_id)
           .single();
-        await supabaseAdmin
+        await orbitAdmin
           .from("automations")
           .update({ runs: (cur?.runs ?? 0) + 1, last_run_at: new Date().toISOString() })
           .eq("id", hook.automation_id);
 
-        await supabaseAdmin
+        await orbitAdmin
           .from("automation_webhooks")
           .update({ last_triggered_at: new Date().toISOString() })
           .eq("id", hook.id);
 
-        await supabaseAdmin.from("webhook_deliveries").insert({
+        await orbitAdmin.from("webhook_deliveries").insert({
           workspace_id: hook.workspace_id,
           automation_id: hook.automation_id,
           webhook_id: hook.id,

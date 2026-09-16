@@ -1,14 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
 export const listMembers = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("workspace_members")
       .select("id, role, department, created_at, user_id")
       .eq("workspace_id", data.workspaceId)
@@ -18,7 +18,7 @@ export const listMembers = createServerFn({ method: "POST" })
     const userIds = memberList.map((m) => m.user_id);
     let profilesById: Record<string, { id: string; email: string | null; full_name: string | null; avatar_url: string | null; title: string | null }> = {};
     if (userIds.length) {
-      const { data: profs } = await context.supabase
+      const { data: profs } = await context.orbit
         .from("profiles")
         .select("id, email, full_name, avatar_url, title")
         .in("id", userIds);
@@ -28,10 +28,10 @@ export const listMembers = createServerFn({ method: "POST" })
   });
 
 export const listInvitations = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("invitations")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -41,7 +41,7 @@ export const listInvitations = createServerFn({ method: "POST" })
   });
 
 export const inviteMember = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -53,14 +53,14 @@ export const inviteMember = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Owner/admin only
-    const { data: roleRow } = await context.supabase.rpc("workspace_role", {
+    const { data: roleRow } = await context.orbit.rpc("workspace_role", {
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
     if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
       throw new Error("Only owners or admins can invite members");
     }
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("invitations")
       .insert({
         workspace_id: data.workspaceId,
@@ -75,12 +75,12 @@ export const inviteMember = createServerFn({ method: "POST" })
   });
 
 export const revokeInvitation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("invitations")
       .update({ status: "revoked" })
       .eq("id", data.id)
@@ -90,7 +90,7 @@ export const revokeInvitation = createServerFn({ method: "POST" })
   });
 
 export const updateMemberRole = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -101,14 +101,14 @@ export const updateMemberRole = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: roleRow } = await context.supabase.rpc("workspace_role", {
+    const { data: roleRow } = await context.orbit.rpc("workspace_role", {
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
     if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
       throw new Error("Only owners or admins can change roles");
     }
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("workspace_members")
       .update({ role: data.role })
       .eq("id", data.memberId)
@@ -118,19 +118,19 @@ export const updateMemberRole = createServerFn({ method: "POST" })
   });
 
 export const removeMember = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ workspaceId: z.string().uuid(), memberId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: roleRow } = await context.supabase.rpc("workspace_role", {
+    const { data: roleRow } = await context.orbit.rpc("workspace_role", {
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
     if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
       throw new Error("Only owners or admins can remove members");
     }
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("workspace_members")
       .delete()
       .eq("id", data.memberId)

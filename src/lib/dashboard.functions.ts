@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { subDays, format } from "date-fns";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
 export const getDashboardOverview = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId } = data;
@@ -15,13 +15,13 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
     const prev7Days = subDays(now, 14).toISOString();
 
     // 1. Leads Count & Delta
-    const { count: currentLeads } = await context.supabase
+    const { count: currentLeads } = await context.orbit
       .from("contacts")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", workspaceId)
       .gte("created_at", last7Days);
 
-    const { count: previousLeads } = await context.supabase
+    const { count: previousLeads } = await context.orbit
       .from("contacts")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", workspaceId)
@@ -38,13 +38,13 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
       leadDeltaPct = `+${cLeads * 100}%`;
     }
 
-    const { count: totalContacts } = await context.supabase
+    const { count: totalContacts } = await context.orbit
       .from("contacts")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", workspaceId);
 
     // 2. Conversations / Messages count & AI percentage
-    const { data: workspaceConvs } = await context.supabase
+    const { data: workspaceConvs } = await context.orbit
       .from("conversations")
       .select("id, status, channel")
       .eq("workspace_id", workspaceId);
@@ -54,12 +54,12 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
     let totalMessages = 0;
     let aiMessages = 0;
     if (convIds.length > 0) {
-      const { count: totalMsgs } = await context.supabase
+      const { count: totalMsgs } = await context.orbit
         .from("messages")
         .select("id", { count: "exact", head: true })
         .in("conversation_id", convIds);
 
-      const { count: aiMsgs } = await context.supabase
+      const { count: aiMsgs } = await context.orbit
         .from("messages")
         .select("id", { count: "exact", head: true })
         .in("conversation_id", convIds)
@@ -77,7 +77,7 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
     const aiResolutionPct = totalConvs > 0 ? Math.round((resolvedConvs.length / totalConvs) * 100) : 100;
 
     // 4. MRR / Active Subscriptions / Plan Value
-    const { data: wsData } = await context.supabase
+    const { data: wsData } = await context.orbit
       .from("workspaces")
       .select("plan")
       .eq("id", workspaceId)
@@ -120,13 +120,13 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
   });
 
 export const getDashboardCharts = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId } = data;
 
     // 1. Channel breakdown from conversations
-    const { data: convs } = await context.supabase
+    const { data: convs } = await context.orbit
       .from("conversations")
       .select("channel")
       .eq("workspace_id", workspaceId);
@@ -180,7 +180,7 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
       };
     });
 
-    const { data: workspaceConvs } = await context.supabase
+    const { data: workspaceConvs } = await context.orbit
       .from("conversations")
       .select("id")
       .eq("workspace_id", workspaceId);
@@ -189,7 +189,7 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
 
     if (convIds.length > 0) {
       const fourteenDaysAgo = subDays(new Date(), 14).toISOString();
-      const { data: recentMsgs } = await context.supabase
+      const { data: recentMsgs } = await context.orbit
         .from("messages")
         .select("created_at, is_ai")
         .in("conversation_id", convIds)
@@ -212,7 +212,7 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
     }));
 
     // 3. Revenue series for last 12 months
-    const { data: wsData } = await context.supabase
+    const { data: wsData } = await context.orbit
       .from("workspaces")
       .select("plan")
       .eq("id", workspaceId)
@@ -243,13 +243,13 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
   });
 
 export const getDashboardLists = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId } = data;
 
     // 1. Upcoming tasks
-    const { data: rawTasks } = await context.supabase
+    const { data: rawTasks } = await context.orbit
       .from("tasks")
       .select("id, title, priority, status, due_date, contact:contacts(full_name)")
       .eq("workspace_id", workspaceId)
@@ -267,7 +267,7 @@ export const getDashboardLists = createServerFn({ method: "POST" })
     }));
 
     // 2. Recent Contacts Activity
-    const { data: rawContacts } = await context.supabase
+    const { data: rawContacts } = await context.orbit
       .from("contacts")
       .select("id, full_name, email, updated_at, created_at")
       .eq("workspace_id", workspaceId)

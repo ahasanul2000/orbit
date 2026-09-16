@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const providerSchema = z.enum(["whatsapp", "messenger", "instagram", "tiktok"]);
 
@@ -18,12 +18,12 @@ const credentialsSchema = z.object({
 });
 
 export const listIntegrations = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((data: { workspace_id: string }) =>
     z.object({ workspace_id: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("integrations")
       .select("id, provider, status, external_account_id, webhook_verify_token, metadata, last_error, connected_at, updated_at")
       .eq("workspace_id", data.workspace_id);
@@ -32,7 +32,7 @@ export const listIntegrations = createServerFn({ method: "GET" })
   });
 
 export const connectIntegration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((data: unknown) =>
     z
       .object({
@@ -73,7 +73,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
     }
 
     // Check if account already exists in this workspace
-    let existingQuery = context.supabase
+    let existingQuery = context.orbit
       .from("integrations")
       .select("id")
       .eq("workspace_id", data.workspace_id)
@@ -87,7 +87,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
     const existing = existingList?.[0];
 
     if (existing) {
-      const { data: row, error } = await context.supabase
+      const { data: row, error } = await context.orbit
         .from("integrations")
         .update({
           status: "connected",
@@ -105,7 +105,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
       return row;
     }
 
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("integrations")
       .insert({
         workspace_id: data.workspace_id,
@@ -124,7 +124,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
   });
 
 export const disconnectIntegration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((data: unknown) =>
     z
       .object({
@@ -136,7 +136,7 @@ export const disconnectIntegration = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     if (data.integration_id) {
-      const { error } = await context.supabase
+      const { error } = await context.orbit
         .from("integrations")
         .delete()
         .eq("workspace_id", data.workspace_id)
@@ -145,7 +145,7 @@ export const disconnectIntegration = createServerFn({ method: "POST" })
       return { ok: true };
     }
 
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("integrations")
       .delete()
       .eq("workspace_id", data.workspace_id)
@@ -155,13 +155,13 @@ export const disconnectIntegration = createServerFn({ method: "POST" })
   });
 
 export const sendMessageViaIntegration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((data: unknown) =>
     z.object({ conversation_id: z.string().uuid(), body: z.string().min(1).max(4096) }).parse(data),
   )
   .handler(async ({ data, context }) => {
     // Load conversation + linked integration
-    const { data: conv, error: convErr } = await context.supabase
+    const { data: conv, error: convErr } = await context.orbit
       .from("conversations")
       .select("id, workspace_id, contact_id, channel, integration_id, external_thread_id, contact:contacts(phone, custom_fields)")
       .eq("id", data.conversation_id)
@@ -172,7 +172,7 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
     let deliveryStatus = "sent";
 
     if (conv.integration_id && (conv.channel === "whatsapp" || conv.channel === "messenger" || conv.channel === "instagram" || conv.channel === "tiktok")) {
-      const { data: integ, error: iErr } = await context.supabase
+      const { data: integ, error: iErr } = await context.orbit
         .from("integrations")
         .select("credentials, external_account_id, provider, status")
         .eq("id", conv.integration_id)
@@ -205,7 +205,7 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
       externalMessageId = send.externalMessageId ?? null;
     }
 
-    const { data: msg, error: mErr } = await context.supabase
+    const { data: msg, error: mErr } = await context.orbit
       .from("messages")
       .insert({
         workspace_id: conv.workspace_id,
@@ -220,7 +220,7 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
       .single();
     if (mErr) throw new Error(mErr.message);
 
-    await context.supabase
+    await context.orbit
       .from("conversations")
       .update({ last_message_at: new Date().toISOString() })
       .eq("id", conv.id);

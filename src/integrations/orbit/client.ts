@@ -1,5 +1,5 @@
 /**
- * Native Orbit Client (Supabase-free).
+ * Native Orbit Client.
  * Handles Auth and Database operations directly against Orbit's self-hosted API.
  */
 
@@ -421,4 +421,5 @@ export const orbit = {
   },
 };
 
-export const supabase = orbit;
+export type OrbitClient<T = any> = any;
+

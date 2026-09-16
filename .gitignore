@@ -41,7 +41,7 @@ dist-ssr
 deploy/
 *.zip
 
-# Local Supabase artifacts and database exports
-supabase/.temp/
+# Local artifacts and database exports
 schema dump/
+
 

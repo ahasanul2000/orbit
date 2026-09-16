@@ -3,7 +3,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AlertCircle, Loader2 } from "lucide-react";
 
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 import { OrbitLogo } from "@/components/orbit/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +47,7 @@ function ResetPassword() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
+    } = orbit.auth.onAuthStateChange((event, session) => {
       if (
         event === "PASSWORD_RECOVERY" ||
         (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION"))
@@ -60,7 +60,7 @@ function ResetPassword() {
     const timer = setTimeout(async () => {
       const {
         data: { session },
-      } = await supabase.auth.getSession();
+      } = await orbit.auth.getSession();
       if (session) {
         setErrorNotice(null);
       } else {
@@ -87,7 +87,7 @@ function ResetPassword() {
       return toast.error("Passwords do not match");
     }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await orbit.auth.updateUser({ password });
     setBusy(false);
     if (error) {
       toast.error(error.message);

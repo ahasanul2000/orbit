@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 /** Called from TikTokIntegrationCard. Returns TikTok authorize URL for 1-click OAuth redirect. */
 export const startTikTokOAuth = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -17,7 +17,7 @@ export const startTikTokOAuth = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Verify caller is a member of the workspace
-    const { data: member, error: mErr } = await context.supabase
+    const { data: member, error: mErr } = await context.orbit
       .from("workspace_members")
       .select("workspace_id")
       .eq("workspace_id", data.workspace_id)
@@ -60,7 +60,7 @@ export const startTikTokOAuth = createServerFn({ method: "POST" })
 
 /** Public check so the UI can enable 1-Click TikTok OAuth when configured. */
 export const isTikTokOAuthConfigured = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async () => {
     const { loadTikTokAppConfig } = await import("@/lib/tiktok-oauth.server");
     const cfg = await loadTikTokAppConfig();

@@ -45,7 +45,7 @@ The spine everything else hangs off.
 ## Explicitly Out of Scope (needs your input)
 - **SSLCommerz / Paddle live keys** — BYO merchant accounts required.
 - **SMTP / AI provider keys** in System Settings — real values needed; UI will store via `secrets--add_secret`.
-- **2FA enrollment UI** — Supabase MFA API works, but requires design decisions on recovery flow.
+- **2FA enrollment UI** — MFA API works, but requires design decisions on recovery flow.
 - **Push notifications** — needs VAPID keys + user consent flow; will scaffold service worker only.
 
 ## Technical Notes

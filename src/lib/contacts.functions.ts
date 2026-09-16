@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -15,10 +15,10 @@ const contactInput = z.object({
 });
 
 export const listContacts = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("contacts")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -29,11 +29,11 @@ export const listContacts = createServerFn({ method: "POST" })
   });
 
 export const createContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => contactInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId, ...rest } = data;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("contacts")
       .insert({
         workspace_id: workspaceId,
@@ -68,7 +68,7 @@ export const createContact = createServerFn({ method: "POST" })
   });
 
 export const updateContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -79,7 +79,7 @@ export const updateContact = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("contacts")
       .update(data.patch)
       .eq("id", data.id)
@@ -91,12 +91,12 @@ export const updateContact = createServerFn({ method: "POST" })
   });
 
 export const deleteContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("contacts")
       .delete()
       .eq("id", data.id)

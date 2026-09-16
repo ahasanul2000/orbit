@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 
 import { createAgent, deleteAgent, listAgents, updateAgent } from "@/lib/agents.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
@@ -129,7 +129,7 @@ export async function streamChat(
   onDelta: (chunk: string) => void,
   signal?: AbortSignal,
 ) {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData } = await orbit.auth.getSession();
   const token = sessionData.session?.access_token;
   const res = await fetch("/api/ai/chat", {
     method: "POST",

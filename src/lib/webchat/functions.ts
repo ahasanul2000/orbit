@@ -1,13 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
-type SupabaseClient = any;
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import type { OrbitClient } from "@/integrations/orbit/client.server";
 import type { Database } from "@/integrations/orbit/types";
 import {
   DEFAULT_WEBCHAT_CONFIG,
   normalizeWebsiteUrl,
   WEBCHAT_PROVIDER,
+  type WebChatConfig,
 } from "@/lib/webchat/config";
 
 const webChatSettingsSchema = z.object({
@@ -34,11 +35,11 @@ const webChatSettingsSchema = z.object({
 });
 
 async function assertWorkspaceAdmin(
-  supabase: SupabaseClient<Database>,
+  orbit: OrbitClient<Database>,
   workspaceId: string,
   userId: string,
 ) {
-  const { data, error } = await supabase
+  const { data, error } = await orbit
     .from("workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
@@ -51,13 +52,13 @@ async function assertWorkspaceAdmin(
 }
 
 export const saveWebChatIntegration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .validator((input: unknown) => webChatSettingsSchema.parse(input))
   .handler(async ({ data, context }) => {
-    await assertWorkspaceAdmin(context.supabase, data.workspace_id, context.userId);
+    await assertWorkspaceAdmin(context.orbit, data.workspace_id, context.userId);
     const website = normalizeWebsiteUrl(data.website_url);
 
-    const { data: existing, error: existingError } = await context.supabase
+    const { data: existing, error: existingError } = await context.orbit
       .from("integrations")
       .select("id, external_account_id, credentials")
       .eq("workspace_id", data.workspace_id)
@@ -84,7 +85,7 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
       position: data.position,
     };
 
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("integrations")
       .upsert(
         {
@@ -106,11 +107,11 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
   });
 
 export const disconnectWebChatIntegration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .validator((input: unknown) => z.object({ workspace_id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertWorkspaceAdmin(context.supabase, data.workspace_id, context.userId);
-    const { error } = await context.supabase
+    await assertWorkspaceAdmin(context.orbit, data.workspace_id, context.userId);
+    const { error } = await context.orbit
       .from("integrations")
       .update({
         status: "disconnected",

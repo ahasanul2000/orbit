@@ -10,5 +10,3 @@ export const attachOrbitAuth = createMiddleware({ type: 'function' }).client(
     });
   },
 );
-
-export const attachSupabaseAuth = attachOrbitAuth;

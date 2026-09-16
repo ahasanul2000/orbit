@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -45,10 +45,10 @@ const templateInput = z.object({
 // ============================================================
 
 export const listCampaigns = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("campaigns")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -59,10 +59,10 @@ export const listCampaigns = createServerFn({ method: "POST" })
   });
 
 export const getCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaigns")
       .select("*")
       .eq("id", data.id)
@@ -73,11 +73,11 @@ export const getCampaign = createServerFn({ method: "POST" })
   });
 
 export const createCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => campaignInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId, ...rest } = data;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaigns")
       .insert({
         workspace_id: workspaceId,
@@ -103,7 +103,7 @@ export const createCampaign = createServerFn({ method: "POST" })
   });
 
 export const updateCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -114,7 +114,7 @@ export const updateCampaign = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaigns")
       .update(data.patch as never)
       .eq("id", data.id)
@@ -126,10 +126,10 @@ export const updateCampaign = createServerFn({ method: "POST" })
   });
 
 export const deleteCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("campaigns")
       .delete()
       .eq("id", data.id)
@@ -139,17 +139,17 @@ export const deleteCampaign = createServerFn({ method: "POST" })
   });
 
 export const duplicateCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: orig, error: e1 } = await context.supabase
+    const { data: orig, error: e1 } = await context.orbit
       .from("campaigns")
       .select("*")
       .eq("id", data.id)
       .eq("workspace_id", data.workspaceId)
       .single();
     if (e1 || !orig) throw new Error(e1?.message ?? "Not found");
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaigns")
       .insert({
         workspace_id: orig.workspace_id,
@@ -178,12 +178,12 @@ export const duplicateCampaign = createServerFn({ method: "POST" })
 // ============================================================
 
 export const previewSegment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({ workspaceId: z.string().uuid(), segment: segmentSchema }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("match_contacts_for_segment", {
+    const { data: rows, error } = await context.orbit.rpc("match_contacts_for_segment", {
       _workspace_id: data.workspaceId,
       _segment: data.segment as never,
     });
@@ -199,11 +199,11 @@ export const previewSegment = createServerFn({ method: "POST" })
 // ============================================================
 
 export const sendCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    // Auth: caller must be workspace member (RLS enforces this via context.supabase read)
-    const { data: campaign, error } = await context.supabase
+    // Auth: caller must be workspace member (RLS enforces this via context.orbit read)
+    const { data: campaign, error } = await context.orbit
       .from("campaigns").select("id, status").eq("id", data.id).eq("workspace_id", data.workspaceId).single();
     if (error || !campaign) throw new Error(error?.message ?? "Campaign not found");
     if (campaign.status === "sent" || campaign.status === "sending")
@@ -216,10 +216,10 @@ export const sendCampaign = createServerFn({ method: "POST" })
 
 
 export const listRecipients = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ campaignId: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("campaign_recipients")
       .select("*")
       .eq("campaign_id", data.campaignId)
@@ -235,10 +235,10 @@ export const listRecipients = createServerFn({ method: "POST" })
 // ============================================================
 
 export const listTemplates = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("campaign_templates")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -248,11 +248,11 @@ export const listTemplates = createServerFn({ method: "POST" })
   });
 
 export const createTemplate = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => templateInput.parse(input))
   .handler(async ({ data, context }) => {
     const { workspaceId, ...rest } = data;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaign_templates")
       .insert({
         workspace_id: workspaceId,
@@ -266,7 +266,7 @@ export const createTemplate = createServerFn({ method: "POST" })
   });
 
 export const updateTemplate = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -277,7 +277,7 @@ export const updateTemplate = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("campaign_templates")
       .update(data.patch)
       .eq("id", data.id)
@@ -289,10 +289,10 @@ export const updateTemplate = createServerFn({ method: "POST" })
   });
 
 export const deleteTemplate = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("campaign_templates")
       .delete()
       .eq("id", data.id)
@@ -306,10 +306,10 @@ export const deleteTemplate = createServerFn({ method: "POST" })
 // ============================================================
 
 export const campaignStats = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("campaigns")
       .select("sent_count, opened_count, clicked_count, failed_count, status, created_at")
       .eq("workspace_id", data.workspaceId);
@@ -334,7 +334,7 @@ export const campaignStats = createServerFn({ method: "POST" })
 // ============================================================
 
 export const sendTestCampaign = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -345,7 +345,7 @@ export const sendTestCampaign = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: campaign, error } = await context.supabase
+    const { data: campaign, error } = await context.orbit
       .from("campaigns")
       .select("*")
       .eq("id", data.id)
@@ -361,8 +361,8 @@ export const sendTestCampaign = createServerFn({ method: "POST" })
     const previewNotice = `<div style="padding:12px 16px;background-color:#f0f4f8;border-left:3px solid #3b82f6;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;margin-bottom:20px;border-radius:0 4px 4px 0;">Preview of campaign: <strong>${campaign.name.replace(/</g, "&lt;")}</strong></div>`;
 
     try {
-      const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-      const { error: rpcError } = await supabaseAdmin.rpc("enqueue_email" as never, {
+      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+      const { error: rpcError } = await orbitAdmin.rpc("enqueue_email" as never, {
         queue_name: "transactional_emails",
         payload: {
           to: data.to,

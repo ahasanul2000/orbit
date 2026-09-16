@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
@@ -36,10 +36,10 @@ const upsertInput = z.object({
 });
 
 export const listAutomations = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => wsInput.parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("automations")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -49,10 +49,10 @@ export const listAutomations = createServerFn({ method: "POST" })
   });
 
 export const getAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automations")
       .select("*")
       .eq("id", data.id)
@@ -63,11 +63,11 @@ export const getAutomation = createServerFn({ method: "POST" })
   });
 
 export const createAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => upsertInput.parse(i))
   .handler(async ({ data, context }) => {
     const { workspaceId, ...rest } = data;
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automations")
       .insert({
         workspace_id: workspaceId,
@@ -85,7 +85,7 @@ export const createAutomation = createServerFn({ method: "POST" })
   });
 
 export const updateAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -97,7 +97,7 @@ export const updateAutomation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const patch = { ...data.patch, updated_by: context.userId };
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automations")
       .update(patch as never)
       .eq("id", data.id)
@@ -109,10 +109,10 @@ export const updateAutomation = createServerFn({ method: "POST" })
   });
 
 export const deleteAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("automations")
       .delete()
       .eq("id", data.id)
@@ -122,17 +122,17 @@ export const deleteAutomation = createServerFn({ method: "POST" })
   });
 
 export const duplicateAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: src, error: e1 } = await context.supabase
+    const { data: src, error: e1 } = await context.orbit
       .from("automations")
       .select("*")
       .eq("id", data.id)
       .eq("workspace_id", data.workspaceId)
       .single();
     if (e1) throw new Error(e1.message);
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automations")
       .insert({
         workspace_id: data.workspaceId,
@@ -150,7 +150,7 @@ export const duplicateAutomation = createServerFn({ method: "POST" })
   });
 
 export const runAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -162,7 +162,7 @@ export const runAutomation = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { data: auto, error: eAuto } = await context.supabase
+    const { data: auto, error: eAuto } = await context.orbit
       .from("automations")
       .select("id, workspace_id, graph, status")
       .eq("id", data.id)
@@ -178,7 +178,7 @@ export const runAutomation = createServerFn({ method: "POST" })
       { ...(data.context ?? {}), workspace_id: data.workspaceId } as never,
     );
 
-    const { data: run, error } = await context.supabase
+    const { data: run, error } = await context.orbit
       .from("automation_runs")
       .insert({
         workspace_id: data.workspaceId,
@@ -193,12 +193,12 @@ export const runAutomation = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
 
-    const { data: cur } = await context.supabase
+    const { data: cur } = await context.orbit
       .from("automations")
       .select("runs")
       .eq("id", data.id)
       .single();
-    await context.supabase
+    await context.orbit
       .from("automations")
       .update({ runs: (cur?.runs ?? 0) + 1, last_run_at: new Date().toISOString() })
       .eq("id", data.id);
@@ -207,7 +207,7 @@ export const runAutomation = createServerFn({ method: "POST" })
   });
 
 export const listRuns = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
@@ -218,7 +218,7 @@ export const listRuns = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    let q = context.orbit
       .from("automation_runs")
       .select("*, automations(name)")
       .eq("workspace_id", data.workspaceId)
@@ -233,10 +233,10 @@ export const listRuns = createServerFn({ method: "POST" })
 /* -------------------- Run detail -------------------- */
 
 export const getRunDetail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("automation_runs")
       .select("*, automations(name, graph)")
       .eq("id", data.id)
@@ -249,10 +249,10 @@ export const getRunDetail = createServerFn({ method: "POST" })
 /* -------------------- Queue -------------------- */
 
 export const listQueue = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => wsInput.parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("automation_queue")
       .select("*, automations(name)")
       .eq("workspace_id", data.workspaceId)
@@ -263,10 +263,10 @@ export const listQueue = createServerFn({ method: "POST" })
   });
 
 export const cancelQueueItem = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { error } = await context.orbit
       .from("automation_queue")
       .update({ status: "cancelled" } as never)
       .eq("id", data.id).eq("workspace_id", data.workspaceId);
@@ -277,18 +277,18 @@ export const cancelQueueItem = createServerFn({ method: "POST" })
 /* -------------------- Publish + Versions -------------------- */
 
 export const publishAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: a, error: e1 } = await context.supabase
+    const { data: a, error: e1 } = await context.orbit
       .from("automations").select("*").eq("id", data.id).eq("workspace_id", data.workspaceId).single();
     if (e1) throw new Error(e1.message);
-    const { data: last } = await context.supabase
+    const { data: last } = await context.orbit
       .from("automation_versions").select("version").eq("automation_id", data.id)
       .order("version", { ascending: false }).limit(1).maybeSingle();
     const nextV = (last?.version ?? 0) + 1;
 
-    const { error: eV } = await context.supabase.from("automation_versions").insert({
+    const { error: eV } = await context.orbit.from("automation_versions").insert({
       workspace_id: data.workspaceId,
       automation_id: data.id,
       version: nextV,
@@ -299,7 +299,7 @@ export const publishAutomation = createServerFn({ method: "POST" })
     } as never);
     if (eV) throw new Error(eV.message);
 
-    const { data: row, error } = await context.supabase.from("automations").update({
+    const { data: row, error } = await context.orbit.from("automations").update({
       published_graph: a.graph,
       published_version: nextV,
       published_at: new Date().toISOString(),
@@ -310,10 +310,10 @@ export const publishAutomation = createServerFn({ method: "POST" })
   });
 
 export const listVersions = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ automationId: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("automation_versions").select("*")
       .eq("automation_id", data.automationId).eq("workspace_id", data.workspaceId)
       .order("version", { ascending: false }).limit(50);
@@ -322,13 +322,13 @@ export const listVersions = createServerFn({ method: "POST" })
   });
 
 export const restoreVersion = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ versionId: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: v, error: e1 } = await context.supabase.from("automation_versions")
+    const { data: v, error: e1 } = await context.orbit.from("automation_versions")
       .select("*").eq("id", data.versionId).eq("workspace_id", data.workspaceId).single();
     if (e1) throw new Error(e1.message);
-    const { data: row, error } = await context.supabase.from("automations").update({
+    const { data: row, error } = await context.orbit.from("automations").update({
       name: v.name, description: v.description, graph: v.graph,
       trigger_type: v.trigger_type, trigger_filter: v.trigger_filter, updated_by: context.userId,
     } as never).eq("id", v.automation_id).select("*").single();
@@ -339,12 +339,12 @@ export const restoreVersion = createServerFn({ method: "POST" })
 /* -------------------- Analytics -------------------- */
 
 export const getAutomationAnalytics = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid(), automationId: z.string().uuid().optional(), days: z.number().int().min(1).max(90).optional() }).parse(i))
   .handler(async ({ data, context }) => {
     const days = data.days ?? 14;
     const since = new Date(Date.now() - days * 86400_000).toISOString();
-    let q = context.supabase.from("automation_runs")
+    let q = context.orbit.from("automation_runs")
       .select("status, duration_ms, started_at, context, automation_id")
       .eq("workspace_id", data.workspaceId)
       .gte("started_at", since);
@@ -394,10 +394,10 @@ export const getAutomationAnalytics = createServerFn({ method: "POST" })
 /* -------------------- Export / Import -------------------- */
 
 export const exportAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: a, error } = await context.supabase
+    const { data: a, error } = await context.orbit
       .from("automations").select("name, description, trigger_type, trigger_filter, graph, retry_policy, dedup_key_template, max_runs_per_hour")
       .eq("id", data.id).eq("workspace_id", data.workspaceId).single();
     if (error) throw new Error(error.message);
@@ -405,7 +405,7 @@ export const exportAutomation = createServerFn({ method: "POST" })
   });
 
 export const importAutomation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({
     workspaceId: z.string().uuid(),
     payload: z.object({
@@ -421,7 +421,7 @@ export const importAutomation = createServerFn({ method: "POST" })
   }).parse(i))
   .handler(async ({ data, context }) => {
     const p = data.payload;
-    const { data: row, error } = await context.supabase.from("automations").insert({
+    const { data: row, error } = await context.orbit.from("automations").insert({
       workspace_id: data.workspaceId,
       name: p.name,
       description: p.description ?? null,
@@ -441,7 +441,7 @@ export const importAutomation = createServerFn({ method: "POST" })
 /* -------------------- Dispatch (event-driven trigger) -------------------- */
 
 export const dispatchAutomationEvent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({
     workspaceId: z.string().uuid(),
     triggerType: z.string().min(1).max(64),

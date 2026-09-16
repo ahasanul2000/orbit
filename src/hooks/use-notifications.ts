@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 
 export type AppNotification = {
@@ -28,7 +28,7 @@ export function useNotifications() {
     enabled: !!userId && !!workspaceId,
     queryFn: async (): Promise<AppNotification[]> => {
       if (!userId || !workspaceId) return [];
-      const { data, error } = await supabase
+      const { data, error } = await orbit
         .from("notifications" as any)
         .select("*")
         .eq("workspace_id", workspaceId)
@@ -49,7 +49,7 @@ export function useNotifications() {
   useEffect(() => {
     if (!userId || !workspaceId) return;
 
-    const channel = supabase
+    const channel = orbit
       .channel(`user-notifications-${userId}`)
       .on(
         "postgres_changes",
@@ -66,13 +66,13 @@ export function useNotifications() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      orbit.removeChannel(channel);
     };
   }, [userId, workspaceId, qc]);
 
   const markAsRead = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { error } = await orbit
         .from("notifications" as any)
         .update({ read_at: new Date().toISOString() })
         .eq("id", id)
@@ -87,7 +87,7 @@ export function useNotifications() {
   const markAllAsRead = useMutation({
     mutationFn: async () => {
       if (!userId || !workspaceId) return;
-      const { error } = await supabase
+      const { error } = await orbit
         .from("notifications" as any)
         .update({ read_at: new Date().toISOString() })
         .eq("workspace_id", workspaceId)

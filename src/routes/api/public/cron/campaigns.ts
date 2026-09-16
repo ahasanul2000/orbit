@@ -9,8 +9,8 @@ export const Route = createFileRoute("/api/public/cron/campaigns")({
   server: {
     handlers: {
       POST: async () => {
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-        const { data: due, error } = await supabaseAdmin
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+        const { data: due, error } = await orbitAdmin
           .from("campaigns")
           .select("id, workspace_id")
           .eq("status", "scheduled")
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/public/cron/campaigns")({
             const r = await runCampaignSend(c.id as string, c.workspace_id as string);
             results.push({ id: c.id as string, sent: r.sent, failed: r.failed });
           } catch (e) {
-            await supabaseAdmin
+            await orbitAdmin
               .from("campaigns")
               .update({ status: "failed" })
               .eq("id", c.id as string);

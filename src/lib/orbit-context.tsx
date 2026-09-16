@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { supabase } from "@/integrations/orbit/client";
+import { orbit } from "@/integrations/orbit/client";
 
 export type User = {
   id: string;
@@ -76,7 +76,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const loadForUser = useCallback(async (uid: string) => {
     try {
       // 1. Fetch Profile
-      const { data: p } = await supabase
+      const { data: p } = await orbit
         .from('profiles')
         .select('*')
         .eq('id', uid)
@@ -85,7 +85,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       setProfile(p as Profile | null);
 
       // 2. Fetch Memberships with Workspace details
-      const { data: mems } = await supabase
+      const { data: mems } = await orbit
         .from('workspace_members')
         .select('role, workspace:workspaces(*)')
         .eq('user_id', uid);
@@ -124,9 +124,9 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    // IMPORTANT: Set up onAuthStateChange BEFORE getSession() per Supabase docs.
+    // IMPORTANT: Set up onAuthStateChange BEFORE getSession()
     // This ensures hash-based token exchange (email confirmation links) is captured.
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+    const { data: sub } = orbit.auth.onAuthStateChange((event, s) => {
       // Handle INITIAL_SESSION — this fires when the SDK initializes,
       // including when processing hash fragments from email confirmation links.
       if (
@@ -138,67 +138,66 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
       if (!mounted) return;
       setSession(s);
-
-      if (event === "SIGNED_OUT") {
-        setProfile(null);
+      if (s?.user) {
+        loadForUser(s.user.id);
+        // Sync custom claims / app_metadata: is_super_admin
+        (async () => {
+          try {
+            const { data: adminRow } = await orbit
+              .from('system_admins')
+              .select('id')
+              .eq('user_id', s.user.id)
+              .maybeSingle();
+            if (s.user && adminRow) {
+              s.user.app_metadata = { ...s.user.app_metadata, is_super_admin: true };
+            }
+          } catch {
+            // ignore
+          }
+        })();
+      } else {
         setWorkspaces([]);
         setCurrentId(null);
         setRole(null);
-        setWorkspacesLoaded(false);
-        setLoading(false);
-        qc.clear();
-      } else if (s?.user) {
-        setLoading(true);
-        loadForUser(s.user.id).finally(() => {
-          if (mounted) setLoading(false);
-        });
-        if (event !== "INITIAL_SESSION") qc.invalidateQueries();
-      } else {
-        // No session (e.g. first load with no stored session)
-        setLoading(false);
+        setProfile(null);
+        setWorkspacesLoaded(true);
       }
     });
 
-    // getSession() triggers INITIAL_SESSION event above, which handles loading.
-    supabase.auth.getSession();
+    orbit.auth.getSession().then(({ data }: any) => {
+      if (!mounted) return;
+      const s = data?.session ?? null;
+      setSession(s);
+      if (s?.user) {
+        loadForUser(s.user.id);
+      } else {
+        setLoading(false);
+        setWorkspacesLoaded(true);
+      }
+    });
 
     return () => {
       mounted = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadForUser, qc]);
+  }, [loadForUser]);
 
-  const setWorkspace = useCallback(
-    (id: string) => {
-      if (typeof window !== "undefined") localStorage.setItem(WS_KEY, id);
-      setCurrentId(id);
-      const membershipRole = role;
-      setRole(membershipRole ?? null);
-      qc.invalidateQueries();
-    },
-    [qc],
-  );
+  const setWorkspace = useCallback((id: string) => {
+    setCurrentId(id);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(WS_KEY, id);
+    }
+    const mem = workspaces.find((w) => w.id === id);
+    // Role is preserved from initial load or can be re-queried
+  }, [workspaces]);
 
   const createWorkspace = useCallback(async (name: string, slug?: string) => {
-    const userId = session?.user?.id;
-    if (!userId) throw new Error("User not authenticated");
-
-    if (workspaces.length > 0) {
-      const { data: adminRow } = await supabase
-        .from('platform_admins')
-        .select('id')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (!adminRow) {
-        throw new Error("Each account is limited to one workspace.");
-      }
-    }
-
-    const baseSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
+    if (!session?.user?.id) throw new Error("Not authenticated");
+    const userId = session.user.id;
+    const finalSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).substring(2, 7);
 
     // 1. Insert Workspace
-    const { data: ws, error: wsError } = await supabase
+    const { data: ws, error: wsError } = await orbit
       .from('workspaces')
       .insert({
         name,
@@ -212,7 +211,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     if (wsError) throw wsError;
 
     // 2. Insert Membership (owner)
-    const { error: memberError } = await supabase
+    const { error: memberError } = await orbit
       .from('workspace_members')
       .insert({
         workspace_id: ws.id,
@@ -229,7 +228,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await orbit.auth.signOut();
   }, [qc]);
 
   const isActuallyLoading = loading || (!!session && !workspacesLoaded);

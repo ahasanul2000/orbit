@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const PLAN_CODES = ["trial", "starter", "professional", "business", "enterprise", "free", "pro"] as const;
 
@@ -8,9 +8,9 @@ const workspaceIdInput = z.object({ workspaceId: z.string().uuid() });
 
 /** List all publicly available plans (catalog). */
 export const listPlans = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
+    const { data, error } = await context.orbit
       .from("plans")
       .select("*")
       .eq("is_public", true)
@@ -21,10 +21,10 @@ export const listPlans = createServerFn({ method: "GET" })
 
 /** Snapshot of a workspace's active plan + limits. */
 export const getPlanSnapshot = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("workspace_plan_snapshot", {
+    const { data: rows, error } = await context.orbit.rpc("workspace_plan_snapshot", {
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
@@ -33,13 +33,13 @@ export const getPlanSnapshot = createServerFn({ method: "POST" })
 
 /** Fetch current-period usage counters for a workspace. */
 export const getUsage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
     const periodStart = new Date();
     periodStart.setUTCDate(1);
     periodStart.setUTCHours(0, 0, 0, 0);
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("usage_counters")
       .select("metric, value, period_start")
       .eq("workspace_id", data.workspaceId)
@@ -52,7 +52,7 @@ export const getUsage = createServerFn({ method: "POST" })
 
 /** Change a workspace's plan (owner/admin only). Stub — real payment provider hookup lands in Phase 2. */
 export const changePlan = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -63,7 +63,7 @@ export const changePlan = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("change_workspace_plan", {
+    const { error } = await context.orbit.rpc("change_workspace_plan", {
       _workspace_id: data.workspaceId,
       _plan_code: data.planCode,
       _interval: data.interval,
@@ -74,7 +74,7 @@ export const changePlan = createServerFn({ method: "POST" })
 
 /** Increment a usage counter server-side. Callers should invoke this from a server fn that gates the resource. */
 export const trackUsage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z
       .object({
@@ -86,7 +86,7 @@ export const trackUsage = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: newVal, error } = await context.supabase.rpc("increment_usage", {
+    const { data: newVal, error } = await context.orbit.rpc("increment_usage", {
       _workspace_id: data.workspaceId,
       _metric: data.metric,
       _delta: data.delta,
@@ -98,11 +98,11 @@ export const trackUsage = createServerFn({ method: "POST" })
 
 /** Recent invoices (Phase 2 will populate this table via Stripe webhooks). */
 export const listInvoices = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
     // Invoices table lands in Phase 2. For now return empty so UI degrades gracefully.
-    const { data: rows } = await context.supabase
+    const { data: rows } = await context.orbit
       .from("plans")
       .select("id")
       .limit(0);

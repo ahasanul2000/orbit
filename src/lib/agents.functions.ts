@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/orbit/auth-middleware";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 const agentInput = z.object({
   name: z.string().min(1).max(80),
@@ -15,10 +15,10 @@ const agentInput = z.object({
 });
 
 export const listAgents = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase
+    const { data: rows, error } = await context.orbit
       .from("ai_agents")
       .select("*")
       .eq("workspace_id", data.workspaceId)
@@ -28,10 +28,10 @@ export const listAgents = createServerFn({ method: "POST" })
   });
 
 export const createAgent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid(), agent: agentInput }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("ai_agents")
       .insert({ ...data.agent, workspace_id: data.workspaceId })
       .select()
@@ -41,10 +41,10 @@ export const createAgent = createServerFn({ method: "POST" })
   });
 
 export const updateAgent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), agent: agentInput.partial() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await context.orbit
       .from("ai_agents")
       .update(data.agent)
       .eq("id", data.id)
@@ -55,10 +55,10 @@ export const updateAgent = createServerFn({ method: "POST" })
   });
 
 export const deleteAgent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("ai_agents").delete().eq("id", data.id);
+    const { error } = await context.orbit.from("ai_agents").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

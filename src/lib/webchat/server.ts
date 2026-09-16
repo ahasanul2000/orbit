@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-import { supabaseAdmin } from "@/integrations/orbit/client.server";
+import { orbitAdmin } from "@/integrations/orbit/client.server";
 import {
   isWithinBusinessHours,
   matchHandoffKeyword,
@@ -97,7 +97,7 @@ function corsHeaders(origin: string | null) {
 }
 
 async function loadIntegration(siteKey: string): Promise<Integration | null> {
-  const { data } = await supabaseAdmin
+  const { data } = await orbitAdmin
     .from("integrations")
     .select("id, workspace_id, status, credentials, metadata")
     .eq("provider", WEBCHAT_PROVIDER)
@@ -157,7 +157,7 @@ async function loadWebChatAgents(integration: Integration): Promise<{
   deployment: WebChatDeployment | null;
   parentAgent: { id: string; name: string } | null;
 }> {
-  const { data: deployment, error: deploymentError } = await supabaseAdmin
+  const { data: deployment, error: deploymentError } = await orbitAdmin
     .from("agent_deployments")
     .select("agent_id, business_hours, handoff_keywords, handoff_message, out_of_hours_message")
     .eq("integration_id", integration.id)
@@ -170,14 +170,14 @@ async function loadWebChatAgents(integration: Integration): Promise<{
   }
 
   const [{ data: parentAgent }, { data: rows, error: profilesError }] = await Promise.all([
-    supabaseAdmin
+    orbitAdmin
       .from("ai_agents")
       .select("id, name")
       .eq("id", deployment.agent_id)
       .eq("workspace_id", integration.workspace_id)
       .eq("is_active", true)
       .maybeSingle(),
-    supabaseAdmin
+    orbitAdmin
       .from("webchat_chat_agents")
       .select("agent_key, instructions")
       .eq("integration_id", integration.id)
@@ -231,7 +231,7 @@ function messageDto(row: {
 }
 
 async function findConversation(integration: Integration, visitorId: string) {
-  const { data } = await supabaseAdmin
+  const { data } = await orbitAdmin
     .from("conversations")
     .select(
       "id, contact_id, unread_count, status, ai_reply_enabled, closed_at, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name",
@@ -256,7 +256,7 @@ async function ensureConversation(
   const existingConversation = await findConversation(integration, visitorId);
   if (existingConversation) return existingConversation;
 
-  const { data: contacts } = await supabaseAdmin
+  const { data: contacts } = await orbitAdmin
     .from("contacts")
     .select("id")
     .eq("workspace_id", integration.workspace_id)
@@ -265,7 +265,7 @@ async function ensureConversation(
 
   let contactId = contacts?.[0]?.id ?? null;
   if (!contactId) {
-    const { data: contact, error: contactError } = await supabaseAdmin
+    const { data: contact, error: contactError } = await orbitAdmin
       .from("contacts")
       .insert({
         workspace_id: integration.workspace_id,
@@ -283,7 +283,7 @@ async function ensureConversation(
     contactId = contact.id;
   }
 
-  const { data: conversation, error } = await supabaseAdmin
+  const { data: conversation, error } = await orbitAdmin
     .from("conversations")
     .insert({
       workspace_id: integration.workspace_id,
@@ -311,7 +311,7 @@ async function ensureConversation(
 }
 
 async function conversationMessages(conversationId: string): Promise<WebChatMessage[]> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await orbitAdmin
     .from("messages")
     .select("id, direction, body, created_at, is_ai, external_message_id")
     .eq("conversation_id", conversationId)
@@ -329,7 +329,7 @@ async function findInboundByClientMessageId(
   conversationId: string,
   clientMessageId: string,
 ): Promise<WebChatMessage | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await orbitAdmin
     .from("messages")
     .select("id, direction, body, created_at, is_ai, external_message_id")
     .eq("conversation_id", conversationId)
@@ -351,7 +351,7 @@ async function insertOutbound(
   isAi: boolean,
 ) {
   if (isAi) {
-    const { data: replyId, error: replyError } = await supabaseAdmin.rpc(
+    const { data: replyId, error: replyError } = await orbitAdmin.rpc(
       "insert_webchat_ai_reply_if_enabled",
       {
         _workspace_id: integration.workspace_id,
@@ -361,7 +361,7 @@ async function insertOutbound(
     );
     if (replyError) throw new Error(replyError.message);
     if (!replyId) return null;
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await orbitAdmin
       .from("messages")
       .select("id, direction, body, created_at, is_ai")
       .eq("id", replyId)
@@ -370,7 +370,7 @@ async function insertOutbound(
     return messageDto(data);
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await orbitAdmin
     .from("messages")
     .insert({
       workspace_id: integration.workspace_id,
@@ -383,7 +383,7 @@ async function insertOutbound(
     .select("id, direction, body, created_at, is_ai")
     .single();
   if (error) throw new Error(error.message);
-  await supabaseAdmin
+  await orbitAdmin
     .from("conversations")
     .update({ last_message_at: new Date().toISOString() })
     .eq("id", conversationId);
@@ -398,12 +398,12 @@ async function handoff(
   reason: string,
 ) {
   const { resolveAssignment } = await import("@/lib/assignment-rules.server");
-  const { data: conversation } = await supabaseAdmin
+  const { data: conversation } = await orbitAdmin
     .from("conversations")
     .select("contact_id")
     .eq("id", conversationId)
     .maybeSingle();
-  const assignment = await resolveAssignment(supabaseAdmin, {
+  const assignment = await resolveAssignment(orbitAdmin, {
     workspaceId: integration.workspace_id,
     channel: "webchat",
     messageText,
@@ -411,7 +411,7 @@ async function handoff(
   });
   const tags = ["webchat", "ai_handoff"];
   if (assignment?.queue_tag) tags.push(assignment.queue_tag);
-  await supabaseAdmin
+  await orbitAdmin
     .from("conversations")
     .update({
       status: "pending",
@@ -419,7 +419,7 @@ async function handoff(
       assignee_id: assignment?.assignee_id ?? null,
     })
     .eq("id", conversationId);
-  await supabaseAdmin.from("activities").insert({
+  await orbitAdmin.from("activities").insert({
     workspace_id: integration.workspace_id,
     action: "ai_handoff",
     entity_type: "conversation",
@@ -448,7 +448,7 @@ async function autoReply(
         "selected_agent_unavailable",
       );
     }
-    const { count } = await supabaseAdmin
+    const { count } = await orbitAdmin
       .from("messages")
       .select("id", { count: "exact", head: true })
       .eq("conversation_id", conversationId)
@@ -472,7 +472,7 @@ async function autoReply(
     return insertOutbound(integration, conversationId, deployment.out_of_hours_message, true);
   }
 
-  const { data: agent } = await supabaseAdmin
+  const { data: agent } = await orbitAdmin
     .from("ai_agents")
     .select("id, model, temperature, system_prompt, tools, is_active")
     .eq("id", deployment.agent_id)
@@ -488,7 +488,7 @@ async function autoReply(
     );
   }
 
-  const { data: recent } = await supabaseAdmin
+  const { data: recent } = await orbitAdmin
     .from("messages")
     .select("direction, body")
     .eq("conversation_id", conversationId)
@@ -527,7 +527,7 @@ async function autoReply(
     toolIds,
     workspaceId: integration.workspace_id,
     agentId: agent.id,
-    supabase: supabaseAdmin as unknown as Parameters<typeof runAgentTurn>[0]["supabase"],
+    orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
   });
   if (result.escalate) {
     return handoff(
@@ -547,7 +547,7 @@ async function authorize(siteKey: string, request: Request) {
 
   // 1. Check global platform master switch
   try {
-    const { data: globalSetting } = await supabaseAdmin
+    const { data: globalSetting } = await orbitAdmin
       .from("platform_settings")
       .select("value")
       .eq("key", "webchat_enabled")
@@ -571,7 +571,7 @@ async function authorize(siteKey: string, request: Request) {
 
   // 2. Check if workspace is suspended/inactive
   try {
-    const { data: ws } = await (supabaseAdmin.from("workspaces") as any)
+    const { data: ws } = await (orbitAdmin.from("workspaces") as any)
       .select("status")
       .eq("id", integration.workspace_id)
       .maybeSingle();
@@ -691,7 +691,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
 
   if (input.action === "end") {
     if (existingConversation) {
-      const { error } = await supabaseAdmin
+      const { error } = await orbitAdmin
         .from("conversations")
         .update({
           status: "resolved",
@@ -779,7 +779,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     );
     if (existingInbound) return duplicateResponse(existingInbound);
   }
-  const { data: latestInbound } = await supabaseAdmin
+  const { data: latestInbound } = await orbitAdmin
     .from("messages")
     .select("created_at, external_message_id")
     .eq("conversation_id", conversation.id)
@@ -802,7 +802,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   }
 
   const now = new Date().toISOString();
-  const { data: inbound, error: inboundError } = await supabaseAdmin
+  const { data: inbound, error: inboundError } = await orbitAdmin
     .from("messages")
     .insert({
       workspace_id: auth.integration.workspace_id,
@@ -827,7 +827,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     }
     return json({ error: "Message could not be sent" }, 500, corsHeaders(auth.origin));
   }
-  await supabaseAdmin
+  await orbitAdmin
     .from("conversations")
     .update({
       status: "open",
@@ -886,7 +886,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
       console.error("[webchat auto-reply fallback] failed", fallbackError);
     }
   }
-  const { data: finalConversationState } = await supabaseAdmin
+  const { data: finalConversationState } = await orbitAdmin
     .from("conversations")
     .select("status, ai_reply_enabled, closed_at")
     .eq("id", conversation.id)

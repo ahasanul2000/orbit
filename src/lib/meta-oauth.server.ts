@@ -20,8 +20,8 @@ export async function loadMetaAppConfig(): Promise<{
   config_id: string | null;
   configured: boolean;
 }> {
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("key, value")
     .in("key", ["meta_app_id", "meta_app_secret", "meta_config_id"]);
@@ -43,8 +43,8 @@ export async function getMetaWebhookVerifyToken(): Promise<string> {
   if (process.env.META_WEBHOOK_VERIFY_TOKEN && process.env.META_WEBHOOK_VERIFY_TOKEN.trim()) {
     return process.env.META_WEBHOOK_VERIFY_TOKEN.trim();
   }
-  const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
-  const { data } = await supabaseAdmin
+  const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+  const { data } = await orbitAdmin
     .from("platform_settings")
     .select("value")
     .eq("key", "meta_webhook_verify_token")
@@ -52,7 +52,7 @@ export async function getMetaWebhookVerifyToken(): Promise<string> {
   const token = (data?.value as any)?.value;
   if (token) return token;
   const newToken = randomBytes(24).toString("hex");
-  const { error } = await supabaseAdmin.from("platform_settings").insert({
+  const { error } = await orbitAdmin.from("platform_settings").insert({
     key: "meta_webhook_verify_token",
     value: { value: newToken } as any,
     is_secret: false,

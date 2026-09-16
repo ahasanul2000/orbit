@@ -39,23 +39,23 @@ export const Route = createFileRoute("/api/public/campaigns/track/$kind/$campaig
         if (!verify(campaignId, recipientId, sig)) {
           return new Response("Invalid signature", { status: 401 });
         }
-        const { supabaseAdmin } = await import("@/integrations/orbit/client.server");
+        const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
         if (kind === "o") {
           const now = new Date().toISOString();
-          const { data: existing } = await supabaseAdmin
+          const { data: existing } = await orbitAdmin
             .from("campaign_recipients")
             .select("opened_at, campaign_id")
             .eq("id", recipientId)
             .maybeSingle();
           if (existing && !existing.opened_at) {
-            await supabaseAdmin.from("campaign_recipients").update({ opened_at: now }).eq("id", recipientId);
-            const { data: cur } = await supabaseAdmin
+            await orbitAdmin.from("campaign_recipients").update({ opened_at: now }).eq("id", recipientId);
+            const { data: cur } = await orbitAdmin
               .from("campaigns")
               .select("opened_count")
               .eq("id", campaignId)
               .single();
-            await supabaseAdmin
+            await orbitAdmin
               .from("campaigns")
               .update({ opened_count: (cur?.opened_count ?? 0) + 1 })
               .eq("id", campaignId);
@@ -70,19 +70,19 @@ export const Route = createFileRoute("/api/public/campaigns/track/$kind/$campaig
           const target = new URL(request.url).searchParams.get("u");
           if (!target) return new Response("Missing url", { status: 400 });
           const now = new Date().toISOString();
-          const { data: existing } = await supabaseAdmin
+          const { data: existing } = await orbitAdmin
             .from("campaign_recipients")
             .select("clicked_at")
             .eq("id", recipientId)
             .maybeSingle();
           if (existing && !existing.clicked_at) {
-            await supabaseAdmin.from("campaign_recipients").update({ clicked_at: now }).eq("id", recipientId);
-            const { data: cur } = await supabaseAdmin
+            await orbitAdmin.from("campaign_recipients").update({ clicked_at: now }).eq("id", recipientId);
+            const { data: cur } = await orbitAdmin
               .from("campaigns")
               .select("clicked_count")
               .eq("id", campaignId)
               .single();
-            await supabaseAdmin
+            await orbitAdmin
               .from("campaigns")
               .update({ clicked_count: (cur?.clicked_count ?? 0) + 1 })
               .eq("id", campaignId);
