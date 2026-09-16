@@ -226,6 +226,24 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const createWorkspace = useCallback(async (name: string, slug?: string) => {
     if (!session?.user?.id) throw new Error("Not authenticated");
     const userId = session.user.id;
+
+    // Strict single workspace rule: If user already has a workspace, prevent creating another one
+    if (workspaces && workspaces.length > 0) {
+      throw new Error("You already have an active workspace. Multiple workspaces per account are not permitted.");
+    }
+
+    // Double check from database directly to prevent race conditions
+    const { data: existingMems } = await orbit
+      .from('workspace_members')
+      .select('id')
+      .eq('user_id', userId)
+      .limit(1);
+
+    if (existingMems && existingMems.length > 0) {
+      await loadForUser(userId);
+      throw new Error("You already have an active workspace. Multiple workspaces per account are not permitted.");
+    }
+
     const finalSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).substring(2, 7);
 
     // 1. Insert Workspace
@@ -255,7 +273,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
     await loadForUser(userId);
     qc.invalidateQueries();
-  }, [loadForUser, qc, session]);
+  }, [loadForUser, qc, session, workspaces]);
 
   const signOut = useCallback(async () => {
     await qc.cancelQueries();

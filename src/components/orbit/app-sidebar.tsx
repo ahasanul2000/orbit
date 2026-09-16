@@ -49,7 +49,7 @@ export function AppSidebar() {
       collapsible="icon"
       className="border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
     >
-      <SidebarHeader className="gap-3 px-3 pt-4">
+      <SidebarHeader className="gap-2.5 px-3 pt-3.5 pb-1">
         <div className="flex items-center justify-between text-sidebar-foreground">
           {!collapsed ? (
             <OrbitLogo />
@@ -72,12 +72,12 @@ export function AppSidebar() {
         )}
       </SidebarHeader>
 
-      <SidebarContent className="px-2 pt-2">
+      <SidebarContent className="px-2 pt-0.5">
         {SECTION_KEYS.map((sectionKey) => {
           const items = NAV_ITEMS.filter((i) => i.section === sectionKey && !i.hidden);
           if (items.length === 0) return null;
           return (
-            <SidebarGroup key={sectionKey} className="py-1">
+            <SidebarGroup key={sectionKey} className="py-0.5 first:pt-0">
               {!collapsed && (
                 <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
                   {t("section." + sectionKey)}
