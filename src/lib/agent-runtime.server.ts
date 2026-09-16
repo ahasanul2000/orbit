@@ -8,7 +8,6 @@ import {
   MODEL_NOT_AVAILABLE_MESSAGE,
   resolveAiModel,
 } from "@/lib/ai-provider.server";
-import { buildMediaContent, type MediaAttachment } from "@/lib/media.server";
 
 type Msg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -175,9 +174,6 @@ export async function runAgentTurn(params: {
   temperature: number;
   systemPrompt: string;
   userText: string;
-  /** Media on this turn. When present the caller has already switched `model`
-   *  to one that can read it — see the vision handoff in meta-webhook.server. */
-  attachments?: MediaAttachment[];
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   toolIds: string[];
   workspaceId: string;
@@ -202,17 +198,10 @@ export async function runAgentTurn(params: {
     },
   };
 
-  // With media the user turn becomes a content array (text plus the media
-  // itself); without it, the plain string the rest of the code expects.
-  const userContent =
-    params.attachments && params.attachments.length > 0
-      ? await buildMediaContent(params.userText, params.attachments)
-      : params.userText;
-
   const convo: Msg[] = [
     { role: "system", content: params.systemPrompt || "You are a helpful assistant." },
     ...(params.history ?? []).map((h) => ({ role: h.role, content: h.content })),
-    { role: "user", content: userContent as unknown as string },
+    { role: "user", content: params.userText },
   ];
 
   // Implicit RAG when no search_knowledge tool is enabled
