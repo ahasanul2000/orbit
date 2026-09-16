@@ -136,6 +136,48 @@ export async function handleGoogleCallback(
        WHERE id = $1`,
       [userId, avatarUrl || '']
     );
+
+    // Sync profile
+    await sql(
+      `INSERT INTO public.profiles (id, email, full_name, avatar_url, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (id) DO UPDATE
+       SET full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name),
+           avatar_url = COALESCE(public.profiles.avatar_url, EXCLUDED.avatar_url),
+           updated_at = NOW()`,
+      [userId, cleanEmail, fullName, avatarUrl]
+    );
+
+    // Check if user has ANY workspace. If none, auto-provision one!
+    const wsCheck = await sql(
+      `SELECT w.id FROM public.workspaces w
+       LEFT JOIN public.workspace_members wm ON wm.workspace_id = w.id
+       WHERE w.owner_id = $1 OR wm.user_id = $1
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (wsCheck.rows.length === 0) {
+      const workspaceName = `${fullName}'s Workspace`;
+      const baseSlug = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
+      const finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
+
+      const wsInsert = await sql<{ id: string }>(
+        `INSERT INTO public.workspaces (name, slug, owner_id, plan, status, created_at, updated_at)
+         VALUES ($1, $2, $3, 'trial', 'active', NOW(), NOW())
+         RETURNING id`,
+        [workspaceName, finalSlug, userId]
+      );
+
+      if (wsInsert.rows.length > 0) {
+        await sql(
+          `INSERT INTO public.workspace_members (workspace_id, user_id, role, created_at)
+           VALUES ($1, $2, 'owner', NOW())
+           ON CONFLICT DO NOTHING`,
+          [wsInsert.rows[0].id, userId]
+        );
+      }
+    }
   } else {
     // Create new user in auth.users
     userId = crypto.randomUUID();
@@ -199,8 +241,8 @@ export async function handleGoogleCallback(
 
     if (wsInsert.rows.length > 0) {
       await sql(
-        `INSERT INTO public.workspace_members (workspace_id, user_id, role, created_at, updated_at)
-         VALUES ($1, $2, 'owner', NOW(), NOW())
+        `INSERT INTO public.workspace_members (workspace_id, user_id, role, created_at)
+         VALUES ($1, $2, 'owner', NOW())
          ON CONFLICT DO NOTHING`,
         [wsInsert.rows[0].id, userId]
       );
