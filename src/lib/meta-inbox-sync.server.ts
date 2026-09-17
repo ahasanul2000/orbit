@@ -527,6 +527,7 @@ async function sendSyncedReply(
     },
     ev.externalThreadId,
     text,
+    { isAi: true },
   );
   await orbitAdmin.from("messages").insert({
     workspace_id: integration.workspace_id,

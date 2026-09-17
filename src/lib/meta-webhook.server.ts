@@ -432,7 +432,7 @@ async function sendAndLog(
 ) {
   const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1];
-  const send = await sendProviderMessage(ev.provider, creds, ev.externalThreadId, text);
+  const send = await sendProviderMessage(ev.provider, creds, ev.externalThreadId, text, { isAi: true });
   await orbitAdmin.from("messages").insert({
     workspace_id: integ.workspace_id,
     conversation_id: conversationId,

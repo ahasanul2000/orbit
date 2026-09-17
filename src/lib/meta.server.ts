@@ -92,7 +92,9 @@ export async function sendProviderMessage(
     return { ok: true, externalMessageId: r.body?.messages?.[0]?.id };
   }
 
-  const isHumanAgent = !options?.isAi && (options?.tag === "HUMAN_AGENT" || !options?.tag);
+  // STRICT META POLICY: Automated / AI replies MUST NEVER use the HUMAN_AGENT tag.
+  // HUMAN_AGENT tag is exclusively restricted to manual replies sent by human agents.
+  const isHumanAgent = !options?.isAi && options?.tag === "HUMAN_AGENT";
 
   if (provider === "messenger") {
     const r = await graphPost(`/${creds.page_id}/messages`, creds.access_token, {
@@ -101,7 +103,8 @@ export async function sendProviderMessage(
       messaging_type: "RESPONSE",
     });
 
-    if (!r.ok && !options?.isAi) {
+    // ONLY human agent replies may fall back to the 7-day HUMAN_AGENT message tag
+    if (!r.ok && isHumanAgent) {
       const errMsg = String(r.body?.error?.message || "");
       const errCode = r.body?.error?.code;
       const isWindowError =
@@ -111,7 +114,7 @@ export async function sendProviderMessage(
         errMsg.toLowerCase().includes("outside of allowed") ||
         errMsg.toLowerCase().includes("24 hour");
 
-      if (isWindowError || isHumanAgent) {
+      if (isWindowError) {
         const retry = await graphPost(`/${creds.page_id}/messages`, creds.access_token, {
           recipient: { id: recipient },
           message: { text },
@@ -134,7 +137,8 @@ export async function sendProviderMessage(
     message: { text },
   });
 
-  if (!r.ok && !options?.isAi) {
+  // ONLY human agent replies may fall back to the 7-day HUMAN_AGENT message tag
+  if (!r.ok && isHumanAgent) {
     const errMsg = String(r.body?.error?.message || "");
     const errCode = r.body?.error?.code;
     const isWindowError =
@@ -144,7 +148,7 @@ export async function sendProviderMessage(
       errMsg.toLowerCase().includes("outside of allowed") ||
       errMsg.toLowerCase().includes("24 hour");
 
-    if (isWindowError || isHumanAgent) {
+    if (isWindowError) {
       const retry = await graphPost(`/${creds.page_id ?? creds.ig_business_id}/messages`, creds.access_token, {
         recipient: { id: recipient },
         message: { text },
