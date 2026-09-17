@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Circle,
   CircleDot,
+  ExternalLink,
   Info,
   Inbox as InboxIcon,
   Loader2,
@@ -387,6 +388,33 @@ function InboxPage() {
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const messages = active ? (threads[active.id] ?? []) : [];
 
+  const isMetaChannel = active?.channel === "messenger" || active?.channel === "instagram";
+
+  const lastInboundMsg = useMemo(() => {
+    if (!messages || messages.length === 0) return null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].direction === "inbound") {
+        return messages[i];
+      }
+    }
+    return null;
+  }, [messages]);
+
+  const lastCustomerDate = lastInboundMsg?.at ?? (active?.lastAt ? new Date(active.lastAt) : null);
+
+  const { isPastSevenDays, isBetween24hAnd7d } = useMemo(() => {
+    if (!isMetaChannel || !lastCustomerDate) {
+      return { isPastSevenDays: false, isBetween24hAnd7d: false };
+    }
+    const elapsed = Date.now() - new Date(lastCustomerDate).getTime();
+    const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+    const ONE_DAY = 24 * 60 * 60 * 1000;
+    return {
+      isPastSevenDays: elapsed > SEVEN_DAYS,
+      isBetween24hAnd7d: elapsed > ONE_DAY && elapsed <= SEVEN_DAYS,
+    };
+  }, [isMetaChannel, lastCustomerDate]);
+
   // ---- derived list ------------------------------------------------------
   const filtered = useMemo(() => {
     const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
@@ -480,6 +508,10 @@ function InboxPage() {
   }
 
   async function sendReply() {
+    if (isPastSevenDays) {
+      toast.error("Cannot send reply: Meta's 7-day messaging window has expired for this conversation.");
+      return;
+    }
     const body = draft.trim();
     if (!body || sending || !workspaceId) return;
     const now = new Date();
@@ -1142,121 +1174,166 @@ function InboxPage() {
 
         {/* Composer */}
         <footer className="border-t bg-background p-3">
-          {attachments.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-2">
-              {attachments.map((a, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-2 rounded-md border bg-card px-2 py-1 text-xs"
-                >
-                  <Paperclip className="h-3 w-3 text-muted-foreground" />
-                  <span className="max-w-[180px] truncate">{a.name}</span>
-                  <span className="text-muted-foreground">{a.size}</span>
-                  <button
-                    onClick={() => setAttachments((arr) => arr.filter((_, k) => k !== i))}
-                    className="text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+          {isPastSevenDays ? (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      7-Day Messaging Window Expired
+                    </span>
+                    <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300 text-[10px]">
+                      Replies Blocked by Meta Policy
+                    </Badge>
+                  </div>
+                  <p className="leading-relaxed text-muted-foreground">
+                    Meta policy strictly restricts API replies to within 7 days of the customer's last incoming message. Replies cannot be sent from this inbox until the customer sends a new message to your Page.
+                  </p>
+                  <p className="leading-relaxed text-muted-foreground">
+                    If you need to reach this customer, send a message directly from Meta Business Suite. Once the customer replies, you can continue chatting here.
+                  </p>
+                  <div className="pt-1">
+                    <a
+                      href="https://business.facebook.com/latest/inbox"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600"
+                    >
+                      Open Meta Business Suite
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
                 </div>
-              ))}
+              </div>
             </div>
+          ) : (
+            <>
+              {isBetween24hAnd7d && (
+                <div className="mb-2 flex items-center gap-2 rounded-lg border border-blue-500/20 bg-blue-500/10 px-3 py-1.5 text-[11px] text-blue-700 dark:text-blue-300">
+                  <Info className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Human Agent Window Active: Customer messaged over 24 hours ago. Your reply will be sent using Meta's 7-day <strong>HUMAN_AGENT</strong> tag.
+                  </span>
+                </div>
+              )}
+              {attachments.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {attachments.map((a, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 rounded-md border bg-card px-2 py-1 text-xs"
+                    >
+                      <Paperclip className="h-3 w-3 text-muted-foreground" />
+                      <span className="max-w-[180px] truncate">{a.name}</span>
+                      <span className="text-muted-foreground">{a.size}</span>
+                      <button
+                        onClick={() => setAttachments((arr) => arr.filter((_, k) => k !== i))}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-xl border bg-card p-2">
+                <Textarea
+                  ref={draftRef}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={onDraftKey}
+                  placeholder={`Reply to ${active.contact.name.split(" ")[0]} on ${channelMeta(active.channel).label}…  (⌘/Ctrl+Enter to send)`}
+                  className="min-h-[70px] resize-none border-0 shadow-none focus-visible:ring-0"
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={attachFile}
+                    title="Attach"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </Button>
+
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Emoji">
+                        <Smile className="h-4 w-4" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-56">
+                      <div className="mb-1 text-xs font-medium">Quick emoji</div>
+                      <div className="grid grid-cols-5 gap-1">
+                        {QUICK_EMOJIS.map((e) => (
+                          <button
+                            key={e}
+                            onClick={() => insertSnippet(e)}
+                            className="rounded-md p-1 text-lg hover:bg-secondary"
+                          >
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={generateAiReply}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-primary" /> AI reply
+                  </Button>
+
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button size="sm" variant="ghost" className="h-8 text-xs">
+                        Saved replies
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-72">
+                      <div className="mb-1 text-xs font-medium">Insert a saved reply</div>
+                      <div className="space-y-1">
+                        {SAVED_REPLIES.map((r) => (
+                          <button
+                            key={r.shortcut}
+                            onClick={() => setDraft(r.body)}
+                            className="w-full rounded-md border p-2 text-left text-xs hover:bg-secondary"
+                          >
+                            <span className="font-medium text-primary">{r.shortcut}</span>
+                            <div className="mt-0.5 line-clamp-2 text-muted-foreground">{r.body}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+
+                  <div className="flex-1" />
+
+                  <span className="hidden text-[10px] text-muted-foreground md:inline">
+                    {draft.length} chars
+                  </span>
+                  <Button
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={sendReply}
+                    disabled={(!draft.trim() && attachments.length === 0) || sending}
+                  >
+                    {sending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}{" "}
+                    Send
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
-
-          <div className="rounded-xl border bg-card p-2">
-            <Textarea
-              ref={draftRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onDraftKey}
-              placeholder={`Reply to ${active.contact.name.split(" ")[0]} on ${channelMeta(active.channel).label}…  (⌘/Ctrl+Enter to send)`}
-              className="min-h-[70px] resize-none border-0 shadow-none focus-visible:ring-0"
-            />
-            <div className="flex flex-wrap items-center gap-1">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8"
-                onClick={attachFile}
-                title="Attach"
-              >
-                <Paperclip className="h-4 w-4" />
-              </Button>
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Emoji">
-                    <Smile className="h-4 w-4" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-56">
-                  <div className="mb-1 text-xs font-medium">Quick emoji</div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {QUICK_EMOJIS.map((e) => (
-                      <button
-                        key={e}
-                        onClick={() => insertSnippet(e)}
-                        className="rounded-md p-1 text-lg hover:bg-secondary"
-                      >
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 gap-1.5 text-xs"
-                onClick={generateAiReply}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-primary" /> AI reply
-              </Button>
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button size="sm" variant="ghost" className="h-8 text-xs">
-                    Saved replies
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-72">
-                  <div className="mb-1 text-xs font-medium">Insert a saved reply</div>
-                  <div className="space-y-1">
-                    {SAVED_REPLIES.map((r) => (
-                      <button
-                        key={r.shortcut}
-                        onClick={() => setDraft(r.body)}
-                        className="w-full rounded-md border p-2 text-left text-xs hover:bg-secondary"
-                      >
-                        <span className="font-medium text-primary">{r.shortcut}</span>
-                        <div className="mt-0.5 line-clamp-2 text-muted-foreground">{r.body}</div>
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
-              <div className="flex-1" />
-
-              <span className="hidden text-[10px] text-muted-foreground md:inline">
-                {draft.length} chars
-              </span>
-              <Button
-                size="sm"
-                className="gap-1.5"
-                onClick={sendReply}
-                disabled={(!draft.trim() && attachments.length === 0) || sending}
-              >
-                {sending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" />
-                )}{" "}
-                Send
-              </Button>
-            </div>
-          </div>
         </footer>
       </section>
 
