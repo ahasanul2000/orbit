@@ -412,6 +412,33 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
       console.error("[meta inbox sync] message_received trigger failed", error);
     }
 
+    try {
+      const ageMs = Date.now() - ev.timestampMs;
+      // Only notify for messages received in the last 15 minutes to avoid flood on initial sync
+      if (!Number.isFinite(ev.timestampMs) || ageMs < 15 * 60_000) {
+        const { data: members } = await orbitAdmin
+          .from("workspace_members")
+          .select("user_id")
+          .eq("workspace_id", integration.workspace_id);
+
+        const senderTitle = ev.senderName || "Customer";
+        const bodyPreview = (ev.text || "Sent an attachment").slice(0, 150);
+
+        for (const m of members ?? []) {
+          await orbitAdmin.from("notifications").insert({
+            workspace_id: integration.workspace_id,
+            user_id: m.user_id,
+            type: "message",
+            title: `New ${ev.provider} message from ${senderTitle}`,
+            body: bodyPreview,
+            link: `/inbox`,
+          });
+        }
+      }
+    } catch (notifErr) {
+      console.warn("[meta inbox sync] notification insert failed", notifErr);
+    }
+
     await runAutoReplyForSyncedInbound(orbitAdmin, integration, ev, conversationId);
   }
 

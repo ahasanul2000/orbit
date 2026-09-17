@@ -331,6 +331,28 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       });
     } catch (e) { console.error("[dispatch message_received]", e); }
 
+    try {
+      const { data: members } = await orbitAdmin
+        .from("workspace_members")
+        .select("user_id")
+        .eq("workspace_id", integ.workspace_id);
+
+      const senderTitle = ev.senderName || "Customer";
+      const bodyPreview = (ev.text || "Sent an attachment").slice(0, 150);
+
+      for (const m of members ?? []) {
+        await orbitAdmin.from("notifications").insert({
+          workspace_id: integ.workspace_id,
+          user_id: m.user_id,
+          type: "message",
+          title: `New ${ev.provider} message from ${senderTitle}`,
+          body: bodyPreview,
+          link: `/inbox`,
+        });
+      }
+    } catch (notifErr) {
+      console.warn("[meta webhook] notification insert failed", notifErr);
+    }
 
     // ---- Auto-reply pipeline (channel deployment + handoff) ----
     try {

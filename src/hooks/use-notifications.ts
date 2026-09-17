@@ -42,7 +42,8 @@ export function useNotifications() {
       }
       return (data as any) ?? [];
     },
-    staleTime: 30000,
+    staleTime: 5000,
+    refetchInterval: 5000,
   });
 
   // Realtime subscription for incoming notifications

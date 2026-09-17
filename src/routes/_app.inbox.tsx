@@ -165,6 +165,53 @@ function toMsg(m: InboxMessageDTO): DemoMessage {
   };
 }
 
+function ExpandableBadge({
+  text,
+  className,
+}: {
+  text: string;
+  className?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <Badge
+      variant="outline"
+      onClick={(e) => {
+        e.stopPropagation();
+        setExpanded((prev) => !prev);
+      }}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        setExpanded(true);
+      }}
+      onMouseUp={(e) => {
+        e.stopPropagation();
+        setExpanded(false);
+      }}
+      onMouseLeave={() => setExpanded(false)}
+      onTouchStart={(e) => {
+        e.stopPropagation();
+        setExpanded(true);
+      }}
+      onTouchEnd={(e) => {
+        e.stopPropagation();
+        setExpanded(false);
+      }}
+      className={cn(
+        "cursor-pointer select-none transition-all duration-150",
+        expanded
+          ? "max-w-none whitespace-normal z-10 shadow-sm ring-1 ring-primary/40"
+          : "max-w-28 truncate",
+        className,
+      )}
+      title={expanded ? "Click or release to collapse" : `${text} (Click or hold to expand)`}
+    >
+      {text}
+    </Badge>
+  );
+}
+
 function EmptyInbox({ onSync, isSyncing }: { onSync: () => void; isSyncing: boolean }) {
   return (
     <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center bg-secondary/20 p-8">
@@ -327,12 +374,12 @@ function InboxPage() {
     setHydrated(true);
   }, [data]);
 
+  // Auto-sync immediately whenever entering inbox
   useEffect(() => {
-    if (!workspaceId || autoSynced || isLoading || !hydrated || conversations.length > 0) return;
-    setAutoSynced(true);
+    if (!workspaceId) return;
     syncMutation.mutate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, autoSynced, isLoading, hydrated, conversations.length]);
+  }, [workspaceId]);
 
   useEffect(() => {
     if (!workspaceId || !hydrated) return;
@@ -364,6 +411,8 @@ function InboxPage() {
       }
     };
 
+    // Run once immediately on mount, then interval
+    void syncLatest();
     const timer = window.setInterval(syncLatest, 8_000);
     return () => {
       cancelled = true;
@@ -386,6 +435,19 @@ function InboxPage() {
   const draftRef = useRef<HTMLTextAreaElement | null>(null);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
+  const activeMatchedInteg = useMemo(() => {
+    if (!active) return null;
+    return (
+      (active.integrationId ? integrationMap.get(active.integrationId) : null) ||
+      (active.pageId
+        ? connectedIntegrations.find(
+            (i: any) => String(i.external_account_id) === String(active.pageId),
+          )
+        : null)
+    );
+  }, [active, integrationMap, connectedIntegrations]);
+  const activePageDisplayName = activeMatchedInteg?.metadata?.display_name;
+
   const messages = active ? (threads[active.id] ?? []) : [];
 
   const isMetaChannel = active?.channel === "messenger" || active?.channel === "instagram";
@@ -400,7 +462,13 @@ function InboxPage() {
     return null;
   }, [messages]);
 
-  const lastCustomerDate = lastInboundMsg?.at ?? (active?.lastAt ? new Date(active.lastAt) : null);
+  // Use the most recent timestamp between last inbound message and conversation's latest activity
+  const lastCustomerDate = useMemo(() => {
+    const inboundTime = lastInboundMsg?.at ? new Date(lastInboundMsg.at).getTime() : 0;
+    const convTime = active?.lastAt ? new Date(active.lastAt).getTime() : 0;
+    const maxTime = Math.max(inboundTime, convTime);
+    return maxTime > 0 ? new Date(maxTime) : null;
+  }, [lastInboundMsg, active?.lastAt]);
 
   const { isPastSevenDays, isBetween24hAnd7d } = useMemo(() => {
     if (!isMetaChannel || !lastCustomerDate) {
@@ -917,9 +985,10 @@ function InboxPage() {
                       <StatusDot status={c.status} />
                       <span className="text-[9px] capitalize text-muted-foreground">{c.status}</span>
                       {pageDisplayName && (
-                        <Badge variant="outline" className="max-w-28 truncate text-[9px] border-primary/30 bg-primary/5 text-primary">
-                          {pageDisplayName}
-                        </Badge>
+                        <ExpandableBadge
+                          text={pageDisplayName}
+                          className="border-primary/30 bg-primary/5 text-primary text-[9px]"
+                        />
                       )}
                       {c.selectedChatAgent && (
                         <Badge variant="secondary" className="max-w-28 truncate text-[9px]">
@@ -969,6 +1038,12 @@ function InboxPage() {
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-medium">{active.contact.name}</span>
               <ChannelBadge channel={active.channel} />
+              {activePageDisplayName && (
+                <ExpandableBadge
+                  text={activePageDisplayName}
+                  className="border-primary/30 bg-primary/5 text-primary text-[10px]"
+                />
+              )}
               {active.selectedChatAgent && (
                 <Badge variant="secondary" className="max-w-40 truncate text-[10px]">
                   {active.selectedChatAgent.name}
@@ -1188,21 +1263,19 @@ function InboxPage() {
                     </Badge>
                   </div>
                   <p className="leading-relaxed text-muted-foreground">
-                    Meta policy strictly restricts API replies to within 7 days of the customer's last incoming message. Replies cannot be sent from this inbox until the customer sends a new message to your Page.
+                    Meta policy strictly restricts API replies to within 7 days of the customer's last incoming message. Direct API replies from this inbox are currently paused until the customer sends a new message.
                   </p>
-                  <p className="leading-relaxed text-muted-foreground">
-                    If you need to reach this customer, send a message directly from Meta Business Suite. Once the customer replies, you can continue chatting here.
-                  </p>
-                  <div className="pt-1">
-                    <a
-                      href="https://business.facebook.com/latest/inbox"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600"
-                    >
-                      Open Meta Business Suite
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                  <div className="rounded-lg border border-amber-500/20 bg-background/60 p-3 space-y-1.5">
+                    <div className="font-medium text-foreground text-xs flex items-center gap-1.5">
+                      <Info className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                      How to reactivate this conversation:
+                    </div>
+                    <p className="leading-relaxed text-muted-foreground text-[11px]">
+                      To re-activate the messaging window, send a message to this customer directly from <strong>Meta Business Suite</strong>, <strong>Facebook Page Inbox</strong>, or the official <strong>Facebook / Messenger mobile or web app</strong>.
+                    </p>
+                    <p className="leading-relaxed text-muted-foreground text-[11px]">
+                      Once the customer replies back to your message, the messaging window will automatically become valid again, and you can resume chatting directly from this inbox.
+                    </p>
                   </div>
                 </div>
               </div>
