@@ -434,7 +434,99 @@ function InboxPage() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const draftRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
+  // Set of all connected integration IDs and external account / Page IDs
+  const allConnectedIntegrationIds = useMemo(() => {
+    return new Set(connectedIntegrations.map((i: any) => i.id));
+  }, [connectedIntegrations]);
+
+  const allConnectedPageIds = useMemo(() => {
+    return new Set(
+      connectedIntegrations
+        .map((i: any) => (i.external_account_id ? String(i.external_account_id) : null))
+        .filter(Boolean),
+    );
+  }, [connectedIntegrations]);
+
+  // ---- derived list ------------------------------------------------------
+  const filtered = useMemo(() => {
+    const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
+    const selectedPageId = selectedAccount?.external_account_id
+      ? String(selectedAccount.external_account_id)
+      : null;
+
+    const channelAccounts = channelFilter !== "all" ? getAccountsForChannel(channelFilter) : [];
+    const channelConnectedIntegrationIds = new Set(channelAccounts.map((a: any) => a.id));
+    const channelConnectedPageIds = new Set(
+      channelAccounts
+        .map((a: any) => (a.external_account_id ? String(a.external_account_id) : null))
+        .filter(Boolean),
+    );
+
+    return conversations
+      .filter((c) => {
+        if (statusFilter !== "all" && c.status !== statusFilter) return false;
+        if (channelFilter !== "all" && c.channel !== channelFilter) return false;
+
+        const isSocialChannel =
+          c.channel === "messenger" ||
+          c.channel === "instagram" ||
+          c.channel === "whatsapp" ||
+          c.channel === "tiktok";
+
+        const matchesAnyConnectedAccount =
+          Boolean(c.integrationId && allConnectedIntegrationIds.has(c.integrationId)) ||
+          Boolean(c.pageId && allConnectedPageIds.has(String(c.pageId)));
+
+        // If an account is disconnected:
+        // Hide its conversations from inbox, unless a reply was sent via this app
+        if (isSocialChannel && !matchesAnyConnectedAccount) {
+          const hasAppReply = (threads[c.id] ?? []).some((m) => m.direction === "outbound");
+          if (!hasAppReply) return false;
+        }
+
+        if (selectedIntegrationId) {
+          const matchIntegration = c.integrationId === selectedIntegrationId;
+          const matchPage = Boolean(selectedPageId && c.pageId && String(c.pageId) === selectedPageId);
+          if (!matchIntegration && !matchPage) return false;
+        } else if (channelFilter !== "all") {
+          const matchChannelInteg = Boolean(c.integrationId && channelConnectedIntegrationIds.has(c.integrationId));
+          const matchChannelPage = Boolean(c.pageId && channelConnectedPageIds.has(String(c.pageId)));
+          const hasAppReply = (threads[c.id] ?? []).some((m) => m.direction === "outbound");
+          if (!matchChannelInteg && !matchChannelPage && !hasAppReply) return false;
+        }
+
+        if (unreadOnly && c.unread === 0) return false;
+        if (query) {
+          const q = query.toLowerCase();
+          if (
+            !c.contact.name.toLowerCase().includes(q) &&
+            !c.contact.company.toLowerCase().includes(q) &&
+            !c.preview.toLowerCase().includes(q)
+          )
+            return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
+  }, [
+    conversations,
+    threads,
+    statusFilter,
+    channelFilter,
+    selectedIntegrationId,
+    integrationMap,
+    connectedIntegrations,
+    allConnectedIntegrationIds,
+    allConnectedPageIds,
+    unreadOnly,
+    query,
+  ]);
+
+  const active = useMemo(() => {
+    if (!filtered || filtered.length === 0) return null;
+    return filtered.find((c) => c.id === activeId) ?? filtered[0];
+  }, [filtered, activeId]);
+
   const activeMatchedInteg = useMemo(() => {
     if (!active) return null;
     return (
@@ -483,58 +575,21 @@ function InboxPage() {
     };
   }, [isMetaChannel, lastCustomerDate]);
 
-  // ---- derived list ------------------------------------------------------
-  const filtered = useMemo(() => {
-    const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
-    const selectedPageId = selectedAccount?.external_account_id
-      ? String(selectedAccount.external_account_id)
-      : null;
-
-    const channelAccounts = channelFilter !== "all" ? getAccountsForChannel(channelFilter) : [];
-    const connectedIntegrationIds = new Set(channelAccounts.map((a: any) => a.id));
-    const connectedPageIds = new Set(
-      channelAccounts
-        .map((a: any) => (a.external_account_id ? String(a.external_account_id) : null))
-        .filter(Boolean),
-    );
-
-    return conversations
-      .filter((c) => {
-        if (statusFilter !== "all" && c.status !== statusFilter) return false;
-        if (channelFilter !== "all" && c.channel !== channelFilter) return false;
-
-        if (selectedIntegrationId) {
-          const matchIntegration = c.integrationId === selectedIntegrationId;
-          const matchPage = Boolean(selectedPageId && c.pageId && String(c.pageId) === selectedPageId);
-          if (!matchIntegration && !matchPage) return false;
-        } else if (channelFilter !== "all" && channelAccounts.length > 0) {
-          const matchIntegration = Boolean(c.integrationId && connectedIntegrationIds.has(c.integrationId));
-          const matchPage = Boolean(c.pageId && connectedPageIds.has(String(c.pageId)));
-          if (!matchIntegration && !matchPage) return false;
-        }
-
-        if (unreadOnly && c.unread === 0) return false;
-        if (query) {
-          const q = query.toLowerCase();
-          if (
-            !c.contact.name.toLowerCase().includes(q) &&
-            !c.contact.company.toLowerCase().includes(q) &&
-            !c.preview.toLowerCase().includes(q)
-          )
-            return false;
-        }
-        return true;
-      })
-      .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
-  }, [conversations, statusFilter, channelFilter, selectedIntegrationId, integrationMap, connectedIntegrations, unreadOnly, query]);
-
-  const totalUnread = conversations.reduce((a, c) => a + c.unread, 0);
+  const totalUnread = useMemo(() => {
+    return filtered.reduce((a, c) => a + c.unread, 0);
+  }, [filtered]);
 
   // ---- effects -----------------------------------------------------------
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, activeId, isTyping]);
+
+  useEffect(() => {
+    if (filtered.length > 0 && !filtered.some((c) => c.id === activeId)) {
+      setActiveId(filtered[0].id);
+    }
+  }, [filtered, activeId]);
 
   // mark active conversation as read when opened
   useEffect(() => {
@@ -555,15 +610,8 @@ function InboxPage() {
       </div>
     );
   }
-  if (hydrated && conversations.length === 0)
+  if (hydrated && filtered.length === 0 && conversations.length === 0)
     return <EmptyInbox onSync={runSync} isSyncing={syncMutation.isPending} />;
-  if (!activeId || !active) {
-    return (
-      <div className="flex h-[calc(100vh-3.5rem)] w-full items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
 
   // ---- mutations ---------------------------------------------------------
   function patchConv(id: string, patch: Partial<ConvState>) {
@@ -1014,8 +1062,22 @@ function InboxPage() {
         </ScrollArea>
       </aside>
 
-      {/* ============ Chat window ============ */}
-      <section className={cn("flex flex-1 flex-col", mobileOpen ? "flex" : "hidden md:flex")}>
+      {!active ? (
+        <div className="hidden flex-1 items-center justify-center p-8 text-center md:flex bg-secondary/10">
+          <div className="max-w-sm text-muted-foreground">
+            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border bg-card text-muted-foreground">
+              <InboxIcon className="h-6 w-6" />
+            </div>
+            <h3 className="text-sm font-semibold text-foreground">No conversation selected</h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Conversations from disconnected accounts are hidden. Reconnect your account in Settings → Integrations to view them.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* ============ Chat window ============ */}
+          <section className={cn("flex flex-1 flex-col", mobileOpen ? "flex" : "hidden md:flex")}>
         <header className="flex h-14 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur md:px-4">
           <Button
             variant="ghost"
@@ -1459,7 +1521,9 @@ function InboxPage() {
           </div>
         </ScrollArea>
       </aside>
-    </div>
+    </>
+  )}
+</div>
   );
 }
 

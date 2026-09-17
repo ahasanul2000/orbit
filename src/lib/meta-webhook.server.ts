@@ -205,7 +205,12 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
             workspace_id: integ.workspace_id,
             full_name: ev.senderName ?? `${provider} ${ev.externalThreadId.slice(-4)}`,
             tags: [provider, "inbox"],
-            custom_fields: { source: `${provider}_inbox`, [key]: ev.externalThreadId } as any,
+            custom_fields: {
+              source: `${provider}_inbox`,
+              [key]: ev.externalThreadId,
+              page_id: integ.external_account_id,
+              meta_account_id: integ.external_account_id,
+            } as any,
           })
           .select("id, full_name, email, phone, tags, lead_score")
           .single();
