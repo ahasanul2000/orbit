@@ -320,6 +320,20 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     });
 
     try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+        type: "message",
+        conversationId,
+        provider: ev.provider,
+        direction: "inbound",
+        senderName: ev.senderName || "Customer",
+        body: messageBody,
+      });
+    } catch (e) {
+      console.warn("[inboxEvents emit]", e);
+    }
+
+    try {
       const { dispatchTrigger } = await import("@/lib/automation-dispatcher.server");
       await dispatchTrigger({
         workspaceId: integ.workspace_id,
@@ -469,6 +483,20 @@ async function sendAndLog(
     delivery_status: send.ok ? "sent" : "failed",
     is_ai: true,
   });
+
+  try {
+    const { inboxEvents } = await import("@/lib/inbox-events.server");
+    inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+      type: "message",
+      conversationId,
+      provider: ev.provider,
+      direction: "outbound",
+      body: text,
+      isAi: true,
+    });
+  } catch (e) {
+    console.warn("[inboxEvents emit ai reply]", e);
+  }
 }
 
 async function handoff(

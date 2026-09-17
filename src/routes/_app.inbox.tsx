@@ -281,7 +281,13 @@ function InboxPage() {
     queryKey: ["inbox-threads", workspaceId],
     enabled: !!workspaceId,
     queryFn: () => listFn({ data: { workspaceId: workspaceId! } }),
-    refetchInterval: 15_000,
+    refetchInterval: () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return 8_000;
+      }
+      return 2_000;
+    },
+    refetchOnWindowFocus: true,
   });
 
   const [conversations, setConversations] = useState<ConvState[]>([]);
@@ -413,12 +419,58 @@ function InboxPage() {
 
     // Run once immediately on mount, then interval
     void syncLatest();
-    const timer = window.setInterval(syncLatest, 8_000);
+    const timer = window.setInterval(syncLatest, 4_000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void syncLatest();
+        void qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [workspaceId, hydrated, syncFn, qc]);
+
+  // Real-time SSE stream for instant message arrival (<50ms)
+  useEffect(() => {
+    if (!workspaceId || typeof window === "undefined" || typeof EventSource === "undefined") return;
+    let es: EventSource | null = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let isCancelled = false;
+
+    const connect = () => {
+      if (isCancelled) return;
+      try {
+        es = new EventSource(`/api/public/inbox/stream?workspaceId=${encodeURIComponent(workspaceId)}`);
+        es.addEventListener("message", () => {
+          void qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+        });
+        es.onerror = () => {
+          es?.close();
+          if (!isCancelled) {
+            reconnectTimeout = setTimeout(connect, 3000);
+          }
+        };
+      } catch (err) {
+        console.warn("[inbox sse connect error]", err);
+      }
+    };
+
+    connect();
+
+    return () => {
+      isCancelled = true;
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      es?.close();
+    };
+  }, [workspaceId, qc]);
 
   // ---- ui state ----------------------------------------------------------
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>("all");

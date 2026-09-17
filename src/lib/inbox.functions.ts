@@ -310,6 +310,17 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       .update({ last_message_at: nowIso })
       .eq("id", data.conversationId);
 
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${data.workspaceId}`, {
+        type: "message",
+        conversationId: data.conversationId,
+        direction: "outbound",
+      });
+    } catch (e) {
+      console.warn("[inboxEvents reply emit]", e);
+    }
+
     return {
       id: inserted!.id,
       createdAt: inserted!.created_at,

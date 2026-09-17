@@ -49,6 +49,7 @@ import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/pub
 import { Route as ApiPublicWebchatWidgetRouteImport } from './routes/api/public/webchat/widget'
 import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public/webchat/$siteKey'
 import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
+import { Route as ApiPublicInboxStreamRouteImport } from './routes/api/public/inbox/stream'
 import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
 import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
 import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
@@ -266,6 +267,11 @@ const ApiPublicJourneysTriggerRoute =
     path: '/api/public/journeys/trigger',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicInboxStreamRoute = ApiPublicInboxStreamRouteImport.update({
+  id: '/api/public/inbox/stream',
+  path: '/api/public/inbox/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksAutomationTickRoute =
   ApiPublicHooksAutomationTickRouteImport.update({
     id: '/api/public/hooks/automation-tick',
@@ -379,6 +385,7 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
+  '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
@@ -433,6 +440,7 @@ export interface FileRoutesByTo {
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
+  '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
@@ -489,6 +497,7 @@ export interface FileRoutesById {
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
+  '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
@@ -545,6 +554,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
+    | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
@@ -599,6 +609,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
+    | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
@@ -654,6 +665,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
+    | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
@@ -694,6 +706,7 @@ export interface RootRouteChildren {
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
+  ApiPublicInboxStreamRoute: typeof ApiPublicInboxStreamRoute
   ApiPublicJourneysTriggerRoute: typeof ApiPublicJourneysTriggerRoute
   ApiPublicWebchatSiteKeyRoute: typeof ApiPublicWebchatSiteKeyRoute
   ApiPublicWebchatWidgetRoute: typeof ApiPublicWebchatWidgetRoute
@@ -995,6 +1008,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJourneysTriggerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/inbox/stream': {
+      id: '/api/public/inbox/stream'
+      path: '/api/public/inbox/stream'
+      fullPath: '/api/public/inbox/stream'
+      preLoaderRoute: typeof ApiPublicInboxStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/automation-tick': {
       id: '/api/public/hooks/automation-tick'
       path: '/api/public/hooks/automation-tick'
@@ -1158,6 +1178,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
+  ApiPublicInboxStreamRoute: ApiPublicInboxStreamRoute,
   ApiPublicJourneysTriggerRoute: ApiPublicJourneysTriggerRoute,
   ApiPublicWebchatSiteKeyRoute: ApiPublicWebchatSiteKeyRoute,
   ApiPublicWebchatWidgetRoute: ApiPublicWebchatWidgetRoute,

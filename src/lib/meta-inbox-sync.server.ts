@@ -677,6 +677,15 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
     providers.push(base);
   }
 
+  if (insertedMessages > 0) {
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${workspaceId}`, { type: "sync", insertedMessages });
+    } catch (e) {
+      console.warn("[inboxEvents sync emit]", e);
+    }
+  }
+
   return {
     ok: providers.length > 0 && providers.every((p) => p.ok),
     checkedProviders: providers.length,

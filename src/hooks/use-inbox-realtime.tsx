@@ -1,103 +1,114 @@
 import { useEffect, useRef } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { orbit } from "@/integrations/orbit/client";
 import { useOrbit } from "@/lib/orbit-context";
 import { channelMeta } from "@/components/orbit/channel-badge";
 
-type MessageRow = {
-  id: string;
-  workspace_id: string;
-  conversation_id: string;
-  body: string;
-  direction: "inbound" | "outbound";
-  is_ai: boolean;
-  created_at: string;
-};
-
-type ConversationRow = {
-  id: string;
-  workspace_id: string;
-  channel: string;
-  contact_id: string | null;
+type RealtimePayload = {
+  type: string;
+  conversationId?: string;
+  provider?: string;
+  direction?: "inbound" | "outbound";
+  senderName?: string;
+  body?: string;
+  isAi?: boolean;
 };
 
 /**
- * App-wide realtime subscription for the current workspace.
- * Toasts inbound messages with a per-channel colored icon so users can
- * instantly tell WhatsApp / Messenger / Instagram / Email / SMS apart.
+ * App-wide real-time SSE listener for the current workspace.
+ * Invalidates queries within milliseconds of arrival and shows toast notifications.
  */
 export function useInboxRealtime() {
-  const { workspace, user } = useOrbit();
+  const { workspace } = useOrbit();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const convCache = useRef<Map<string, ConversationRow>>(new Map());
+  const location = useLocation();
+  const lastEventTimeRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!workspace?.id) return;
+    if (!workspace?.id || typeof window === "undefined" || typeof EventSource === "undefined") return;
     const wsId = workspace.id;
-    convCache.current = new Map();
 
-    const channel = orbit
-      .channel(`inbox:${wsId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `workspace_id=eq.${wsId}` },
-        async (payload: any) => {
-          const msg = payload.new as MessageRow;
-          qc.invalidateQueries({ queryKey: ["conversations"] });
-          qc.invalidateQueries({ queryKey: ["messages", msg.conversation_id] });
-          qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
+    let es: EventSource | null = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let destroyed = false;
 
-          if (msg.direction !== "inbound") return;
+    const connect = () => {
+      if (destroyed) return;
+      try {
+        es = new EventSource(`/api/public/inbox/stream?workspaceId=${encodeURIComponent(wsId)}`);
 
-          let conv = convCache.current.get(msg.conversation_id) ?? null;
-          if (!conv) {
-            const { data } = await orbit
-              .from("conversations")
-              .select("id, workspace_id, channel, contact_id")
-              .eq("id", msg.conversation_id)
-              .maybeSingle();
-            if (data) {
-              conv = data as ConversationRow;
-              convCache.current.set(conv.id, conv);
+        es.addEventListener("message", (e) => {
+          try {
+            const data: RealtimePayload = JSON.parse(e.data || "{}");
+            const now = Date.now();
+            lastEventTimeRef.current = now;
+
+            // Instantly invalidate inbox queries across the app
+            qc.invalidateQueries({ queryKey: ["conversations"] });
+            qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
+            if (data.conversationId) {
+              qc.invalidateQueries({ queryKey: ["messages", data.conversationId] });
             }
-          }
 
-          const channelKey = conv?.channel ?? "webchat";
-          const meta = channelMeta(channelKey);
-          const preview = msg.body?.slice(0, 140) ?? "New message";
-          const Icon = meta.Icon;
+            // Only toast for inbound messages if user is not already looking at this exact chat
+            if (data.direction === "inbound" && data.body) {
+              const currentPath = location.pathname;
+              const isLookingAtChat = currentPath === "/inbox";
+              
+              if (!isLookingAtChat) {
+                const channelKey = (data.provider || "webchat") as any;
+                const meta = channelMeta(channelKey);
+                const preview = data.body.slice(0, 140);
+                const Icon = meta.Icon;
 
-          toast(`New ${meta.label} message`, {
-            description: preview,
-            icon: (
-              <span className={`grid h-6 w-6 place-items-center rounded-full ${meta.className}`}>
-                <Icon className="h-3.5 w-3.5" />
-              </span>
-            ),
-            action: {
-              label: "Open",
-              onClick: () => {
-                navigate({
-                  to: "/inbox",
-                  search: {
-                    c: msg.conversation_id,
-                    channel: channelKey,
-                  } as any,
+                toast(`New ${meta.label} message from ${data.senderName || "Customer"}`, {
+                  description: preview,
+                  icon: (
+                    <span className={`grid h-6 w-6 place-items-center rounded-full ${meta.className}`}>
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                  ),
+                  action: {
+                    label: "Open",
+                    onClick: () => {
+                      navigate({
+                        to: "/inbox",
+                        search: {
+                          c: data.conversationId,
+                          channel: channelKey,
+                        } as any,
+                      });
+                    },
+                  },
+                  duration: 5000,
                 });
-              },
-            },
-            duration: 6000,
-          });
-        },
-      )
-      .subscribe();
+              }
+            }
+          } catch (err) {
+            console.warn("[inbox realtime parse error]", err);
+          }
+        });
+
+        es.onerror = () => {
+          es?.close();
+          if (!destroyed) {
+            reconnectTimeout = setTimeout(connect, 3000);
+          }
+        };
+      } catch (err) {
+        console.warn("[inbox realtime connect error]", err);
+      }
+    };
+
+    connect();
 
     return () => {
-      orbit.removeChannel(channel);
+      destroyed = true;
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      es?.close();
     };
-  }, [workspace?.id, user?.id, qc, navigate]);
+  }, [workspace?.id, qc, navigate, location.pathname]);
 }
