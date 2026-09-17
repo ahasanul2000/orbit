@@ -69,11 +69,17 @@ export async function pingProvider(provider: Provider, creds: IntegrationCredent
   return { ok: true, externalId: creds.ig_business_id, displayName: r.body.username ?? r.body.name };
 }
 
+export type SendMessageOptions = {
+  tag?: "HUMAN_AGENT" | "CONFIRMED_EVENT_UPDATE" | "POST_PURCHASE_UPDATE" | "ACCOUNT_UPDATE" | string;
+  isAi?: boolean;
+};
+
 export async function sendProviderMessage(
   provider: Provider,
   creds: IntegrationCredentials,
   recipient: string,
   text: string,
+  options?: SendMessageOptions,
 ): Promise<{ ok: boolean; externalMessageId?: string; error?: string }> {
   if (provider === "whatsapp") {
     const r = await graphPost(`/${creds.phone_number_id}/messages`, creds.access_token, {
@@ -85,20 +91,72 @@ export async function sendProviderMessage(
     if (!r.ok) return { ok: false, error: r.body?.error?.message ?? `HTTP ${r.status}` };
     return { ok: true, externalMessageId: r.body?.messages?.[0]?.id };
   }
+
+  const isHumanAgent = !options?.isAi && (options?.tag === "HUMAN_AGENT" || !options?.tag);
+
   if (provider === "messenger") {
     const r = await graphPost(`/${creds.page_id}/messages`, creds.access_token, {
       recipient: { id: recipient },
       message: { text },
       messaging_type: "RESPONSE",
     });
+
+    if (!r.ok && !options?.isAi) {
+      const errMsg = String(r.body?.error?.message || "");
+      const errCode = r.body?.error?.code;
+      const isWindowError =
+        errCode === 10 ||
+        errCode === 2018001 ||
+        errMsg.toLowerCase().includes("window") ||
+        errMsg.toLowerCase().includes("outside of allowed") ||
+        errMsg.toLowerCase().includes("24 hour");
+
+      if (isWindowError || isHumanAgent) {
+        const retry = await graphPost(`/${creds.page_id}/messages`, creds.access_token, {
+          recipient: { id: recipient },
+          message: { text },
+          messaging_type: "MESSAGE_TAG",
+          tag: "HUMAN_AGENT",
+        });
+        if (retry.ok) {
+          return { ok: true, externalMessageId: retry.body?.message_id };
+        }
+      }
+    }
+
     if (!r.ok) return { ok: false, error: r.body?.error?.message ?? `HTTP ${r.status}` };
     return { ok: true, externalMessageId: r.body?.message_id };
   }
+
   // instagram — uses same Send API on the connected Page
   const r = await graphPost(`/${creds.page_id ?? creds.ig_business_id}/messages`, creds.access_token, {
     recipient: { id: recipient },
     message: { text },
   });
+
+  if (!r.ok && !options?.isAi) {
+    const errMsg = String(r.body?.error?.message || "");
+    const errCode = r.body?.error?.code;
+    const isWindowError =
+      errCode === 10 ||
+      errCode === 2018001 ||
+      errMsg.toLowerCase().includes("window") ||
+      errMsg.toLowerCase().includes("outside of allowed") ||
+      errMsg.toLowerCase().includes("24 hour");
+
+    if (isWindowError || isHumanAgent) {
+      const retry = await graphPost(`/${creds.page_id ?? creds.ig_business_id}/messages`, creds.access_token, {
+        recipient: { id: recipient },
+        message: { text },
+        messaging_type: "MESSAGE_TAG",
+        tag: "HUMAN_AGENT",
+      });
+      if (retry.ok) {
+        return { ok: true, externalMessageId: retry.body?.message_id };
+      }
+    }
+  }
+
   if (!r.ok) return { ok: false, error: r.body?.error?.message ?? `HTTP ${r.status}` };
   return { ok: true, externalMessageId: r.body?.message_id };
 }

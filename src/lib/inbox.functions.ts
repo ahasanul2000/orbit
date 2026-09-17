@@ -278,6 +278,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
             (integ.credentials ?? {}) as any,
             conv.external_thread_id,
             data.text,
+            { tag: "HUMAN_AGENT", isAi: false },
           );
           externalId = send.externalMessageId ?? null;
           deliveryStatus = send.ok ? "sent" : "failed";
