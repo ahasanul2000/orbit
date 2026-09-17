@@ -162,7 +162,16 @@ export const listInboxThreads = createServerFn({ method: "POST" })
             : null,
         attachments: Array.isArray((m as any).attachments)
           ? ((m as any).attachments as InboxAttachmentDTO[])
-          : [],
+          : typeof (m as any).attachments === "string"
+            ? (() => {
+                try {
+                  const p = JSON.parse((m as any).attachments);
+                  return Array.isArray(p) ? (p as InboxAttachmentDTO[]) : [];
+                } catch {
+                  return [];
+                }
+              })()
+            : [],
       });
     }
 

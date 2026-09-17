@@ -276,7 +276,7 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     for (const row of rows) {
       const valPlaceholders: string[] = [];
       for (const k of keys) {
-        params.push(row[k] === undefined ? null : row[k]);
+        params.push(serializeParam(row[k], k));
         valPlaceholders.push(`$${params.length}`);
       }
       valuesRows.push(`(${valPlaceholders.join(', ')})`);
@@ -299,7 +299,7 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     const setClauses: string[] = [];
 
     for (const k of keys) {
-      params.push(this.payload[k] === undefined ? null : this.payload[k]);
+      params.push(serializeParam(this.payload[k], k));
       setClauses.push(`${sanitizeIdentifier(k)} = $${params.length}`);
     }
 
@@ -347,7 +347,7 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     for (const row of rows) {
       const valPlaceholders: string[] = [];
       for (const k of keys) {
-        params.push(row[k] === undefined ? null : row[k]);
+        params.push(serializeParam(row[k], k));
         valPlaceholders.push(`$${params.length}`);
       }
       valuesRows.push(`(${valPlaceholders.join(', ')})`);
@@ -435,6 +435,22 @@ function sanitizeIdentifier(name: string): string {
       .join('.');
   }
   return `"${name}"`;
+}
+
+function serializeParam(val: any, colName?: string): any {
+  if (val === undefined) return null;
+  if (val !== null && typeof val === 'object') {
+    if (val instanceof Date || Buffer.isBuffer(val)) return val;
+    if (Array.isArray(val)) {
+      const hasComplex = val.some((item) => item !== null && typeof item === 'object');
+      if (hasComplex || colName === 'attachments' || colName === 'tools' || colName === 'features' || colName === 'items') {
+        return JSON.stringify(val);
+      }
+      return val;
+    }
+    return JSON.stringify(val);
+  }
+  return val;
 }
 
 let cachedSuperAdminId: string | null = null;
