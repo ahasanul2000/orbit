@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import React, { useMemo, useState } from "react";
 
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getAiProviderStatus } from "@/lib/admin.functions";
 import { formatDistanceToNowStrict, format } from "date-fns";
@@ -3317,10 +3317,16 @@ function AiProviderTab() {
   const { data, isLoading } = usePlatformSettings();
   const save = useSetPlatformSetting();
   const statusFn = useServerFn(getAiProviderStatus);
+  const qc = useQueryClient();
   const { data: status } = useQuery({
     queryKey: ["ai-provider-status"],
     queryFn: () => statusFn({}) as Promise<AiProviderStatus>,
   });
+
+  // The switch and the badges read from this query, so every write has to
+  // refresh it — otherwise the toast says "switched off" while the control
+  // still shows On.
+  const refreshStatus = () => qc.invalidateQueries({ queryKey: ["ai-provider-status"] });
   const settings: SettingsMap = data ?? {};
   const [forms, setForms] = useState<Record<string, { api_key: string; base_url: string }>>({});
 
@@ -3340,6 +3346,7 @@ function AiProviderTab() {
 
   async function handleToggle(p: AiProviderDef, on: boolean) {
     await save.mutateAsync({ key: `${p.prefix}_enabled`, value: on ? "true" : "false" });
+    await refreshStatus();
     toast.success(on ? `${p.name} switched on` : `${p.name} switched off`);
   }
 
@@ -3360,6 +3367,7 @@ function AiProviderTab() {
     }
     if (writes.length === 0) return;
     await Promise.all(writes);
+    await refreshStatus();
     setForms((s) => ({ ...s, [p.prefix]: { api_key: "", base_url: "" } }));
     toast.success(`${p.name} saved`);
   }
@@ -3369,6 +3377,7 @@ function AiProviderTab() {
       save.mutateAsync({ key: `${p.prefix}_api_key`, value: "" }),
       save.mutateAsync({ key: `${p.prefix}_base_url`, value: "" }),
     ]);
+    await refreshStatus();
     toast.success(`${p.name} removed`);
   }
 

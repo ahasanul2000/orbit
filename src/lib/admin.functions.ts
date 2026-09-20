@@ -760,6 +760,14 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
     } as never);
     if (error) throw new Error(error.message);
 
+    // Provider credentials are cached for half a minute to spare the database
+    // on a busy inbox. Clear it here so a key or switch takes effect at once
+    // rather than after the admin has wondered whether the save worked.
+    if (data.key.startsWith("ai_")) {
+      const { invalidateAiCredentialCache } = await import("@/lib/ai-provider.server");
+      invalidateAiCredentialCache();
+    }
+
     if (metaChanged) {
       const { orbitAdmin } = await import("@/integrations/orbit/client.server");
       // Disconnect all connected Meta accounts/channels across all workspaces
