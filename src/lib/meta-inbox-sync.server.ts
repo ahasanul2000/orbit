@@ -1,5 +1,13 @@
 import { sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
+import {
+  describeAttachments,
+  ingestAttachment,
+  isReadableByModel,
+  videoModel,
+  visionModel,
+  type MediaAttachment,
+} from "@/lib/media.server";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -372,15 +380,35 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
 
   if (!conversationId) throw new Error("Conversation sync failed");
 
+  // Messages that arrive by polling carry the same media as webhook ones, so
+  // they get the same treatment: keep our own copy, because the URLs Meta
+  // hands back expire and an archived conversation would break.
+  const attachments: MediaAttachment[] = [];
+  if (ev.attachments && ev.attachments.length > 0) {
+    for (let i = 0; i < ev.attachments.length; i++) {
+      const raw = ev.attachments[i];
+      const stored = await ingestAttachment(orbitAdmin, {
+        workspaceId: integration.workspace_id,
+        messageExternalId: ev.externalMessageId ?? String(Date.now()),
+        index: i,
+        sourceUrl: raw.url,
+        mime: raw.mime,
+        name: raw.name,
+      });
+      attachments.push(stored ?? (raw as MediaAttachment));
+    }
+    ev.attachments = attachments;
+  }
+
   const { error: messageError } = await orbitAdmin.from("messages").insert({
     workspace_id: integration.workspace_id,
     conversation_id: conversationId,
     direction: ev.direction,
-    body: ev.text,
+    body: ev.text || describeAttachments(attachments),
     external_message_id: ev.externalMessageId,
     delivery_status: ev.direction === "outbound" ? "sent" : "delivered",
     created_at: messageAt,
-    attachments: ev.attachments ?? [],
+    attachments: attachments as unknown as never,
   });
   if (messageError) throw new Error(`Message sync failed: ${messageError.message}`);
 
@@ -511,11 +539,23 @@ async function runAutoReplyForSyncedInbound(
         content: String(m.body),
       }));
 
+    // A message carrying media is answered by a vision-capable model for that
+    // turn only, exactly as the webhook path does — the agent's usual model may
+    // be text-only and would reply that it cannot see the attachment.
+    const media = (ev.attachments ?? []) as MediaAttachment[];
+    const readable = media.filter(isReadableByModel);
+    const modelForTurn = readable.some((a) => a.type === "video")
+      ? videoModel()
+      : readable.length > 0
+        ? visionModel()
+        : agent.model;
+
     const result = await runAgentTurn({
-      model: agent.model,
+      model: modelForTurn,
       temperature: Number(agent.temperature),
       systemPrompt: agent.system_prompt,
-      userText: ev.text,
+      userText: ev.text || describeAttachments(media),
+      attachments: media.length > 0 ? media : undefined,
       history,
       toolIds,
       workspaceId: integration.workspace_id,
