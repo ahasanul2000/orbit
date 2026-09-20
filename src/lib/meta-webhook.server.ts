@@ -8,9 +8,7 @@ import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
 import {
   describeAttachments,
   ingestAttachment,
-  isReadableByModel,
-  videoModel,
-  visionModel,
+  modelForMediaTurn,
   type MediaAttachment,
 } from "@/lib/media.server";
 
@@ -424,16 +422,10 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
           content: String(m.body),
         }));
 
-      // A message with media goes to a vision-capable model for that one turn,
-      // whatever the agent is normally set to. The customer never sees this —
-      // the local model cannot read images, and picking the model for them is
-      // better than answering "I can't see that".
-      const readable = attachments.filter(isReadableByModel);
-      const modelForTurn = readable.some((a) => a.type === "video")
-        ? videoModel()
-        : readable.length > 0
-          ? visionModel()
-          : agent.model;
+      // Media only forces a different model when the agent runs on our own
+      // server, since that model cannot see an image at all. An agent already
+      // set to a cloud model keeps it — see modelForMediaTurn.
+      const modelForTurn = modelForMediaTurn(agent.model, attachments);
 
       const result = await runAgentTurn({
         model: modelForTurn,

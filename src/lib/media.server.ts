@@ -13,6 +13,8 @@
 // one part type carries both images and video, and the same code path works
 // for any OpenAI-compatible provider we point VISION_MODEL at later.
 
+import { isLocalModelId } from "@/lib/ai-provider.server";
+
 const BUCKET = "message-media";
 
 export type MediaKind = "image" | "video" | "audio" | "file";
@@ -270,6 +272,21 @@ export function isReadableByModel(a: MediaAttachment): boolean {
     return a.durationSec == null || a.durationSec <= maxVideoSeconds();
   }
   return false;
+}
+
+/** Which model answers a turn that carries media.
+ *
+ *  Only a self-hosted model is swapped out, because it cannot see an image at
+ *  all and would otherwise reply that it does not know what was sent. A
+ *  business that deliberately chose a cloud model keeps it: that model can
+ *  already read the attachment, and quietly upgrading it would cost more than
+ *  the model they picked.
+ */
+export function modelForMediaTurn(agentModel: string, attachments: MediaAttachment[]): string {
+  if (!isLocalModelId(agentModel)) return agentModel;
+  const readable = attachments.filter(isReadableByModel);
+  if (readable.length === 0) return agentModel;
+  return readable.some((a) => a.type === "video") ? videoModel() : visionModel();
 }
 
 async function asDataUri(url: string, mime?: string): Promise<string | null> {

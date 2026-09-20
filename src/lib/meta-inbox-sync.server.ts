@@ -3,9 +3,7 @@ import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/
 import {
   describeAttachments,
   ingestAttachment,
-  isReadableByModel,
-  videoModel,
-  visionModel,
+  modelForMediaTurn,
   type MediaAttachment,
 } from "@/lib/media.server";
 
@@ -539,16 +537,10 @@ async function runAutoReplyForSyncedInbound(
         content: String(m.body),
       }));
 
-    // A message carrying media is answered by a vision-capable model for that
-    // turn only, exactly as the webhook path does — the agent's usual model may
-    // be text-only and would reply that it cannot see the attachment.
+    // Same rule as the webhook path: only an agent running on our own server
+    // is handed over to a vision model, because it cannot see the attachment.
     const media = (ev.attachments ?? []) as MediaAttachment[];
-    const readable = media.filter(isReadableByModel);
-    const modelForTurn = readable.some((a) => a.type === "video")
-      ? videoModel()
-      : readable.length > 0
-        ? visionModel()
-        : agent.model;
+    const modelForTurn = modelForMediaTurn(agent.model, media);
 
     const result = await runAgentTurn({
       model: modelForTurn,
