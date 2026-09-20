@@ -184,7 +184,7 @@ export async function runAgentTurn(params: {
   agentId: string;
   orbit: ExecuteCtx["orbit"];
 }): Promise<AgentRunResult> {
-  const resolvedModel = resolveAiModel(params.model);
+  const resolvedModel = await resolveAiModel(params.model);
   const apiKey = resolvedModel.apiKey ?? "";
 
   const enabledTools: AgentToolDef[] = getToolDefs(params.toolIds);

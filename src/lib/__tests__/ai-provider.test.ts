@@ -1,15 +1,35 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AiModelUnavailableError, resolveAiModel } from "@/lib/ai-provider.server";
+import {
+  AiModelUnavailableError,
+  invalidateAiCredentialCache,
+  resolveAiModel,
+} from "@/lib/ai-provider.server";
 
 const ENV_NAMES = [
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "OPEN_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "DEEPSEEK_API_KEY",
   "QWEN_API_KEY",
   "QWEN_BASE_URL",
+  "OPENAI_BASE_URL",
 ] as const;
 const originalEnv = Object.fromEntries(ENV_NAMES.map((name) => [name, process.env[name]]));
+
+// Keys are read from platform_settings first. There is no database in a unit
+// test, so stub the admin client to return nothing and let the environment
+// fallback — the path a server without stored keys takes.
+vi.mock("@/integrations/orbit/client.server", () => ({
+  orbitAdmin: {
+    from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }),
+  },
+}));
+
+beforeEach(() => {
+  invalidateAiCredentialCache();
+});
 
 afterEach(() => {
   for (const name of ENV_NAMES) {
@@ -17,6 +37,7 @@ afterEach(() => {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+  invalidateAiCredentialCache();
 });
 
 describe("AI provider credentials", () => {
@@ -24,10 +45,12 @@ describe("AI provider credentials", () => {
     ["google/gemini-3.6-flash", "gemini-3.6-flash"],
     ["google/gemini-3.5-flash", "gemini-3.5-flash"],
     ["google/gemini-3.5-flash-lite", "gemini-3.5-flash-lite"],
-  ])("uses one Gemini key for %s without renaming it", (requested, upstream) => {
+    ["google/gemini-3.1-flash-lite", "gemini-3.1-flash-lite"],
+    ["google/gemini-3.1-pro", "gemini-3.1-pro"],
+  ])("uses one Gemini key for %s without renaming it", async (requested, upstream) => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
 
-    expect(resolveAiModel(requested)).toEqual({
+    await expect(resolveAiModel(requested)).resolves.toEqual({
       provider: "gemini",
       model: upstream,
       apiKey: "test-gemini-key",
@@ -39,27 +62,29 @@ describe("AI provider credentials", () => {
     ["google/gemini-2.5-flash-lite", "gemini-3.5-flash-lite"],
     ["google/gemini-2.5-flash", "gemini-3.5-flash"],
     ["google/gemini-2.5-pro", "gemini-3.6-flash"],
-  ])("upgrades the retired ID %s for saved agents", (requested, upstream) => {
+  ])("upgrades the retired ID %s for saved agents", async (requested, upstream) => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
 
-    expect(resolveAiModel(requested).model).toBe(upstream);
+    await expect(resolveAiModel(requested)).resolves.toMatchObject({ model: upstream });
   });
 
-  it("does not borrow another provider's key", () => {
+  it("does not borrow another provider's key", async () => {
     delete process.env.GEMINI_API_KEY;
     process.env.OPENAI_API_KEY = "test-openai-key";
 
-    expect(() => resolveAiModel("google/gemini-2.5-pro")).toThrow(AiModelUnavailableError);
+    await expect(resolveAiModel("google/gemini-2.5-pro")).rejects.toBeInstanceOf(
+      AiModelUnavailableError,
+    );
   });
 
   it.each([
-    ["openai/gpt-5", "gpt-5"],
-    ["openai/gpt-5-mini", "gpt-5-mini"],
-    ["openai/gpt-5-nano", "gpt-5-nano"],
-  ])("uses one OpenAI key for %s", (requested, upstream) => {
+    ["openai/gpt-5.6-sol", "gpt-5.6-sol"],
+    ["openai/gpt-5.6-terra", "gpt-5.6-terra"],
+    ["openai/gpt-5.6-luna", "gpt-5.6-luna"],
+  ])("uses one OpenAI key for %s", async (requested, upstream) => {
     process.env.OPENAI_API_KEY = "test-openai-key";
 
-    expect(resolveAiModel(requested)).toEqual({
+    await expect(resolveAiModel(requested)).resolves.toEqual({
       provider: "openai",
       model: upstream,
       apiKey: "test-openai-key",
@@ -67,26 +92,72 @@ describe("AI provider credentials", () => {
     });
   });
 
-  it("accepts OPEN_API_KEY as a compatibility alias", () => {
+  it.each([
+    ["openai/gpt-5", "gpt-5.6-sol"],
+    ["openai/gpt-5-mini", "gpt-5.6-terra"],
+    ["openai/gpt-5-nano", "gpt-5.6-luna"],
+  ])("upgrades the retired ID %s for saved agents", async (requested, upstream) => {
+    process.env.OPENAI_API_KEY = "test-openai-key";
+
+    await expect(resolveAiModel(requested)).resolves.toMatchObject({ model: upstream });
+  });
+
+  it("accepts OPEN_API_KEY as a compatibility alias", async () => {
     delete process.env.OPENAI_API_KEY;
     process.env.OPEN_API_KEY = "legacy-openai-key";
 
-    expect(resolveAiModel("openai/gpt-5-mini").apiKey).toBe("legacy-openai-key");
+    await expect(resolveAiModel("openai/gpt-5.6-luna")).resolves.toMatchObject({
+      apiKey: "legacy-openai-key",
+    });
   });
 
-  it("requires both the Qwen key and its regional base URL", () => {
+  it("sends Anthropic and DeepSeek to their own endpoints", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-anthropic-key";
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+
+    await expect(resolveAiModel("anthropic/claude-sonnet-5")).resolves.toEqual({
+      provider: "anthropic",
+      model: "claude-sonnet-5",
+      apiKey: "test-anthropic-key",
+      endpoint: "https://api.anthropic.com/v1/chat/completions",
+    });
+    await expect(resolveAiModel("deepseek/deepseek-chat")).resolves.toMatchObject({
+      provider: "deepseek",
+      endpoint: "https://api.deepseek.com/v1/chat/completions",
+    });
+  });
+
+  it("lets a base URL be overridden, which is how a gateway is adopted", async () => {
+    process.env.OPENAI_API_KEY = "test-openai-key";
+    process.env.OPENAI_BASE_URL = "https://openrouter.ai/api/v1";
+
+    await expect(resolveAiModel("openai/gpt-5.6-luna")).resolves.toMatchObject({
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    });
+  });
+
+  it("requires both the Qwen key and its regional base URL", async () => {
     process.env.QWEN_API_KEY = "test-qwen-key";
     delete process.env.QWEN_BASE_URL;
-    expect(() => resolveAiModel("qwen/qwen-plus")).toThrow(AiModelUnavailableError);
+    await expect(resolveAiModel("qwen/qwen-plus")).rejects.toBeInstanceOf(AiModelUnavailableError);
 
     process.env.QWEN_BASE_URL =
       "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/";
-    expect(resolveAiModel("qwen/qwen-plus")).toEqual({
+    await expect(resolveAiModel("qwen/qwen-plus")).resolves.toEqual({
       provider: "qwen",
       model: "qwen-plus",
       apiKey: "test-qwen-key",
       endpoint:
         "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+    });
+  });
+
+  it("keeps self-hosted models working with no key at all", async () => {
+    for (const name of ENV_NAMES) delete process.env[name];
+
+    await expect(resolveAiModel("ollama/qwen2.5:3b")).resolves.toMatchObject({
+      provider: "local",
+      apiKey: null,
     });
   });
 });

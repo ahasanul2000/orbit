@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatDistanceToNowStrict, format } from "date-fns";
 import {
-  Activity, AlertCircle, AlertTriangle, Bell, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
+  Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, type LucideIcon,
@@ -153,6 +153,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth", render: () => <GoogleAuthCard /> },
+
+  { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
 
   { value: "social", label: "Social overview", icon: MessageCircle, group: "Social", render: () => <SocialOverviewTab /> },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
@@ -3239,3 +3241,208 @@ function GoogleAuthCard() {
   );
 }
 
+
+/* ─── AI providers (model API keys) ─── */
+
+type AiProviderDef = {
+  /** Matches PROVIDER_DEFS[...].settingPrefix in ai-provider.server.ts. */
+  prefix: string;
+  name: string;
+  description: string;
+  keyPlaceholder: string;
+  baseUrlPlaceholder: string;
+  models: string[];
+  docsUrl: string;
+};
+
+// Keeping this list beside the server's PROVIDER_DEFS rather than importing it
+// avoids pulling a server module into the browser bundle. The prefixes are the
+// contract between the two.
+const AI_PROVIDERS: AiProviderDef[] = [
+  {
+    prefix: "ai_google",
+    name: "Google (Gemini)",
+    description: "Gemini Flash and Pro. Reads images and video as well as text.",
+    keyPlaceholder: "AIza...",
+    baseUrlPlaceholder: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: ["Gemini 3.6 Flash", "Gemini 3.1 Flash-Lite", "Gemini 3.1 Pro"],
+    docsUrl: "https://ai.google.dev/gemini-api/docs/pricing",
+  },
+  {
+    prefix: "ai_openai",
+    name: "OpenAI",
+    description: "The GPT-5.6 tiers, from the light luna up to the flagship sol.",
+    keyPlaceholder: "sk-...",
+    baseUrlPlaceholder: "https://api.openai.com/v1",
+    models: ["GPT-5.6 sol", "GPT-5.6 terra", "GPT-5.6 luna"],
+    docsUrl: "https://platform.openai.com/docs/pricing",
+  },
+  {
+    prefix: "ai_anthropic",
+    name: "Anthropic (Claude)",
+    description: "Claude Sonnet and Haiku. Strong on long, nuanced conversations.",
+    keyPlaceholder: "sk-ant-...",
+    baseUrlPlaceholder: "https://api.anthropic.com/v1",
+    models: ["Claude Sonnet 5", "Claude Haiku 4.5"],
+    docsUrl: "https://docs.anthropic.com/en/docs/about-claude/pricing",
+  },
+  {
+    prefix: "ai_deepseek",
+    name: "DeepSeek",
+    description: "Lowest cost per reply. Note the peak-hour rate is double.",
+    keyPlaceholder: "sk-...",
+    baseUrlPlaceholder: "https://api.deepseek.com/v1",
+    models: ["DeepSeek Chat"],
+    docsUrl: "https://api-docs.deepseek.com/quick_start/pricing",
+  },
+];
+
+function AiProviderTab() {
+  const { data, isLoading } = usePlatformSettings();
+  const save = useSetPlatformSetting();
+  const settings: SettingsMap = data ?? {};
+  const [forms, setForms] = useState<Record<string, { api_key: string; base_url: string }>>({});
+
+  const formFor = (prefix: string) => forms[prefix] ?? { api_key: "", base_url: "" };
+  const setField = (prefix: string, field: "api_key" | "base_url", value: string) =>
+    setForms((s) => ({ ...s, [prefix]: { ...formFor(prefix), [field]: value } }));
+
+  const isConfigured = (prefix: string) => Boolean(settings[`${prefix}_api_key`]?.value);
+  const configuredCount = AI_PROVIDERS.filter((p) => isConfigured(p.prefix)).length;
+
+  async function handleSave(p: AiProviderDef) {
+    const form = formFor(p.prefix);
+    const writes: Array<Promise<unknown>> = [];
+    if (form.api_key.trim()) {
+      writes.push(save.mutateAsync({ key: `${p.prefix}_api_key`, value: form.api_key.trim() }));
+    }
+    if (form.base_url.trim()) {
+      writes.push(save.mutateAsync({ key: `${p.prefix}_base_url`, value: form.base_url.trim() }));
+    }
+    if (writes.length === 0) return;
+    await Promise.all(writes);
+    setForms((s) => ({ ...s, [p.prefix]: { api_key: "", base_url: "" } }));
+    toast.success(`${p.name} saved`);
+  }
+
+  async function handleRemove(p: AiProviderDef) {
+    await Promise.all([
+      save.mutateAsync({ key: `${p.prefix}_api_key`, value: "" }),
+      save.mutateAsync({ key: `${p.prefix}_base_url`, value: "" }),
+    ]);
+    toast.success(`${p.name} removed`);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="text-base font-semibold">AI providers</div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Add a key and that provider&apos;s models appear in the agent list. Remove the key and
+              they disappear, so nobody can pick a model that cannot answer.
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <span className="text-2xl font-semibold">{configuredCount}</span>
+            <span className="text-sm text-muted-foreground"> / {AI_PROVIDERS.length}</span>
+            <div className="text-[11px] text-muted-foreground">configured</div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+          Keys are billed to whichever account you add here, across every workspace. The
+          self-hosted model stays free and needs no key.
+        </div>
+      </Card>
+
+      {isLoading ? (
+        <Card className="p-5 text-sm text-muted-foreground">Loading…</Card>
+      ) : (
+        AI_PROVIDERS.map((p) => {
+          const configured = isConfigured(p.prefix);
+          const form = formFor(p.prefix);
+          const currentBaseUrl = settings[`${p.prefix}_base_url`]?.value;
+          return (
+            <Card key={p.prefix} className="p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-semibold">{p.name}</span>
+                    <Badge variant={configured ? "default" : "secondary"}>
+                      {configured ? "Key saved" : "Not configured"}
+                    </Badge>
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{p.description}</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {p.models.map((m) => (
+                      <span
+                        key={m}
+                        className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground"
+                      >
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <a
+                  href={p.docsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-xs text-primary hover:underline"
+                >
+                  Pricing &amp; keys
+                </a>
+              </div>
+
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div>
+                  <Label className="text-xs">API key</Label>
+                  <Input
+                    className="mt-1 font-mono"
+                    type="password"
+                    autoComplete="off"
+                    placeholder={configured ? "•••••••• (saved)" : p.keyPlaceholder}
+                    value={form.api_key}
+                    onChange={(e) => setField(p.prefix, "api_key", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Base URL</Label>
+                  <Input
+                    className="mt-1 font-mono"
+                    placeholder={currentBaseUrl || p.baseUrlPlaceholder}
+                    value={form.base_url}
+                    onChange={(e) => setField(p.prefix, "base_url", e.target.value)}
+                  />
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    Leave blank for the provider&apos;s own API. Point it at a gateway to route
+                    through one instead.
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-end gap-2">
+                {configured && (
+                  <Button
+                    variant="outline"
+                    disabled={save.isPending}
+                    onClick={() => handleRemove(p)}
+                  >
+                    Remove key
+                  </Button>
+                )}
+                <Button
+                  disabled={save.isPending || (!form.api_key.trim() && !form.base_url.trim())}
+                  onClick={() => handleSave(p)}
+                >
+                  Save
+                </Button>
+              </div>
+            </Card>
+          );
+        })
+      )}
+    </div>
+  );
+}

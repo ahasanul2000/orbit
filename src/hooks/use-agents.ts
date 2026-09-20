@@ -3,7 +3,14 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { orbit } from "@/integrations/orbit/client";
 
-import { createAgent, deleteAgent, listAgents, updateAgent } from "@/lib/agents.functions";
+import { FALLBACK_MODEL_OPTIONS, type ModelOption } from "@/lib/ai-models";
+import {
+  createAgent,
+  deleteAgent,
+  listAgents,
+  listAvailableModels,
+  updateAgent,
+} from "@/lib/agents.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 
 export type AgentInput = {
@@ -58,19 +65,20 @@ export function useDeleteAgent() {
   });
 }
 
-// Only models we can actually serve are listed; every entry below was
-// verified against the live API on 2026-09-08.
-//   - OpenAI (GPT-5) and Qwen Plus: removed, no API key configured.
-//   - gemini-2.5-pro / gemini-2.5-flash: removed, Google now returns 404
-//     ("no longer available to new users") for both.
-// Before adding an entry back, confirm the key exists in .env and the
-// model id still resolves.
-export const AGENT_MODELS = [
-  { value: "ollama/qwen2.5:3b", label: "Powerful Orbit AI" },
-  { value: "google/gemini-3.6-flash", label: "Gemini 3.6 Flash — latest" },
-  { value: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash — balanced" },
-  { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite — fastest" },
-];
+// Which models a workspace may pick depends on the API keys a super admin
+// has saved, so the list comes from the server. FALLBACK_MODEL_OPTIONS covers
+// the moment before that answer arrives.
+export const AGENT_MODELS = FALLBACK_MODEL_OPTIONS;
+
+export function useAvailableModels() {
+  const fn = useServerFn(listAvailableModels);
+  const query = useQuery({
+    queryKey: ["available-models"],
+    queryFn: () => fn({}) as Promise<ModelOption[]>,
+    staleTime: 60_000,
+  });
+  return query.data?.length ? query.data : FALLBACK_MODEL_OPTIONS;
+}
 
 // Agent rows created before the Gemini 2.5 line was retired still hold the
 // old ids; map them onto the closest model that still resolves so those

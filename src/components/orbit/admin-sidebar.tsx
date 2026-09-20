@@ -1,5 +1,6 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import {
+  Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
   Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
   ArrowLeft, type LucideIcon,
@@ -47,6 +48,8 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "admins", label: "Platform owners", icon: ShieldCheck, group: "Platform" },
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth" },
+
+  { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI" },
 
   { value: "social", label: "Overview", icon: MessageCircle, group: "Social" },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social" },

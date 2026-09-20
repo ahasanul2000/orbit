@@ -62,3 +62,29 @@ export const deleteAgent = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/** The models a workspace can actually pick.
+ *
+ *  A model whose provider has no key saved answers "This Model is not
+ *  available", which reads as a broken product, so the list is built from the
+ *  keys a super admin has entered rather than hard-coded. The self-hosted
+ *  model needs no key and is always offered.
+ */
+export const listAvailableModels = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async () => {
+    const { configuredProviders, REMOTE_MODELS } = await import("@/lib/ai-provider.server");
+    const { LOCAL_MODEL_OPTION, REMOTE_MODEL_LABELS } = await import("@/lib/ai-models");
+
+    const available = new Set(await configuredProviders());
+    const remote = Object.entries(REMOTE_MODELS)
+      .filter(([value, config]) => available.has(config.provider) && value in REMOTE_MODEL_LABELS)
+      .map(([value]) => ({ value, label: REMOTE_MODEL_LABELS[value] }));
+
+    // Keep the order the labels were written in, so the list reads cheapest
+    // to dearest rather than in object-key order.
+    const order = Object.keys(REMOTE_MODEL_LABELS);
+    remote.sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+
+    return [LOCAL_MODEL_OPTION, ...remote];
+  });

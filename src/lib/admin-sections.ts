@@ -12,6 +12,7 @@ export const ADMIN_SECTION_VALUES = [
   "audit",
   "admins",
   "auth-google",
+  "ai-providers",
   "social",
   "social-meta",
   "social-accounts",

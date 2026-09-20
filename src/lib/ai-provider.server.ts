@@ -2,67 +2,103 @@ import { ollamaChat, resolveOllamaModel } from "@/lib/ollama.server";
 
 export const MODEL_NOT_AVAILABLE_MESSAGE = "This Model is not available";
 
-type RemoteProvider = "gemini" | "openai" | "qwen";
+export type RemoteProvider = "gemini" | "openai" | "anthropic" | "deepseek" | "qwen";
+
+/** Where a provider's credentials come from, and where its requests go.
+ *
+ *  Keys live in platform_settings so a super admin can add a provider from
+ *  Settings without a deploy; the environment stays as a fallback so an
+ *  existing server keeps working untouched.
+ *
+ *  baseUrl is configurable for the same reason, and because it is the whole
+ *  cost of moving a provider behind a gateway such as OpenRouter later —
+ *  change the URL, keep everything else.
+ */
+type ProviderDef = {
+  /** platform_settings keys: `${settingPrefix}_api_key`, `${settingPrefix}_base_url` */
+  settingPrefix: string;
+  envKeyNames: string[];
+  envBaseUrlName: string;
+  defaultBaseUrl: string | null;
+};
+
+export const PROVIDER_DEFS: Record<RemoteProvider, ProviderDef> = {
+  gemini: {
+    settingPrefix: "ai_google",
+    envKeyNames: ["GEMINI_API_KEY"],
+    envBaseUrlName: "GEMINI_BASE_URL",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  },
+  openai: {
+    settingPrefix: "ai_openai",
+    envKeyNames: ["OPENAI_API_KEY", "OPEN_API_KEY"],
+    envBaseUrlName: "OPENAI_BASE_URL",
+    defaultBaseUrl: "https://api.openai.com/v1",
+  },
+  anthropic: {
+    settingPrefix: "ai_anthropic",
+    envKeyNames: ["ANTHROPIC_API_KEY"],
+    envBaseUrlName: "ANTHROPIC_BASE_URL",
+    defaultBaseUrl: "https://api.anthropic.com/v1",
+  },
+  deepseek: {
+    settingPrefix: "ai_deepseek",
+    envKeyNames: ["DEEPSEEK_API_KEY"],
+    envBaseUrlName: "DEEPSEEK_BASE_URL",
+    defaultBaseUrl: "https://api.deepseek.com/v1",
+  },
+  qwen: {
+    settingPrefix: "ai_qwen",
+    envKeyNames: ["QWEN_API_KEY"],
+    envBaseUrlName: "QWEN_BASE_URL",
+    // Alibaba's endpoint is region-specific, so there is no sensible default.
+    defaultBaseUrl: null,
+  },
+};
+
 type RemoteModelConfig = {
   provider: RemoteProvider;
   upstreamModel: string;
-  keyEnvNames: string[];
 };
 
-const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
-  "google/gemini-3.6-flash": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.6-flash",
-    keyEnvNames: ["GEMINI_API_KEY"],
-  },
-  "google/gemini-3.5-flash": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.5-flash",
-    keyEnvNames: ["GEMINI_API_KEY"],
-  },
-  "google/gemini-3.5-flash-lite": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.5-flash-lite",
-    keyEnvNames: ["GEMINI_API_KEY"],
-  },
+export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
+  // ---- Google ----
+  "google/gemini-3.6-flash": { provider: "gemini", upstreamModel: "gemini-3.6-flash" },
+  "google/gemini-3.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
+  "google/gemini-3.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
+  "google/gemini-3.1-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.1-flash-lite" },
+  "google/gemini-3.1-pro": { provider: "gemini", upstreamModel: "gemini-3.1-pro" },
+
   // Compatibility for agents saved before the Gemini 2.5 line was retired.
   // Google now returns 404 for every 2.5 id, so point them at the closest
   // model that still resolves rather than letting those agents break.
-  "google/gemini-2.5-flash-lite": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.5-flash-lite",
-    keyEnvNames: ["GEMINI_API_KEY"],
+  "google/gemini-2.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
+  "google/gemini-2.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
+  "google/gemini-2.5-pro": { provider: "gemini", upstreamModel: "gemini-3.6-flash" },
+
+  // ---- OpenAI ----
+  "openai/gpt-5.6-sol": { provider: "openai", upstreamModel: "gpt-5.6-sol" },
+  "openai/gpt-5.6-terra": { provider: "openai", upstreamModel: "gpt-5.6-terra" },
+  "openai/gpt-5.6-luna": { provider: "openai", upstreamModel: "gpt-5.6-luna" },
+
+  // Agents saved while the GPT-5 line was current. Those ids no longer
+  // resolve, so send them to the nearest GPT-5.6 tier.
+  "openai/gpt-5": { provider: "openai", upstreamModel: "gpt-5.6-sol" },
+  "openai/gpt-5-mini": { provider: "openai", upstreamModel: "gpt-5.6-terra" },
+  "openai/gpt-5-nano": { provider: "openai", upstreamModel: "gpt-5.6-luna" },
+
+  // ---- Anthropic ----
+  "anthropic/claude-sonnet-5": { provider: "anthropic", upstreamModel: "claude-sonnet-5" },
+  "anthropic/claude-haiku-4.5": {
+    provider: "anthropic",
+    upstreamModel: "claude-haiku-4-5-20251001",
   },
-  "google/gemini-2.5-flash": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.5-flash",
-    keyEnvNames: ["GEMINI_API_KEY"],
-  },
-  "google/gemini-2.5-pro": {
-    provider: "gemini",
-    upstreamModel: "gemini-3.6-flash",
-    keyEnvNames: ["GEMINI_API_KEY"],
-  },
-  "openai/gpt-5": {
-    provider: "openai",
-    upstreamModel: "gpt-5",
-    keyEnvNames: ["OPENAI_API_KEY", "OPEN_API_KEY"],
-  },
-  "openai/gpt-5-mini": {
-    provider: "openai",
-    upstreamModel: "gpt-5-mini",
-    keyEnvNames: ["OPENAI_API_KEY", "OPEN_API_KEY"],
-  },
-  "openai/gpt-5-nano": {
-    provider: "openai",
-    upstreamModel: "gpt-5-nano",
-    keyEnvNames: ["OPENAI_API_KEY", "OPEN_API_KEY"],
-  },
-  "qwen/qwen-plus": {
-    provider: "qwen",
-    upstreamModel: "qwen-plus",
-    keyEnvNames: ["QWEN_API_KEY"],
-  },
+
+  // ---- DeepSeek ----
+  "deepseek/deepseek-chat": { provider: "deepseek", upstreamModel: "deepseek-chat" },
+
+  // ---- Qwen ----
+  "qwen/qwen-plus": { provider: "qwen", upstreamModel: "qwen-plus" },
 };
 
 let runtimeEnvLoaded = false;
@@ -85,7 +121,63 @@ export class AiModelUnavailableError extends Error {
   }
 }
 
-function readFirstConfiguredKey(names: string[]): string | null {
+/* ------------------------------------------------------------------ */
+/*  Credentials: platform_settings first, environment as fallback      */
+/* ------------------------------------------------------------------ */
+
+type StoredCredentials = Map<string, string>;
+
+let credentialCache: { at: number; values: StoredCredentials } | null = null;
+const CREDENTIAL_TTL_MS = 30_000;
+
+/** Values saved by a super admin are wrapped as { value: "..." }, matching
+ *  how the rest of platform_settings is stored. */
+function extractSettingValue(raw: unknown): string | null {
+  if (typeof raw === "string") return raw.trim() || null;
+  if (raw && typeof raw === "object" && "value" in raw) {
+    const inner = (raw as { value?: unknown }).value;
+    if (typeof inner === "string") return inner.trim() || null;
+  }
+  return null;
+}
+
+/** Reads every AI credential in one query, cached briefly so a busy inbox does
+ *  not hit the database once per reply. A saved key takes effect within the
+ *  TTL without a restart. */
+async function loadStoredCredentials(): Promise<StoredCredentials> {
+  const now = Date.now();
+  if (credentialCache && now - credentialCache.at < CREDENTIAL_TTL_MS) {
+    return credentialCache.values;
+  }
+
+  const values: StoredCredentials = new Map();
+  try {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const keys = Object.values(PROVIDER_DEFS).flatMap((def) => [
+      `${def.settingPrefix}_api_key`,
+      `${def.settingPrefix}_base_url`,
+    ]);
+    const { data } = await orbitAdmin.from("platform_settings").select("key, value").in("key", keys);
+    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
+      const value = extractSettingValue(row.value);
+      if (value) values.set(row.key, value);
+    }
+  } catch (error) {
+    // A database hiccup must not take the AI down when the environment can
+    // still answer, so fall through to the env fallback with an empty map.
+    console.error("[ai provider] could not read stored credentials", error);
+  }
+
+  credentialCache = { at: now, values };
+  return values;
+}
+
+/** Drops the cache so a key saved in Settings applies immediately. */
+export function invalidateAiCredentialCache() {
+  credentialCache = null;
+}
+
+function envValue(names: string[]): string | null {
   ensureRuntimeEnvLoaded();
   for (const name of names) {
     const value = process.env[name]?.trim();
@@ -94,22 +186,43 @@ function readFirstConfiguredKey(names: string[]): string | null {
   return null;
 }
 
+export type ProviderCredentials = { apiKey: string | null; baseUrl: string | null };
+
+async function credentialsFor(provider: RemoteProvider): Promise<ProviderCredentials> {
+  const def = PROVIDER_DEFS[provider];
+  const stored = await loadStoredCredentials();
+  return {
+    apiKey: stored.get(`${def.settingPrefix}_api_key`) ?? envValue(def.envKeyNames),
+    baseUrl:
+      stored.get(`${def.settingPrefix}_base_url`) ??
+      envValue([def.envBaseUrlName]) ??
+      def.defaultBaseUrl,
+  };
+}
+
+/** Which providers currently have a key, so the model list can show only what
+ *  will actually answer. */
+export async function configuredProviders(): Promise<RemoteProvider[]> {
+  const entries = await Promise.all(
+    (Object.keys(PROVIDER_DEFS) as RemoteProvider[]).map(async (provider) => {
+      const { apiKey, baseUrl } = await credentialsFor(provider);
+      return [provider, Boolean(apiKey && baseUrl)] as const;
+    }),
+  );
+  return entries.filter(([, ok]) => ok).map(([provider]) => provider);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Model resolution                                                   */
+/* ------------------------------------------------------------------ */
+
 export type ResolvedAiModel =
   | { provider: "local"; model: string; apiKey: null }
   | { provider: RemoteProvider; model: string; apiKey: string; endpoint: string };
 
-function resolveRemoteEndpoint(provider: RemoteProvider): string {
-  if (provider === "gemini") {
-    return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-  }
-  if (provider === "openai") return "https://api.openai.com/v1/chat/completions";
-
-  ensureRuntimeEnvLoaded();
-  const configuredBaseUrl = process.env.QWEN_BASE_URL?.trim().replace(/\/$/, "");
-  if (!configuredBaseUrl) throw new AiModelUnavailableError();
-  return configuredBaseUrl.endsWith("/chat/completions")
-    ? configuredBaseUrl
-    : `${configuredBaseUrl}/chat/completions`;
+function chatCompletionsUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/$/, "");
+  return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
 }
 
 // Agents created before the "ollama/" prefix was introduced still store bare
@@ -121,7 +234,7 @@ export function isLocalModelId(modelId: string): boolean {
   return true;
 }
 
-export function resolveAiModel(requested?: string | null): ResolvedAiModel {
+export async function resolveAiModel(requested?: string | null): Promise<ResolvedAiModel> {
   const modelId = (requested ?? "").trim();
   if (isLocalModelId(modelId)) {
     return { provider: "local", model: resolveOllamaModel(modelId), apiKey: null };
@@ -129,10 +242,16 @@ export function resolveAiModel(requested?: string | null): ResolvedAiModel {
 
   const config = REMOTE_MODELS[modelId];
   if (!config) throw new AiModelUnavailableError();
-  const apiKey = readFirstConfiguredKey(config.keyEnvNames);
-  if (!apiKey) throw new AiModelUnavailableError();
-  const endpoint = resolveRemoteEndpoint(config.provider);
-  return { provider: config.provider, model: config.upstreamModel, apiKey, endpoint };
+
+  const { apiKey, baseUrl } = await credentialsFor(config.provider);
+  if (!apiKey || !baseUrl) throw new AiModelUnavailableError();
+
+  return {
+    provider: config.provider,
+    model: config.upstreamModel,
+    apiKey,
+    endpoint: chatCompletionsUrl(baseUrl),
+  };
 }
 
 function unavailableResponse() {
@@ -145,7 +264,7 @@ function unavailableResponse() {
 export async function aiChat(body: Record<string, unknown>): Promise<Response> {
   let resolved: ResolvedAiModel;
   try {
-    resolved = resolveAiModel(body.model as string | undefined);
+    resolved = await resolveAiModel(body.model as string | undefined);
   } catch (error) {
     if (error instanceof AiModelUnavailableError) return unavailableResponse();
     throw error;

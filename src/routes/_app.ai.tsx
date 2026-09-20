@@ -69,7 +69,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import {
-  AGENT_MODELS,
+  useAvailableModels,
   AGENT_TEMPLATES,
   normalizeAgentModel,
   streamChat,
@@ -319,6 +319,7 @@ function ConfigPanel({
     tools: unknown;
   };
 }) {
+  const agentModels = useAvailableModels();
   const updateMut = useUpdateAgent();
   const initialTools = Array.isArray(agent.tools) ? (agent.tools as string[]) : [];
   const [form, setForm] = useState<AgentInput>({
@@ -401,7 +402,7 @@ function ConfigPanel({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {AGENT_MODELS.map((m) => (
+              {agentModels.map((m) => (
                 <SelectItem key={m.value} value={m.value}>
                   {m.label}
                 </SelectItem>
@@ -660,6 +661,7 @@ function CreateAgentDialog({
   onCreate: (a: AgentInput) => void;
   loading: boolean;
 }) {
+  const agentModels = useAvailableModels();
   const [form, setForm] = useState<AgentInput>(EMPTY_AGENT);
 
   useEffect(() => {
@@ -731,7 +733,7 @@ function CreateAgentDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {AGENT_MODELS.map((m) => (
+                {agentModels.map((m) => (
                   <SelectItem key={m.value} value={m.value}>
                     {m.label}
                   </SelectItem>
