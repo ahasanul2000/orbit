@@ -1668,7 +1668,12 @@ function AttachmentView({ a, outbound }: { a: MsgAttachment; outbound: boolean }
 function MessageBubble({ m }: { m: DemoMessage }) {
   const out = m.direction === "outbound";
   const atts = m.attachments ?? [];
-  const showBody = m.body && !(m.body === "[Attachment]" && atts.length > 0);
+  // A message sent as media alone has no words of its own, so a placeholder
+  // like "[photo]" is stored to label it in the conversation list. Once the
+  // attachment itself is on screen that label is only noise, so hide a body
+  // that is nothing but placeholders.
+  const isPlaceholderOnly = /^(\[[^\]]*\]\s*)+$/.test(m.body ?? "");
+  const showBody = m.body && !(isPlaceholderOnly && atts.length > 0);
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")}>
       <div
