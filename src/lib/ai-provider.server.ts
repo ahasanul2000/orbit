@@ -159,6 +159,7 @@ async function loadStoredCredentials(): Promise<StoredCredentials> {
       `${def.settingPrefix}_api_key`,
       `${def.settingPrefix}_base_url`,
       `${def.settingPrefix}_enabled`,
+      `${def.settingPrefix}_models`,
     ]);
     const { data } = await orbitAdmin.from("platform_settings").select("key, value").in("key", keys);
     for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
@@ -315,4 +316,81 @@ export async function aiChat(body: Record<string, unknown>): Promise<Response> {
     },
     body: JSON.stringify({ ...body, model: resolved.model }),
   });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Verifying a provider's models                                      */
+/* ------------------------------------------------------------------ */
+
+export type ModelProbe = { model: string; ok: boolean; error?: string };
+
+/** Asks a provider to answer on each of its models, so the agent list can be
+ *  built from what actually responds.
+ *
+ *  A published price list is not the same thing as what an account may call:
+ *  Gemini 3.1 Pro was priced, documented and listed, and still returned "not
+ *  found" for this key. The only reliable answer is to ask.
+ */
+export async function probeProviderModels(provider: RemoteProvider): Promise<ModelProbe[]> {
+  const { apiKey, baseUrl } = await credentialsFor(provider);
+  if (!apiKey || !baseUrl) return [];
+
+  const endpoint = chatCompletionsUrl(baseUrl);
+  const ids = Object.entries(REMOTE_MODELS)
+    .filter(([, config]) => config.provider === provider)
+    .map(([value, config]) => ({ value, upstream: config.upstreamModel }));
+
+  // One id can be reached under several of our names (retired aliases point at
+  // a current model); probe each upstream model once.
+  const seen = new Map<string, Promise<ModelProbe>>();
+  const probe = (upstream: string) => {
+    const existing = seen.get(upstream);
+    if (existing) return existing;
+    const run = (async (): Promise<ModelProbe> => {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+          // Some models spend their whole budget on reasoning and return an
+          // empty message, so a reply is not required — only that the call
+          // was accepted.
+          body: JSON.stringify({
+            model: upstream,
+            max_tokens: 400,
+            messages: [{ role: "user", content: "ok" }],
+          }),
+        });
+        if (res.ok) return { model: upstream, ok: true };
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        return {
+          model: upstream,
+          ok: false,
+          error: body?.error?.message?.slice(0, 200) ?? `HTTP ${res.status}`,
+        };
+      } catch (error) {
+        return { model: upstream, ok: false, error: String(error).slice(0, 200) };
+      }
+    })();
+    seen.set(upstream, run);
+    return run;
+  };
+
+  const results = await Promise.all(
+    ids.map(async ({ value, upstream }) => {
+      const r = await probe(upstream);
+      return { ...r, model: value };
+    }),
+  );
+  return results;
+}
+
+/** Model ids a super admin has verified for this provider, or null when the
+ *  check has never been run — in which case every id is offered, which is how
+ *  a server upgraded from an older build keeps behaving. */
+export async function verifiedModelsFor(provider: RemoteProvider): Promise<string[] | null> {
+  const stored = await loadStoredCredentials();
+  const raw = stored.get(`${PROVIDER_DEFS[provider].settingPrefix}_models`);
+  if (!raw) return null;
+  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : [];
 }

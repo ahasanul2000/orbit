@@ -629,6 +629,7 @@ const AI_PROVIDER_SETTING_KEYS = AI_PROVIDER_PREFIXES.flatMap((p) => [
   `${p}_api_key`,
   `${p}_base_url`,
   `${p}_enabled`,
+  `${p}_models`,
 ]);
 
 export const listPlatformSettings = createServerFn({ method: "GET" })
@@ -1361,4 +1362,32 @@ export const getAiProviderStatus = createServerFn({ method: "GET" })
     await requirePlatformAdmin(context);
     const { aiProviderStatus } = await import("@/lib/ai-provider.server");
     return aiProviderStatus();
+  });
+
+/** Calls every model a provider offers and records which ones answered, so
+ *  the agent list can be built from what works rather than what is
+ *  documented. Returns the per-model result for the admin to see. */
+export const verifyAiProviderModels = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({ provider: z.enum(["gemini", "openai", "anthropic", "deepseek", "qwen"]) }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { probeProviderModels, invalidateAiCredentialCache, PROVIDER_DEFS } = await import(
+      "@/lib/ai-provider.server"
+    );
+
+    const results = await probeProviderModels(data.provider);
+    const working = results.filter((r) => r.ok).map((r) => r.model);
+
+    const { error } = await context.orbit.rpc("admin_set_platform_setting", {
+      _key: `${PROVIDER_DEFS[data.provider].settingPrefix}_models`,
+      _value: { value: working.join(",") } as never,
+      _is_secret: false,
+    } as never);
+    if (error) throw new Error(error.message);
+    invalidateAiCredentialCache();
+
+    return { results, working };
   });

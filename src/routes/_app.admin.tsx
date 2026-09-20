@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getAiProviderStatus } from "@/lib/admin.functions";
+import { getAiProviderStatus, verifyAiProviderModels } from "@/lib/admin.functions";
 import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
@@ -3327,6 +3327,36 @@ function AiProviderTab() {
   // refresh it — otherwise the toast says "switched off" while the control
   // still shows On.
   const refreshStatus = () => qc.invalidateQueries({ queryKey: ["ai-provider-status"] });
+
+  // Checking a provider asks it to answer on each model and keeps only the
+  // ones that do, because a documented model id is not proof it will serve.
+  const verifyFn = useServerFn(verifyAiProviderModels);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [checkResults, setCheckResults] = useState<
+    Record<string, Array<{ model: string; ok: boolean; error?: string }>>
+  >({});
+
+  async function handleVerify(p: AiProviderDef) {
+    setChecking(p.prefix);
+    try {
+      const provider = PREFIX_TO_PROVIDER[p.prefix];
+      const res = (await verifyFn({ data: { provider } })) as {
+        results: Array<{ model: string; ok: boolean; error?: string }>;
+        working: string[];
+      };
+      setCheckResults((r) => ({ ...r, [p.prefix]: res.results }));
+      await qc.invalidateQueries({ queryKey: ["available-models"] });
+      toast.success(
+        res.working.length
+          ? `${p.name}: ${res.working.length} of ${res.results.length} models answered`
+          : `${p.name}: no model answered — check the key`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Check failed");
+    } finally {
+      setChecking(null);
+    }
+  }
   const settings: SettingsMap = data ?? {};
   const [forms, setForms] = useState<Record<string, { api_key: string; base_url: string }>>({});
 
@@ -3370,6 +3400,8 @@ function AiProviderTab() {
     await refreshStatus();
     setForms((s) => ({ ...s, [p.prefix]: { api_key: "", base_url: "" } }));
     toast.success(`${p.name} saved`);
+    // Saving a key is exactly when we can find out what it can reach.
+    await handleVerify(p);
   }
 
   async function handleRemove(p: AiProviderDef) {
@@ -3496,7 +3528,38 @@ function AiProviderTab() {
                 </div>
               </div>
 
+              {checkResults[p.prefix] && (
+                <div className="mt-4 rounded-md border p-3">
+                  <div className="text-xs font-semibold">Check result</div>
+                  <div className="mt-2 space-y-1">
+                    {checkResults[p.prefix].map((r) => (
+                      <div key={r.model} className="flex items-start gap-2 text-[11px]">
+                        <span className={r.ok ? "text-emerald-600" : "text-destructive"}>
+                          {r.ok ? "✓" : "✕"}
+                        </span>
+                        <span className="font-mono">{r.model}</span>
+                        {!r.ok && r.error && (
+                          <span className="text-muted-foreground">— {r.error}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-2 text-[11px] text-muted-foreground">
+                    Only the ticked models are offered when setting up an agent.
+                  </div>
+                </div>
+              )}
+
               <div className="mt-4 flex items-center justify-end gap-2">
+                {configured && (
+                  <Button
+                    variant="outline"
+                    disabled={save.isPending || checking === p.prefix}
+                    onClick={() => handleVerify(p)}
+                  >
+                    {checking === p.prefix ? "Checking…" : "Check models"}
+                  </Button>
+                )}
                 {configured && (
                   <Button
                     variant="outline"

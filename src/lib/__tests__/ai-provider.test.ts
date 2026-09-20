@@ -217,3 +217,52 @@ describe("provider on/off switch", () => {
   });
 
 });
+
+/** The check that keeps a documented-but-dead model id out of the agent list. */
+describe("model verification", () => {
+  it("keeps only the ids a provider actually answers on", async () => {
+    vi.doMock("@/integrations/orbit/client.server", () => ({
+      orbitAdmin: {
+        from: () => ({
+          select: () => ({
+            in: async () => ({ data: [{ key: "ai_google_api_key", value: { value: "k" } }] }),
+          }),
+        }),
+      },
+    }));
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { model: string };
+      // Stand in for Gemini 3.1 Pro: priced, documented, and not served.
+      if (body.model === "gemini-3.6-flash") return new Response("{}", { status: 200 });
+      return new Response(JSON.stringify({ error: { message: "not found" } }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const mod = await import("@/lib/ai-provider.server");
+    mod.invalidateAiCredentialCache();
+    const results = await mod.probeProviderModels("gemini");
+
+    const ok = results.filter((r) => r.ok).map((r) => r.model);
+    const dead = results.filter((r) => !r.ok);
+    expect(ok).toContain("google/gemini-3.6-flash");
+    expect(ok).not.toContain("google/gemini-3.5-flash");
+    expect(dead.find((r) => r.model === "google/gemini-3.5-flash")?.error).toContain("not found");
+
+    vi.unstubAllGlobals();
+    vi.doUnmock("@/integrations/orbit/client.server");
+    vi.resetModules();
+  });
+
+  it("offers everything when the check has never been run", async () => {
+    vi.doMock("@/integrations/orbit/client.server", () => ({
+      orbitAdmin: { from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }) },
+    }));
+    const mod = await import("@/lib/ai-provider.server");
+    mod.invalidateAiCredentialCache();
+
+    await expect(mod.verifiedModelsFor("gemini")).resolves.toBeNull();
+
+    vi.doUnmock("@/integrations/orbit/client.server");
+    vi.resetModules();
+  });
+});
