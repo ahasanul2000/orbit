@@ -3377,7 +3377,11 @@ function AiProviderTab() {
   async function handleToggle(p: AiProviderDef, on: boolean) {
     await save.mutateAsync({ key: `${p.prefix}_enabled`, value: on ? "true" : "false" });
     await refreshStatus();
-    toast.success(on ? `${p.name} switched on` : `${p.name} switched off`);
+    toast.success(
+      on
+        ? `${p.name} is now offered to customers`
+        : `${p.name} hidden from the model list — still used behind the scenes`,
+    );
   }
 
   async function handleSave(p: AiProviderDef) {
@@ -3420,8 +3424,10 @@ function AiProviderTab() {
           <div>
             <div className="text-base font-semibold">AI providers</div>
             <div className="mt-1 text-xs text-muted-foreground">
-              Add a key and that provider&apos;s models appear in the agent list. Remove the key and
-              they disappear, so nobody can pick a model that cannot answer.
+              Add a key and that provider&apos;s models appear in the agent list. Switch a provider
+              off to withdraw it from that list without discarding the key — it keeps working
+              behind the scenes, which is how a photo still gets read when the self-hosted model
+              is the one answering.
             </div>
           </div>
           <div className="shrink-0 text-right">
@@ -3459,7 +3465,9 @@ function AiProviderTab() {
                           ? "Key from server .env"
                           : "Key saved here"}
                     </Badge>
-                    {configured && !enabled && <Badge variant="secondary">Switched off</Badge>}
+                    {configured && !enabled && (
+                      <Badge variant="secondary">Hidden from customers</Badge>
+                    )}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">{p.description}</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -3484,7 +3492,7 @@ function AiProviderTab() {
                   </a>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">
-                      {enabled ? "On" : "Off"}
+                      {enabled ? "Offered" : "Hidden"}
                     </span>
                     <Switch
                       checked={enabled}

@@ -277,8 +277,11 @@ export async function resolveAiModel(requested?: string | null): Promise<Resolve
   const config = REMOTE_MODELS[modelId];
   if (!config) throw new AiModelUnavailableError();
 
-  const { apiKey, baseUrl, enabled } = await credentialsFor(config.provider);
-  if (!apiKey || !baseUrl || !enabled) throw new AiModelUnavailableError();
+  // The switch decides what a customer may pick, not whether the key works.
+  // Vision handover uses Gemini even when Gemini is withdrawn from the list,
+  // and an agent already set to a withdrawn model keeps answering.
+  const { apiKey, baseUrl } = await credentialsFor(config.provider);
+  if (!apiKey || !baseUrl) throw new AiModelUnavailableError();
 
   return {
     provider: config.provider,

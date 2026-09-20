@@ -30,14 +30,16 @@ describe("media turn falls back when vision is unavailable", () => {
     });
   });
 
-  it("falls back to the agent's own model when the provider is switched off", async () => {
+  it("still reads a photo when the provider is only hidden from customers", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     mockSettings([{ key: "ai_google_enabled", value: { value: "false" } }]);
     const media = await import("@/lib/media.server");
 
+    // Hidden means customers cannot pick Gemini, not that the key stops
+    // working — the self-hosted agent still hands photos to it.
     await expect(media.modelForMediaTurn(QWEN, IMAGE)).resolves.toEqual({
-      model: QWEN,
-      canReadMedia: false,
+      model: "google/gemini-3.6-flash",
+      canReadMedia: true,
     });
   });
 

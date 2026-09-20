@@ -176,7 +176,7 @@ describe("provider on/off switch", () => {
     vi.resetModules();
   });
 
-  it("refuses a model whose provider is switched off, key and all", async () => {
+  it("keeps a switched-off provider working, but out of the model list", async () => {
     withSettings([
       { key: "ai_google_api_key", value: { value: "stored-gemini-key" } },
       { key: "ai_google_enabled", value: { value: "false" } },
@@ -184,9 +184,10 @@ describe("provider on/off switch", () => {
     const mod = await import("@/lib/ai-provider.server");
     mod.invalidateAiCredentialCache();
 
-    await expect(mod.resolveAiModel("google/gemini-3.6-flash")).rejects.toBeInstanceOf(
-      mod.AiModelUnavailableError,
-    );
+    // Off means "do not offer", not "break": vision handover still needs it.
+    await expect(mod.resolveAiModel("google/gemini-3.6-flash")).resolves.toMatchObject({
+      apiKey: "stored-gemini-key",
+    });
     await expect(mod.configuredProviders()).resolves.not.toContain("gemini");
   });
 
