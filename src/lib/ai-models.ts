@@ -7,7 +7,7 @@
 
 export const LOCAL_MODEL_OPTION = {
   value: "ollama/qwen2.5:3b",
-  label: "Powerful Orbit AI — free",
+  label: "Powerful Orbit AI",
 };
 
 /** Keys match REMOTE_MODELS in ai-provider.server.ts. A model missing here is
