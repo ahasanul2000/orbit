@@ -6,6 +6,9 @@
 // route reads from the live directory instead. Writing there (rather than into
 // .output) is also what keeps the files across deploys: the release script
 // copies over the app directory without deleting, so uploads survive.
+//
+// The path is a splat because stored media sits under a workspace folder —
+// uploads/<bucket>/<workspace id>/<file> — so the depth is not fixed.
 
 import { createFileRoute } from "@tanstack/react-router";
 import { createReadStream } from "node:fs";
@@ -38,13 +41,12 @@ function contentTypeFor(file: string): string {
   return CONTENT_TYPES[ext] ?? "application/octet-stream";
 }
 
-/** A path segment is only ever a bucket or a file name we generated, so
- *  anything with a separator or a dot-dot is someone probing for other files. */
+/** Every segment we generate is a bucket, a workspace id, or a file name we
+ *  built ourselves, so anything else is someone probing for other files. */
 function isSafeSegment(segment: string): boolean {
   return (
     segment.length > 0 &&
     segment.length <= 255 &&
-    !segment.includes("/") &&
     !segment.includes("\\") &&
     !segment.includes("\0") &&
     segment !== "." &&
@@ -52,16 +54,17 @@ function isSafeSegment(segment: string): boolean {
   );
 }
 
-export const Route = createFileRoute("/uploads/$bucket/$file")({
+export const Route = createFileRoute("/uploads/$")({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const { bucket, file } = params;
-        if (!isSafeSegment(bucket) || !isSafeSegment(file)) {
+        const splat = (params as { _splat?: string })._splat ?? "";
+        const segments = splat.split("/").filter(Boolean);
+        if (segments.length === 0 || !segments.every(isSafeSegment)) {
           return new Response("Not found", { status: 404 });
         }
 
-        const fullPath = path.join(UPLOAD_ROOT, bucket, file);
+        const fullPath = path.join(UPLOAD_ROOT, ...segments);
         // Belt and braces: even with the checks above, never serve outside the
         // upload root.
         if (!fullPath.startsWith(UPLOAD_ROOT + path.sep)) {
@@ -75,7 +78,7 @@ export const Route = createFileRoute("/uploads/$bucket/$file")({
           const stream = Readable.toWeb(createReadStream(fullPath)) as ReadableStream;
           return new Response(stream, {
             headers: {
-              "content-type": contentTypeFor(file),
+              "content-type": contentTypeFor(segments[segments.length - 1]),
               "content-length": String(info.size),
               // File names carry the provider's message id, so a stored file
               // never changes once written.

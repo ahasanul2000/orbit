@@ -17,6 +17,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
@@ -32,7 +33,6 @@ import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
-import { Route as UploadsBucketFileRouteImport } from './routes/uploads.$bucket.$file'
 import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
 import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
 import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
@@ -102,6 +102,11 @@ const AppRoute = AppRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UploadsSplatRoute = UploadsSplatRouteImport.update({
+  id: '/uploads/$',
+  path: '/uploads/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppTeamRoute = AppTeamRouteImport.update({
@@ -178,11 +183,6 @@ const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
   getParentRoute: () => AppRoute,
-} as any)
-const UploadsBucketFileRoute = UploadsBucketFileRouteImport.update({
-  id: '/uploads/$bucket/$file',
-  path: '/uploads/$bucket/$file',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
   id: '/v1/callback',
@@ -378,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -388,7 +389,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
-  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -434,6 +434,7 @@ export interface FileRoutesByTo {
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -444,7 +445,6 @@ export interface FileRoutesByTo {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
-  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -492,6 +492,7 @@ export interface FileRoutesById {
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
+  '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -502,7 +503,6 @@ export interface FileRoutesById {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
-  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -550,6 +550,7 @@ export interface FileRouteTypes {
     | '/segments'
     | '/settings'
     | '/team'
+    | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
@@ -560,7 +561,6 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
-    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -606,6 +606,7 @@ export interface FileRouteTypes {
     | '/segments'
     | '/settings'
     | '/team'
+    | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
@@ -616,7 +617,6 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
-    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -663,6 +663,7 @@ export interface FileRouteTypes {
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
+    | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
@@ -673,7 +674,6 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
-    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -706,6 +706,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
+  UploadsSplatRoute: typeof UploadsSplatRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
@@ -715,7 +716,6 @@ export interface RootRouteChildren {
   ApiAuthUserRoute: typeof ApiAuthUserRoute
   ApiAuthVerifyRoute: typeof ApiAuthVerifyRoute
   ApiDbQueryRoute: typeof ApiDbQueryRoute
-  UploadsBucketFileRoute: typeof UploadsBucketFileRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
@@ -795,6 +795,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/uploads/$': {
+      id: '/uploads/$'
+      path: '/uploads/$'
+      fullPath: '/uploads/$'
+      preLoaderRoute: typeof UploadsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/team': {
@@ -901,13 +908,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
-    }
-    '/uploads/$bucket/$file': {
-      id: '/uploads/$bucket/$file'
-      path: '/uploads/$bucket/$file'
-      fullPath: '/uploads/$bucket/$file'
-      preLoaderRoute: typeof UploadsBucketFileRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/auth/v1/callback': {
       id: '/auth/v1/callback'
@@ -1186,6 +1186,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
+  UploadsSplatRoute: UploadsSplatRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
@@ -1195,7 +1196,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthUserRoute: ApiAuthUserRoute,
   ApiAuthVerifyRoute: ApiAuthVerifyRoute,
   ApiDbQueryRoute: ApiDbQueryRoute,
-  UploadsBucketFileRoute: UploadsBucketFileRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
