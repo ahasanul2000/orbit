@@ -64,7 +64,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "email-suppressions", label: "Suppressions", icon: Shield, group: "Email" },
 ];
 
-const GROUPS = ["Insights", "Customers", "Billing", "Platform", "Auth", "Social", "Web chat", "Email"];
+const GROUPS = ["Insights", "Customers", "Billing", "Platform", "Auth", "AI", "Social", "Web chat", "Email"];
 
 export function AdminSidebar() {
   const { state } = useSidebar();
