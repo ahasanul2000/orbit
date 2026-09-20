@@ -32,6 +32,7 @@ import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as UploadsBucketFileRouteImport } from './routes/uploads.$bucket.$file'
 import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
 import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
 import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
@@ -177,6 +178,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
   getParentRoute: () => AppRoute,
+} as any)
+const UploadsBucketFileRoute = UploadsBucketFileRouteImport.update({
+  id: '/uploads/$bucket/$file',
+  path: '/uploads/$bucket/$file',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
   id: '/v1/callback',
@@ -382,6 +388,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -437,6 +444,7 @@ export interface FileRoutesByTo {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -494,6 +502,7 @@ export interface FileRoutesById {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/uploads/$bucket/$file': typeof UploadsBucketFileRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -551,6 +560,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -606,6 +616,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -662,6 +673,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/uploads/$bucket/$file'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -703,6 +715,7 @@ export interface RootRouteChildren {
   ApiAuthUserRoute: typeof ApiAuthUserRoute
   ApiAuthVerifyRoute: typeof ApiAuthVerifyRoute
   ApiDbQueryRoute: typeof ApiDbQueryRoute
+  UploadsBucketFileRoute: typeof UploadsBucketFileRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
@@ -888,6 +901,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/uploads/$bucket/$file': {
+      id: '/uploads/$bucket/$file'
+      path: '/uploads/$bucket/$file'
+      fullPath: '/uploads/$bucket/$file'
+      preLoaderRoute: typeof UploadsBucketFileRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/auth/v1/callback': {
       id: '/auth/v1/callback'
@@ -1175,6 +1195,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthUserRoute: ApiAuthUserRoute,
   ApiAuthVerifyRoute: ApiAuthVerifyRoute,
   ApiDbQueryRoute: ApiDbQueryRoute,
+  UploadsBucketFileRoute: UploadsBucketFileRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
