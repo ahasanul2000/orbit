@@ -540,10 +540,11 @@ async function runAutoReplyForSyncedInbound(
     // Same rule as the webhook path: only an agent running on our own server
     // is handed over to a vision model, because it cannot see the attachment.
     const media = (ev.attachments ?? []) as MediaAttachment[];
-    const modelForTurn = modelForMediaTurn(agent.model, media);
+    const turn = await modelForMediaTurn(agent.model, media);
 
     const result = await runAgentTurn({
-      model: modelForTurn,
+      model: turn.model,
+      canReadMedia: turn.canReadMedia,
       temperature: Number(agent.temperature),
       systemPrompt: agent.system_prompt,
       userText: ev.text || describeAttachments(media),

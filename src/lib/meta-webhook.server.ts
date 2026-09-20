@@ -425,10 +425,11 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       // Media only forces a different model when the agent runs on our own
       // server, since that model cannot see an image at all. An agent already
       // set to a cloud model keeps it — see modelForMediaTurn.
-      const modelForTurn = modelForMediaTurn(agent.model, attachments);
+      const turn = await modelForMediaTurn(agent.model, attachments);
 
       const result = await runAgentTurn({
-        model: modelForTurn,
+        model: turn.model,
+        canReadMedia: turn.canReadMedia,
         temperature: Number(agent.temperature),
         systemPrompt: agent.system_prompt,
         userText: messageBody,

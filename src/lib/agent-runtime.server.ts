@@ -178,6 +178,9 @@ export async function runAgentTurn(params: {
   /** Media on this turn. When present the caller has already switched `model`
    *  to one that can read it — see the vision handoff in meta-webhook.server. */
   attachments?: MediaAttachment[];
+  /** False when this turn's model cannot see media; the attachments are then
+   *  described rather than sent. */
+  canReadMedia?: boolean;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   toolIds: string[];
   workspaceId: string;
@@ -206,7 +209,7 @@ export async function runAgentTurn(params: {
   // itself); without it, the plain string the rest of the code expects.
   const userContent =
     params.attachments && params.attachments.length > 0
-      ? await buildMediaContent(params.userText, params.attachments)
+      ? await buildMediaContent(params.userText, params.attachments, params.canReadMedia ?? true)
       : params.userText;
 
   const convo: Msg[] = [

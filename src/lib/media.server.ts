@@ -13,7 +13,7 @@
 // one part type carries both images and video, and the same code path works
 // for any OpenAI-compatible provider we point VISION_MODEL at later.
 
-import { isLocalModelId } from "@/lib/ai-provider.server";
+import { isLocalModelId, resolveAiModel } from "@/lib/ai-provider.server";
 
 const BUCKET = "message-media";
 
@@ -282,11 +282,25 @@ export function isReadableByModel(a: MediaAttachment): boolean {
  *  already read the attachment, and quietly upgrading it would cost more than
  *  the model they picked.
  */
-export function modelForMediaTurn(agentModel: string, attachments: MediaAttachment[]): string {
-  if (!isLocalModelId(agentModel)) return agentModel;
+export async function modelForMediaTurn(
+  agentModel: string,
+  attachments: MediaAttachment[],
+): Promise<{ model: string; canReadMedia: boolean }> {
+  if (!isLocalModelId(agentModel)) return { model: agentModel, canReadMedia: true };
+
   const readable = attachments.filter(isReadableByModel);
-  if (readable.length === 0) return agentModel;
-  return readable.some((a) => a.type === "video") ? videoModel() : visionModel();
+  if (readable.length === 0) return { model: agentModel, canReadMedia: false };
+
+  const candidate = readable.some((a) => a.type === "video") ? videoModel() : visionModel();
+  try {
+    await resolveAiModel(candidate);
+    return { model: candidate, canReadMedia: true };
+  } catch {
+    // The vision provider is switched off, has no key, or failed its model
+    // check. Answering on the agent's own model and saying the photo cannot
+    // be seen beats leaving the customer with no reply at all.
+    return { model: agentModel, canReadMedia: false };
+  }
 }
 
 async function asDataUri(url: string, mime?: string): Promise<string | null> {
@@ -301,10 +315,15 @@ async function asDataUri(url: string, mime?: string): Promise<string | null> {
 export async function buildMediaContent(
   text: string,
   attachments: MediaAttachment[],
+  /** False when the answering model cannot look at media, so the attachments
+   *  are described in words instead of embedded. */
+  canReadMedia = true,
 ): Promise<ContentPart[]> {
   const parts: ContentPart[] = [];
-  const readable = attachments.filter(isReadableByModel);
-  const skipped = attachments.filter((a) => !isReadableByModel(a));
+  const readable = canReadMedia ? attachments.filter(isReadableByModel) : [];
+  const skipped = canReadMedia
+    ? attachments.filter((a) => !isReadableByModel(a))
+    : attachments;
 
   for (const a of readable) {
     if (!a.url) continue;
