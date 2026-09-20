@@ -621,6 +621,16 @@ export const deleteWorkspaceFlag = createServerFn({ method: "POST" })
 
 /* ─── Platform settings (Meta OAuth app config) ─── */
 
+// Every provider stores a key, a base URL and an on/off flag. Listed here so
+// the settings reader returns them; a key missing from that filter would be
+// saved but never read back, and the card would always look unconfigured.
+const AI_PROVIDER_PREFIXES = ["ai_google", "ai_openai", "ai_anthropic", "ai_deepseek"] as const;
+const AI_PROVIDER_SETTING_KEYS = AI_PROVIDER_PREFIXES.flatMap((p) => [
+  `${p}_api_key`,
+  `${p}_base_url`,
+  `${p}_enabled`,
+]);
+
 export const listPlatformSettings = createServerFn({ method: "GET" })
   .middleware([requireOrbitAuth])
   .handler(async ({ context }) => {
@@ -636,9 +646,10 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
         "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
         "google_oauth_client_id", "google_oauth_client_secret",
         "webchat_enabled", "webchat_rate_limit", "webchat_allowed_domains",
+        ...AI_PROVIDER_SETTING_KEYS,
       ]);
     if (error) throw new Error(error.message);
-    const editorIds = Array.from(new Set((data ?? []).map((r) => (r as any).updated_by).filter(Boolean))) as string[];
+    const editorIds = Array.from(new Set((data ?? []).map((r: any) => r.updated_by).filter(Boolean))) as string[];
     const editors: Record<string, { email: string | null; full_name: string | null }> = {};
     if (editorIds.length) {
       const { data: profs } = await context.orbit
@@ -1330,4 +1341,15 @@ export const listAdminWebChatWidgets = createServerFn({ method: "GET" })
     });
 
     return items;
+  });
+
+/** Per-provider status for the Model API keys screen: whether a key exists,
+ *  whether it came from Settings or the server environment, and whether the
+ *  provider is switched on. The key itself is never returned. */
+export const getAiProviderStatus = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { aiProviderStatus } = await import("@/lib/ai-provider.server");
+    return aiProviderStatus();
   });

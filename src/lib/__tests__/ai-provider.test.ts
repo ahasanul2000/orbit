@@ -161,3 +161,60 @@ describe("AI provider credentials", () => {
     });
   });
 });
+
+/** A provider can be switched off from Settings without its key being
+ *  discarded, so these cover the stored-settings path rather than the env
+ *  fallback the tests above use. */
+describe("provider on/off switch", () => {
+  const withSettings = (rows: Array<{ key: string; value: unknown }>) => {
+    vi.doMock("@/integrations/orbit/client.server", () => ({
+      orbitAdmin: { from: () => ({ select: () => ({ in: async () => ({ data: rows }) }) }) },
+    }));
+  };
+
+  afterEach(() => {
+    vi.doUnmock("@/integrations/orbit/client.server");
+    vi.resetModules();
+  });
+
+  it("refuses a model whose provider is switched off, key and all", async () => {
+    withSettings([
+      { key: "ai_google_api_key", value: { value: "stored-gemini-key" } },
+      { key: "ai_google_enabled", value: { value: "false" } },
+    ]);
+    const mod = await import("@/lib/ai-provider.server");
+    mod.invalidateAiCredentialCache();
+
+    await expect(mod.resolveAiModel("google/gemini-3.6-flash")).rejects.toBeInstanceOf(
+      mod.AiModelUnavailableError,
+    );
+    await expect(mod.configuredProviders()).resolves.not.toContain("gemini");
+  });
+
+  it("uses the stored key ahead of the environment, and reports where it came from", async () => {
+    process.env.GEMINI_API_KEY = "env-gemini-key";
+    withSettings([{ key: "ai_google_api_key", value: { value: "stored-gemini-key" } }]);
+    const mod = await import("@/lib/ai-provider.server");
+    mod.invalidateAiCredentialCache();
+
+    await expect(mod.resolveAiModel("google/gemini-3.6-flash")).resolves.toMatchObject({
+      apiKey: "stored-gemini-key",
+    });
+    // No _enabled row is stored, and the provider still reports as on — that
+    // is the "absent means enabled" rule an env-only server depends on.
+    const status = await mod.aiProviderStatus();
+    expect(status.gemini).toMatchObject({ hasKey: true, keySource: "settings", enabled: true });
+  });
+
+  it("says a key came from the environment when none is saved", async () => {
+    process.env.GEMINI_API_KEY = "env-gemini-key";
+    withSettings([]);
+    const mod = await import("@/lib/ai-provider.server");
+    mod.invalidateAiCredentialCache();
+
+    const status = await mod.aiProviderStatus();
+    expect(status.gemini).toMatchObject({ hasKey: true, keySource: "env", enabled: true });
+    expect(status.anthropic).toMatchObject({ hasKey: false, keySource: null });
+  });
+
+});

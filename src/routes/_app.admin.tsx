@@ -2,6 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import React, { useMemo, useState } from "react";
 
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getAiProviderStatus } from "@/lib/admin.functions";
 import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
@@ -3244,6 +3247,19 @@ function GoogleAuthCard() {
 
 /* ─── AI providers (model API keys) ─── */
 
+type AiProviderStatus = Record<
+  string,
+  { hasKey: boolean; keySource: "settings" | "env" | null; enabled: boolean; baseUrl: string | null }
+>;
+
+/** Settings prefix → the provider name the server reports status under. */
+const PREFIX_TO_PROVIDER: Record<string, string> = {
+  ai_google: "gemini",
+  ai_openai: "openai",
+  ai_anthropic: "anthropic",
+  ai_deepseek: "deepseek",
+};
+
 type AiProviderDef = {
   /** Matches PROVIDER_DEFS[...].settingPrefix in ai-provider.server.ts. */
   prefix: string;
@@ -3300,6 +3316,11 @@ const AI_PROVIDERS: AiProviderDef[] = [
 function AiProviderTab() {
   const { data, isLoading } = usePlatformSettings();
   const save = useSetPlatformSetting();
+  const statusFn = useServerFn(getAiProviderStatus);
+  const { data: status } = useQuery({
+    queryKey: ["ai-provider-status"],
+    queryFn: () => statusFn({}) as Promise<AiProviderStatus>,
+  });
   const settings: SettingsMap = data ?? {};
   const [forms, setForms] = useState<Record<string, { api_key: string; base_url: string }>>({});
 
@@ -3307,8 +3328,20 @@ function AiProviderTab() {
   const setField = (prefix: string, field: "api_key" | "base_url", value: string) =>
     setForms((s) => ({ ...s, [prefix]: { ...formFor(prefix), [field]: value } }));
 
-  const isConfigured = (prefix: string) => Boolean(settings[`${prefix}_api_key`]?.value);
-  const configuredCount = AI_PROVIDERS.filter((p) => isConfigured(p.prefix)).length;
+  // A provider counts as configured when a key exists anywhere — Settings or
+  // the server's .env. Reading only the saved value made a working provider
+  // look unconfigured, which is how this screen first appeared.
+  const statusOf = (prefix: string) => status?.[PREFIX_TO_PROVIDER[prefix]];
+  const hasKey = (prefix: string) =>
+    statusOf(prefix)?.hasKey ?? Boolean(settings[`${prefix}_api_key`]?.value);
+  const isEnabled = (prefix: string) =>
+    statusOf(prefix)?.enabled ?? settings[`${prefix}_enabled`]?.value !== "false";
+  const activeCount = AI_PROVIDERS.filter((p) => hasKey(p.prefix) && isEnabled(p.prefix)).length;
+
+  async function handleToggle(p: AiProviderDef, on: boolean) {
+    await save.mutateAsync({ key: `${p.prefix}_enabled`, value: on ? "true" : "false" });
+    toast.success(on ? `${p.name} switched on` : `${p.name} switched off`);
+  }
 
   async function handleSave(p: AiProviderDef) {
     const form = formFor(p.prefix);
@@ -3345,9 +3378,9 @@ function AiProviderTab() {
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <span className="text-2xl font-semibold">{configuredCount}</span>
+            <span className="text-2xl font-semibold">{activeCount}</span>
             <span className="text-sm text-muted-foreground"> / {AI_PROVIDERS.length}</span>
-            <div className="text-[11px] text-muted-foreground">configured</div>
+            <div className="text-[11px] text-muted-foreground">active</div>
           </div>
         </div>
         <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
@@ -3360,18 +3393,26 @@ function AiProviderTab() {
         <Card className="p-5 text-sm text-muted-foreground">Loading…</Card>
       ) : (
         AI_PROVIDERS.map((p) => {
-          const configured = isConfigured(p.prefix);
+          const st = statusOf(p.prefix);
+          const configured = hasKey(p.prefix);
+          const enabled = isEnabled(p.prefix);
+          const fromEnv = st?.keySource === "env";
           const form = formFor(p.prefix);
-          const currentBaseUrl = settings[`${p.prefix}_base_url`]?.value;
+          const currentBaseUrl = settings[`${p.prefix}_base_url`]?.value ?? st?.baseUrl ?? undefined;
           return (
             <Card key={p.prefix} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-base font-semibold">{p.name}</span>
                     <Badge variant={configured ? "default" : "secondary"}>
-                      {configured ? "Key saved" : "Not configured"}
+                      {!configured
+                        ? "No key"
+                        : fromEnv
+                          ? "Key from server .env"
+                          : "Key saved here"}
                     </Badge>
+                    {configured && !enabled && <Badge variant="secondary">Switched off</Badge>}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">{p.description}</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -3385,14 +3426,27 @@ function AiProviderTab() {
                     ))}
                   </div>
                 </div>
-                <a
-                  href={p.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 text-xs text-primary hover:underline"
-                >
-                  Pricing &amp; keys
-                </a>
+                <div className="flex shrink-0 items-center gap-3">
+                  <a
+                    href={p.docsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Pricing &amp; keys
+                  </a>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      {enabled ? "On" : "Off"}
+                    </span>
+                    <Switch
+                      checked={enabled}
+                      disabled={!configured || save.isPending}
+                      onCheckedChange={(v) => handleToggle(p, v)}
+                      aria-label={`Turn ${p.name} ${enabled ? "off" : "on"}`}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -3419,6 +3473,11 @@ function AiProviderTab() {
                     Leave blank for the provider&apos;s own API. Point it at a gateway to route
                     through one instead.
                   </div>
+                  {fromEnv && (
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      This key comes from the server&apos;s .env file. Saving one here replaces it.
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -156,6 +156,7 @@ async function loadStoredCredentials(): Promise<StoredCredentials> {
     const keys = Object.values(PROVIDER_DEFS).flatMap((def) => [
       `${def.settingPrefix}_api_key`,
       `${def.settingPrefix}_base_url`,
+      `${def.settingPrefix}_enabled`,
     ]);
     const { data } = await orbitAdmin.from("platform_settings").select("key, value").in("key", keys);
     for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
@@ -186,18 +187,48 @@ function envValue(names: string[]): string | null {
   return null;
 }
 
-export type ProviderCredentials = { apiKey: string | null; baseUrl: string | null };
+export type ProviderCredentials = {
+  apiKey: string | null;
+  baseUrl: string | null;
+  /** Where the key came from, so Settings can say so rather than claiming a
+   *  provider is unconfigured while it is quietly answering from the env. */
+  keySource: "settings" | "env" | null;
+  /** A provider can be switched off without discarding its key. Absent means
+   *  on, so a server configured only through .env keeps working. */
+  enabled: boolean;
+};
 
 async function credentialsFor(provider: RemoteProvider): Promise<ProviderCredentials> {
   const def = PROVIDER_DEFS[provider];
   const stored = await loadStoredCredentials();
+
+  const storedKey = stored.get(`${def.settingPrefix}_api_key`);
+  const envKey = envValue(def.envKeyNames);
+  const apiKey = storedKey ?? envKey;
+
   return {
-    apiKey: stored.get(`${def.settingPrefix}_api_key`) ?? envValue(def.envKeyNames),
+    apiKey,
     baseUrl:
       stored.get(`${def.settingPrefix}_base_url`) ??
       envValue([def.envBaseUrlName]) ??
       def.defaultBaseUrl,
+    keySource: storedKey ? "settings" : envKey ? "env" : null,
+    enabled: stored.get(`${def.settingPrefix}_enabled`) !== "false",
   };
+}
+
+/** What Settings shows for each provider: whether a key exists, where it came
+ *  from, and whether it is switched on. Never returns the key itself. */
+export async function aiProviderStatus(): Promise<
+  Record<RemoteProvider, { hasKey: boolean; keySource: "settings" | "env" | null; enabled: boolean; baseUrl: string | null }>
+> {
+  const entries = await Promise.all(
+    (Object.keys(PROVIDER_DEFS) as RemoteProvider[]).map(async (provider) => {
+      const { apiKey, baseUrl, keySource, enabled } = await credentialsFor(provider);
+      return [provider, { hasKey: Boolean(apiKey), keySource, enabled, baseUrl }] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as Awaited<ReturnType<typeof aiProviderStatus>>;
 }
 
 /** Which providers currently have a key, so the model list can show only what
@@ -205,8 +236,8 @@ async function credentialsFor(provider: RemoteProvider): Promise<ProviderCredent
 export async function configuredProviders(): Promise<RemoteProvider[]> {
   const entries = await Promise.all(
     (Object.keys(PROVIDER_DEFS) as RemoteProvider[]).map(async (provider) => {
-      const { apiKey, baseUrl } = await credentialsFor(provider);
-      return [provider, Boolean(apiKey && baseUrl)] as const;
+      const { apiKey, baseUrl, enabled } = await credentialsFor(provider);
+      return [provider, Boolean(apiKey && baseUrl && enabled)] as const;
     }),
   );
   return entries.filter(([, ok]) => ok).map(([provider]) => provider);
@@ -243,8 +274,8 @@ export async function resolveAiModel(requested?: string | null): Promise<Resolve
   const config = REMOTE_MODELS[modelId];
   if (!config) throw new AiModelUnavailableError();
 
-  const { apiKey, baseUrl } = await credentialsFor(config.provider);
-  if (!apiKey || !baseUrl) throw new AiModelUnavailableError();
+  const { apiKey, baseUrl, enabled } = await credentialsFor(config.provider);
+  if (!apiKey || !baseUrl || !enabled) throw new AiModelUnavailableError();
 
   return {
     provider: config.provider,
