@@ -3281,7 +3281,7 @@ const AI_PROVIDERS: AiProviderDef[] = [
     description: "Gemini Flash and Pro. Reads images and video as well as text.",
     keyPlaceholder: "AIza...",
     baseUrlPlaceholder: "https://generativelanguage.googleapis.com/v1beta/openai",
-    models: ["Gemini 3.6 Flash", "Gemini 3.1 Flash-Lite", "Gemini 3.1 Pro"],
+    models: ["Gemini 3.6 Flash", "Gemini 3.5 Flash", "Gemini 3.1 Flash-Lite"],
     docsUrl: "https://ai.google.dev/gemini-api/docs/pricing",
   },
   {

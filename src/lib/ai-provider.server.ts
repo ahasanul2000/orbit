@@ -67,7 +67,6 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   "google/gemini-3.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
   "google/gemini-3.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
   "google/gemini-3.1-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.1-flash-lite" },
-  "google/gemini-3.1-pro": { provider: "gemini", upstreamModel: "gemini-3.1-pro" },
 
   // Compatibility for agents saved before the Gemini 2.5 line was retired.
   // Google now returns 404 for every 2.5 id, so point them at the closest
@@ -75,6 +74,9 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   "google/gemini-2.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
   "google/gemini-2.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
   "google/gemini-2.5-pro": { provider: "gemini", upstreamModel: "gemini-3.6-flash" },
+  // Offered briefly before it turned out Google does not serve a 3.1 Pro on
+  // this account; agents saved with it answer on the newest Flash instead.
+  "google/gemini-3.1-pro": { provider: "gemini", upstreamModel: "gemini-3.6-flash" },
 
   // ---- OpenAI ----
   "openai/gpt-5.6-sol": { provider: "openai", upstreamModel: "gpt-5.6-sol" },

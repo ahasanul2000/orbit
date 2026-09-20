@@ -26,7 +26,6 @@ export const REMOTE_MODEL_LABELS: Record<string, string> = {
   "google/gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite",
   "google/gemini-3.5-flash": "Gemini 3.5 Flash — balanced",
   "google/gemini-3.6-flash": "Gemini 3.6 Flash — latest",
-  "google/gemini-3.1-pro": "Gemini 3.1 Pro — strongest",
 
   // Anthropic
   "anthropic/claude-haiku-4.5": "Claude Haiku 4.5 — quick",
