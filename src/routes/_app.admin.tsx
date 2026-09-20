@@ -3347,7 +3347,13 @@ function AiProviderTab() {
     const form = formFor(p.prefix);
     const writes: Array<Promise<unknown>> = [];
     if (form.api_key.trim()) {
-      writes.push(save.mutateAsync({ key: `${p.prefix}_api_key`, value: form.api_key.trim() }));
+      writes.push(
+        save.mutateAsync({
+          key: `${p.prefix}_api_key`,
+          value: form.api_key.trim(),
+          is_secret: true,
+        }),
+      );
     }
     if (form.base_url.trim()) {
       writes.push(save.mutateAsync({ key: `${p.prefix}_base_url`, value: form.base_url.trim() }));

@@ -723,6 +723,7 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
         "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
         "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
         "google_oauth_client_id", "google_oauth_client_secret",
+        ...AI_PROVIDER_SETTING_KEYS,
       ]),
       value: z.string().trim().max(500),
       is_secret: z.boolean().default(false),
