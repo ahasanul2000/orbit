@@ -21,6 +21,7 @@ import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
+import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
 import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
 import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
@@ -54,12 +55,14 @@ import { Route as ApiPublicInboxStreamRouteImport } from './routes/api/public/in
 import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
 import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
 import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
+import { Route as ApiPublicCronAiPostsRouteImport } from './routes/api/public/cron/ai-posts'
 import { Route as ApiPublicWebhooksSslcommerzIpnRouteImport } from './routes/api/public/webhooks/sslcommerz.ipn'
 import { Route as ApiPublicWebhooksMetaProviderRouteImport } from './routes/api/public/webhooks/meta/$provider'
 import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api/public/webhooks/email/$provider'
 import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
 import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
 import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
+import { Route as ApiPublicOauthMetaPostingCallbackRouteImport } from './routes/api/public/oauth/meta-posting/callback'
 import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
 import { Route as ApiPublicOauthGoogleCallbackRouteImport } from './routes/api/public/oauth/google/callback'
 import { Route as ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport } from './routes/api/public/unsubscribe/$workspaceId/$email/$sig'
@@ -122,6 +125,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppSegmentsRoute = AppSegmentsRouteImport.update({
   id: '/segments',
   path: '/segments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPostsRoute = AppPostsRouteImport.update({
+  id: '/posts',
+  path: '/posts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMarketingRoute = AppMarketingRouteImport.update({
@@ -294,6 +302,11 @@ const ApiPublicCronCampaignsRoute = ApiPublicCronCampaignsRouteImport.update({
   path: '/api/public/cron/campaigns',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCronAiPostsRoute = ApiPublicCronAiPostsRouteImport.update({
+  id: '/api/public/cron/ai-posts',
+  path: '/api/public/cron/ai-posts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksSslcommerzIpnRoute =
   ApiPublicWebhooksSslcommerzIpnRouteImport.update({
     id: '/api/public/webhooks/sslcommerz/ipn',
@@ -328,6 +341,12 @@ const ApiPublicOauthMetaCallbackRoute =
   ApiPublicOauthMetaCallbackRouteImport.update({
     id: '/api/public/oauth/meta/callback',
     path: '/api/public/oauth/meta/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthMetaPostingCallbackRoute =
+  ApiPublicOauthMetaPostingCallbackRouteImport.update({
+    id: '/api/public/oauth/meta-posting/callback',
+    path: '/api/public/oauth/meta-posting/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicOauthGoogleStartRoute =
@@ -375,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
+  '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -389,6 +409,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -402,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
+  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -431,6 +453,7 @@ export interface FileRoutesByTo {
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
+  '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -445,6 +468,7 @@ export interface FileRoutesByTo {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -458,6 +482,7 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
+  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -489,6 +514,7 @@ export interface FileRoutesById {
   '/_app/journeys': typeof AppJourneysRoute
   '/_app/knowledge': typeof AppKnowledgeRoute
   '/_app/marketing': typeof AppMarketingRoute
+  '/_app/posts': typeof AppPostsRoute
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
@@ -503,6 +529,7 @@ export interface FileRoutesById {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -516,6 +543,7 @@ export interface FileRoutesById {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
+  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -547,6 +575,7 @@ export interface FileRouteTypes {
     | '/journeys'
     | '/knowledge'
     | '/marketing'
+    | '/posts'
     | '/segments'
     | '/settings'
     | '/team'
@@ -561,6 +590,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -574,6 +604,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
+    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -603,6 +634,7 @@ export interface FileRouteTypes {
     | '/journeys'
     | '/knowledge'
     | '/marketing'
+    | '/posts'
     | '/segments'
     | '/settings'
     | '/team'
@@ -617,6 +649,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -630,6 +663,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
+    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -660,6 +694,7 @@ export interface FileRouteTypes {
     | '/_app/journeys'
     | '/_app/knowledge'
     | '/_app/marketing'
+    | '/_app/posts'
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
@@ -674,6 +709,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -687,6 +723,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
+    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -716,6 +753,7 @@ export interface RootRouteChildren {
   ApiAuthUserRoute: typeof ApiAuthUserRoute
   ApiAuthVerifyRoute: typeof ApiAuthVerifyRoute
   ApiDbQueryRoute: typeof ApiDbQueryRoute
+  ApiPublicCronAiPostsRoute: typeof ApiPublicCronAiPostsRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
@@ -729,6 +767,7 @@ export interface RootRouteChildren {
   ApiPublicWebhooksWhatsappRoute: typeof ApiPublicWebhooksWhatsappRoute
   ApiPublicOauthGoogleCallbackRoute: typeof ApiPublicOauthGoogleCallbackRoute
   ApiPublicOauthGoogleStartRoute: typeof ApiPublicOauthGoogleStartRoute
+  ApiPublicOauthMetaPostingCallbackRoute: typeof ApiPublicOauthMetaPostingCallbackRoute
   ApiPublicOauthMetaCallbackRoute: typeof ApiPublicOauthMetaCallbackRoute
   ApiPublicOauthTiktokCallbackRoute: typeof ApiPublicOauthTiktokCallbackRoute
   ApiPublicWebhooksAutomationSlugRoute: typeof ApiPublicWebhooksAutomationSlugRoute
@@ -823,6 +862,13 @@ declare module '@tanstack/react-router' {
       path: '/segments'
       fullPath: '/segments'
       preLoaderRoute: typeof AppSegmentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/posts': {
+      id: '/_app/posts'
+      path: '/posts'
+      fullPath: '/posts'
+      preLoaderRoute: typeof AppPostsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/marketing': {
@@ -1056,6 +1102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCronCampaignsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cron/ai-posts': {
+      id: '/api/public/cron/ai-posts'
+      path: '/api/public/cron/ai-posts'
+      fullPath: '/api/public/cron/ai-posts'
+      preLoaderRoute: typeof ApiPublicCronAiPostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/sslcommerz/ipn': {
       id: '/api/public/webhooks/sslcommerz/ipn'
       path: '/api/public/webhooks/sslcommerz/ipn'
@@ -1096,6 +1149,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/oauth/meta/callback'
       fullPath: '/api/public/oauth/meta/callback'
       preLoaderRoute: typeof ApiPublicOauthMetaCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/meta-posting/callback': {
+      id: '/api/public/oauth/meta-posting/callback'
+      path: '/api/public/oauth/meta-posting/callback'
+      fullPath: '/api/public/oauth/meta-posting/callback'
+      preLoaderRoute: typeof ApiPublicOauthMetaPostingCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/oauth/google/start': {
@@ -1142,6 +1202,7 @@ interface AppRouteChildren {
   AppJourneysRoute: typeof AppJourneysRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppMarketingRoute: typeof AppMarketingRoute
+  AppPostsRoute: typeof AppPostsRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -1160,6 +1221,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppJourneysRoute: AppJourneysRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppMarketingRoute: AppMarketingRoute,
+  AppPostsRoute: AppPostsRoute,
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
@@ -1196,6 +1258,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthUserRoute: ApiAuthUserRoute,
   ApiAuthVerifyRoute: ApiAuthVerifyRoute,
   ApiDbQueryRoute: ApiDbQueryRoute,
+  ApiPublicCronAiPostsRoute: ApiPublicCronAiPostsRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
@@ -1209,6 +1272,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebhooksWhatsappRoute: ApiPublicWebhooksWhatsappRoute,
   ApiPublicOauthGoogleCallbackRoute: ApiPublicOauthGoogleCallbackRoute,
   ApiPublicOauthGoogleStartRoute: ApiPublicOauthGoogleStartRoute,
+  ApiPublicOauthMetaPostingCallbackRoute:
+    ApiPublicOauthMetaPostingCallbackRoute,
   ApiPublicOauthMetaCallbackRoute: ApiPublicOauthMetaCallbackRoute,
   ApiPublicOauthTiktokCallbackRoute: ApiPublicOauthTiktokCallbackRoute,
   ApiPublicWebhooksAutomationSlugRoute: ApiPublicWebhooksAutomationSlugRoute,

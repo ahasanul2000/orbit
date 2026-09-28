@@ -1,0 +1,88 @@
+// Shapes shared by the AI Posts server code and the page. Safe to import from
+// the browser — no keys or server modules here.
+
+export const PLATFORMS = ["facebook", "instagram"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
+export const POST_STATUSES = ["draft", "scheduled", "publishing", "posted", "failed"] as const;
+export type PostStatus = (typeof POST_STATUSES)[number];
+
+/** A post the assistant proposes in the chat, before it joins the queue. */
+export type PostDraft = {
+  caption: string;
+  /** Relative path under /uploads, or null for a text-only post. */
+  image_url: string | null;
+  /** What the image was generated from, so it can be regenerated or tweaked. */
+  image_prompt: string | null;
+  /** Why no image came back, in words a customer can act on. */
+  image_error: string | null;
+  platforms: Platform[];
+  /** ISO timestamp the assistant suggests; the user can change it. */
+  scheduled_at: string | null;
+};
+
+export type PlatformResult = { ok: boolean; id?: string; url?: string; error?: string };
+
+export type AiPost = {
+  id: string;
+  workspace_id: string;
+  account_id: string | null;
+  caption: string;
+  image_url: string | null;
+  image_prompt: string | null;
+  platforms: Platform[];
+  scheduled_at: string | null;
+  status: PostStatus;
+  results: Partial<Record<Platform, PlatformResult>>;
+  error: string | null;
+  approved_at: string | null;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChatMessage = {
+  id: string;
+  thread_id: string;
+  role: "user" | "assistant";
+  content: string;
+  image_url: string | null;
+  draft: PostDraft | null;
+  post_id: string | null;
+  created_at: string;
+};
+
+/** A connected Page, without its token. */
+export type PostAccount = {
+  id: string;
+  page_id: string;
+  page_name: string | null;
+  ig_business_id: string | null;
+  ig_username: string | null;
+};
+
+export const PLATFORM_LABELS: Record<Platform, string> = {
+  facebook: "Facebook",
+  instagram: "Instagram",
+};
+
+export const STATUS_LABELS: Record<PostStatus, string> = {
+  draft: "Draft",
+  scheduled: "Approved · Scheduled",
+  publishing: "Publishing",
+  posted: "Posted",
+  failed: "Failed",
+};
+
+/** Instagram rejects a post without an image; Facebook takes either. */
+export function platformProblem(platforms: Platform[], hasImage: boolean): string | null {
+  if (platforms.length === 0) return "Pick at least one platform.";
+  if (platforms.includes("instagram") && !hasImage) {
+    return "Instagram needs an image. Add one, or post to Facebook only.";
+  }
+  return null;
+}
+
+// Facebook allows far more, but Instagram cuts captions at 2,200 characters and
+// one post goes to both.
+export const MAX_CAPTION_LENGTH = 2200;

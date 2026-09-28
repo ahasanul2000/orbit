@@ -1,0 +1,326 @@
+import { useEffect, useRef, useState } from "react";
+import { Bot, Loader2, MessageSquarePlus, Paperclip, Send, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+import { readImageFile, useAddDraftToQueue, useLatestPostChat, useSendPostChat } from "../hooks";
+import type { ChatMessage } from "../types";
+import { DraftCard } from "./draft-card";
+
+const SUGGESTIONS = [
+  { label: "Offer post", text: "Write a post announcing a special offer for our customers." },
+  { label: "New product", text: "Write a post introducing our newest product." },
+  {
+    label: "From Knowledge Base",
+    text: "Look at our business information and suggest a good post for this week.",
+  },
+  { label: "Festival greeting", text: "Write a warm festival greeting post from our business." },
+];
+
+/** A message the user just sent, shown before the server answers. */
+type Pending = { text: string; imageDataUrl: string | null };
+
+export function PostChat({ onOpenImage }: { onOpenImage: (url: string) => void }) {
+  const { data: saved, isLoading } = useLatestPostChat();
+  const send = useSendPostChat();
+  const addToQueue = useAddDraftToQueue();
+
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [input, setInput] = useState("");
+  const [image, setImage] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const loadedRef = useRef(false);
+
+  // Reopen the last conversation once, so a refresh loses nothing.
+  useEffect(() => {
+    if (loadedRef.current || !saved) return;
+    loadedRef.current = true;
+    setThreadId(saved.threadId);
+    setMessages(saved.messages);
+  }, [saved]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, pending]);
+
+  async function submit(text = input) {
+    if (send.isPending) return;
+    if (!text.trim() && !image) return;
+    const outgoing = { text: text.trim(), imageDataUrl: image };
+    setPending(outgoing);
+    setInput("");
+    setImage(null);
+    try {
+      const res = await send.mutateAsync({
+        threadId,
+        message: outgoing.text,
+        imageDataUrl: outgoing.imageDataUrl,
+      });
+      setThreadId(res.threadId);
+      setMessages((m) => [...m, ...res.messages]);
+    } catch (e) {
+      // Put the message back so nothing typed is lost.
+      setInput(outgoing.text);
+      setImage(outgoing.imageDataUrl);
+      toast.error(e instanceof Error ? e.message : "Couldn't reach the AI. Please try again.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function pickFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      setImage(await readImageFile(file));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function add(message: ChatMessage) {
+    setAddingId(message.id);
+    try {
+      const post = await addToQueue.mutateAsync(message.id);
+      setMessages((all) => all.map((m) => (m.id === message.id ? { ...m, post_id: post.id } : m)));
+      toast.success("Added to the queue as a draft");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't add it to the queue");
+    } finally {
+      setAddingId(null);
+    }
+  }
+
+  function newChat() {
+    setThreadId(null);
+    setMessages([]);
+    setInput("");
+    setImage(null);
+  }
+
+  const empty = messages.length === 0 && !pending;
+
+  return (
+    <Card className="flex h-[640px] flex-col lg:h-[calc(100vh-16rem)] lg:min-h-[560px]">
+      <div className="flex items-center gap-2 border-b p-4 text-sm font-semibold">
+        <Sparkles className="h-4 w-4 text-primary" /> Create with AI
+        <Button
+          size="sm"
+          variant="ghost"
+          className="ml-auto h-8 gap-1.5 text-xs"
+          onClick={newChat}
+          disabled={send.isPending || empty}
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" /> New chat
+        </Button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="space-y-4 p-4">
+          {isLoading ? (
+            <div className="flex justify-center py-12 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : empty ? (
+            <div className="flex flex-col items-center gap-4 py-8 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+                <Bot className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <p className="font-medium">What should we post?</p>
+                <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+                  Describe your idea, attach a photo, or let the AI use your Knowledge Base. You'll
+                  get the text and a picture, ready to add to the queue.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <Button
+                    key={s.label}
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    onClick={() => submit(s.text)}
+                  >
+                    {s.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((m, i) => (
+              <MessageRow
+                key={m.id}
+                message={m}
+                isLast={i === messages.length - 1 && !pending}
+                adding={addingId === m.id}
+                onAdd={() => add(m)}
+                onOpenImage={onOpenImage}
+              />
+            ))
+          )}
+
+          {pending && (
+            <>
+              <UserBubble
+                text={pending.text}
+                image={pending.imageDataUrl}
+                onOpenImage={onOpenImage}
+              />
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Writing your post… a picture can take up to half a minute.
+              </div>
+            </>
+          )}
+          <div ref={endRef} />
+        </div>
+      </div>
+
+      <div className="border-t p-3">
+        {image && (
+          <div className="mb-2 flex items-center gap-2">
+            <div className="relative">
+              <img src={image} alt="" className="h-14 w-14 rounded-md border object-cover" />
+              <button
+                type="button"
+                onClick={() => setImage(null)}
+                className="absolute -right-1.5 -top-1.5 rounded-full border bg-background p-0.5 shadow-soft"
+                aria-label="Remove photo"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <span className="text-xs text-muted-foreground">Photo attached</span>
+          </div>
+        )}
+        <div className="flex items-end gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => pickFile(e.target.files?.[0])}
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => fileRef.current?.click()}
+            disabled={send.isPending}
+            aria-label="Attach a photo"
+            title="Attach a photo"
+          >
+            <Paperclip className="h-4 w-4" />
+          </Button>
+          <Textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            rows={1}
+            placeholder="Describe your post idea…"
+            className="max-h-32 min-h-10 resize-none"
+            disabled={send.isPending}
+          />
+          <Button
+            size="icon"
+            onClick={() => submit()}
+            disabled={send.isPending || (!input.trim() && !image)}
+            aria-label="Send"
+          >
+            {send.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function UserBubble({
+  text,
+  image,
+  onOpenImage,
+}: {
+  text: string;
+  image: string | null;
+  onOpenImage: (url: string) => void;
+}) {
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {image && (
+        <button type="button" onClick={() => onOpenImage(image)} aria-label="View photo">
+          <img src={image} alt="" className="h-28 w-28 rounded-xl border object-cover" />
+        </button>
+      )}
+      {text && (
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground">
+          {text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MessageRow({
+  message,
+  isLast,
+  adding,
+  onAdd,
+  onOpenImage,
+}: {
+  message: ChatMessage;
+  isLast: boolean;
+  adding: boolean;
+  onAdd: () => void;
+  onOpenImage: (url: string) => void;
+}) {
+  if (message.role === "user") {
+    return (
+      <UserBubble text={message.content} image={message.image_url} onOpenImage={onOpenImage} />
+    );
+  }
+  return (
+    <div className="flex justify-start">
+      <div className={cn("w-full", message.draft ? "max-w-[92%]" : "max-w-[85%]")}>
+        {message.content && (
+          <div className="inline-block whitespace-pre-wrap rounded-2xl border bg-secondary/40 px-3 py-2 text-sm">
+            {message.content}
+          </div>
+        )}
+        {message.draft && (
+          <DraftCard
+            draft={message.draft}
+            inQueue={Boolean(message.post_id)}
+            adding={adding}
+            onAdd={onAdd}
+            onOpenImage={onOpenImage}
+          />
+        )}
+        {message.draft && !message.post_id && isLast && (
+          <Badge variant="secondary" className="mt-2 text-[10px] font-normal">
+            Not happy? Ask for changes — "shorter", "more formal", "new picture"…
+          </Badge>
+        )}
+      </div>
+    </div>
+  );
+}

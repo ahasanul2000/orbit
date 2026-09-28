@@ -1,0 +1,353 @@
+// The AI side of AI Posts: writing the post in a chat, and drawing its image.
+//
+// Text goes through the same aiChat() the agents use, on whichever provider has
+// a key. Images need a model that can draw, which none of the chat models can,
+// so they go to Gemini's image models directly — on the Gemini key already
+// saved for chat, no new account needed.
+
+import { sql } from "@/lib/db.server";
+import {
+  AiModelUnavailableError,
+  REMOTE_MODELS,
+  aiChat,
+  aiProviderStatus,
+  resolveAiModel,
+} from "@/lib/ai-provider.server";
+
+import { draftForHistory, parseModelAnswer, type ModelAnswer } from "./parse";
+import { saveImage } from "./storage.server";
+import type { ChatMessage } from "./types";
+
+/* ------------------------------------------------------------------ */
+/*  Choosing a model                                                   */
+/* ------------------------------------------------------------------ */
+
+// Best writers first. Only ids that exist in REMOTE_MODELS are usable.
+const TEXT_MODEL_PREFERENCE = [
+  "google/gemini-3.6-flash",
+  "google/gemini-3.5-flash",
+  "openai/gpt-5.6-terra",
+  "anthropic/claude-sonnet-5",
+  "openai/gpt-5.6-sol",
+  "anthropic/claude-haiku-4.5",
+  "google/gemini-3.5-flash-lite",
+  "deepseek/deepseek-chat",
+  "qwen/qwen-plus",
+];
+
+// These can look at a photo the user attaches; the others only read text.
+const VISION_PROVIDERS = new Set(["gemini", "openai", "anthropic"]);
+
+type TextModel = { id: string; provider: string };
+
+// How many models to try before giving up, when the first is overloaded.
+const MAX_TEXT_ATTEMPTS = 3;
+
+/** Models to try, best first. The provider switch in Settings decides what
+ *  customers may pick for their agents; it does not mean the key stopped
+ *  working. So any provider with a key will do here. */
+async function textModelCandidates(): Promise<TextModel[]> {
+  const status = await aiProviderStatus();
+  const override = process.env.AI_POSTS_TEXT_MODEL?.trim();
+  const ids =
+    override && REMOTE_MODELS[override]
+      ? [override, ...TEXT_MODEL_PREFERENCE]
+      : TEXT_MODEL_PREFERENCE;
+  const candidates: TextModel[] = [];
+  for (const id of new Set(ids)) {
+    const provider = REMOTE_MODELS[id]?.provider;
+    if (provider && status[provider]?.hasKey) candidates.push({ id, provider });
+  }
+  if (candidates.length === 0) {
+    throw new Error(
+      "No AI provider is set up yet. Ask your platform admin to add a Gemini or OpenAI key in Settings.",
+    );
+  }
+  return candidates.slice(0, MAX_TEXT_ATTEMPTS);
+}
+
+/** Overloaded or rate-limited: another model may well answer. */
+function worthRetrying(status: number): boolean {
+  return status === 429 || status === 404 || status >= 500;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Business context                                                   */
+/* ------------------------------------------------------------------ */
+
+const KNOWLEDGE_BUDGET = 6000;
+const PER_SOURCE_LIMIT = 1500;
+
+/** What the workspace has taught Orbit about itself, trimmed to fit. Plain
+ *  text rather than a vector search: a post needs the gist of the business
+ *  (offers, products, tone), not the answer to one question. */
+async function businessContext(workspaceId: string): Promise<string> {
+  const [{ rows: ws }, { rows: sources }] = await Promise.all([
+    sql<{ name: string }>(`select name from public.workspaces where id = $1`, [workspaceId]),
+    sql<{ title: string; content: string | null }>(
+      `select title, content from public.knowledge_sources
+       where workspace_id = $1 and status = 'ready' and coalesce(content, '') <> ''
+       order by updated_at desc limit 20`,
+      [workspaceId],
+    ),
+  ]);
+
+  const parts: string[] = [];
+  if (ws[0]?.name) parts.push(`Business name: ${ws[0].name}`);
+
+  let used = 0;
+  for (const s of sources) {
+    if (used >= KNOWLEDGE_BUDGET) break;
+    const text = (s.content ?? "").replace(/\s+/g, " ").trim().slice(0, PER_SOURCE_LIMIT);
+    const piece = `## ${s.title}\n${text}`;
+    parts.push(piece.slice(0, KNOWLEDGE_BUDGET - used));
+    used += piece.length;
+  }
+  return parts.join("\n\n");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Writing the post                                                   */
+/* ------------------------------------------------------------------ */
+
+function systemPrompt(context: string, now: Date, timeZone: string): string {
+  const localNow = now.toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" });
+  return `You are the social media writer inside Orbit, helping a business create Facebook and Instagram posts.
+
+Talk with the user like a helpful colleague. When they give an idea, a photo, or ask you to come up with something, write a ready-to-publish post.
+
+ALWAYS answer with one JSON object and nothing else:
+{
+  "reply": "short message to the user, in the language they wrote in",
+  "draft": null or {
+    "caption": "the full post text, ready to publish",
+    "image": "new" | "keep" | "uploaded" | "none",
+    "image_prompt": "English description of the picture to generate (only when image is \\"new\\")",
+    "platforms": ["facebook", "instagram"],
+    "scheduled_at": "ISO 8601 date-time with offset"
+  }
+}
+
+Rules:
+- draft is null only when the user is asking a question or chatting, not asking for a post.
+- When they ask to change a draft ("shorter", "more formal", "new picture"), return the whole updated draft.
+- Write the caption in the language the user asks for; if they don't say, use the language of their message. Bangla, English or a mix are all fine.
+- Keep it natural for social media: a hook in the first line, short paragraphs, a clear call to action, a few relevant emojis and 3-6 hashtags at the end.
+- Use only facts from the user's message and the business information below. Never invent prices, discounts, dates, phone numbers or addresses. If something important is missing, write around it or ask in "reply".
+- image: "new" to generate a picture, "keep" to reuse the current draft's picture, "uploaded" to use the photo the user attached, "none" for a text-only post. Posts do better with a picture, so prefer "new" or "uploaded" unless they ask for text only.
+- image_prompt: describe a clean, eye-catching square image — subject, setting, style, colours, mood. Avoid words or letters inside the image unless the user asks for them. Don't include real people's faces or logos you haven't been given.
+- platforms: both by default. Instagram cannot post without an image, so if image is "none" use ["facebook"].
+- scheduled_at: if the user names a time, use it. Otherwise suggest a good time in the next 1-7 days, usually 11:00-13:00 or 19:00-21:00 local time. Must be in the future.
+
+Current time: ${localNow} (${timeZone}).
+
+Business information:
+${context || "(The business has not added anything to its Knowledge Base yet.)"}`;
+}
+
+type OpenAiMessage = {
+  role: "system" | "user" | "assistant";
+  content:
+    | string
+    | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+};
+
+function historyMessages(history: ChatMessage[]): OpenAiMessage[] {
+  return history.slice(-12).map((m) => {
+    if (m.role === "assistant") {
+      const draft = m.draft ? `\nDRAFT: ${draftForHistory(m.draft)}` : "";
+      return { role: "assistant", content: `${m.content}${draft}` };
+    }
+    const photo = m.image_url ? "\n[The user attached a photo]" : "";
+    return { role: "user", content: `${m.content}${photo}` };
+  });
+}
+
+function messageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part && typeof part === "object" && "text" in part ? String(part.text) : ""))
+      .join("");
+  }
+  return "";
+}
+
+export async function writePost(params: {
+  workspaceId: string;
+  history: ChatMessage[];
+  message: string;
+  /** A photo attached to this message, as a data URL. */
+  imageDataUrl: string | null;
+  hasUpload: boolean;
+  hasPreviousImage: boolean;
+  timeZone: string;
+}): Promise<ModelAnswer> {
+  const [candidates, context] = await Promise.all([
+    textModelCandidates(),
+    businessContext(params.workspaceId),
+  ]);
+  const now = new Date();
+  const text = params.message.trim() || "Create a post from this photo.";
+  const system = systemPrompt(context, now, params.timeZone);
+  const history = historyMessages(params.history);
+
+  let lastStatus = 0;
+  for (const model of candidates) {
+    const canSee = VISION_PROVIDERS.has(model.provider);
+    const userContent: OpenAiMessage["content"] =
+      params.imageDataUrl && canSee
+        ? [
+            { type: "text", text },
+            { type: "image_url", image_url: { url: params.imageDataUrl } },
+          ]
+        : params.imageDataUrl
+          ? `${text}\n[The user attached a photo]`
+          : text;
+
+    const body: Record<string, unknown> = {
+      model: model.id,
+      temperature: 0.8,
+      messages: [
+        { role: "system", content: system },
+        ...history,
+        { role: "user", content: userContent },
+      ],
+    };
+    // Asking for JSON outright keeps Gemini and OpenAI from wrapping it in prose.
+    if (model.provider === "gemini" || model.provider === "openai") {
+      body.response_format = { type: "json_object" };
+    }
+
+    const res = await aiChat(body);
+    if (!res.ok) {
+      lastStatus = res.status;
+      const detail = await res.text().catch(() => "");
+      console.error("[ai-posts] text model failed", model.id, res.status, detail.slice(0, 300));
+      if (worthRetrying(res.status)) continue;
+      break;
+    }
+    const json = (await res.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
+    const answer = messageText(json.choices?.[0]?.message?.content);
+
+    return parseModelAnswer(answer, {
+      hasUpload: params.hasUpload,
+      hasPreviousImage: params.hasPreviousImage,
+      now,
+    });
+  }
+
+  if (lastStatus === 429 || lastStatus === 503) {
+    throw new Error("The AI is busy right now. Please try again in a minute.");
+  }
+  throw new Error("The AI couldn't write the post just now. Please try again.");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Drawing the image                                                  */
+/* ------------------------------------------------------------------ */
+
+// Cheapest first. AI_POSTS_IMAGE_MODEL puts a specific one in front.
+const IMAGE_MODELS = [
+  "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image",
+  "gemini-2.5-flash-image",
+];
+
+const GEMINI_NATIVE_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+export class ImageGenerationError extends Error {}
+
+/** The Gemini key saved for chat, and the native endpoint beside the
+ *  OpenAI-compatible one chat uses. */
+async function geminiCredentials(): Promise<{ apiKey: string; base: string }> {
+  for (const id of [
+    "google/gemini-3.6-flash",
+    "google/gemini-3.5-flash",
+    "google/gemini-3.5-flash-lite",
+  ]) {
+    try {
+      const resolved = await resolveAiModel(id);
+      if (resolved.provider === "gemini") {
+        const base =
+          resolved.endpoint.match(/^(.*)\/openai\/chat\/completions$/)?.[1] ?? GEMINI_NATIVE_BASE;
+        return { apiKey: resolved.apiKey, base };
+      }
+    } catch (error) {
+      if (!(error instanceof AiModelUnavailableError)) throw error;
+    }
+  }
+  throw new ImageGenerationError(
+    "Image generation needs a Gemini key. Ask your platform admin to add one in Settings.",
+  );
+}
+
+type GeminiImageResponse = {
+  candidates?: Array<{
+    finishReason?: string;
+    content?: {
+      parts?: Array<{ text?: string; inlineData?: { mimeType?: string; data?: string } }>;
+    };
+  }>;
+  promptFeedback?: { blockReason?: string };
+  error?: { code?: number; message?: string };
+};
+
+/** Draws one square image and stores it. Returns the relative /uploads path. */
+export async function generateImage(workspaceId: string, prompt: string): Promise<string> {
+  const { apiKey, base } = await geminiCredentials();
+  const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
+  const models = override
+    ? [override, ...IMAGE_MODELS.filter((m) => m !== override)]
+    : IMAGE_MODELS;
+
+  let lastProblem = "The image couldn't be created. Please try again.";
+  for (const model of models) {
+    const res = await fetch(`${base}/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `${prompt}\n\nSquare social media image, high quality.` }],
+          },
+        ],
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as GeminiImageResponse;
+
+    if (res.status === 404) continue; // this key has no such model; try the next
+    if (res.status === 429) {
+      // "limit: 0" means the key is on the free tier, which cannot draw at all.
+      if (json.error?.message?.includes("limit: 0")) {
+        lastProblem =
+          "Image generation isn't enabled on this Gemini key. Turn on billing for the key in Google AI Studio, then try again.";
+        continue;
+      }
+      throw new ImageGenerationError("The image service is busy. Please try again in a minute.");
+    }
+    if (!res.ok) {
+      console.error("[ai-posts] image model failed", model, res.status, json.error?.message);
+      lastProblem = "The image couldn't be created. Please try again.";
+      continue;
+    }
+
+    const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+    if (!part?.inlineData?.data) {
+      if (json.promptFeedback?.blockReason || json.candidates?.[0]?.finishReason === "SAFETY") {
+        throw new ImageGenerationError(
+          "The AI declined to draw that picture. Try describing it differently.",
+        );
+      }
+      lastProblem = "The AI didn't return an image. Please try again.";
+      continue;
+    }
+
+    const returned = part.inlineData.mimeType ?? "";
+    const mime = ["image/jpeg", "image/webp"].includes(returned) ? returned : "image/png";
+    return saveImage(workspaceId, Buffer.from(part.inlineData.data, "base64"), mime);
+  }
+  throw new ImageGenerationError(lastProblem);
+}

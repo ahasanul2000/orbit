@@ -13,6 +13,7 @@ import {
   CreditCard,
   LifeBuoy,
   Filter,
+  Sparkles, // [AI-POSTS · Ahasanul] icon for the AI Posts menu item
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -29,6 +30,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Inbox", to: "/inbox", icon: Inbox, section: "workspace" },
   { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
+  // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
+  { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },
   { title: "Automation", to: "/automation", icon: Workflow, section: "workspace" },
 
