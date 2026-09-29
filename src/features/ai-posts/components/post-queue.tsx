@@ -7,7 +7,6 @@ import {
   ImageOff,
   ListTodo,
   Loader2,
-  MoreHorizontal,
   Pencil,
   RotateCcw,
   Send,
@@ -18,13 +17,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 import {
@@ -290,8 +282,8 @@ function QueueRow({
           </div>
         )}
 
-        {/* The one action that matters most for this row, one tap away. */}
-        <div className="mt-2 flex flex-wrap gap-2">
+        {/* Every action sits under the text, most important first. */}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {post.status === "draft" && (
             <Button
               size="sm"
@@ -324,6 +316,17 @@ function QueueRow({
               Retry now
             </Button>
           )}
+          {(post.status === "draft" || post.status === "scheduled") && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 text-xs"
+              disabled={busy}
+              onClick={() => actions.approve(post, true)}
+            >
+              <Send className="h-3.5 w-3.5" /> Approve & post now
+            </Button>
+          )}
           {editable && (
             <Button
               size="sm"
@@ -334,57 +337,36 @@ function QueueRow({
               <Pencil className="h-3.5 w-3.5" /> Edit
             </Button>
           )}
-        </div>
-      </div>
-
-      {/* Everything else */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8 shrink-0"
-            aria-label="More actions"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {editable && (
-            <DropdownMenuItem onClick={() => actions.edit(post)}>
-              <Pencil className="mr-2 h-4 w-4" /> Edit
-            </DropdownMenuItem>
-          )}
-          {(post.status === "draft" || post.status === "scheduled" || post.status === "failed") && (
-            <DropdownMenuItem onClick={() => actions.approve(post, true)} disabled={busy}>
-              <Send className="mr-2 h-4 w-4" /> Approve & post now
-            </DropdownMenuItem>
-          )}
           {post.status === "scheduled" && (
-            <DropdownMenuItem onClick={() => actions.unapprove(post)} disabled={busy}>
-              <Undo2 className="mr-2 h-4 w-4" /> Move back to draft
-            </DropdownMenuItem>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 text-xs"
+              disabled={busy}
+              onClick={() => actions.unapprove(post)}
+            >
+              <Undo2 className="h-3.5 w-3.5" /> Move back to draft
+            </Button>
           )}
           {post.image_url && (
-            <DropdownMenuItem asChild>
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" asChild>
               <a href={post.image_url} download={downloadName(post.image_url)}>
-                <Download className="mr-2 h-4 w-4" /> Download image
+                <Download className="h-3.5 w-3.5" /> Download image
               </a>
-            </DropdownMenuItem>
+            </Button>
           )}
           {post.status !== "publishing" && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => actions.remove(post)}
-                className="text-destructive focus:text-destructive"
-              >
-                <Trash2 className="mr-2 h-4 w-4" /> Delete
-              </DropdownMenuItem>
-            </>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => actions.remove(post)}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </Button>
           )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </div>
+      </div>
     </li>
   );
 }
