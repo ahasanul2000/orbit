@@ -1,0 +1,123 @@
+// The Pages AI Posts can publish to: the ones connected in Settings →
+// Integrations (public.integrations). Nothing is connected from AI Posts
+// itself — one connection serves both the inbox and posting.
+//
+// A Messenger connection gives the Page's token (Facebook posts); an
+// Instagram connection gives the linked Instagram business account. Posting
+// also needs the posting permissions on that connection, which this file
+// checks with Meta so the page can say when a reconnect is needed.
+
+import { sql } from "@/lib/db.server";
+import { loadMetaAppConfig } from "@/lib/meta-oauth.server";
+
+import type { PostTarget } from "./types";
+
+const GRAPH = "https://graph.facebook.com/v21.0";
+
+type IntegrationRow = {
+  provider: "messenger" | "instagram";
+  credentials: { page_id?: string; ig_business_id?: string; access_token?: string } | null;
+  metadata: { display_name?: string } | null;
+  external_account_id: string | null;
+};
+
+async function connectedRows(workspaceId: string): Promise<IntegrationRow[]> {
+  const { rows } = await sql<IntegrationRow>(
+    `select provider, credentials, metadata, external_account_id
+     from public.integrations
+     where workspace_id = $1 and provider in ('messenger', 'instagram') and status = 'connected'
+     order by connected_at nulls last`,
+    [workspaceId],
+  );
+  return rows;
+}
+
+function pageIdOf(row: IntegrationRow): string | null {
+  return (
+    row.credentials?.page_id ?? (row.provider === "messenger" ? row.external_account_id : null)
+  );
+}
+
+/** Tokens for one Page, for publishing. */
+export type TargetCredentials = {
+  page_id: string;
+  page_token: string | null;
+  ig_business_id: string | null;
+  ig_token: string | null;
+};
+
+/** The credentials for a Page, or the workspace's first Page when none is
+ *  named. Null when nothing is connected. */
+export async function targetCredentials(
+  workspaceId: string,
+  pageId: string | null,
+): Promise<TargetCredentials | null> {
+  const rows = await connectedRows(workspaceId);
+  const wanted = pageId ?? rows.map(pageIdOf).find(Boolean) ?? null;
+  if (!wanted) return null;
+
+  const fb = rows.find((r) => r.provider === "messenger" && pageIdOf(r) === wanted);
+  const ig = rows.find((r) => r.provider === "instagram" && pageIdOf(r) === wanted);
+  if (!fb && !ig) return null;
+  return {
+    page_id: wanted,
+    page_token: fb?.credentials?.access_token ?? null,
+    ig_business_id: ig?.credentials?.ig_business_id ?? null,
+    ig_token: ig?.credentials?.access_token ?? null,
+  };
+}
+
+/** The permissions a token carries, asked of Meta with the app's own token.
+ *  Null when Meta can't be asked (no app configured, network down). */
+async function grantedScopes(token: string): Promise<Set<string> | null> {
+  try {
+    const cfg = await loadMetaAppConfig();
+    if (!cfg.app_id || !cfg.app_secret) return null;
+    const url = `${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(`${cfg.app_id}|${cfg.app_secret}`)}`;
+    const res = await fetch(url);
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: { is_valid?: boolean; scopes?: string[] };
+    };
+    if (!res.ok || !body.data) return null;
+    if (body.data.is_valid === false) return new Set();
+    return new Set(body.data.scopes ?? []);
+  } catch {
+    return null;
+  }
+}
+
+export async function listTargets(workspaceId: string): Promise<PostTarget[]> {
+  const rows = await connectedRows(workspaceId);
+  const byPage = new Map<string, { fb?: IntegrationRow; ig?: IntegrationRow }>();
+  for (const row of rows) {
+    const pageId = pageIdOf(row);
+    if (!pageId) continue;
+    const entry = byPage.get(pageId) ?? {};
+    if (row.provider === "messenger") entry.fb ??= row;
+    else entry.ig ??= row;
+    byPage.set(pageId, entry);
+  }
+
+  return Promise.all(
+    [...byPage.entries()].map(async ([pageId, { fb, ig }]) => {
+      const [fbScopes, igScopes] = await Promise.all([
+        fb?.credentials?.access_token ? grantedScopes(fb.credentials.access_token) : null,
+        ig?.credentials?.access_token ? grantedScopes(ig.credentials.access_token) : null,
+      ]);
+      return {
+        page_id: pageId,
+        // The Messenger row carries the Page's name; the Instagram one its username.
+        page_name: fb?.metadata?.display_name ?? null,
+        facebook: Boolean(fb),
+        ig_username: ig ? (ig.metadata?.display_name ?? null) : null,
+        instagram: Boolean(ig),
+        can_post_facebook: fb ? (fbScopes ? fbScopes.has("pages_manage_posts") : null) : false,
+        can_post_instagram: ig
+          ? igScopes
+            ? igScopes.has("instagram_content_publish")
+            : null
+          : false,
+      };
+    }),
+  );
+}

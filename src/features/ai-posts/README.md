@@ -31,26 +31,35 @@ Statuses: `draft → scheduled → publishing → posted | failed`.
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `types.ts` | Shared types, labels, rules (safe for the browser) |
-| `parse.ts` | Reads the model's JSON answer; the default post time |
-| `ai-posts.functions.ts` | Server functions the page calls (auth and membership checks) |
-| `ai-posts.server.ts` | Database queries |
-| `post-ai.server.ts` | Writing the post (any provider with a key), drawing the image (Gemini) |
-| `publish.server.ts` | Facebook and Instagram publishing, scheduler |
-| `meta-posting.server.ts` | "Connect Facebook Page": its own Facebook Login for posting permissions |
-| `storage.server.ts` | Images under `public/uploads/ai-posts/<workspace>/` |
-| `hooks.ts`, `components/` | The page |
+| File                      | What it does                                                           |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `types.ts`                | Shared types, labels, rules (safe for the browser)                     |
+| `parse.ts`                | Reads the model's JSON answer; the default post time                   |
+| `ai-posts.functions.ts`   | Server functions the page calls (auth and membership checks)           |
+| `ai-posts.server.ts`      | Database queries                                                       |
+| `post-ai.server.ts`       | Writing the post (any provider with a key), drawing the image (Gemini) |
+| `publish.server.ts`       | Facebook and Instagram publishing, scheduler                           |
+| `targets.server.ts`       | Pages connected in Settings → Integrations, and whether each may post  |
+| `storage.server.ts`       | Images under `public/uploads/ai-posts/<workspace>/`                    |
+| `hooks.ts`, `components/` | The page                                                               |
 
 Outside this folder: `src/routes/_app.posts.tsx`,
-`src/routes/api/public/cron/ai-posts.ts`,
-`src/routes/api/public/oauth/meta-posting/callback.ts`, one menu line in
-`src/lib/navigation.ts`, and `migrations/20260928000000_add_ai_posts.sql`.
+`src/routes/api/public/cron/ai-posts.ts`, one menu line in
+`src/lib/navigation.ts`, the posting permissions in
+`src/lib/meta-oauth.server.ts` (behind a switch, see below), and
+`migrations/20260928000000_add_ai_posts.sql`.
 
-The inbox's Meta connection (`public.integrations`, `meta-oauth.*`) is not
-changed. Posting uses its own table (`ai_post_accounts`), and connecting or
-removing a posting Page never affects the inbox.
+## Facebook Pages
+
+AI Posts never connects a Page itself. It posts to the Pages connected in
+**Settings → Integrations** (`public.integrations`): a Messenger connection
+gives the Page's token for Facebook posts, an Instagram connection gives the
+linked Instagram account. The picker at the top of AI Posts lists them, and
+shows a warning when a connection lacks the posting permission.
+
+Those connections only ask Meta for posting permissions when
+`META_REQUEST_POSTING_SCOPES=true` is set. Until then the Settings connect
+flow is exactly what it was, so the inbox is unaffected.
 
 ## Deploying
 
@@ -62,12 +71,15 @@ removing a posting Page never affects the inbox.
    ```
    * * * * * curl -s -X POST https://orbitchatbot.com/api/public/cron/ai-posts > /dev/null
    ```
-3. **Meta app** (developers.facebook.com):
-   - Facebook Login → Settings → Valid OAuth Redirect URIs: add
-     `https://orbitchatbot.com/api/public/oauth/meta-posting/callback`
+3. **Meta app and posting permissions:**
    - App Review: request `pages_manage_posts`, `pages_read_engagement` and
-     `instagram_content_publish`. Until they are approved, only people with a
-     role on the app (admin, developer, tester) can connect a Page and post.
+     `instagram_content_publish`.
+   - Once approved, set `META_REQUEST_POSTING_SCOPES=true` in the server's
+     `.env` and restart. Existing customers reconnect Messenger/Instagram once
+     in Settings → Integrations to grant posting; AI Posts shows them a
+     warning until they do.
+   - Before approval, leave it unset: requesting unapproved permissions could
+     break the inbox connect flow for customers.
 4. **Gemini image generation** needs billing on the Gemini key. A free-tier
    key writes text fine, but for images it returns "limit: 0", and the page
    says so. Optional: `AI_POSTS_IMAGE_MODEL` picks the image model (default

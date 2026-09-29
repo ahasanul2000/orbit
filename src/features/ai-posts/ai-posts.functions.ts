@@ -2,7 +2,6 @@
 // inside each handler so none of them reach the browser bundle.
 
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
@@ -29,13 +28,15 @@ export const listAiPosts = createServerFn({ method: "POST" })
     return db.listPosts(data.workspaceId);
   });
 
-export const listPostAccounts = createServerFn({ method: "POST" })
+/** The Pages connected in Settings → Integrations that posts can go to. */
+export const listPostTargets = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => workspaceOnly.parse(i))
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
+    const targets = await import("./targets.server");
     await db.requireMember(context.userId, data.workspaceId);
-    return db.listAccounts(data.workspaceId);
+    return targets.listTargets(data.workspaceId);
   });
 
 export const getLatestPostChat = createServerFn({ method: "POST" })
@@ -171,21 +172,32 @@ export const sendPostChat = createServerFn({ method: "POST" })
 export const addDraftToQueue = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) =>
-    z.object({ workspaceId: z.string().uuid(), messageId: z.string().uuid() }).parse(i),
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        messageId: z.string().uuid(),
+        // The Page picked at the top of the page; empty means the only one.
+        pageId: z.string().max(64).nullable().default(null),
+      })
+      .parse(i),
   )
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
+    const targets = await import("./targets.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
 
     const message = await db.getMessage(data.workspaceId, context.userId, data.messageId);
     if (!message.draft) throw new Error("There's no post in this message.");
     if (message.post_id) throw new Error("This post is already in the queue.");
 
-    const accounts = await db.listAccounts(data.workspaceId);
+    // Only keep a Page that is actually connected to this workspace.
+    const page = data.pageId
+      ? await targets.targetCredentials(data.workspaceId, data.pageId)
+      : null;
     const post = await db.insertPost({
       workspaceId: data.workspaceId,
       userId: context.userId,
-      accountId: accounts.length === 1 ? accounts[0].id : null,
+      pageId: page?.page_id ?? null,
       caption: message.draft.caption,
       imageUrl: message.draft.image_url,
       imagePrompt: message.draft.image_prompt,
@@ -212,7 +224,7 @@ export const updateAiPost = createServerFn({ method: "POST" })
             image_prompt: z.string().max(2000).nullable(),
             platforms,
             scheduled_at: z.string().datetime({ offset: true }).nullable(),
-            account_id: z.string().uuid().nullable(),
+            page_id: z.string().max(64).nullable(),
           })
           .partial(),
       })
@@ -220,6 +232,7 @@ export const updateAiPost = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
+    const targets = await import("./targets.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     if (
       data.patch.image_url &&
@@ -227,9 +240,9 @@ export const updateAiPost = createServerFn({ method: "POST" })
     ) {
       throw new Error("That image belongs to another workspace.");
     }
-    if (data.patch.account_id) {
-      const account = await db.accountWithToken(data.workspaceId, data.patch.account_id);
-      if (!account) throw new Error("That Page isn't connected to this workspace.");
+    if (data.patch.page_id) {
+      const page = await targets.targetCredentials(data.workspaceId, data.patch.page_id);
+      if (!page) throw new Error("That Page isn't connected to this workspace.");
     }
     return db.updatePost(data.workspaceId, data.postId, data.patch);
   });
@@ -309,41 +322,4 @@ export const uploadPostImage = createServerFn({ method: "POST" })
     const storage = await import("./storage.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     return { image_url: await storage.saveDataUrlImage(data.workspaceId, data.dataUrl) };
-  });
-
-/* ------------------------------------------------------------------ */
-/*  Facebook connection                                                */
-/* ------------------------------------------------------------------ */
-
-export const startPostingConnect = createServerFn({ method: "POST" })
-  .middleware([requireOrbitAuth])
-  .inputValidator((i) => workspaceOnly.parse(i))
-  .handler(async ({ data, context }) => {
-    const db = await import("./ai-posts.server");
-    const meta = await import("./meta-posting.server");
-    const role = await db.requireMember(context.userId, data.workspaceId, { write: true });
-    if (role === "member")
-      throw new Error("Only a workspace owner or admin can connect a Facebook Page.");
-    const origin = new URL(getRequest().url).origin;
-    return {
-      url: await meta.buildPostingAuthorizeUrl({
-        workspaceId: data.workspaceId,
-        userId: context.userId,
-        origin,
-      }),
-    };
-  });
-
-export const disconnectPostAccount = createServerFn({ method: "POST" })
-  .middleware([requireOrbitAuth])
-  .inputValidator((i) =>
-    z.object({ workspaceId: z.string().uuid(), accountId: z.string().uuid() }).parse(i),
-  )
-  .handler(async ({ data, context }) => {
-    const db = await import("./ai-posts.server");
-    const role = await db.requireMember(context.userId, data.workspaceId, { write: true });
-    if (role === "member")
-      throw new Error("Only a workspace owner or admin can remove a Facebook Page.");
-    await db.deleteAccount(data.workspaceId, data.accountId);
-    return { ok: true };
   });

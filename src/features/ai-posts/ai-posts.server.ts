@@ -4,7 +4,7 @@
 
 import { sql } from "@/lib/db.server";
 
-import type { AiPost, ChatMessage, Platform, PostAccount, PostDraft } from "./types";
+import type { AiPost, ChatMessage, Platform, PostDraft } from "./types";
 
 type Role = "owner" | "admin" | "member" | "viewer";
 
@@ -23,7 +23,7 @@ export async function requireMember(
   return role;
 }
 
-const POST_COLUMNS = `id, workspace_id, account_id, caption, image_url, image_prompt, platforms,
+const POST_COLUMNS = `id, workspace_id, page_id, caption, image_url, image_prompt, platforms,
   scheduled_at, status, results, error, approved_at, published_at, created_at, updated_at`;
 
 /* ------------------------------------------------------------------ */
@@ -51,7 +51,7 @@ export async function getPost(workspaceId: string, postId: string): Promise<AiPo
 export async function insertPost(params: {
   workspaceId: string;
   userId: string;
-  accountId: string | null;
+  pageId: string | null;
   caption: string;
   imageUrl: string | null;
   imagePrompt: string | null;
@@ -60,13 +60,13 @@ export async function insertPost(params: {
 }): Promise<AiPost> {
   const { rows } = await sql<AiPost>(
     `insert into public.ai_posts
-       (workspace_id, created_by, account_id, caption, image_url, image_prompt, platforms, scheduled_at)
+       (workspace_id, created_by, page_id, caption, image_url, image_prompt, platforms, scheduled_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8)
      returning ${POST_COLUMNS}`,
     [
       params.workspaceId,
       params.userId,
-      params.accountId,
+      params.pageId,
       params.caption,
       params.imageUrl,
       params.imagePrompt,
@@ -83,7 +83,7 @@ export type PostPatch = Partial<{
   image_prompt: string | null;
   platforms: Platform[];
   scheduled_at: string | null;
-  account_id: string | null;
+  page_id: string | null;
 }>;
 
 const PATCHABLE = new Set([
@@ -92,7 +92,7 @@ const PATCHABLE = new Set([
   "image_prompt",
   "platforms",
   "scheduled_at",
-  "account_id",
+  "page_id",
 ]);
 
 /** Edits a post that has not gone out yet. A scheduled post that is edited
@@ -249,68 +249,4 @@ export async function getMessage(
 
 export async function linkMessageToPost(messageId: string, postId: string): Promise<void> {
   await sql(`update public.ai_post_messages set post_id = $2 where id = $1`, [messageId, postId]);
-}
-
-/* ------------------------------------------------------------------ */
-/*  Connected Pages                                                    */
-/* ------------------------------------------------------------------ */
-
-export async function listAccounts(workspaceId: string): Promise<PostAccount[]> {
-  const { rows } = await sql<PostAccount>(
-    `select id, page_id, page_name, ig_business_id, ig_username
-     from public.ai_post_accounts where workspace_id = $1 order by page_name nulls last`,
-    [workspaceId],
-  );
-  return rows;
-}
-
-export async function accountWithToken(
-  workspaceId: string,
-  accountId: string,
-): Promise<(PostAccount & { page_access_token: string }) | null> {
-  const { rows } = await sql<PostAccount & { page_access_token: string }>(
-    `select id, page_id, page_name, ig_business_id, ig_username, page_access_token
-     from public.ai_post_accounts where id = $1 and workspace_id = $2`,
-    [accountId, workspaceId],
-  );
-  return rows[0] ?? null;
-}
-
-export async function upsertAccount(params: {
-  workspaceId: string;
-  userId: string | null;
-  pageId: string;
-  pageName: string | null;
-  pageAccessToken: string;
-  igBusinessId: string | null;
-  igUsername: string | null;
-}): Promise<void> {
-  await sql(
-    `insert into public.ai_post_accounts
-       (workspace_id, connected_by, page_id, page_name, page_access_token, ig_business_id, ig_username)
-     values ($1, $2, $3, $4, $5, $6, $7)
-     on conflict (workspace_id, page_id) do update
-       set page_name = excluded.page_name,
-           page_access_token = excluded.page_access_token,
-           ig_business_id = excluded.ig_business_id,
-           ig_username = excluded.ig_username,
-           connected_by = coalesce(excluded.connected_by, public.ai_post_accounts.connected_by),
-           updated_at = now()`,
-    [
-      params.workspaceId,
-      params.userId,
-      params.pageId,
-      params.pageName,
-      params.pageAccessToken,
-      params.igBusinessId,
-      params.igUsername,
-    ],
-  );
-}
-
-export async function deleteAccount(workspaceId: string, accountId: string): Promise<void> {
-  await sql(`delete from public.ai_post_accounts where id = $1 and workspace_id = $2`, [
-    accountId,
-    workspaceId,
-  ]);
 }

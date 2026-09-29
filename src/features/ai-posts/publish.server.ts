@@ -7,7 +7,7 @@
 
 import { sql } from "@/lib/db.server";
 
-import { accountWithToken } from "./ai-posts.server";
+import { targetCredentials, type TargetCredentials } from "./targets.server";
 import { publicImageUrl, readStoredImage } from "./storage.server";
 import type { AiPost, Platform, PlatformResult } from "./types";
 
@@ -64,14 +64,18 @@ async function graphGet(path: string, token: string) {
 /*  Facebook                                                           */
 /* ------------------------------------------------------------------ */
 
-async function publishToFacebook(
-  post: AiPost,
-  account: { page_id: string; page_access_token: string },
-): Promise<PlatformResult> {
-  const token = account.page_access_token;
+async function publishToFacebook(post: AiPost, target: TargetCredentials): Promise<PlatformResult> {
+  if (!target.page_token) {
+    return {
+      ok: false,
+      error:
+        "This Page isn't connected for Facebook. Connect it under Settings → Integrations → Facebook Messenger.",
+    };
+  }
+  const token = target.page_token;
 
   if (!post.image_url) {
-    const r = await graphPost(`/${account.page_id}/feed`, token, { message: post.caption });
+    const r = await graphPost(`/${target.page_id}/feed`, token, { message: post.caption });
     if (!r.ok) return { ok: false, error: explainGraphError(r.body?.error, r.status) };
     return { ok: true, id: r.body.id, url: `https://www.facebook.com/${r.body.id}` };
   }
@@ -85,7 +89,7 @@ async function publishToFacebook(
   form.set("published", "true");
   form.set("access_token", token);
   const r = await graphJson(
-    await fetch(`${GRAPH}/${account.page_id}/photos`, { method: "POST", body: form }),
+    await fetch(`${GRAPH}/${target.page_id}/photos`, { method: "POST", body: form }),
   );
   if (!r.ok) return { ok: false, error: explainGraphError(r.body?.error, r.status) };
   const postId = r.body.post_id ?? r.body.id;
@@ -100,19 +104,19 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function publishToInstagram(
   post: AiPost,
-  account: { ig_business_id: string | null; page_access_token: string },
+  target: TargetCredentials,
 ): Promise<PlatformResult> {
-  if (!account.ig_business_id) {
+  if (!target.ig_business_id || !target.ig_token) {
     return {
       ok: false,
       error:
-        "This Facebook Page has no Instagram business account linked. Link one in Meta Business Suite, then reconnect.",
+        "This Page's Instagram isn't connected. Connect it under Settings → Integrations → Instagram Direct.",
     };
   }
   if (!post.image_url) return { ok: false, error: "Instagram needs an image." };
 
-  const token = account.page_access_token;
-  const igId = account.ig_business_id;
+  const token = target.ig_token;
+  const igId = target.ig_business_id;
 
   // Instagram fetches the image itself, so it needs a public address.
   const container = await graphPost(`/${igId}/media`, token, {
@@ -147,38 +151,28 @@ async function publishToInstagram(
 /*  Running a post                                                     */
 /* ------------------------------------------------------------------ */
 
-const POST_COLUMNS = `id, workspace_id, account_id, caption, image_url, image_prompt, platforms,
+const POST_COLUMNS = `id, workspace_id, page_id, caption, image_url, image_prompt, platforms,
   scheduled_at, status, results, error, approved_at, published_at, created_at, updated_at`;
-
-async function resolveAccount(post: AiPost) {
-  if (post.account_id) return accountWithToken(post.workspace_id, post.account_id);
-  // No Page picked: fall back to the workspace's only (or first) Page.
-  const { rows } = await sql<{ id: string }>(
-    `select id from public.ai_post_accounts where workspace_id = $1 order by created_at limit 1`,
-    [post.workspace_id],
-  );
-  return rows[0] ? accountWithToken(post.workspace_id, rows[0].id) : null;
-}
 
 /** Publishes a post that has already been claimed (status 'publishing'). */
 export async function publishClaimed(post: AiPost): Promise<AiPost> {
   const results: Partial<Record<Platform, PlatformResult>> = { ...(post.results ?? {}) };
-  const account = await resolveAccount(post);
+  const target = await targetCredentials(post.workspace_id, post.page_id);
 
   for (const platform of post.platforms) {
     if (results[platform]?.ok) continue;
-    if (!account) {
+    if (!target) {
       results[platform] = {
         ok: false,
-        error: "No Facebook Page is connected. Connect one on the AI Posts page.",
+        error: "No Facebook Page is connected. Connect one under Settings → Integrations.",
       };
       continue;
     }
     try {
       results[platform] =
         platform === "facebook"
-          ? await publishToFacebook(post, account)
-          : await publishToInstagram(post, account);
+          ? await publishToFacebook(post, target)
+          : await publishToInstagram(post, target);
     } catch (error) {
       console.error("[ai-posts] publish failed", post.id, platform, error);
       results[platform] = { ok: false, error: "Couldn't reach Meta. Please try again." };

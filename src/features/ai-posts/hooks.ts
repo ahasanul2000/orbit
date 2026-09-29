@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -7,22 +8,20 @@ import {
   addDraftToQueue,
   approveAiPost,
   deleteAiPost,
-  disconnectPostAccount,
   generatePostImage,
   getLatestPostChat,
   listAiPosts,
-  listPostAccounts,
+  listPostTargets,
   sendPostChat,
-  startPostingConnect,
   unapproveAiPost,
   updateAiPost,
   uploadPostImage,
 } from "./ai-posts.functions";
-import type { AiPost, ChatMessage, Platform, PostAccount } from "./types";
+import type { AiPost, ChatMessage, Platform, PostTarget } from "./types";
 
 const keys = {
   posts: (ws: string | null) => ["ai-posts", ws] as const,
-  accounts: (ws: string | null) => ["ai-post-accounts", ws] as const,
+  targets: (ws: string | null) => ["ai-post-targets", ws] as const,
   chat: (ws: string | null) => ["ai-post-chat", ws] as const,
 };
 
@@ -38,14 +37,48 @@ export function useAiPosts() {
   });
 }
 
-export function usePostAccounts() {
+/** Pages connected in Settings → Integrations, with whether each may post. */
+export function usePostTargets() {
   const workspaceId = useWorkspaceId();
-  const fn = useServerFn(listPostAccounts);
+  const fn = useServerFn(listPostTargets);
   return useQuery({
-    queryKey: keys.accounts(workspaceId),
-    queryFn: () => fn({ data: { workspaceId: workspaceId! } }) as Promise<PostAccount[]>,
+    queryKey: keys.targets(workspaceId),
+    queryFn: () => fn({ data: { workspaceId: workspaceId! } }) as Promise<PostTarget[]>,
     enabled: !!workspaceId,
+    // Asks Meta about permissions, so don't repeat it on every focus.
+    staleTime: 5 * 60_000,
   });
+}
+
+/** The Page new posts go to, remembered per workspace in this browser. Falls
+ *  back to the first connected Page when nothing (or a removed Page) is saved. */
+export function useDefaultPage(targets: PostTarget[]) {
+  const workspaceId = useWorkspaceId();
+  const storageKey = `orbit:ai-posts:page:${workspaceId}`;
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      setSaved(localStorage.getItem(storageKey));
+    } catch {
+      setSaved(null);
+    }
+  }, [storageKey]);
+
+  const choose = useCallback(
+    (pageId: string) => {
+      setSaved(pageId);
+      try {
+        localStorage.setItem(storageKey, pageId);
+      } catch {
+        // Private mode: the choice lasts until the page reloads.
+      }
+    },
+    [storageKey],
+  );
+
+  const pageId = targets.some((t) => t.page_id === saved) ? saved : (targets[0]?.page_id ?? null);
+  return [pageId, choose] as const;
 }
 
 export function useLatestPostChat() {
@@ -87,8 +120,8 @@ export function useAddDraftToQueue() {
   const qc = useQueryClient();
   const fn = useServerFn(addDraftToQueue);
   return useMutation({
-    mutationFn: (messageId: string) =>
-      fn({ data: { workspaceId: workspaceId!, messageId } }) as Promise<AiPost>,
+    mutationFn: (input: { messageId: string; pageId: string | null }) =>
+      fn({ data: { workspaceId: workspaceId!, ...input } }) as Promise<AiPost>,
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.posts(workspaceId) }),
   });
 }
@@ -99,7 +132,7 @@ export type PostPatch = Partial<{
   image_prompt: string | null;
   platforms: Platform[];
   scheduled_at: string | null;
-  account_id: string | null;
+  page_id: string | null;
 }>;
 
 /** Every queue action refreshes the table the same way. */
@@ -156,24 +189,6 @@ export function useUploadPostImage() {
   return useMutation({
     mutationFn: (dataUrl: string) =>
       fn({ data: { workspaceId: workspaceId!, dataUrl } }) as Promise<{ image_url: string }>,
-  });
-}
-
-export function useStartPostingConnect() {
-  const workspaceId = useWorkspaceId();
-  const fn = useServerFn(startPostingConnect);
-  return useMutation({
-    mutationFn: () => fn({ data: { workspaceId: workspaceId! } }) as Promise<{ url: string }>,
-  });
-}
-
-export function useDisconnectPostAccount() {
-  const workspaceId = useWorkspaceId();
-  const qc = useQueryClient();
-  const fn = useServerFn(disconnectPostAccount);
-  return useMutation({
-    mutationFn: (accountId: string) => fn({ data: { workspaceId: workspaceId!, accountId } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.accounts(workspaceId) }),
   });
 }
 

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, Download } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -20,13 +21,14 @@ import {
   useAiPosts,
   useApproveAiPost,
   useDeleteAiPost,
-  usePostAccounts,
+  useDefaultPage,
+  usePostTargets,
   useUnapproveAiPost,
   useUpdateAiPost,
 } from "../hooks";
-import type { AiPost } from "../types";
-import { AccountsBar } from "./accounts-bar";
+import { targetProblem, type AiPost } from "../types";
 import { EditPostDialog } from "./edit-post-dialog";
+import { PagePicker } from "./page-picker";
 import { downloadName, formatWhen } from "./format";
 import { PostChat } from "./post-chat";
 import { PostQueue, type QueueActions } from "./post-queue";
@@ -37,7 +39,10 @@ function errorText(e: unknown, fallback: string) {
 
 export function PostsPage() {
   const { data: posts = [], isLoading } = useAiPosts();
-  const { data: accounts = [] } = usePostAccounts();
+  const { data: targets = [], isLoading: targetsLoading } = usePostTargets();
+  const [pageId, setPageId] = useDefaultPage(targets);
+  const selectedTarget = targets.find((t) => t.page_id === pageId);
+  const pageWarning = targetProblem(selectedTarget);
   const update = useUpdateAiPost();
   const approve = useApproveAiPost();
   const unapprove = useUnapproveAiPost();
@@ -48,18 +53,9 @@ export function PostsPage() {
   const [viewing, setViewing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Back from "Connect Facebook Page".
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("connected") === "1") {
-      toast.success("Facebook Page connected — you can publish now");
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, []);
-
   async function runApprove(post: AiPost, now: boolean) {
-    if (now && accounts.length === 0) {
-      toast.error("Connect a Facebook Page first (top right).");
+    if (now && targets.length === 0) {
+      toast.error("Connect a Facebook Page in Settings → Integrations first.");
       return;
     }
     setBusyId(post.id);
@@ -67,8 +63,8 @@ export function PostsPage() {
       const result = await approve.mutateAsync({ postId: post.id, now });
       if (!now) {
         toast.success(`Approved — it will go out ${formatWhen(result.scheduled_at).toLowerCase()}`);
-        if (accounts.length === 0)
-          toast.warning("Remember to connect a Facebook Page before then.");
+        if (targets.length === 0)
+          toast.warning("Remember to connect a Facebook Page in Settings before then.");
       } else if (result.status === "posted") {
         toast.success("Posted!");
       } else {
@@ -103,11 +99,31 @@ export function PostsPage() {
     <PageShell
       title="AI Posts"
       description="Chat with AI to create Facebook and Instagram posts, approve them, and schedule when they go out."
-      actions={<AccountsBar />}
+      actions={
+        <PagePicker
+          targets={targets}
+          loading={targetsLoading}
+          value={pageId}
+          onChange={setPageId}
+        />
+      }
     >
+      {pageWarning && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <span className="flex-1">{pageWarning}</span>
+          <Link
+            to="/settings"
+            search={{ tab: "integrations" }}
+            className="shrink-0 font-medium text-primary hover:underline"
+          >
+            Open Settings
+          </Link>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="lg:col-span-2">
-          <PostChat onOpenImage={setViewing} />
+          <PostChat pageId={pageId} onOpenImage={setViewing} />
         </div>
         <div className="lg:col-span-3">
           <PostQueue posts={posts} loading={isLoading} busyId={busyId} actions={actions} />
@@ -116,7 +132,7 @@ export function PostsPage() {
 
       <EditPostDialog
         post={editing}
-        accounts={accounts}
+        targets={targets}
         saving={update.isPending || approve.isPending}
         onOpenChange={(open) => !open && setEditing(null)}
         onSave={async (patch, { approve: andApprove }) => {

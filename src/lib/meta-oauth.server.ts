@@ -119,6 +119,16 @@ export function buildAuthorizeUrl(opts: {
     ],
   };
 
+  // [AI-POSTS · Ahasanul] AI Posts publishes through the Page connected here,
+  // so one connection covers both the inbox and posting. The posting
+  // permissions need Meta App Review; until they are approved, leave
+  // META_REQUEST_POSTING_SCOPES unset and this connection stays exactly as
+  // it was.
+  if (process.env.META_REQUEST_POSTING_SCOPES === "true") {
+    scopes.messenger.push("pages_manage_posts", "pages_read_engagement");
+    scopes.instagram.push("instagram_content_publish");
+  }
+
   const params = new URLSearchParams({
     client_id: opts.appId,
     redirect_uri: opts.redirectUri,

@@ -1,38 +1,20 @@
 -- [AI-POSTS · Ahasanul] AI Posts: social posts drafted with AI, approved by a
 -- person, then published to a Facebook Page and/or Instagram at a set time.
 --
--- Additive only: three new tables, nothing existing is altered. Access is
+-- Additive only: two new tables, nothing existing is altered. Access is
 -- checked in the server functions (workspace membership), so these tables
 -- carry no RLS policies — run this as the role the app connects with so that
 -- role owns them.
-
--- Facebook Pages (and their linked Instagram accounts) a workspace has allowed
--- Orbit to publish to. Kept apart from public.integrations on purpose: posting
--- needs its own Meta permissions, and the inbox connection must not change
--- when posting is enabled or removed.
-create table if not exists public.ai_post_accounts (
-  id uuid primary key default gen_random_uuid(),
-  workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  page_id text not null,
-  page_name text,
-  page_access_token text not null,
-  ig_business_id text,
-  ig_username text,
-  connected_by uuid,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique (workspace_id, page_id)
-);
-
-create index if not exists ai_post_accounts_workspace_idx
-  on public.ai_post_accounts (workspace_id);
 
 -- One post in the queue. A post is only published once a person approves it
 -- (status 'scheduled'); drafts are never touched by the scheduler.
 create table if not exists public.ai_posts (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  account_id uuid references public.ai_post_accounts(id) on delete set null,
+  -- The Facebook Page it goes to, as connected in Settings → Integrations
+  -- (public.integrations, provider messenger/instagram). Null means the
+  -- workspace's only Page.
+  page_id text,
   caption text not null default '',
   image_url text,
   image_prompt text,

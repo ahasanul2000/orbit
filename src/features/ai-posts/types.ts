@@ -26,7 +26,7 @@ export type PlatformResult = { ok: boolean; id?: string; url?: string; error?: s
 export type AiPost = {
   id: string;
   workspace_id: string;
-  account_id: string | null;
+  page_id: string | null;
   caption: string;
   image_url: string | null;
   image_prompt: string | null;
@@ -52,13 +52,19 @@ export type ChatMessage = {
   created_at: string;
 };
 
-/** A connected Page, without its token. */
-export type PostAccount = {
-  id: string;
+/** A Facebook Page connected in Settings → Integrations, and what AI Posts
+ *  may do with it. No tokens — safe for the browser. */
+export type PostTarget = {
   page_id: string;
   page_name: string | null;
-  ig_business_id: string | null;
+  /** Connected as a Messenger channel, so there is a token for the Page. */
+  facebook: boolean;
+  /** Linked Instagram business account connected as an Instagram channel. */
   ig_username: string | null;
+  instagram: boolean;
+  /** Whether the connection allows posting. null when Meta couldn't be asked. */
+  can_post_facebook: boolean | null;
+  can_post_instagram: boolean | null;
 };
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -86,3 +92,18 @@ export function platformProblem(platforms: Platform[], hasImage: boolean): strin
 // Facebook allows far more, but Instagram cuts captions at 2,200 characters and
 // one post goes to both.
 export const MAX_CAPTION_LENGTH = 2200;
+
+/** What stops this Page posting, in words a customer can act on — or null. */
+export function targetProblem(target: PostTarget | undefined): string | null {
+  if (!target) return null;
+  const fbBlocked = target.facebook && target.can_post_facebook === false;
+  const igBlocked = target.instagram && target.can_post_instagram === false;
+  if (fbBlocked && (igBlocked || !target.instagram)) {
+    return "This Page isn't allowed to post yet. Reconnect it in Settings → Integrations and allow posting.";
+  }
+  if (igBlocked)
+    return "Instagram posting isn't allowed yet. Reconnect Instagram in Settings → Integrations.";
+  if (fbBlocked)
+    return "Facebook posting isn't allowed yet. Reconnect Messenger in Settings → Integrations.";
+  return null;
+}

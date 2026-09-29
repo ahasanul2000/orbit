@@ -25,7 +25,7 @@ import {
   platformProblem,
   type AiPost,
   type Platform,
-  type PostAccount,
+  type PostTarget,
 } from "../types";
 import { DateTimePicker } from "./date-time-picker";
 import { downloadName } from "./format";
@@ -52,13 +52,13 @@ function SectionLabel({
 
 export function EditPostDialog({
   post,
-  accounts,
+  targets,
   saving,
   onOpenChange,
   onSave,
 }: {
   post: AiPost | null;
-  accounts: PostAccount[];
+  targets: PostTarget[];
   saving: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (patch: PostPatch, opts: { approve: boolean }) => Promise<void>;
@@ -68,7 +68,7 @@ export function EditPostDialog({
   const [imagePrompt, setImagePrompt] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>(["facebook"]);
   const [when, setWhen] = useState<string | null>(null);
-  const [accountId, setAccountId] = useState<string | null>(null);
+  const [pageId, setPageId] = useState<string | null>(null);
 
   const generate = useGeneratePostImage();
   const upload = useUploadPostImage();
@@ -81,7 +81,7 @@ export function EditPostDialog({
     setImagePrompt(post.image_prompt ?? "");
     setPlatforms(post.platforms);
     setWhen(post.scheduled_at);
-    setAccountId(post.account_id ?? (accounts.length === 1 ? accounts[0].id : null));
+    setPageId(post.page_id ?? targets[0]?.page_id ?? null);
     // Only when a different post opens: a background refetch must not wipe
     // what the user is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,7 +147,7 @@ export function EditPostDialog({
         image_prompt: imagePrompt.trim() || null,
         platforms,
         scheduled_at: when,
-        account_id: accountId,
+        page_id: pageId,
       },
       { approve },
     );
@@ -335,23 +335,23 @@ export function EditPostDialog({
               )}
             </div>
 
-            <div className={cn("grid gap-6", accounts.length > 1 && "sm:grid-cols-2")}>
+            <div className={cn("grid gap-6", targets.length > 1 && "sm:grid-cols-2")}>
               <div>
                 <SectionLabel>Date & time</SectionLabel>
                 <DateTimePicker value={when} onChange={setWhen} />
               </div>
-              {accounts.length > 1 && (
+              {targets.length > 1 && (
                 <div>
                   <SectionLabel>Facebook Page</SectionLabel>
-                  <Select value={accountId ?? ""} onValueChange={(v) => setAccountId(v || null)}>
+                  <Select value={pageId ?? ""} onValueChange={(v) => setPageId(v || null)}>
                     <SelectTrigger className="h-[58px]">
                       <SelectValue placeholder="Choose a Page" />
                     </SelectTrigger>
                     <SelectContent>
-                      {accounts.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.page_name ?? a.page_id}
-                          {a.ig_username ? ` · @${a.ig_username}` : ""}
+                      {targets.map((t) => (
+                        <SelectItem key={t.page_id} value={t.page_id}>
+                          {t.page_name ?? t.ig_username ?? t.page_id}
+                          {t.ig_username && t.page_name ? ` · @${t.ig_username}` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

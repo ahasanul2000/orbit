@@ -62,7 +62,6 @@ import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api
 import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
 import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
 import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
-import { Route as ApiPublicOauthMetaPostingCallbackRouteImport } from './routes/api/public/oauth/meta-posting/callback'
 import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
 import { Route as ApiPublicOauthGoogleCallbackRouteImport } from './routes/api/public/oauth/google/callback'
 import { Route as ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport } from './routes/api/public/unsubscribe/$workspaceId/$email/$sig'
@@ -343,12 +342,6 @@ const ApiPublicOauthMetaCallbackRoute =
     path: '/api/public/oauth/meta/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicOauthMetaPostingCallbackRoute =
-  ApiPublicOauthMetaPostingCallbackRouteImport.update({
-    id: '/api/public/oauth/meta-posting/callback',
-    path: '/api/public/oauth/meta-posting/callback',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicOauthGoogleStartRoute =
   ApiPublicOauthGoogleStartRouteImport.update({
     id: '/api/public/oauth/google/start',
@@ -423,7 +416,6 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
-  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -482,7 +474,6 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
-  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -543,7 +534,6 @@ export interface FileRoutesById {
   '/api/public/webhooks/whatsapp': typeof ApiPublicWebhooksWhatsappRoute
   '/api/public/oauth/google/callback': typeof ApiPublicOauthGoogleCallbackRoute
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
-  '/api/public/oauth/meta-posting/callback': typeof ApiPublicOauthMetaPostingCallbackRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
@@ -604,7 +594,6 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
-    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -663,7 +652,6 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
-    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -723,7 +711,6 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/whatsapp'
     | '/api/public/oauth/google/callback'
     | '/api/public/oauth/google/start'
-    | '/api/public/oauth/meta-posting/callback'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
     | '/api/public/webhooks/automation/$slug'
@@ -767,7 +754,6 @@ export interface RootRouteChildren {
   ApiPublicWebhooksWhatsappRoute: typeof ApiPublicWebhooksWhatsappRoute
   ApiPublicOauthGoogleCallbackRoute: typeof ApiPublicOauthGoogleCallbackRoute
   ApiPublicOauthGoogleStartRoute: typeof ApiPublicOauthGoogleStartRoute
-  ApiPublicOauthMetaPostingCallbackRoute: typeof ApiPublicOauthMetaPostingCallbackRoute
   ApiPublicOauthMetaCallbackRoute: typeof ApiPublicOauthMetaCallbackRoute
   ApiPublicOauthTiktokCallbackRoute: typeof ApiPublicOauthTiktokCallbackRoute
   ApiPublicWebhooksAutomationSlugRoute: typeof ApiPublicWebhooksAutomationSlugRoute
@@ -1151,13 +1137,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicOauthMetaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/oauth/meta-posting/callback': {
-      id: '/api/public/oauth/meta-posting/callback'
-      path: '/api/public/oauth/meta-posting/callback'
-      fullPath: '/api/public/oauth/meta-posting/callback'
-      preLoaderRoute: typeof ApiPublicOauthMetaPostingCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/oauth/google/start': {
       id: '/api/public/oauth/google/start'
       path: '/api/public/oauth/google/start'
@@ -1272,8 +1251,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebhooksWhatsappRoute: ApiPublicWebhooksWhatsappRoute,
   ApiPublicOauthGoogleCallbackRoute: ApiPublicOauthGoogleCallbackRoute,
   ApiPublicOauthGoogleStartRoute: ApiPublicOauthGoogleStartRoute,
-  ApiPublicOauthMetaPostingCallbackRoute:
-    ApiPublicOauthMetaPostingCallbackRoute,
   ApiPublicOauthMetaCallbackRoute: ApiPublicOauthMetaCallbackRoute,
   ApiPublicOauthTiktokCallbackRoute: ApiPublicOauthTiktokCallbackRoute,
   ApiPublicWebhooksAutomationSlugRoute: ApiPublicWebhooksAutomationSlugRoute,

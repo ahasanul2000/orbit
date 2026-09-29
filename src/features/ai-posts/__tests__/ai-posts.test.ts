@@ -7,7 +7,7 @@ import {
   parseModelAnswer,
 } from "../parse";
 import { explainGraphError } from "../publish.server";
-import { platformProblem } from "../types";
+import { platformProblem, targetProblem } from "../types";
 
 const NOW = new Date("2026-10-01T10:00:00Z");
 const opts = { hasUpload: false, hasPreviousImage: false, now: NOW };
@@ -131,5 +131,33 @@ describe("explainGraphError", () => {
     expect(explainGraphError({ code: 200 }, 403)).toMatch(/isn't allowed to post/);
     expect(explainGraphError({ message: "Odd" }, 400)).toBe("Meta said: Odd");
     expect(explainGraphError(undefined, 500)).toMatch(/HTTP 500/);
+  });
+});
+
+describe("targetProblem", () => {
+  const page = {
+    page_id: "1",
+    page_name: "Shop",
+    facebook: true,
+    ig_username: "shop",
+    instagram: true,
+    can_post_facebook: true,
+    can_post_instagram: true,
+  };
+
+  it("is quiet when posting is allowed or Meta couldn't be asked", () => {
+    expect(targetProblem(page)).toBeNull();
+    expect(
+      targetProblem({ ...page, can_post_facebook: null, can_post_instagram: null }),
+    ).toBeNull();
+    expect(targetProblem(undefined)).toBeNull();
+  });
+
+  it("says which connection needs reconnecting", () => {
+    expect(targetProblem({ ...page, can_post_facebook: false, can_post_instagram: false })).toMatch(
+      /isn't allowed to post/,
+    );
+    expect(targetProblem({ ...page, can_post_instagram: false })).toMatch(/Instagram posting/);
+    expect(targetProblem({ ...page, can_post_facebook: false })).toMatch(/Facebook posting/);
   });
 });
