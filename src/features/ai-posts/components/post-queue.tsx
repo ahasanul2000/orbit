@@ -70,6 +70,7 @@ export function PostQueue({
   loading,
   busyId,
   actions,
+  inPanel = false,
 }: {
   posts: AiPost[];
   /** Connected Pages, for showing names before a post has gone out. */
@@ -77,6 +78,8 @@ export function PostQueue({
   loading: boolean;
   busyId: string | null;
   actions: QueueActions;
+  /** Shown inside the slide-out panel: fill it, no card chrome, room for its close button. */
+  inPanel?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -106,8 +109,13 @@ export function PostQueue({
   );
 
   return (
-    <Card className="flex min-h-[400px] flex-col lg:h-[calc(100vh-16rem)] lg:min-h-[560px]">
-      <div className="flex flex-wrap items-center gap-2 border-b p-4">
+    <Card
+      className={cn(
+        "flex min-h-[400px] flex-col lg:h-[calc(100vh-16rem)] lg:min-h-[560px]",
+        inPanel && "h-full min-h-0 rounded-none border-0 shadow-none lg:h-full lg:min-h-0",
+      )}
+    >
+      <div className={cn("flex flex-wrap items-center gap-2 border-b p-4", inPanel && "pr-12")}>
         <div className="flex items-center gap-2 text-sm font-semibold">
           <ListTodo className="h-4 w-4 text-primary" /> Post queue
         </div>

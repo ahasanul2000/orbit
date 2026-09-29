@@ -28,10 +28,13 @@ type Pending = { text: string; imageDataUrl: string | null };
 export function PostChat({
   pageIds,
   onOpenImage,
+  onViewQueue,
 }: {
   /** The Pages picked at the top; new queue items go there. */
   pageIds: string[];
   onOpenImage: (url: string) => void;
+  /** Opens the queue panel, offered right after a post is added. */
+  onViewQueue?: () => void;
 }) {
   const { data: saved, isLoading } = useLatestPostChat();
   const send = useSendPostChat();
@@ -101,7 +104,9 @@ export function PostChat({
     try {
       const post = await addToQueue.mutateAsync({ messageId: message.id, pageIds });
       setMessages((all) => all.map((m) => (m.id === message.id ? { ...m, post_id: post.id } : m)));
-      toast.success("Added to the queue as a draft");
+      toast.success("Added to the queue as a draft", {
+        action: onViewQueue ? { label: "View queue", onClick: onViewQueue } : undefined,
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't add it to the queue");
     } finally {
@@ -134,7 +139,8 @@ export function PostChat({
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="space-y-4 p-4">
+        {/* A comfortable reading width, however wide the page is. */}
+        <div className="mx-auto w-full max-w-3xl space-y-4 p-4">
           {isLoading ? (
             <div className="flex justify-center py-12 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -196,66 +202,68 @@ export function PostChat({
       </div>
 
       <div className="border-t p-3">
-        {image && (
-          <div className="mb-2 flex items-center gap-2">
-            <div className="relative">
-              <img src={image} alt="" className="h-14 w-14 rounded-md border object-cover" />
-              <button
-                type="button"
-                onClick={() => setImage(null)}
-                className="absolute -right-1.5 -top-1.5 rounded-full border bg-background p-0.5 shadow-soft"
-                aria-label="Remove photo"
-              >
-                <X className="h-3 w-3" />
-              </button>
+        <div className="mx-auto w-full max-w-3xl">
+          {image && (
+            <div className="mb-2 flex items-center gap-2">
+              <div className="relative">
+                <img src={image} alt="" className="h-14 w-14 rounded-md border object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImage(null)}
+                  className="absolute -right-1.5 -top-1.5 rounded-full border bg-background p-0.5 shadow-soft"
+                  aria-label="Remove photo"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              <span className="text-xs text-muted-foreground">Photo attached</span>
             </div>
-            <span className="text-xs text-muted-foreground">Photo attached</span>
+          )}
+          <div className="flex items-end gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => pickFile(e.target.files?.[0])}
+            />
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => fileRef.current?.click()}
+              disabled={send.isPending}
+              aria-label="Attach a photo"
+              title="Attach a photo"
+            >
+              <Paperclip className="h-4 w-4" />
+            </Button>
+            <Textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              rows={1}
+              placeholder="Describe your post idea…"
+              className="max-h-32 min-h-10 resize-none"
+              disabled={send.isPending}
+            />
+            <Button
+              size="icon"
+              onClick={() => submit()}
+              disabled={send.isPending || (!input.trim() && !image)}
+              aria-label="Send"
+            >
+              {send.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </Button>
           </div>
-        )}
-        <div className="flex items-end gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={(e) => pickFile(e.target.files?.[0])}
-          />
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => fileRef.current?.click()}
-            disabled={send.isPending}
-            aria-label="Attach a photo"
-            title="Attach a photo"
-          >
-            <Paperclip className="h-4 w-4" />
-          </Button>
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            rows={1}
-            placeholder="Describe your post idea…"
-            className="max-h-32 min-h-10 resize-none"
-            disabled={send.isPending}
-          />
-          <Button
-            size="icon"
-            onClick={() => submit()}
-            disabled={send.isPending || (!input.trim() && !image)}
-            aria-label="Send"
-          >
-            {send.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-          </Button>
         </div>
       </div>
     </Card>
