@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, Loader2, Paperclip, Send, X } from "lucide-react";
+import { Bot, Loader2, MessageSquarePlus, Paperclip, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -88,18 +88,12 @@ export function PostChat({
   pageIds,
   onOpenImage,
   onViewQueue,
-  newChatRequest = 0,
-  onStatusChange,
 }: {
   /** The Pages picked at the top; new queue items go there. */
   pageIds: string[];
   onOpenImage: (url: string) => void;
-  /** Opens the queue, offered right after a post is added. */
+  /** Opens the queue panel, offered right after a post is added. */
   onViewQueue?: () => void;
-  /** Bump to start a new chat; the button lives in the page header. */
-  newChatRequest?: number;
-  /** Lets the header enable its New chat button only when it would do something. */
-  onStatusChange?: (status: { empty: boolean; busy: boolean }) => void;
 }) {
   const { data: saved, isLoading } = useLatestPostChat();
   const send = useSendPostChat();
@@ -190,24 +184,25 @@ export function PostChat({
 
   const empty = messages.length === 0 && !pending;
 
-  useEffect(() => {
-    onStatusChange?.({ empty, busy: send.isPending });
-  }, [empty, send.isPending, onStatusChange]);
-
-  const lastRequest = useRef(newChatRequest);
-  useEffect(() => {
-    if (newChatRequest === lastRequest.current) return;
-    lastRequest.current = newChatRequest;
-    if (!send.isPending) newChat();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newChatRequest]);
-
   return (
     <Card
       ref={cardRef}
       className="flex h-[640px] flex-col"
       style={fitHeight ? { height: fitHeight } : undefined}
     >
+      <div className="flex items-center gap-2 border-b p-4 text-sm font-semibold">
+        <Sparkles className="h-4 w-4 text-primary" /> Create with AI
+        <Button
+          size="sm"
+          variant="ghost"
+          className="ml-auto h-8 gap-1.5 text-xs"
+          onClick={newChat}
+          disabled={send.isPending || empty}
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" /> New chat
+        </Button>
+      </div>
+
       <div className="flex-1 overflow-y-auto">
         {/* A comfortable reading width, however wide the page is. */}
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4">
