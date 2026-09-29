@@ -2,9 +2,29 @@
 // browser goes through requireMember first: the shared query client does not
 // check membership, so this feature does it itself.
 
+import type { QueryResultRow } from "pg";
+
 import { sql } from "@/lib/db.server";
 
 import type { AiPost, ChatMessage, Platform, PostDraft } from "./types";
+
+/** Runs a query and turns every timestamp into an ISO string.
+ *
+ *  pg returns timestamptz columns as Date objects, and the server-function
+ *  transport carries them to the browser as Dates. The page then sends them
+ *  back unchanged (say, an unedited schedule time), where the input check
+ *  expects a string and rejects the save. Strings from here on keep every
+ *  row exactly as the AiPost / ChatMessage types describe it. */
+export async function sqlRows<T extends QueryResultRow>(text: string, params?: unknown[]) {
+  const result = await sql<T>(text, params as never[]);
+  for (const row of result.rows as Record<string, unknown>[]) {
+    for (const key of Object.keys(row)) {
+      const value = row[key];
+      if (value instanceof Date) row[key] = value.toISOString();
+    }
+  }
+  return result;
+}
 
 type Role = "owner" | "admin" | "member" | "viewer";
 
@@ -31,7 +51,7 @@ const POST_COLUMNS = `id, workspace_id, page_ids, caption, image_url, image_prom
 /* ------------------------------------------------------------------ */
 
 export async function listPosts(workspaceId: string): Promise<AiPost[]> {
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `select ${POST_COLUMNS} from public.ai_posts where workspace_id = $1
      order by coalesce(scheduled_at, created_at) desc limit 500`,
     [workspaceId],
@@ -40,7 +60,7 @@ export async function listPosts(workspaceId: string): Promise<AiPost[]> {
 }
 
 export async function getPost(workspaceId: string, postId: string): Promise<AiPost> {
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `select ${POST_COLUMNS} from public.ai_posts where id = $1 and workspace_id = $2`,
     [postId, workspaceId],
   );
@@ -58,7 +78,7 @@ export async function insertPost(params: {
   platforms: Platform[];
   scheduledAt: string | null;
 }): Promise<AiPost> {
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `insert into public.ai_posts
        (workspace_id, created_by, page_ids, caption, image_url, image_prompt, platforms, scheduled_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -106,7 +126,7 @@ export async function updatePost(
   if (entries.length === 0) return getPost(workspaceId, postId);
 
   const sets = entries.map(([k], i) => `${k} = $${i + 3}`);
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `update public.ai_posts
      set ${sets.join(", ")},
          status = case when status in ('scheduled', 'failed') then 'draft' else status end,
@@ -130,7 +150,7 @@ export async function approvePost(
   userId: string,
   opts: { now?: boolean } = {},
 ): Promise<AiPost> {
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `update public.ai_posts
      set status = case when $4 then 'publishing' else 'scheduled' end,
          scheduled_at = case when $4 then now() else scheduled_at end,
@@ -153,7 +173,7 @@ export async function approvePost(
 
 /** Takes an approved post back to draft before its time comes. */
 export async function unapprovePost(workspaceId: string, postId: string): Promise<AiPost> {
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `update public.ai_posts
      set status = 'draft', approved_by = null, approved_at = null, updated_at = now()
      where id = $1 and workspace_id = $2 and status = 'scheduled'
@@ -198,7 +218,7 @@ export async function threadMessages(
   userId: string,
   threadId: string,
 ): Promise<ChatMessage[]> {
-  const { rows } = await sql<ChatMessage>(
+  const { rows } = await sqlRows<ChatMessage>(
     `select ${MESSAGE_COLUMNS} from public.ai_post_messages
      where workspace_id = $1 and user_id = $2 and thread_id = $3
      order by created_at asc limit 200`,
@@ -216,7 +236,7 @@ export async function insertMessage(params: {
   imageUrl?: string | null;
   draft?: PostDraft | null;
 }): Promise<ChatMessage> {
-  const { rows } = await sql<ChatMessage>(
+  const { rows } = await sqlRows<ChatMessage>(
     `insert into public.ai_post_messages (workspace_id, user_id, thread_id, role, content, image_url, draft)
      values ($1, $2, $3, $4, $5, $6, $7)
      returning ${MESSAGE_COLUMNS}`,
@@ -238,7 +258,7 @@ export async function getMessage(
   userId: string,
   messageId: string,
 ): Promise<ChatMessage> {
-  const { rows } = await sql<ChatMessage>(
+  const { rows } = await sqlRows<ChatMessage>(
     `select ${MESSAGE_COLUMNS} from public.ai_post_messages
      where id = $1 and workspace_id = $2 and user_id = $3`,
     [messageId, workspaceId, userId],

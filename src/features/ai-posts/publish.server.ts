@@ -9,6 +9,7 @@
 
 import { sql } from "@/lib/db.server";
 
+import { sqlRows } from "./ai-posts.server";
 import { targetsFor, type TargetCredentials } from "./targets.server";
 import { publicImageUrl, readStoredImage } from "./storage.server";
 import {
@@ -205,7 +206,7 @@ export async function publishClaimed(post: AiPost): Promise<AiPost> {
         }
       : summarizeResults(pageIds, post.platforms, results);
 
-  const { rows } = await sql<AiPost>(
+  const { rows } = await sqlRows<AiPost>(
     `update public.ai_posts
      set status = $2, results = $3, error = $4, page_ids = $6,
          published_at = case when $5 then coalesce(published_at, now()) else published_at end,
@@ -238,7 +239,7 @@ export async function runDuePosts(
      where status = 'publishing' and updated_at < now() - interval '15 minutes'`,
   );
 
-  const { rows: claimed } = await sql<AiPost>(
+  const { rows: claimed } = await sqlRows<AiPost>(
     `update public.ai_posts set status = 'publishing', updated_at = now()
      where id in (
        select id from public.ai_posts
