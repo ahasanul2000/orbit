@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Download, ListTodo } from "lucide-react";
+import { AlertTriangle, Download, ListTodo, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import {
   useAiPosts,
@@ -61,7 +61,7 @@ export function PostsPage() {
   const [deleting, setDeleting] = useState<AiPost | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [queueOpen, setQueueOpen] = useState(false);
+  const [tab, setTab] = useState<"create" | "queue">("create");
   // What still needs a person: drafts to approve and failures to retry.
   const needsAttention = posts.filter((p) => p.status === "draft" || p.status === "failed").length;
 
@@ -112,25 +112,12 @@ export function PostsPage() {
       title="AI Posts"
       description="Chat with AI to create Facebook and Instagram posts, approve them, and schedule when they go out."
       actions={
-        <>
-          <PagePicker
-            targets={targets}
-            loading={targetsLoading}
-            value={pageIds}
-            onChange={setPageIds}
-          />
-          <Button className="h-9 gap-1.5" onClick={() => setQueueOpen(true)}>
-            <ListTodo className="h-4 w-4" /> Post queue
-            {needsAttention > 0 && (
-              <span
-                className="ml-0.5 rounded-full bg-primary-foreground/20 px-1.5 text-xs tabular-nums"
-                title={`${needsAttention} waiting for approval or a retry`}
-              >
-                {needsAttention}
-              </span>
-            )}
-          </Button>
-        </>
+        <PagePicker
+          targets={targets}
+          loading={targetsLoading}
+          value={pageIds}
+          onChange={setPageIds}
+        />
       }
     >
       {pageWarning && (
@@ -146,29 +133,42 @@ export function PostsPage() {
           </Link>
         </div>
       )}
-      <PostChat pageIds={pageIds} onOpenImage={setViewing} onViewQueue={() => setQueueOpen(true)} />
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "create" | "queue")}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="create" className="gap-1.5">
+            <Sparkles className="h-4 w-4" /> Create with AI
+          </TabsTrigger>
+          <TabsTrigger value="queue" className="gap-1.5">
+            <ListTodo className="h-4 w-4" /> Post queue
+            {needsAttention > 0 && (
+              <span
+                className="rounded-full bg-primary/10 px-1.5 text-xs tabular-nums text-primary"
+                title={`${needsAttention} waiting for approval or a retry`}
+              >
+                {needsAttention}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
 
-      <Sheet open={queueOpen} onOpenChange={setQueueOpen}>
-        <SheetContent
-          side="right"
-          // On phones, pin to the visible screen: the shared top bar can make the
-          // page wider than the screen, which would push a right-anchored panel off it.
-          className="w-full p-0 max-sm:left-0 max-sm:right-auto max-sm:w-screen sm:max-w-2xl"
-        >
-          <SheetTitle className="sr-only">Post queue</SheetTitle>
-          <SheetDescription className="sr-only">
-            Approve, edit and schedule your posts.
-          </SheetDescription>
+        {/* Kept mounted while hidden, so switching tabs never loses the chat. */}
+        <TabsContent value="create" forceMount className="mt-0 data-[state=inactive]:hidden">
+          <PostChat
+            pageIds={pageIds}
+            onOpenImage={setViewing}
+            onViewQueue={() => setTab("queue")}
+          />
+        </TabsContent>
+        <TabsContent value="queue" className="mt-0">
           <PostQueue
             posts={posts}
             targets={targets}
             loading={isLoading}
             busyId={busyId}
             actions={actions}
-            inPanel
           />
-        </SheetContent>
-      </Sheet>
+        </TabsContent>
+      </Tabs>
 
       <EditPostDialog
         post={editing}
