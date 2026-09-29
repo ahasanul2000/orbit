@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Download, ListTodo, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Download, ListTodo, MessageSquarePlus, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageShell } from "@/components/orbit/page-shell";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +61,8 @@ export function PostsPage() {
   const [viewing, setViewing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<"create" | "queue">("create");
+  const [newChatRequest, setNewChatRequest] = useState(0);
+  const [chatStatus, setChatStatus] = useState({ empty: true, busy: false });
   // Hidden for this browser session only, and only for this exact warning:
   // a new problem shows again.
   const [warningHidden, setWarningHidden] = useState(false);
@@ -126,60 +127,81 @@ export function PostsPage() {
   };
 
   return (
-    <PageShell
-      title="AI Posts"
-      description="Create Facebook and Instagram posts with AI, then approve and schedule them."
-      // Tighter than other pages, so the chat below fits one window.
-      className="py-4 lg:py-5"
-      actions={
-        <PagePicker
-          targets={targets}
-          loading={targetsLoading}
-          value={pageIds}
-          onChange={setPageIds}
-        />
-      }
-    >
-      {pageWarning && !warningHidden && (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
-          <span className="min-w-0 flex-1 truncate" title={pageWarning}>
-            {pageWarning}
-          </span>
-          <Link
-            to="/settings"
-            search={{ tab: "integrations" }}
-            className="shrink-0 font-medium text-primary hover:underline"
-          >
-            Open Settings
-          </Link>
-          <button
-            type="button"
-            onClick={hideWarning}
-            className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-warning/20 hover:text-foreground"
-            aria-label="Hide this warning"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+    // No PageShell here: its header takes several lines, and this page needs
+    // the height for the chat. Same width and side padding as other pages.
+    <div className="mx-auto w-full max-w-[1400px] px-4 py-3 sm:px-6 lg:px-8 lg:py-4">
       <Tabs value={tab} onValueChange={(v) => setTab(v as "create" | "queue")}>
-        <TabsList className="mb-3">
-          <TabsTrigger value="create" className="gap-1.5">
-            <Sparkles className="h-4 w-4" /> Create with AI
-          </TabsTrigger>
-          <TabsTrigger value="queue" className="gap-1.5">
-            <ListTodo className="h-4 w-4" /> Post queue
-            {needsAttention > 0 && (
-              <span
-                className="rounded-full bg-primary/10 px-1.5 text-xs tabular-nums text-primary"
-                title={`${needsAttention} waiting for approval or a retry`}
-              >
-                {needsAttention}
-              </span>
-            )}
-          </TabsTrigger>
-        </TabsList>
+        {/* One row: title, the two tabs, New chat, and the Page picker. */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1
+            className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
+            title="Create Facebook and Instagram posts with AI, then approve and schedule them."
+          >
+            AI Posts
+          </h1>
+          <TabsList>
+            <TabsTrigger value="create" className="gap-1.5">
+              <Sparkles className="h-4 w-4" /> Create with AI
+            </TabsTrigger>
+            <TabsTrigger value="queue" className="gap-1.5">
+              <ListTodo className="h-4 w-4" /> Post queue
+              {needsAttention > 0 && (
+                <span
+                  className="rounded-full bg-primary/10 px-1.5 text-xs tabular-nums text-primary"
+                  title={`${needsAttention} waiting for approval or a retry`}
+                >
+                  {needsAttention}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+          {tab === "create" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1.5 px-2 text-xs sm:px-3"
+              aria-label="New chat"
+              onClick={() => setNewChatRequest((n) => n + 1)}
+              disabled={chatStatus.empty || chatStatus.busy}
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New chat</span>
+            </Button>
+          )}
+          <div className="w-full sm:ml-auto sm:w-auto">
+            <PagePicker
+              className="w-full sm:w-64"
+              targets={targets}
+              loading={targetsLoading}
+              value={pageIds}
+              onChange={setPageIds}
+            />
+          </div>
+        </div>
+
+        {pageWarning && !warningHidden && (
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+            <span className="min-w-0 flex-1 truncate" title={pageWarning}>
+              {pageWarning}
+            </span>
+            <Link
+              to="/settings"
+              search={{ tab: "integrations" }}
+              className="shrink-0 font-medium text-primary hover:underline"
+            >
+              Open Settings
+            </Link>
+            <button
+              type="button"
+              onClick={hideWarning}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-warning/20 hover:text-foreground"
+              aria-label="Hide this warning"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Kept mounted while hidden, so switching tabs never loses the chat. */}
         <TabsContent value="create" forceMount className="mt-0 data-[state=inactive]:hidden">
@@ -187,6 +209,8 @@ export function PostsPage() {
             pageIds={pageIds}
             onOpenImage={setViewing}
             onViewQueue={() => setTab("queue")}
+            newChatRequest={newChatRequest}
+            onStatusChange={setChatStatus}
           />
         </TabsContent>
         <TabsContent value="queue" className="mt-0">
@@ -274,6 +298,6 @@ export function PostsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </PageShell>
+    </div>
   );
 }

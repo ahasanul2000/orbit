@@ -8,7 +8,6 @@ import {
   Download,
   ExternalLink,
   ImageOff,
-  ListTodo,
   Loader2,
   Pencil,
   RotateCcw,
@@ -175,11 +174,8 @@ export function PostQueue({
         inPanel && "h-full min-h-0 rounded-none border-0 shadow-none",
       )}
     >
-      {/* Title, status filters and order */}
+      {/* Status filters and order (the tab above names the queue) */}
       <div className={cn("flex flex-wrap items-center gap-3 border-b p-4", inPanel && "pr-12")}>
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <ListTodo className="h-4 w-4 text-primary" /> Post queue
-        </div>
         <div className="flex flex-wrap gap-1">
           {FILTERS.map((f) => (
             <button
