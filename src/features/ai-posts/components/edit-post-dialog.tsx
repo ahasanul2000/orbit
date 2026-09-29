@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, ImagePlus, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Check, Download, ImagePlus, Loader2, Plug, Sparkles, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -338,10 +339,11 @@ export function EditPostDialog({
               )}
             </div>
 
-            {targets.length > 1 && (
-              <div>
-                <SectionLabel
-                  hint={
+            {/* Always shown, so it's clear where the post will go. */}
+            <div>
+              <SectionLabel
+                hint={
+                  targets.length > 1 ? (
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
                       {pageIds.length} of {targets.length} selected
                       <button
@@ -358,13 +360,35 @@ export function EditPostDialog({
                         {pageIds.length === targets.length ? "Clear" : "Select all"}
                       </button>
                     </span>
-                  }
-                >
-                  Facebook Pages
-                </SectionLabel>
+                  ) : targets.length === 1 ? (
+                    <span className="text-xs text-muted-foreground">Your only connected Page</span>
+                  ) : null
+                }
+              >
+                {targets.length > 1 ? "Facebook Pages" : "Facebook Page"}
+              </SectionLabel>
+              {targets.length === 0 ? (
+                <div className="flex items-start gap-3 rounded-lg border border-dashed px-3 py-3 text-sm">
+                  <Plug className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium">No Page connected</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Connect one in{" "}
+                      <Link
+                        to="/settings"
+                        search={{ tab: "integrations" }}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Settings → Integrations
+                      </Link>
+                      . Save this post as a draft first so nothing is lost.
+                    </p>
+                  </div>
+                </div>
+              ) : (
                 <PageChoiceList targets={targets} value={pageIds} onChange={setPageIds} />
-              </div>
-            )}
+              )}
+            </div>
 
             <div>
               <SectionLabel>Date & time</SectionLabel>
