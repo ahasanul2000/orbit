@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bot, Loader2, MessageSquarePlus, Paperclip, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,6 +21,65 @@ const SUGGESTIONS = [
   },
   { label: "Festival greeting", text: "Write a warm festival greeting post from our business." },
 ];
+
+// Below this the chat gets cramped; the page scrolls instead.
+const MIN_CHAT_HEIGHT = 320;
+
+function scrollParentOf(el: HTMLElement): HTMLElement {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return document.scrollingElement as HTMLElement;
+}
+
+/** Sizes the chat to the space left on screen, so the whole page fits one
+ *  window and only the messages scroll. Re-measures whenever anything above
+ *  it changes size (a warning appears or is dismissed, the window resizes,
+ *  the tab becomes visible). */
+function useFitToWindow(ref: React.RefObject<HTMLElement | null>) {
+  const [height, setHeight] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const scroller = scrollParentOf(el);
+    const isDocument = scroller === document.scrollingElement;
+
+    const fit = () => {
+      if (el.offsetParent === null) return; // hidden tab
+      const viewTop = isDocument ? 0 : scroller.getBoundingClientRect().top;
+      // clientHeight, not innerHeight: when the page is wider than a phone screen
+      // the browser zooms out and innerHeight overstates what is visible.
+      const viewHeight = isDocument ? document.documentElement.clientHeight : scroller.clientHeight;
+      const top = el.getBoundingClientRect().top - viewTop + scroller.scrollTop;
+      // Padding and margins below the card, up to the scrolling container.
+      let below = parseFloat(getComputedStyle(el).marginBottom) || 0;
+      for (let node = el.parentElement; node && node !== scroller; node = node.parentElement) {
+        const cs = getComputedStyle(node);
+        below +=
+          (parseFloat(cs.paddingBottom) || 0) +
+          (parseFloat(cs.borderBottomWidth) || 0) +
+          (parseFloat(cs.marginBottom) || 0);
+      }
+      const next = Math.max(MIN_CHAT_HEIGHT, Math.floor(viewHeight - top - below));
+      setHeight((prev) => (prev !== null && Math.abs(prev - next) < 2 ? prev : next));
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    for (let node = el.parentElement; node && node !== scroller; node = node.parentElement) {
+      observer.observe(node);
+    }
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [ref]);
+
+  return height;
+}
 
 /** A message the user just sent, shown before the server answers. */
 type Pending = { text: string; imageDataUrl: string | null };
@@ -48,6 +107,8 @@ export function PostChat({
   const [addingId, setAddingId] = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const fitHeight = useFitToWindow(cardRef);
   const endRef = useRef<HTMLDivElement>(null);
   const loadedRef = useRef(false);
 
@@ -124,7 +185,11 @@ export function PostChat({
   const empty = messages.length === 0 && !pending;
 
   return (
-    <Card className="flex h-[640px] flex-col lg:h-[calc(100vh-16rem)] lg:min-h-[560px]">
+    <Card
+      ref={cardRef}
+      className="flex h-[640px] flex-col"
+      style={fitHeight ? { height: fitHeight } : undefined}
+    >
       <div className="flex items-center gap-2 border-b p-4 text-sm font-semibold">
         <Sparkles className="h-4 w-4 text-primary" /> Create with AI
         <Button

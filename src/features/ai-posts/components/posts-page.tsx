@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Download, ListTodo, Sparkles } from "lucide-react";
+import { AlertTriangle, Download, ListTodo, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -62,6 +62,24 @@ export function PostsPage() {
   const [viewing, setViewing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<"create" | "queue">("create");
+  // Hidden for this browser session only, and only for this exact warning:
+  // a new problem shows again.
+  const [warningHidden, setWarningHidden] = useState(false);
+  useEffect(() => {
+    try {
+      setWarningHidden(sessionStorage.getItem("orbit:ai-posts:warning") === pageWarning);
+    } catch {
+      setWarningHidden(false);
+    }
+  }, [pageWarning]);
+  const hideWarning = () => {
+    setWarningHidden(true);
+    try {
+      if (pageWarning) sessionStorage.setItem("orbit:ai-posts:warning", pageWarning);
+    } catch {
+      // storage blocked: hidden until reload
+    }
+  };
   // What still needs a person: drafts to approve and failures to retry.
   const needsAttention = posts.filter((p) => p.status === "draft" || p.status === "failed").length;
 
@@ -110,7 +128,9 @@ export function PostsPage() {
   return (
     <PageShell
       title="AI Posts"
-      description="Chat with AI to create Facebook and Instagram posts, approve them, and schedule when they go out."
+      description="Create Facebook and Instagram posts with AI, then approve and schedule them."
+      // Tighter than other pages, so the chat below fits one window.
+      className="py-4 lg:py-5"
       actions={
         <PagePicker
           targets={targets}
@@ -120,10 +140,12 @@ export function PostsPage() {
         />
       }
     >
-      {pageWarning && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          <span className="flex-1">{pageWarning}</span>
+      {pageWarning && !warningHidden && (
+        <div className="mb-3 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1 truncate" title={pageWarning}>
+            {pageWarning}
+          </span>
           <Link
             to="/settings"
             search={{ tab: "integrations" }}
@@ -131,10 +153,18 @@ export function PostsPage() {
           >
             Open Settings
           </Link>
+          <button
+            type="button"
+            onClick={hideWarning}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-warning/20 hover:text-foreground"
+            aria-label="Hide this warning"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
       <Tabs value={tab} onValueChange={(v) => setTab(v as "create" | "queue")}>
-        <TabsList className="mb-4">
+        <TabsList className="mb-3">
           <TabsTrigger value="create" className="gap-1.5">
             <Sparkles className="h-4 w-4" /> Create with AI
           </TabsTrigger>
