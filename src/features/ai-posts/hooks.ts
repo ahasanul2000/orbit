@@ -50,26 +50,28 @@ export function usePostTargets() {
   });
 }
 
-/** The Page new posts go to, remembered per workspace in this browser. Falls
- *  back to the first connected Page when nothing (or a removed Page) is saved. */
-export function useDefaultPage(targets: PostTarget[]) {
+/** The Pages new posts go to, remembered per workspace in this browser.
+ *  Pages that are no longer connected are dropped; when none are left, the
+ *  first connected Page is used. */
+export function useDefaultPages(targets: PostTarget[]) {
   const workspaceId = useWorkspaceId();
-  const storageKey = `orbit:ai-posts:page:${workspaceId}`;
-  const [saved, setSaved] = useState<string | null>(null);
+  const storageKey = `orbit:ai-posts:pages:${workspaceId}`;
+  const [saved, setSaved] = useState<string[]>([]);
 
   useEffect(() => {
     try {
-      setSaved(localStorage.getItem(storageKey));
+      const raw = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      setSaved(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
     } catch {
-      setSaved(null);
+      setSaved([]);
     }
   }, [storageKey]);
 
   const choose = useCallback(
-    (pageId: string) => {
-      setSaved(pageId);
+    (pageIds: string[]) => {
+      setSaved(pageIds);
       try {
-        localStorage.setItem(storageKey, pageId);
+        localStorage.setItem(storageKey, JSON.stringify(pageIds));
       } catch {
         // Private mode: the choice lasts until the page reloads.
       }
@@ -77,8 +79,9 @@ export function useDefaultPage(targets: PostTarget[]) {
     [storageKey],
   );
 
-  const pageId = targets.some((t) => t.page_id === saved) ? saved : (targets[0]?.page_id ?? null);
-  return [pageId, choose] as const;
+  const connected = saved.filter((id) => targets.some((t) => t.page_id === id));
+  const pageIds = connected.length ? connected : targets[0] ? [targets[0].page_id] : [];
+  return [pageIds, choose] as const;
 }
 
 export function useLatestPostChat() {
@@ -120,7 +123,7 @@ export function useAddDraftToQueue() {
   const qc = useQueryClient();
   const fn = useServerFn(addDraftToQueue);
   return useMutation({
-    mutationFn: (input: { messageId: string; pageId: string | null }) =>
+    mutationFn: (input: { messageId: string; pageIds: string[] }) =>
       fn({ data: { workspaceId: workspaceId!, ...input } }) as Promise<AiPost>,
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.posts(workspaceId) }),
   });
@@ -132,7 +135,7 @@ export type PostPatch = Partial<{
   image_prompt: string | null;
   platforms: Platform[];
   scheduled_at: string | null;
-  page_id: string | null;
+  page_ids: string[];
 }>;
 
 /** Every queue action refreshes the table the same way. */

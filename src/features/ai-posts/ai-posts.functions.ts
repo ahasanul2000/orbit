@@ -176,8 +176,8 @@ export const addDraftToQueue = createServerFn({ method: "POST" })
       .object({
         workspaceId: z.string().uuid(),
         messageId: z.string().uuid(),
-        // The Page picked at the top of the page; empty means the only one.
-        pageId: z.string().max(64).nullable().default(null),
+        // The Pages picked at the top of the page; empty means the first one.
+        pageIds: z.array(z.string().max(64)).max(50).default([]),
       })
       .parse(i),
   )
@@ -190,14 +190,12 @@ export const addDraftToQueue = createServerFn({ method: "POST" })
     if (!message.draft) throw new Error("There's no post in this message.");
     if (message.post_id) throw new Error("This post is already in the queue.");
 
-    // Only keep a Page that is actually connected to this workspace.
-    const page = data.pageId
-      ? await targets.targetCredentials(data.workspaceId, data.pageId)
-      : null;
+    // Only keep Pages that are actually connected to this workspace.
+    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds);
     const post = await db.insertPost({
       workspaceId: data.workspaceId,
       userId: context.userId,
-      pageId: page?.page_id ?? null,
+      pageIds,
       caption: message.draft.caption,
       imageUrl: message.draft.image_url,
       imagePrompt: message.draft.image_prompt,
@@ -224,7 +222,7 @@ export const updateAiPost = createServerFn({ method: "POST" })
             image_prompt: z.string().max(2000).nullable(),
             platforms,
             scheduled_at: z.string().datetime({ offset: true }).nullable(),
-            page_id: z.string().max(64).nullable(),
+            page_ids: z.array(z.string().max(64)).max(50),
           })
           .partial(),
       })
@@ -240,9 +238,12 @@ export const updateAiPost = createServerFn({ method: "POST" })
     ) {
       throw new Error("That image belongs to another workspace.");
     }
-    if (data.patch.page_id) {
-      const page = await targets.targetCredentials(data.workspaceId, data.patch.page_id);
-      if (!page) throw new Error("That Page isn't connected to this workspace.");
+    if (data.patch.page_ids) {
+      const known = await targets.connectedPageIds(data.workspaceId, data.patch.page_ids);
+      if (known.length !== new Set(data.patch.page_ids).size) {
+        throw new Error("One of those Pages isn't connected to this workspace.");
+      }
+      data.patch.page_ids = known;
     }
     return db.updatePost(data.workspaceId, data.postId, data.patch);
   });

@@ -7,7 +7,13 @@ import {
   parseModelAnswer,
 } from "../parse";
 import { explainGraphError } from "../publish.server";
-import { platformProblem, targetProblem } from "../types";
+import {
+  platformProblem,
+  resultKey,
+  selectionLabel,
+  summarizeResults,
+  targetProblem,
+} from "../types";
 
 const NOW = new Date("2026-10-01T10:00:00Z");
 const opts = { hasUpload: false, hasPreviousImage: false, now: NOW };
@@ -159,5 +165,47 @@ describe("targetProblem", () => {
     );
     expect(targetProblem({ ...page, can_post_instagram: false })).toMatch(/Instagram posting/);
     expect(targetProblem({ ...page, can_post_facebook: false })).toMatch(/Facebook posting/);
+  });
+});
+
+describe("summarizeResults", () => {
+  it("counts every Page and platform", () => {
+    const results = {
+      [resultKey("A", "facebook")]: { ok: true, page_name: "Shop A" },
+      [resultKey("B", "facebook")]: { ok: false, error: "expired", page_name: "Shop B" },
+    };
+    expect(summarizeResults(["A", "B"], ["facebook"], results)).toEqual({
+      allOk: false,
+      anyOk: true,
+      failures: ["Shop B · Facebook: expired"],
+    });
+    expect(summarizeResults(["A"], ["facebook"], results).allOk).toBe(true);
+  });
+
+  it("treats a Page with no result yet as not done", () => {
+    const r = summarizeResults(["A", "C"], ["facebook"], {
+      [resultKey("A", "facebook")]: { ok: true },
+    });
+    expect(r.allOk).toBe(false);
+    expect(r.failures).toEqual(["Facebook: failed"]);
+  });
+});
+
+describe("selectionLabel", () => {
+  const t = (id: string, name: string) => ({
+    page_id: id,
+    page_name: name,
+    facebook: true,
+    ig_username: null,
+    instagram: false,
+    can_post_facebook: true,
+    can_post_instagram: false,
+  });
+  const targets = [t("1", "Shop A"), t("2", "Shop B"), t("3", "Shop C")];
+
+  it("names one Page, counts several, says when it's all of them", () => {
+    expect(selectionLabel(targets, ["2"])).toBe("Shop B");
+    expect(selectionLabel(targets, ["1", "3"])).toBe("2 Pages");
+    expect(selectionLabel(targets, ["1", "2", "3"])).toBe("All 3 Pages");
   });
 });

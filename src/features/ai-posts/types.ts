@@ -21,19 +21,59 @@ export type PostDraft = {
   scheduled_at: string | null;
 };
 
-export type PlatformResult = { ok: boolean; id?: string; url?: string; error?: string };
+export type PlatformResult = {
+  ok: boolean;
+  id?: string;
+  url?: string;
+  error?: string;
+  /** The Page's name when it was published, for showing the result. */
+  page_name?: string;
+};
+
+/** Results keyed "<page id>:<platform>", one per Page and platform. */
+export type PostResults = Record<string, PlatformResult>;
+
+export function resultKey(pageId: string, platform: Platform): string {
+  return `${pageId}:${platform}`;
+}
+
+/** Where a post stands across all its Pages and platforms. */
+export function summarizeResults(
+  pageIds: string[],
+  platforms: Platform[],
+  results: PostResults,
+): { allOk: boolean; anyOk: boolean; failures: string[] } {
+  const failures: string[] = [];
+  let okCount = 0;
+  let total = 0;
+  for (const pageId of pageIds) {
+    for (const platform of platforms) {
+      total++;
+      const r = results[resultKey(pageId, platform)];
+      if (r?.ok) okCount++;
+      else {
+        const where = r?.page_name
+          ? `${r.page_name} · ${PLATFORM_LABELS[platform]}`
+          : PLATFORM_LABELS[platform];
+        failures.push(`${where}: ${r?.error ?? "failed"}`);
+      }
+    }
+  }
+  return { allOk: total > 0 && okCount === total, anyOk: okCount > 0, failures };
+}
 
 export type AiPost = {
   id: string;
   workspace_id: string;
-  page_id: string | null;
+  /** Empty means the workspace's first connected Page. */
+  page_ids: string[];
   caption: string;
   image_url: string | null;
   image_prompt: string | null;
   platforms: Platform[];
   scheduled_at: string | null;
   status: PostStatus;
-  results: Partial<Record<Platform, PlatformResult>>;
+  results: PostResults;
   error: string | null;
   approved_at: string | null;
   published_at: string | null;
@@ -106,4 +146,18 @@ export function targetProblem(target: PostTarget | undefined): string | null {
   if (fbBlocked)
     return "Facebook posting isn't allowed yet. Reconnect Messenger in Settings → Integrations.";
   return null;
+}
+
+export function pageName(t: PostTarget): string {
+  return t.page_name ?? t.ig_username ?? t.page_id;
+}
+
+/** A short name for a selection: the Page itself, "3 Pages" or "All 10 Pages". */
+export function selectionLabel(targets: PostTarget[], value: string[]): string {
+  if (value.length === 1) {
+    const t = targets.find((x) => x.page_id === value[0]);
+    return t ? pageName(t) : "1 Page";
+  }
+  if (value.length === targets.length && targets.length > 1) return `All ${targets.length} Pages`;
+  return `${value.length} Pages`;
 }

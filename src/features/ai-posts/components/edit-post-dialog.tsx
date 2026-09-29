@@ -6,13 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +22,7 @@ import {
 } from "../types";
 import { DateTimePicker } from "./date-time-picker";
 import { downloadName } from "./format";
+import { PageChoiceList } from "./page-picker";
 import { PlatformIcon } from "./platform-icon";
 
 function SectionLabel({
@@ -68,7 +62,7 @@ export function EditPostDialog({
   const [imagePrompt, setImagePrompt] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>(["facebook"]);
   const [when, setWhen] = useState<string | null>(null);
-  const [pageId, setPageId] = useState<string | null>(null);
+  const [pageIds, setPageIds] = useState<string[]>([]);
 
   const generate = useGeneratePostImage();
   const upload = useUploadPostImage();
@@ -81,7 +75,7 @@ export function EditPostDialog({
     setImagePrompt(post.image_prompt ?? "");
     setPlatforms(post.platforms);
     setWhen(post.scheduled_at);
-    setPageId(post.page_id ?? targets[0]?.page_id ?? null);
+    setPageIds(post.page_ids.length ? post.page_ids : targets[0] ? [targets[0].page_id] : []);
     // Only when a different post opens: a background refetch must not wipe
     // what the user is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,7 +84,17 @@ export function EditPostDialog({
   const busyImage = generate.isPending || upload.isPending;
   const problem = platformProblem(platforms, Boolean(imageUrl));
   const inPast = when ? new Date(when) <= new Date() : false;
-  const alreadyLive = post ? PLATFORMS.filter((p) => post.results?.[p]?.ok) : [];
+  // "Page · Facebook" for everything this post already published.
+  const alreadyLive = post
+    ? Object.entries(post.results ?? {})
+        .filter(([, r]) => r.ok)
+        .map(([key, r]) => {
+          const platform = key.split(":").pop() as Platform;
+          return r.page_name
+            ? `${r.page_name} · ${PLATFORM_LABELS[platform]}`
+            : PLATFORM_LABELS[platform];
+        })
+    : [];
   const nearLimit = caption.length > MAX_CAPTION_LENGTH * 0.9;
 
   function togglePlatform(p: Platform) {
@@ -147,7 +151,7 @@ export function EditPostDialog({
         image_prompt: imagePrompt.trim() || null,
         platforms,
         scheduled_at: when,
-        page_id: pageId,
+        page_ids: pageIds,
       },
       { approve },
     );
@@ -329,35 +333,42 @@ export function EditPostDialog({
               {problem && <p className="mt-2 text-xs text-warning">{problem}</p>}
               {alreadyLive.length > 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Already live on {alreadyLive.map((p) => PLATFORM_LABELS[p]).join(" and ")} — it
-                  won't be posted there again.
+                  Already live on {alreadyLive.join(", ")} — it won't be posted there again.
                 </p>
               )}
             </div>
 
-            <div className={cn("grid gap-6", targets.length > 1 && "sm:grid-cols-2")}>
+            {targets.length > 1 && (
               <div>
-                <SectionLabel>Date & time</SectionLabel>
-                <DateTimePicker value={when} onChange={setWhen} />
+                <SectionLabel
+                  hint={
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {pageIds.length} of {targets.length} selected
+                      <button
+                        type="button"
+                        className="font-medium text-primary hover:underline"
+                        onClick={() =>
+                          setPageIds(
+                            pageIds.length === targets.length
+                              ? [targets[0].page_id]
+                              : targets.map((t) => t.page_id),
+                          )
+                        }
+                      >
+                        {pageIds.length === targets.length ? "Clear" : "Select all"}
+                      </button>
+                    </span>
+                  }
+                >
+                  Facebook Pages
+                </SectionLabel>
+                <PageChoiceList targets={targets} value={pageIds} onChange={setPageIds} />
               </div>
-              {targets.length > 1 && (
-                <div>
-                  <SectionLabel>Facebook Page</SectionLabel>
-                  <Select value={pageId ?? ""} onValueChange={(v) => setPageId(v || null)}>
-                    <SelectTrigger className="h-[58px]">
-                      <SelectValue placeholder="Choose a Page" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {targets.map((t) => (
-                        <SelectItem key={t.page_id} value={t.page_id}>
-                          {t.page_name ?? t.ig_username ?? t.page_id}
-                          {t.ig_username && t.page_name ? ` · @${t.ig_username}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+            )}
+
+            <div>
+              <SectionLabel>Date & time</SectionLabel>
+              <DateTimePicker value={when} onChange={setWhen} />
             </div>
           </section>
         </div>

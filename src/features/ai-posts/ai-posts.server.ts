@@ -23,7 +23,7 @@ export async function requireMember(
   return role;
 }
 
-const POST_COLUMNS = `id, workspace_id, page_id, caption, image_url, image_prompt, platforms,
+const POST_COLUMNS = `id, workspace_id, page_ids, caption, image_url, image_prompt, platforms,
   scheduled_at, status, results, error, approved_at, published_at, created_at, updated_at`;
 
 /* ------------------------------------------------------------------ */
@@ -51,7 +51,7 @@ export async function getPost(workspaceId: string, postId: string): Promise<AiPo
 export async function insertPost(params: {
   workspaceId: string;
   userId: string;
-  pageId: string | null;
+  pageIds: string[];
   caption: string;
   imageUrl: string | null;
   imagePrompt: string | null;
@@ -60,13 +60,13 @@ export async function insertPost(params: {
 }): Promise<AiPost> {
   const { rows } = await sql<AiPost>(
     `insert into public.ai_posts
-       (workspace_id, created_by, page_id, caption, image_url, image_prompt, platforms, scheduled_at)
+       (workspace_id, created_by, page_ids, caption, image_url, image_prompt, platforms, scheduled_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8)
      returning ${POST_COLUMNS}`,
     [
       params.workspaceId,
       params.userId,
-      params.pageId,
+      params.pageIds,
       params.caption,
       params.imageUrl,
       params.imagePrompt,
@@ -83,7 +83,7 @@ export type PostPatch = Partial<{
   image_prompt: string | null;
   platforms: Platform[];
   scheduled_at: string | null;
-  page_id: string | null;
+  page_ids: string[];
 }>;
 
 const PATCHABLE = new Set([
@@ -92,7 +92,7 @@ const PATCHABLE = new Set([
   "image_prompt",
   "platforms",
   "scheduled_at",
-  "page_id",
+  "page_ids",
 ]);
 
 /** Edits a post that has not gone out yet. A scheduled post that is edited

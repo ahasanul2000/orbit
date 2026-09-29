@@ -27,7 +27,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-import { PLATFORM_LABELS, STATUS_LABELS, type AiPost, type PostStatus } from "../types";
+import {
+  PLATFORM_LABELS,
+  STATUS_LABELS,
+  type AiPost,
+  type Platform,
+  type PostStatus,
+  type PostTarget,
+} from "../types";
 import { downloadName, formatWhen, relativeWhen } from "./format";
 import { PlatformIcon } from "./platform-icon";
 
@@ -59,11 +66,14 @@ export type QueueActions = {
 
 export function PostQueue({
   posts,
+  targets,
   loading,
   busyId,
   actions,
 }: {
   posts: AiPost[];
+  /** Connected Pages, for showing names before a post has gone out. */
+  targets: PostTarget[];
   loading: boolean;
   busyId: string | null;
   actions: QueueActions;
@@ -145,7 +155,13 @@ export function PostQueue({
         ) : (
           <ul className="divide-y">
             {visible.map((post) => (
-              <QueueRow key={post.id} post={post} busy={busyId === post.id} actions={actions} />
+              <QueueRow
+                key={post.id}
+                post={post}
+                targets={targets}
+                busy={busyId === post.id}
+                actions={actions}
+              />
             ))}
           </ul>
         )}
@@ -154,12 +170,33 @@ export function PostQueue({
   );
 }
 
-function QueueRow({ post, busy, actions }: { post: AiPost; busy: boolean; actions: QueueActions }) {
+/** "Shop · Facebook" when a post went to several Pages; just the platform
+ *  when it went to one. */
+function resultLabel(key: string, name: string | undefined, multiPage: boolean): string {
+  const platform = PLATFORM_LABELS[key.split(":").pop() as Platform] ?? key;
+  return multiPage && name ? `${name} · ${platform}` : platform;
+}
+
+function QueueRow({
+  post,
+  targets,
+  busy,
+  actions,
+}: {
+  post: AiPost;
+  targets: PostTarget[];
+  busy: boolean;
+  actions: QueueActions;
+}) {
   const editable =
     post.status === "draft" || post.status === "scheduled" || post.status === "failed";
-  const links = post.platforms
-    .map((p) => ({ platform: p, result: post.results?.[p] }))
-    .filter((l) => l.result?.ok && l.result.url);
+  const multiPage = post.page_ids.length > 1;
+  const entries = Object.entries(post.results ?? {});
+  const links = entries.filter(([, r]) => r.ok && r.url);
+  const failed = entries.filter(([, r]) => !r.ok);
+  const pageNames = post.page_ids.map(
+    (id) => targets.find((t) => t.page_id === id)?.page_name ?? id,
+  );
   const when = post.status === "posted" ? post.published_at : post.scheduled_at;
   const soon = post.status === "scheduled" ? relativeWhen(post.scheduled_at) : null;
 
@@ -194,6 +231,14 @@ function QueueRow({ post, busy, actions }: { post: AiPost; busy: boolean; action
               <PlatformIcon key={p} platform={p} className="h-3.5 w-3.5" />
             ))}
           </span>
+          {post.page_ids.length > 0 && (
+            <span
+              className="max-w-[180px] truncate text-xs font-medium text-foreground/80"
+              title={pageNames.join(", ")}
+            >
+              {multiPage ? `${post.page_ids.length} Pages` : pageNames[0]}
+            </span>
+          )}
           <span className="text-xs text-muted-foreground">
             {formatWhen(when)}
             {soon && ` · ${soon}`}
@@ -208,19 +253,30 @@ function QueueRow({ post, busy, actions }: { post: AiPost; busy: boolean; action
           {post.caption.replace(/\s*\n+\s*/g, " ")}
         </p>
 
-        {post.error && <p className="mt-1 text-xs text-destructive">{post.error}</p>}
+        {post.status === "failed" && failed.length > 0 ? (
+          <ul className="mt-1 space-y-0.5 text-xs text-destructive">
+            {failed.map(([key, r]) => (
+              <li key={key}>
+                {resultLabel(key, r.page_name, multiPage)}: {r.error ?? "failed"}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          post.error && <p className="mt-1 text-xs text-destructive">{post.error}</p>
+        )}
 
         {links.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-3">
-            {links.map(({ platform, result }) => (
+            {links.map(([key, r]) => (
               <a
-                key={platform}
-                href={result!.url}
+                key={key}
+                href={r.url}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
-                View on {PLATFORM_LABELS[platform]} <ExternalLink className="h-3 w-3" />
+                View on {resultLabel(key, r.page_name, multiPage)}{" "}
+                <ExternalLink className="h-3 w-3" />
               </a>
             ))}
           </div>

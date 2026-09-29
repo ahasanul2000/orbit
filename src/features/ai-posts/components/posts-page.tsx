@@ -21,7 +21,7 @@ import {
   useAiPosts,
   useApproveAiPost,
   useDeleteAiPost,
-  useDefaultPage,
+  useDefaultPages,
   usePostTargets,
   useUnapproveAiPost,
   useUpdateAiPost,
@@ -40,9 +40,17 @@ function errorText(e: unknown, fallback: string) {
 export function PostsPage() {
   const { data: posts = [], isLoading } = useAiPosts();
   const { data: targets = [], isLoading: targetsLoading } = usePostTargets();
-  const [pageId, setPageId] = useDefaultPage(targets);
-  const selectedTarget = targets.find((t) => t.page_id === pageId);
-  const pageWarning = targetProblem(selectedTarget);
+  const [pageIds, setPageIds] = useDefaultPages(targets);
+  // Name the selected Pages that can't post yet, so the fix is obvious.
+  const blocked = targets.filter((t) => pageIds.includes(t.page_id) && targetProblem(t));
+  const pageWarning =
+    blocked.length === 0
+      ? null
+      : blocked.length === 1
+        ? `${blocked[0].page_name ?? "A selected Page"}: ${targetProblem(blocked[0])}`
+        : `${blocked.length} of the selected Pages aren't allowed to post yet (${blocked
+            .map((t) => t.page_name ?? t.page_id)
+            .join(", ")}). Reconnect them in Settings → Integrations and allow posting.`;
   const update = useUpdateAiPost();
   const approve = useApproveAiPost();
   const unapprove = useUnapproveAiPost();
@@ -103,8 +111,8 @@ export function PostsPage() {
         <PagePicker
           targets={targets}
           loading={targetsLoading}
-          value={pageId}
-          onChange={setPageId}
+          value={pageIds}
+          onChange={setPageIds}
         />
       }
     >
@@ -123,10 +131,16 @@ export function PostsPage() {
       )}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="lg:col-span-2">
-          <PostChat pageId={pageId} onOpenImage={setViewing} />
+          <PostChat pageIds={pageIds} onOpenImage={setViewing} />
         </div>
         <div className="lg:col-span-3">
-          <PostQueue posts={posts} loading={isLoading} busyId={busyId} actions={actions} />
+          <PostQueue
+            posts={posts}
+            targets={targets}
+            loading={isLoading}
+            busyId={busyId}
+            actions={actions}
+          />
         </div>
       </div>
 

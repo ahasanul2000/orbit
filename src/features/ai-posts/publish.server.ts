@@ -1,15 +1,23 @@
-// Publishing approved posts to a Facebook Page and its Instagram account.
+// Publishing approved posts to Facebook Pages and their Instagram accounts.
+// One post can go to several Pages; each Page and platform is published and
+// recorded on its own.
 //
 // The scheduler claims due posts with a single UPDATE ... SKIP LOCKED, so two
-// cron calls landing together cannot publish the same post twice. A platform
-// that already succeeded is never posted again: a retry after a partial
-// failure only sends what is missing.
+// cron calls landing together cannot publish the same post twice. A Page and
+// platform that already succeeded is never posted again: a retry after a
+// partial failure only sends what is missing.
 
 import { sql } from "@/lib/db.server";
 
-import { targetCredentials, type TargetCredentials } from "./targets.server";
+import { targetsFor, type TargetCredentials } from "./targets.server";
 import { publicImageUrl, readStoredImage } from "./storage.server";
-import type { AiPost, Platform, PlatformResult } from "./types";
+import {
+  resultKey,
+  summarizeResults,
+  type AiPost,
+  type PlatformResult,
+  type PostResults,
+} from "./types";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -19,9 +27,9 @@ type GraphError = { message?: string; code?: number; error_subcode?: number };
 export function explainGraphError(error: GraphError | undefined, status: number): string {
   const code = error?.code;
   if (code === 190)
-    return "The Facebook connection has expired. Reconnect the Page on the AI Posts page.";
+    return "The Facebook connection has expired. Reconnect the Page in Settings → Integrations.";
   if (code === 10 || code === 200 || (code && code >= 200 && code < 300)) {
-    return "Orbit isn't allowed to post to this Page yet. Reconnect it and allow posting (Meta may still be reviewing the app's posting permission).";
+    return "Orbit isn't allowed to post to this Page yet. Reconnect it in Settings → Integrations and allow posting (Meta may still be reviewing the app's posting permission).";
   }
   if (code === 368)
     return "Facebook has temporarily blocked posting from this Page. Try again later.";
@@ -151,44 +159,55 @@ async function publishToInstagram(
 /*  Running a post                                                     */
 /* ------------------------------------------------------------------ */
 
-const POST_COLUMNS = `id, workspace_id, page_id, caption, image_url, image_prompt, platforms,
+const POST_COLUMNS = `id, workspace_id, page_ids, caption, image_url, image_prompt, platforms,
   scheduled_at, status, results, error, approved_at, published_at, created_at, updated_at`;
 
 /** Publishes a post that has already been claimed (status 'publishing'). */
 export async function publishClaimed(post: AiPost): Promise<AiPost> {
-  const results: Partial<Record<Platform, PlatformResult>> = { ...(post.results ?? {}) };
-  const target = await targetCredentials(post.workspace_id, post.page_id);
+  const results: PostResults = { ...(post.results ?? {}) };
+  const pages = await targetsFor(post.workspace_id, post.page_ids ?? []);
 
-  for (const platform of post.platforms) {
-    if (results[platform]?.ok) continue;
-    if (!target) {
-      results[platform] = {
-        ok: false,
-        error: "No Facebook Page is connected. Connect one under Settings → Integrations.",
-      };
-      continue;
-    }
-    try {
-      results[platform] =
-        platform === "facebook"
-          ? await publishToFacebook(post, target)
-          : await publishToInstagram(post, target);
-    } catch (error) {
-      console.error("[ai-posts] publish failed", post.id, platform, error);
-      results[platform] = { ok: false, error: "Couldn't reach Meta. Please try again." };
+  for (const { pageId, target } of pages) {
+    for (const platform of post.platforms) {
+      const key = resultKey(pageId, platform);
+      if (results[key]?.ok) continue;
+      if (!target) {
+        results[key] = {
+          ok: false,
+          error: "This Page isn't connected any more. Reconnect it under Settings → Integrations.",
+        };
+        continue;
+      }
+      try {
+        const outcome =
+          platform === "facebook"
+            ? await publishToFacebook(post, target)
+            : await publishToInstagram(post, target);
+        results[key] = { ...outcome, page_name: target.page_name ?? undefined };
+      } catch (error) {
+        console.error("[ai-posts] publish failed", post.id, pageId, platform, error);
+        results[key] = {
+          ok: false,
+          error: "Couldn't reach Meta. Please try again.",
+          page_name: target.page_name ?? undefined,
+        };
+      }
     }
   }
 
-  const outcomes = post.platforms.map((p) => results[p]);
-  const allOk = outcomes.every((r) => r?.ok);
-  const anyOk = outcomes.some((r) => r?.ok);
-  const failures = post.platforms
-    .filter((p) => !results[p]?.ok)
-    .map((p) => `${p === "facebook" ? "Facebook" : "Instagram"}: ${results[p]?.error ?? "failed"}`);
+  const pageIds = pages.map((p) => p.pageId);
+  const { allOk, anyOk, failures } =
+    pageIds.length === 0
+      ? {
+          allOk: false,
+          anyOk: false,
+          failures: ["No Facebook Page is connected. Connect one under Settings → Integrations."],
+        }
+      : summarizeResults(pageIds, post.platforms, results);
 
   const { rows } = await sql<AiPost>(
     `update public.ai_posts
-     set status = $2, results = $3, error = $4,
+     set status = $2, results = $3, error = $4, page_ids = $6,
          published_at = case when $5 then coalesce(published_at, now()) else published_at end,
          updated_at = now()
      where id = $1
@@ -199,6 +218,8 @@ export async function publishClaimed(post: AiPost): Promise<AiPost> {
       JSON.stringify(results),
       failures.join(" · ") || null,
       anyOk,
+      // Record which Page "empty" resolved to, so the result reads correctly.
+      pageIds,
     ],
   );
   return rows[0];

@@ -57,6 +57,11 @@ gives the Page's token for Facebook posts, an Instagram connection gives the
 linked Instagram account. The picker at the top of AI Posts lists them, and
 shows a warning when a connection lacks the posting permission.
 
+One post can go to several Pages (say 3 of 10): pick them at the top for new
+posts, or per post in Edit. Each Page and platform is published and recorded
+on its own (`results` is keyed `<page id>:<platform>`), so the queue shows
+which Pages succeeded, and a retry only resends to the ones that failed.
+
 Those connections only ask Meta for posting permissions when
 `META_REQUEST_POSTING_SCOPES=true` is set. Until then the Settings connect
 flow is exactly what it was, so the inbox is unaffected.

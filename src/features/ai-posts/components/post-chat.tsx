@@ -26,11 +26,11 @@ const SUGGESTIONS = [
 type Pending = { text: string; imageDataUrl: string | null };
 
 export function PostChat({
-  pageId,
+  pageIds,
   onOpenImage,
 }: {
-  /** The Page picked at the top; new queue items go there. */
-  pageId: string | null;
+  /** The Pages picked at the top; new queue items go there. */
+  pageIds: string[];
   onOpenImage: (url: string) => void;
 }) {
   const { data: saved, isLoading } = useLatestPostChat();
@@ -99,7 +99,7 @@ export function PostChat({
   async function add(message: ChatMessage) {
     setAddingId(message.id);
     try {
-      const post = await addToQueue.mutateAsync({ messageId: message.id, pageId });
+      const post = await addToQueue.mutateAsync({ messageId: message.id, pageIds });
       setMessages((all) => all.map((m) => (m.id === message.id ? { ...m, post_id: post.id } : m)));
       toast.success("Added to the queue as a draft");
     } catch (e) {

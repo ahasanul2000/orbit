@@ -41,30 +41,44 @@ function pageIdOf(row: IntegrationRow): string | null {
 /** Tokens for one Page, for publishing. */
 export type TargetCredentials = {
   page_id: string;
+  page_name: string | null;
   page_token: string | null;
   ig_business_id: string | null;
   ig_token: string | null;
 };
 
-/** The credentials for a Page, or the workspace's first Page when none is
- *  named. Null when nothing is connected. */
-export async function targetCredentials(
-  workspaceId: string,
-  pageId: string | null,
-): Promise<TargetCredentials | null> {
-  const rows = await connectedRows(workspaceId);
-  const wanted = pageId ?? rows.map(pageIdOf).find(Boolean) ?? null;
-  if (!wanted) return null;
-
-  const fb = rows.find((r) => r.provider === "messenger" && pageIdOf(r) === wanted);
-  const ig = rows.find((r) => r.provider === "instagram" && pageIdOf(r) === wanted);
+function credentialsFrom(rows: IntegrationRow[], pageId: string): TargetCredentials | null {
+  const fb = rows.find((r) => r.provider === "messenger" && pageIdOf(r) === pageId);
+  const ig = rows.find((r) => r.provider === "instagram" && pageIdOf(r) === pageId);
   if (!fb && !ig) return null;
   return {
-    page_id: wanted,
+    page_id: pageId,
+    page_name: fb?.metadata?.display_name ?? ig?.metadata?.display_name ?? null,
     page_token: fb?.credentials?.access_token ?? null,
     ig_business_id: ig?.credentials?.ig_business_id ?? null,
     ig_token: ig?.credentials?.access_token ?? null,
   };
+}
+
+/** Credentials for each Page a post goes to. An empty list means the
+ *  workspace's first connected Page. A Page that has since been disconnected
+ *  comes back as null, so its result can say so. */
+export async function targetsFor(
+  workspaceId: string,
+  pageIds: string[],
+): Promise<Array<{ pageId: string; target: TargetCredentials | null }>> {
+  const rows = await connectedRows(workspaceId);
+  const wanted = pageIds.length
+    ? pageIds
+    : [rows.map(pageIdOf).find(Boolean)].filter((id): id is string => Boolean(id));
+  return wanted.map((pageId) => ({ pageId, target: credentialsFrom(rows, pageId) }));
+}
+
+/** Keeps only the Page ids actually connected to this workspace. */
+export async function connectedPageIds(workspaceId: string, pageIds: string[]): Promise<string[]> {
+  const rows = await connectedRows(workspaceId);
+  const known = new Set(rows.map(pageIdOf).filter(Boolean));
+  return [...new Set(pageIds)].filter((id) => known.has(id));
 }
 
 /** The permissions a token carries, asked of Meta with the app's own token.

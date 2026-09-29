@@ -1,32 +1,41 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Facebook, Instagram, Plug } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Facebook, Instagram, Plug } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-import { targetProblem, type PostTarget } from "../types";
+import { pageName, selectionLabel, targetProblem, type PostTarget } from "../types";
 
 function TargetLabel({ target }: { target: PostTarget }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="truncate">{target.page_name ?? target.ig_username ?? target.page_id}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="truncate">{pageName(target)}</span>
       <span className="flex shrink-0 items-center gap-1">
         {target.facebook && <Facebook className="h-3.5 w-3.5 text-[#1877F2]" />}
         {target.instagram && <Instagram className="h-3.5 w-3.5 text-[#E1306C]" />}
       </span>
-      {targetProblem(target) && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />}
+      {targetProblem(target) && (
+        <AlertTriangle className="ml-auto h-3.5 w-3.5 shrink-0 text-warning" />
+      )}
     </span>
   );
 }
 
-/** Chooses which Page — as connected in Settings → Integrations — new posts
+/** Toggles one Page in a selection, never leaving it empty. */
+function toggle(value: string[], pageId: string): string[] {
+  if (!value.includes(pageId)) return [...value, pageId];
+  return value.length > 1 ? value.filter((id) => id !== pageId) : value;
+}
+
+/** Chooses which Pages — as connected in Settings → Integrations — new posts
  *  go to. Pages are never connected from here. */
 export function PagePicker({
   targets,
@@ -37,8 +46,8 @@ export function PagePicker({
 }: {
   targets: PostTarget[];
   loading: boolean;
-  value: string | null;
-  onChange: (pageId: string) => void;
+  value: string[];
+  onChange: (pageIds: string[]) => void;
   className?: string;
 }) {
   if (loading)
@@ -54,18 +63,57 @@ export function PagePicker({
     );
   }
 
+  const all = value.length === targets.length;
+  const anyProblem = targets.some((t) => value.includes(t.page_id) && targetProblem(t));
+
   return (
-    <Select value={value ?? undefined} onValueChange={onChange}>
-      <SelectTrigger className={cn("h-9 w-64", className)} aria-label="Facebook Page to post to">
-        <SelectValue placeholder="Choose a Page" />
-      </SelectTrigger>
-      <SelectContent align="end">
-        {targets.map((t) => (
-          <SelectItem key={t.page_id} value={t.page_id}>
-            <TargetLabel target={t} />
-          </SelectItem>
-        ))}
-        <div className="border-t px-2 pb-1 pt-2 text-xs text-muted-foreground">
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          className={cn("h-9 w-64 justify-between gap-2 font-normal", className)}
+          aria-label="Facebook Pages to post to"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Facebook className="h-4 w-4 shrink-0 text-[#1877F2]" />
+            <span className="truncate">{selectionLabel(targets, value)}</span>
+            {anyProblem && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />}
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+          New posts go to
+        </DropdownMenuLabel>
+        {targets.length > 1 && (
+          <>
+            <DropdownMenuCheckboxItem
+              checked={all}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={() =>
+                onChange(all ? [targets[0].page_id] : targets.map((t) => t.page_id))
+              }
+            >
+              All Pages
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <div className="max-h-72 overflow-y-auto">
+          {targets.map((t) => (
+            <DropdownMenuCheckboxItem
+              key={t.page_id}
+              checked={value.includes(t.page_id)}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={() => onChange(toggle(value, t.page_id))}
+            >
+              <TargetLabel target={t} />
+            </DropdownMenuCheckboxItem>
+          ))}
+        </div>
+        <DropdownMenuSeparator />
+        <div className="px-2 pb-1 pt-1 text-xs text-muted-foreground">
           Pages come from{" "}
           <Link
             to="/settings"
@@ -75,7 +123,50 @@ export function PagePicker({
             Settings → Integrations
           </Link>
         </div>
-      </SelectContent>
-    </Select>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The same choice as a list of cards, for the edit dialog. */
+export function PageChoiceList({
+  targets,
+  value,
+  onChange,
+}: {
+  targets: PostTarget[];
+  value: string[];
+  onChange: (pageIds: string[]) => void;
+}) {
+  return (
+    <div>
+      <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
+        {targets.map((t) => {
+          const on = value.includes(t.page_id);
+          return (
+            <button
+              key={t.page_id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(toggle(value, t.page_id))}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                on ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/50",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                  on && "border-primary bg-primary text-primary-foreground",
+                )}
+              >
+                {on && <Check className="h-3 w-3" />}
+              </span>
+              <TargetLabel target={t} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

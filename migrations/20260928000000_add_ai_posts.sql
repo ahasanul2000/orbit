@@ -11,10 +11,10 @@
 create table if not exists public.ai_posts (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  -- The Facebook Page it goes to, as connected in Settings → Integrations
-  -- (public.integrations, provider messenger/instagram). Null means the
-  -- workspace's only Page.
-  page_id text,
+  -- The Facebook Pages it goes to, as connected in Settings → Integrations
+  -- (public.integrations, provider messenger/instagram). Empty means the
+  -- workspace's first Page.
+  page_ids text[] not null default '{}'::text[],
   caption text not null default '',
   image_url text,
   image_prompt text,
@@ -22,8 +22,9 @@ create table if not exists public.ai_posts (
   scheduled_at timestamptz,
   status text not null default 'draft'
     check (status in ('draft', 'scheduled', 'publishing', 'posted', 'failed')),
-  -- Per platform: { "facebook": { "ok": true, "id": "...", "url": "..." },
-  --                 "instagram": { "ok": false, "error": "..." } }
+  -- Per Page and platform, keyed "<page id>:<platform>":
+  --   { "123:facebook": { "ok": true, "id": "...", "url": "..." },
+  --     "456:instagram": { "ok": false, "error": "..." } }
   results jsonb not null default '{}'::jsonb,
   error text,
   created_by uuid,
