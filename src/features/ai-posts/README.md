@@ -71,6 +71,9 @@ flow is exactly what it was, so the inbox is unaffected.
 1. **Migration:** run `migrations/20260928000000_add_ai_posts.sql` as the
    same database role the app connects with (so that role owns the tables).
    It only adds tables and can safely be run twice.
+   To undo it, run `migrations/20260928000000_add_ai_posts.rollback.sql` the
+   same way. That drops both tables and every post and chat in them, and
+   nothing else.
 2. **Cron:** call the endpoint every minute, the same way as the campaigns and
    journeys crons:
    ```
