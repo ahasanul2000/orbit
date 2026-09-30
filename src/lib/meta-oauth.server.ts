@@ -38,19 +38,21 @@ export async function loadMetaAppConfig(): Promise<{
 }
 
 
-/** Platform-wide Meta webhook verify token. Auto-creates a random token if missing. */
+/** Platform-wide Meta webhook verify token. Super Admin platform_settings is PRIMARY. */
 export async function getMetaWebhookVerifyToken(): Promise<string> {
-  if (process.env.META_WEBHOOK_VERIFY_TOKEN && process.env.META_WEBHOOK_VERIFY_TOKEN.trim()) {
-    return process.env.META_WEBHOOK_VERIFY_TOKEN.trim();
-  }
   const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const { data } = await orbitAdmin
     .from("platform_settings")
     .select("value")
     .eq("key", "meta_webhook_verify_token")
     .maybeSingle();
-  const token = (data?.value as any)?.value;
+  const token = extractSettingValue(data?.value);
   if (token) return token;
+
+  if (process.env.META_WEBHOOK_VERIFY_TOKEN && process.env.META_WEBHOOK_VERIFY_TOKEN.trim()) {
+    return process.env.META_WEBHOOK_VERIFY_TOKEN.trim();
+  }
+
   const newToken = randomBytes(24).toString("hex");
   const { error } = await orbitAdmin.from("platform_settings").insert({
     key: "meta_webhook_verify_token",
