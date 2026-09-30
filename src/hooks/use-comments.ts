@@ -10,6 +10,7 @@ import {
   sendManualCommentPrivateReply,
   toggleCommentHiddenAction,
   deleteCommentAction,
+  editCommentReplyAction,
   getCommentAutomationSettingsAction,
   saveCommentAutomationSettingsAction,
 } from "@/lib/comments.functions";
@@ -143,6 +144,23 @@ export function useDeleteComment() {
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to delete comment");
+    },
+  });
+}
+
+export function useEditComment() {
+  const queryClient = useQueryClient();
+  const editFn = useServerFn(editCommentReplyAction);
+
+  return useMutation({
+    mutationFn: (data: { commentId: string; message: string; postId: string }) =>
+      editFn({ data: { commentId: data.commentId, message: data.message } }),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["social-comments", vars.postId] });
+      toast.success("Comment updated successfully");
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to edit comment");
     },
   });
 }

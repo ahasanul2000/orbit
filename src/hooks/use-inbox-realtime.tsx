@@ -60,6 +60,11 @@ export function useInboxRealtime() {
                 qc.invalidateQueries({ queryKey: ["social-comments", data.postId] });
               }
 
+              // Dispatch window event so comments page can highlight new post
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(new CustomEvent("orbit:comment-received", { detail: data }));
+              }
+
               // Toast notification when user is not on comments page
               if (!data.isFromPage && data.message) {
                 const isOnComments = location.pathname === "/comments";

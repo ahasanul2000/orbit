@@ -362,3 +362,23 @@ export async function deleteSocialComment(opts: {
   if (!res.ok) throw new Error(res.body?.error?.message ?? "Failed to delete comment");
   return res.body;
 }
+
+/** Edit an existing comment message (Facebook supported) */
+export async function editSocialComment(opts: {
+  platform: "facebook" | "instagram";
+  commentId: string;
+  message: string;
+  accessToken: string;
+}) {
+  if (opts.platform === "facebook") {
+    const res = await graphPostJson(`/${opts.commentId}`, opts.accessToken, {
+      message: opts.message,
+    });
+    if (!res.ok) {
+      throw new Error(res.body?.error?.message ?? "Failed to edit Facebook comment");
+    }
+    return res.body;
+  } else {
+    throw new Error("Instagram Graph API does not support editing comments. You can delete and reply again.");
+  }
+}
