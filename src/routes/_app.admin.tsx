@@ -3258,6 +3258,8 @@ const PREFIX_TO_PROVIDER: Record<string, string> = {
   ai_openai: "openai",
   ai_anthropic: "anthropic",
   ai_deepseek: "deepseek",
+  // [AI-POSTS · Ahasanul] The OpenRouter gateway card.
+  ai_openrouter: "openrouter",
 };
 
 type AiProviderDef = {
@@ -3275,6 +3277,17 @@ type AiProviderDef = {
 // avoids pulling a server module into the browser bundle. The prefixes are the
 // contract between the two.
 const AI_PROVIDERS: AiProviderDef[] = [
+  // [AI-POSTS · Ahasanul] First, because when it is on it carries every
+  // provider below: one key for all models, their own keys become optional.
+  {
+    prefix: "ai_openrouter",
+    name: "OpenRouter",
+    description: "One key for every model below. On: all run through OpenRouter. Off: each uses its own key.",
+    keyPlaceholder: "sk-or-...",
+    baseUrlPlaceholder: "https://openrouter.ai/api/v1",
+    models: ["Gemini", "GPT-5.6", "Claude", "DeepSeek", "Qwen"],
+    docsUrl: "https://openrouter.ai/models",
+  },
   {
     prefix: "ai_google",
     name: "Google (Gemini)",

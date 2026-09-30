@@ -455,6 +455,13 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     }
   }
 
+  // Handle Facebook Feed / Instagram Comments webhook changes
+  try {
+    await processMetaCommentChanges(provider, payload);
+  } catch (err) {
+    console.error("[meta-webhook] processMetaCommentChanges error:", err);
+  }
+
   return new Response("ok", { status: 200 });
 }
 
@@ -537,8 +544,165 @@ async function handoff(
       assignee_id: match?.assignee_id ?? null,
       queue_tag: match?.queue_tag ?? null,
     },
-
   });
+}
+
+async function processMetaCommentChanges(provider: Provider, payload: any) {
+  if (provider !== "messenger" && provider !== "instagram") return;
+  const { sql } = await import("@/lib/db.server");
+  const { handleNewCommentAutomation } = await import("@/lib/comment-automation.server");
+
+  for (const entry of payload?.entry ?? []) {
+    const externalAccountId = entry?.id;
+    for (const change of entry?.changes ?? []) {
+      const field = change?.field;
+      const val = change?.value;
+      if (!val) continue;
+
+      // Facebook Feed comment: field === "feed", item === "comment", verb === "add"
+      if (provider === "messenger" && field === "feed" && val.item === "comment" && val.verb === "add") {
+        const commentId = val.comment_id;
+        const postId = val.post_id;
+        const parentId = val.parent_id !== postId ? val.parent_id : null;
+        const senderId = val.from?.id || "unknown";
+        const senderName = val.from?.name || "User";
+        const message = val.message || "";
+        const createdTime = val.created_time
+          ? new Date(val.created_time * 1000).toISOString()
+          : new Date().toISOString();
+
+        const integRes = await sql(
+          `SELECT id, workspace_id FROM public.integrations WHERE provider = 'messenger' AND external_account_id = $1 AND status = 'connected';`,
+          [externalAccountId],
+        );
+        const integ = integRes.rows[0];
+        if (!integ) continue;
+
+        const postRes = await sql(
+          `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
+           VALUES ($1, $2, 'facebook', $3, '', $4, NOW())
+           ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
+           RETURNING id;`,
+          [integ.workspace_id, integ.id, postId, createdTime],
+        );
+        const internalPostId = postRes.rows[0]?.id;
+        if (!internalPostId) continue;
+
+        const isFromPage = senderId === externalAccountId;
+        const commentRowRes = await sql(
+          `INSERT INTO public.social_comments (
+            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, created_at, updated_at
+          ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, NOW())
+          ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            message = EXCLUDED.message,
+            updated_at = NOW()
+          RETURNING id;`,
+          [
+            integ.workspace_id,
+            integ.id,
+            internalPostId,
+            commentId,
+            parentId,
+            senderId,
+            senderName,
+            message,
+            isFromPage,
+            createdTime,
+          ],
+        );
+
+        const newCommentId = commentRowRes.rows[0]?.id;
+
+        // Emit real-time SSE event for live comment updates
+        if (newCommentId) {
+          try {
+            const { inboxEvents } = await import("@/lib/inbox-events.server");
+            inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+              type: "comment",
+              postId: internalPostId,
+              commentId: newCommentId,
+              senderName,
+              message,
+              platform: "facebook",
+              isFromPage,
+            });
+          } catch (e) {
+            console.warn("[meta-webhook] comment event emit error:", e);
+          }
+        }
+
+        if (newCommentId && !isFromPage) {
+          handleNewCommentAutomation(newCommentId).catch((err) =>
+            console.error("[meta-webhook] Comment automation error:", err),
+          );
+        }
+      }
+
+      // Instagram Comment: field === "comments"
+      if (provider === "instagram" && field === "comments") {
+        const commentId = val.id;
+        const text = val.text || "";
+        const senderId = val.from?.id || "unknown";
+        const senderName = val.from?.username || "User";
+        const mediaId = val.media?.id;
+
+        const integRes = await sql(
+          `SELECT id, workspace_id FROM public.integrations WHERE provider = 'instagram' AND external_account_id = $1 AND status = 'connected';`,
+          [externalAccountId],
+        );
+        const integ = integRes.rows[0];
+        if (!integ) continue;
+
+        const postRes = await sql(
+          `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
+           VALUES ($1, $2, 'instagram', $3, '', NOW(), NOW())
+           ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
+           RETURNING id;`,
+          [integ.workspace_id, integ.id, mediaId || commentId],
+        );
+        const internalPostId = postRes.rows[0]?.id;
+        if (!internalPostId) continue;
+
+        const isFromPage = senderId === externalAccountId;
+        const commentRowRes = await sql(
+          `INSERT INTO public.social_comments (
+            workspace_id, integration_id, post_id, platform, external_comment_id, sender_id, sender_name, message, is_from_page, created_at, updated_at
+          ) VALUES ($1, $2, $3, 'instagram', $4, $5, $6, $7, $8, NOW(), NOW())
+          ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            message = EXCLUDED.message,
+            updated_at = NOW()
+          RETURNING id;`,
+          [integ.workspace_id, integ.id, internalPostId, commentId, senderId, senderName, text, isFromPage],
+        );
+
+        const newCommentId = commentRowRes.rows[0]?.id;
+
+        // Emit real-time SSE event for live comment updates
+        if (newCommentId) {
+          try {
+            const { inboxEvents } = await import("@/lib/inbox-events.server");
+            inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+              type: "comment",
+              postId: internalPostId,
+              commentId: newCommentId,
+              senderName,
+              message: text,
+              platform: "instagram",
+              isFromPage,
+            });
+          } catch (e) {
+            console.warn("[meta-webhook] IG comment event emit error:", e);
+          }
+        }
+
+        if (newCommentId && !isFromPage) {
+          handleNewCommentAutomation(newCommentId).catch((err) =>
+            console.error("[meta-webhook] IG Comment automation error:", err),
+          );
+        }
+      }
+    }
+  }
 }
 
 export async function handleWebhookVerify(provider: Provider, request: Request): Promise<Response> {

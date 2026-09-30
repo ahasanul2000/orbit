@@ -29,6 +29,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppHelpRouteImport } from './routes/_app.help'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppContactsRouteImport } from './routes/_app.contacts'
+import { Route as AppCommentsRouteImport } from './routes/_app.comments'
 import { Route as AppBillingRouteImport } from './routes/_app.billing'
 import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
@@ -48,6 +49,7 @@ import { Route as ApiPublicWebhooksWhatsappRouteImport } from './routes/api/publ
 import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
 import { Route as ApiPublicWebhooksMessengerRouteImport } from './routes/api/public/webhooks/messenger'
 import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/public/webhooks/instagram'
+import { Route as ApiPublicWebhooksFacebookRouteImport } from './routes/api/public/webhooks/facebook'
 import { Route as ApiPublicWebchatWidgetRouteImport } from './routes/api/public/webchat/widget'
 import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public/webchat/$siteKey'
 import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
@@ -166,6 +168,11 @@ const AppContactsRoute = AppContactsRouteImport.update({
   path: '/contacts',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCommentsRoute = AppCommentsRouteImport.update({
+  id: '/comments',
+  path: '/comments',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -262,6 +269,12 @@ const ApiPublicWebhooksInstagramRoute =
   ApiPublicWebhooksInstagramRouteImport.update({
     id: '/api/public/webhooks/instagram',
     path: '/api/public/webhooks/instagram',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicWebhooksFacebookRoute =
+  ApiPublicWebhooksFacebookRouteImport.update({
+    id: '/api/public/webhooks/facebook',
+    path: '/api/public/webhooks/facebook',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicWebchatWidgetRoute = ApiPublicWebchatWidgetRouteImport.update({
@@ -380,6 +393,7 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
+  '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
   '/help': typeof AppHelpRoute
@@ -410,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
+  '/api/public/webhooks/facebook': typeof ApiPublicWebhooksFacebookRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -438,6 +453,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
+  '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
   '/help': typeof AppHelpRoute
@@ -468,6 +484,7 @@ export interface FileRoutesByTo {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
+  '/api/public/webhooks/facebook': typeof ApiPublicWebhooksFacebookRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -498,6 +515,7 @@ export interface FileRoutesById {
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/automation': typeof AppAutomationRoute
   '/_app/billing': typeof AppBillingRoute
+  '/_app/comments': typeof AppCommentsRoute
   '/_app/contacts': typeof AppContactsRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/help': typeof AppHelpRoute
@@ -528,6 +546,7 @@ export interface FileRoutesById {
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
   '/api/public/webchat/$siteKey': typeof ApiPublicWebchatSiteKeyRoute
   '/api/public/webchat/widget': typeof ApiPublicWebchatWidgetRoute
+  '/api/public/webhooks/facebook': typeof ApiPublicWebhooksFacebookRoute
   '/api/public/webhooks/instagram': typeof ApiPublicWebhooksInstagramRoute
   '/api/public/webhooks/messenger': typeof ApiPublicWebhooksMessengerRoute
   '/api/public/webhooks/tiktok': typeof ApiPublicWebhooksTiktokRoute
@@ -558,6 +577,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/automation'
     | '/billing'
+    | '/comments'
     | '/contacts'
     | '/dashboard'
     | '/help'
@@ -588,6 +608,7 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
+    | '/api/public/webhooks/facebook'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -616,6 +637,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/automation'
     | '/billing'
+    | '/comments'
     | '/contacts'
     | '/dashboard'
     | '/help'
@@ -646,6 +668,7 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
+    | '/api/public/webhooks/facebook'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -675,6 +698,7 @@ export interface FileRouteTypes {
     | '/_app/analytics'
     | '/_app/automation'
     | '/_app/billing'
+    | '/_app/comments'
     | '/_app/contacts'
     | '/_app/dashboard'
     | '/_app/help'
@@ -705,6 +729,7 @@ export interface FileRouteTypes {
     | '/api/public/journeys/trigger'
     | '/api/public/webchat/$siteKey'
     | '/api/public/webchat/widget'
+    | '/api/public/webhooks/facebook'
     | '/api/public/webhooks/instagram'
     | '/api/public/webhooks/messenger'
     | '/api/public/webhooks/tiktok'
@@ -748,6 +773,7 @@ export interface RootRouteChildren {
   ApiPublicJourneysTriggerRoute: typeof ApiPublicJourneysTriggerRoute
   ApiPublicWebchatSiteKeyRoute: typeof ApiPublicWebchatSiteKeyRoute
   ApiPublicWebchatWidgetRoute: typeof ApiPublicWebchatWidgetRoute
+  ApiPublicWebhooksFacebookRoute: typeof ApiPublicWebhooksFacebookRoute
   ApiPublicWebhooksInstagramRoute: typeof ApiPublicWebhooksInstagramRoute
   ApiPublicWebhooksMessengerRoute: typeof ApiPublicWebhooksMessengerRoute
   ApiPublicWebhooksTiktokRoute: typeof ApiPublicWebhooksTiktokRoute
@@ -906,6 +932,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppContactsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/comments': {
+      id: '/_app/comments'
+      path: '/comments'
+      fullPath: '/comments'
+      preLoaderRoute: typeof AppCommentsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/billing': {
       id: '/_app/billing'
       path: '/billing'
@@ -1037,6 +1070,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/webhooks/instagram'
       fullPath: '/api/public/webhooks/instagram'
       preLoaderRoute: typeof ApiPublicWebhooksInstagramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/webhooks/facebook': {
+      id: '/api/public/webhooks/facebook'
+      path: '/api/public/webhooks/facebook'
+      fullPath: '/api/public/webhooks/facebook'
+      preLoaderRoute: typeof ApiPublicWebhooksFacebookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/webchat/widget': {
@@ -1174,6 +1214,7 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAutomationRoute: typeof AppAutomationRoute
   AppBillingRoute: typeof AppBillingRoute
+  AppCommentsRoute: typeof AppCommentsRoute
   AppContactsRoute: typeof AppContactsRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppHelpRoute: typeof AppHelpRoute
@@ -1193,6 +1234,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAutomationRoute: AppAutomationRoute,
   AppBillingRoute: AppBillingRoute,
+  AppCommentsRoute: AppCommentsRoute,
   AppContactsRoute: AppContactsRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppHelpRoute: AppHelpRoute,
@@ -1245,6 +1287,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJourneysTriggerRoute: ApiPublicJourneysTriggerRoute,
   ApiPublicWebchatSiteKeyRoute: ApiPublicWebchatSiteKeyRoute,
   ApiPublicWebchatWidgetRoute: ApiPublicWebchatWidgetRoute,
+  ApiPublicWebhooksFacebookRoute: ApiPublicWebhooksFacebookRoute,
   ApiPublicWebhooksInstagramRoute: ApiPublicWebhooksInstagramRoute,
   ApiPublicWebhooksMessengerRoute: ApiPublicWebhooksMessengerRoute,
   ApiPublicWebhooksTiktokRoute: ApiPublicWebhooksTiktokRoute,

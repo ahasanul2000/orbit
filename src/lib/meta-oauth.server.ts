@@ -109,10 +109,19 @@ export function buildAuthorizeUrl(opts: {
 }): string {
   const scopes: Record<Provider, string[]> = {
     whatsapp: ["whatsapp_business_management", "whatsapp_business_messaging", "business_management"],
-    messenger: ["pages_messaging", "pages_manage_metadata", "pages_show_list", "business_management"],
+    messenger: [
+      "pages_messaging",
+      "pages_manage_metadata",
+      "pages_show_list",
+      "business_management",
+      "pages_read_engagement",
+      "pages_manage_posts",
+      "pages_manage_engagement",
+    ],
     instagram: [
       "instagram_basic",
       "instagram_manage_messages",
+      "instagram_manage_comments",
       "pages_manage_metadata",
       "pages_show_list",
       "business_management",
@@ -346,8 +355,8 @@ export async function autoSubscribe(
     const r = await graphPost(`/${ids.page_id}/subscribed_apps`, token, {
       subscribed_fields:
         provider === "messenger"
-          ? "messages,messaging_postbacks,message_deliveries"
-          : "messages,messaging_postbacks",
+          ? "messages,messaging_postbacks,message_deliveries,feed"
+          : "messages,messaging_postbacks,comments",
     });
     return { ok: r.ok, error: r.ok ? undefined : r.body?.error?.message };
   }

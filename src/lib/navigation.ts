@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   Inbox,
+  MessageSquare,
   Contact,
   Bot,
   Workflow,
@@ -28,6 +29,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { title: "Dashboard", to: "/dashboard", icon: LayoutDashboard, section: "workspace" },
   { title: "Inbox", to: "/inbox", icon: Inbox, section: "workspace" },
+  { title: "Comments", to: "/comments", icon: MessageSquare, section: "workspace" },
   { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)

@@ -14,11 +14,18 @@ type RealtimePayload = {
   senderName?: string;
   body?: string;
   isAi?: boolean;
+  // Comment event fields
+  postId?: string;
+  commentId?: string;
+  message?: string;
+  platform?: string;
+  isFromPage?: boolean;
 };
 
 /**
  * App-wide real-time SSE listener for the current workspace.
  * Invalidates queries within milliseconds of arrival and shows toast notifications.
+ * Also handles live comment events for the Comments page.
  */
 export function useInboxRealtime() {
   const { workspace } = useOrbit();
@@ -46,6 +53,32 @@ export function useInboxRealtime() {
             const now = Date.now();
             lastEventTimeRef.current = now;
 
+            // ---- Handle live comment events ----
+            if (data.type === "comment") {
+              qc.invalidateQueries({ queryKey: ["social-posts"] });
+              if (data.postId) {
+                qc.invalidateQueries({ queryKey: ["social-comments", data.postId] });
+              }
+
+              // Toast notification when user is not on comments page
+              if (!data.isFromPage && data.message) {
+                const isOnComments = location.pathname === "/comments";
+                if (!isOnComments) {
+                  const platformLabel = data.platform === "instagram" ? "Instagram" : "Facebook";
+                  toast(`New ${platformLabel} comment from ${data.senderName || "User"}`, {
+                    description: (data.message || "").slice(0, 140),
+                    action: {
+                      label: "View",
+                      onClick: () => navigate({ to: "/comments" }),
+                    },
+                    duration: 5000,
+                  });
+                }
+              }
+              return;
+            }
+
+            // ---- Handle inbox message events ----
             // Instantly invalidate inbox queries across the app
             qc.invalidateQueries({ queryKey: ["conversations"] });
             qc.invalidateQueries({ queryKey: ["inbox-threads", wsId] });
