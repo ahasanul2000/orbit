@@ -173,6 +173,22 @@ IMPORTANT GUIDELINES:
         );
       }
 
+      // Emit real-time SSE event for live AI reply updates
+      try {
+        const { inboxEvents } = await import("@/lib/inbox-events.server");
+        inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+          type: "comment",
+          postId: comment.post_id,
+          commentId: metaReplyId || comment.id,
+          senderName: "Page AI",
+          message: replyText,
+          platform: comment.platform,
+          isFromPage: true,
+        });
+      } catch (e) {
+        console.warn("[comment-automation] SSE emit error:", e);
+      }
+
       return { ok: true };
     }
 
@@ -238,6 +254,22 @@ IMPORTANT GUIDELINES:
         } catch (noticeErr) {
           console.warn("[comment-automation] Failed to post public DM notice:", noticeErr);
         }
+      }
+
+      // Emit real-time SSE event for live DM reply updates
+      try {
+        const { inboxEvents } = await import("@/lib/inbox-events.server");
+        inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+          type: "comment",
+          postId: comment.post_id,
+          commentId: comment.id,
+          senderName: "Page AI",
+          message: dmText,
+          platform: comment.platform,
+          isFromPage: true,
+        });
+      } catch (e) {
+        console.warn("[comment-automation] SSE DM emit error:", e);
       }
 
       return { ok: true };

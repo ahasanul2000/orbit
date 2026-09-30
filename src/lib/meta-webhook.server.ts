@@ -612,6 +612,25 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         );
 
         const newCommentId = commentRowRes.rows[0]?.id;
+
+        // Emit real-time SSE event for live comment updates
+        if (newCommentId) {
+          try {
+            const { inboxEvents } = await import("@/lib/inbox-events.server");
+            inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+              type: "comment",
+              postId: internalPostId,
+              commentId: newCommentId,
+              senderName,
+              message,
+              platform: "facebook",
+              isFromPage,
+            });
+          } catch (e) {
+            console.warn("[meta-webhook] comment event emit error:", e);
+          }
+        }
+
         if (newCommentId && !isFromPage) {
           handleNewCommentAutomation(newCommentId).catch((err) =>
             console.error("[meta-webhook] Comment automation error:", err),
@@ -657,6 +676,25 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         );
 
         const newCommentId = commentRowRes.rows[0]?.id;
+
+        // Emit real-time SSE event for live comment updates
+        if (newCommentId) {
+          try {
+            const { inboxEvents } = await import("@/lib/inbox-events.server");
+            inboxEvents.emit(`inbox:${integ.workspace_id}`, {
+              type: "comment",
+              postId: internalPostId,
+              commentId: newCommentId,
+              senderName,
+              message: text,
+              platform: "instagram",
+              isFromPage,
+            });
+          } catch (e) {
+            console.warn("[meta-webhook] IG comment event emit error:", e);
+          }
+        }
+
         if (newCommentId && !isFromPage) {
           handleNewCommentAutomation(newCommentId).catch((err) =>
             console.error("[meta-webhook] IG Comment automation error:", err),

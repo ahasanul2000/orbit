@@ -457,7 +457,12 @@ function CommentCard({
               Page
             </Badge>
           )}
-          {comment.ai_replied && (
+          {comment.is_from_page && /\bAI\b/i.test(comment.sender_name || "") && (
+            <Badge variant="secondary" className="flex items-center gap-1 text-[9px] px-1.5 py-0 bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30">
+              <Bot className="h-2.5 w-2.5" /> AI
+            </Badge>
+          )}
+          {comment.ai_replied && !comment.is_from_page && (
             <Badge variant="secondary" className="flex items-center gap-1 text-[9px] px-1.5 py-0">
               <Bot className="h-2.5 w-2.5 text-primary" /> AI Replied
             </Badge>
