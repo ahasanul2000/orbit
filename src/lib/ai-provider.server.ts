@@ -4,6 +4,13 @@ export const MODEL_NOT_AVAILABLE_MESSAGE = "This Model is not available";
 
 export type RemoteProvider = "gemini" | "openai" | "anthropic" | "deepseek" | "qwen";
 
+// [AI-POSTS · Ahasanul] OpenRouter is a gateway, not a model owner: with its
+// key saved and switched on, every remote model above is reached through it
+// on the one key, and the owners' own keys become optional.
+export type Gateway = "openrouter";
+/** Anything with a key and a card in Settings. */
+export type KeyedProvider = RemoteProvider | Gateway;
+
 /** Where a provider's credentials come from, and where its requests go.
  *
  *  Keys live in platform_settings so a super admin can add a provider from
@@ -22,7 +29,7 @@ type ProviderDef = {
   defaultBaseUrl: string | null;
 };
 
-export const PROVIDER_DEFS: Record<RemoteProvider, ProviderDef> = {
+export const PROVIDER_DEFS: Record<KeyedProvider, ProviderDef> = {
   gemini: {
     settingPrefix: "ai_google",
     envKeyNames: ["GEMINI_API_KEY"],
@@ -54,11 +61,29 @@ export const PROVIDER_DEFS: Record<RemoteProvider, ProviderDef> = {
     // Alibaba's endpoint is region-specific, so there is no sensible default.
     defaultBaseUrl: null,
   },
+  // [AI-POSTS · Ahasanul] See Gateway above.
+  openrouter: {
+    settingPrefix: "ai_openrouter",
+    envKeyNames: ["OPENROUTER_API_KEY"],
+    envBaseUrlName: "OPENROUTER_BASE_URL",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
+  },
+};
+
+// [AI-POSTS · Ahasanul] OpenRouter names models "<vendor>/<model>".
+const OPENROUTER_VENDOR: Record<RemoteProvider, string> = {
+  gemini: "google",
+  openai: "openai",
+  anthropic: "anthropic",
+  deepseek: "deepseek",
+  qwen: "qwen",
 };
 
 type RemoteModelConfig = {
   provider: RemoteProvider;
   upstreamModel: string;
+  /** [AI-POSTS · Ahasanul] OpenRouter's id, when it isn't "<vendor>/<upstreamModel>". */
+  openrouterModel?: string;
 };
 
 export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
@@ -94,6 +119,7 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   "anthropic/claude-haiku-4.5": {
     provider: "anthropic",
     upstreamModel: "claude-haiku-4-5-20251001",
+    openrouterModel: "anthropic/claude-haiku-4.5",
   },
 
   // ---- DeepSeek ----
@@ -161,7 +187,10 @@ async function loadStoredCredentials(): Promise<StoredCredentials> {
       `${def.settingPrefix}_enabled`,
       `${def.settingPrefix}_models`,
     ]);
-    const { data } = await orbitAdmin.from("platform_settings").select("key, value").in("key", keys);
+    const { data } = await orbitAdmin
+      .from("platform_settings")
+      .select("key, value")
+      .in("key", keys);
     for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
       const value = extractSettingValue(row.value);
       if (value) values.set(row.key, value);
@@ -201,7 +230,7 @@ export type ProviderCredentials = {
   enabled: boolean;
 };
 
-async function credentialsFor(provider: RemoteProvider): Promise<ProviderCredentials> {
+async function credentialsFor(provider: KeyedProvider): Promise<ProviderCredentials> {
   const def = PROVIDER_DEFS[provider];
   const stored = await loadStoredCredentials();
 
@@ -223,10 +252,18 @@ async function credentialsFor(provider: RemoteProvider): Promise<ProviderCredent
 /** What Settings shows for each provider: whether a key exists, where it came
  *  from, and whether it is switched on. Never returns the key itself. */
 export async function aiProviderStatus(): Promise<
-  Record<RemoteProvider, { hasKey: boolean; keySource: "settings" | "env" | null; enabled: boolean; baseUrl: string | null }>
+  Record<
+    KeyedProvider,
+    {
+      hasKey: boolean;
+      keySource: "settings" | "env" | null;
+      enabled: boolean;
+      baseUrl: string | null;
+    }
+  >
 > {
   const entries = await Promise.all(
-    (Object.keys(PROVIDER_DEFS) as RemoteProvider[]).map(async (provider) => {
+    (Object.keys(PROVIDER_DEFS) as KeyedProvider[]).map(async (provider) => {
       const { apiKey, baseUrl, keySource, enabled } = await credentialsFor(provider);
       return [provider, { hasKey: Boolean(apiKey), keySource, enabled, baseUrl }] as const;
     }),
@@ -234,16 +271,35 @@ export async function aiProviderStatus(): Promise<
   return Object.fromEntries(entries) as Awaited<ReturnType<typeof aiProviderStatus>>;
 }
 
-/** Which providers currently have a key, so the model list can show only what
- *  will actually answer. */
+/** [AI-POSTS · Ahasanul] OpenRouter's key and URL when it is saved and
+ *  switched on; null otherwise. Its switch means "route through OpenRouter",
+ *  so turning it off falls back to each provider's own key at once. */
+export async function openRouterGateway(): Promise<{ apiKey: string; baseUrl: string } | null> {
+  const { apiKey, baseUrl, enabled } = await credentialsFor("openrouter");
+  return apiKey && baseUrl && enabled ? { apiKey, baseUrl } : null;
+}
+
+const REMOTE_PROVIDERS = Object.keys(OPENROUTER_VENDOR) as RemoteProvider[];
+
+/** Which model owners can currently answer, so the model list shows only what
+ *  will work. With OpenRouter on, every owner can, key or not; each owner's
+ *  own switch still decides whether customers are offered its models. */
 export async function configuredProviders(): Promise<RemoteProvider[]> {
+  const gateway = await openRouterGateway();
   const entries = await Promise.all(
-    (Object.keys(PROVIDER_DEFS) as RemoteProvider[]).map(async (provider) => {
+    REMOTE_PROVIDERS.map(async (provider) => {
       const { apiKey, baseUrl, enabled } = await credentialsFor(provider);
-      return [provider, Boolean(apiKey && baseUrl && enabled)] as const;
+      return [provider, Boolean(enabled && ((apiKey && baseUrl) || gateway))] as const;
     }),
   );
   return entries.filter(([, ok]) => ok).map(([provider]) => provider);
+}
+
+/** [AI-POSTS · Ahasanul] The id OpenRouter knows a model by. */
+export function openRouterModelId(modelId: string): string | null {
+  const config = REMOTE_MODELS[modelId];
+  if (!config) return null;
+  return config.openrouterModel ?? `${OPENROUTER_VENDOR[config.provider]}/${config.upstreamModel}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -252,7 +308,14 @@ export async function configuredProviders(): Promise<RemoteProvider[]> {
 
 export type ResolvedAiModel =
   | { provider: "local"; model: string; apiKey: null }
-  | { provider: RemoteProvider; model: string; apiKey: string; endpoint: string };
+  | {
+      provider: RemoteProvider;
+      model: string;
+      apiKey: string;
+      endpoint: string;
+      /** [AI-POSTS · Ahasanul] Set when the request goes through OpenRouter. */
+      via?: Gateway;
+    };
 
 function chatCompletionsUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/$/, "");
@@ -276,6 +339,18 @@ export async function resolveAiModel(requested?: string | null): Promise<Resolve
 
   const config = REMOTE_MODELS[modelId];
   if (!config) throw new AiModelUnavailableError();
+
+  // [AI-POSTS · Ahasanul] OpenRouter, when on, carries every remote model.
+  const gateway = await openRouterGateway();
+  if (gateway) {
+    return {
+      provider: config.provider,
+      model: openRouterModelId(modelId)!,
+      apiKey: gateway.apiKey,
+      endpoint: chatCompletionsUrl(gateway.baseUrl),
+      via: "openrouter",
+    };
+  }
 
   // The switch decides what a customer may pick, not whether the key works.
   // Vision handover uses Gemini even when Gemini is withdrawn from the list,
@@ -316,6 +391,8 @@ export async function aiChat(body: Record<string, unknown>): Promise<Response> {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${resolved.apiKey}`,
+      // [AI-POSTS · Ahasanul] Names the app on OpenRouter's usage page.
+      ...(resolved.via === "openrouter" ? { "X-Title": "Orbit Chatbot" } : {}),
     },
     body: JSON.stringify({ ...body, model: resolved.model }),
   });
@@ -334,14 +411,18 @@ export type ModelProbe = { model: string; ok: boolean; error?: string };
  *  Gemini 3.1 Pro was priced, documented and listed, and still returned "not
  *  found" for this key. The only reliable answer is to ask.
  */
-export async function probeProviderModels(provider: RemoteProvider): Promise<ModelProbe[]> {
+export async function probeProviderModels(provider: KeyedProvider): Promise<ModelProbe[]> {
   const { apiKey, baseUrl } = await credentialsFor(provider);
   if (!apiKey || !baseUrl) return [];
 
   const endpoint = chatCompletionsUrl(baseUrl);
-  const ids = Object.entries(REMOTE_MODELS)
-    .filter(([, config]) => config.provider === provider)
-    .map(([value, config]) => ({ value, upstream: config.upstreamModel }));
+  // [AI-POSTS · Ahasanul] OpenRouter is checked on every model, by its own ids.
+  const ids =
+    provider === "openrouter"
+      ? Object.keys(REMOTE_MODELS).map((value) => ({ value, upstream: openRouterModelId(value)! }))
+      : Object.entries(REMOTE_MODELS)
+          .filter(([, config]) => config.provider === provider)
+          .map(([value, config]) => ({ value, upstream: config.upstreamModel }));
 
   // One id can be reached under several of our names (retired aliases point at
   // a current model); probe each upstream model once.
@@ -364,7 +445,9 @@ export async function probeProviderModels(provider: RemoteProvider): Promise<Mod
           }),
         });
         if (res.ok) return { model: upstream, ok: true };
-        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
         return {
           model: upstream,
           ok: false,
@@ -392,8 +475,14 @@ export async function probeProviderModels(provider: RemoteProvider): Promise<Mod
  *  a server upgraded from an older build keeps behaving. */
 export async function verifiedModelsFor(provider: RemoteProvider): Promise<string[] | null> {
   const stored = await loadStoredCredentials();
-  const raw = stored.get(`${PROVIDER_DEFS[provider].settingPrefix}_models`);
+  // [AI-POSTS · Ahasanul] Through OpenRouter, what answers is what OpenRouter's
+  // own check found, whichever owner the model belongs to.
+  const source = (await openRouterGateway()) ? "openrouter" : provider;
+  const raw = stored.get(`${PROVIDER_DEFS[source].settingPrefix}_models`);
   if (!raw) return null;
-  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  const list = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return list.length ? list : [];
 }

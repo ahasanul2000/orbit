@@ -624,7 +624,14 @@ export const deleteWorkspaceFlag = createServerFn({ method: "POST" })
 // Every provider stores a key, a base URL and an on/off flag. Listed here so
 // the settings reader returns them; a key missing from that filter would be
 // saved but never read back, and the card would always look unconfigured.
-const AI_PROVIDER_PREFIXES = ["ai_google", "ai_openai", "ai_anthropic", "ai_deepseek"] as const;
+// [AI-POSTS · Ahasanul] ai_openrouter: the OpenRouter gateway card.
+const AI_PROVIDER_PREFIXES = [
+  "ai_google",
+  "ai_openai",
+  "ai_anthropic",
+  "ai_deepseek",
+  "ai_openrouter",
+] as const;
 const AI_PROVIDER_SETTING_KEYS = AI_PROVIDER_PREFIXES.flatMap((p) => [
   `${p}_api_key`,
   `${p}_base_url`,
@@ -1393,7 +1400,12 @@ export const getAiProviderStatus = createServerFn({ method: "GET" })
 export const verifyAiProviderModels = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
-    z.object({ provider: z.enum(["gemini", "openai", "anthropic", "deepseek", "qwen"]) }).parse(input),
+    // [AI-POSTS · Ahasanul] "openrouter" checks every model through the gateway.
+    z
+      .object({
+        provider: z.enum(["gemini", "openai", "anthropic", "deepseek", "qwen", "openrouter"]),
+      })
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context);

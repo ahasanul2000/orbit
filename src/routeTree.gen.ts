@@ -30,6 +30,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
 import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
+import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
@@ -45,6 +46,7 @@ import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
 import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
 import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
 import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
+import { Route as ApiPublicCronAiPostsRouteImport } from './routes/api/public/cron/ai-posts'
 import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
 import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
 import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
@@ -172,6 +174,11 @@ const AppMarketingRoute = AppMarketingRouteImport.update({
   path: '/marketing',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPostsRoute = AppPostsRouteImport.update({
+  id: '/posts',
+  path: '/posts',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSegmentsRoute = AppSegmentsRouteImport.update({
   id: '/segments',
   path: '/segments',
@@ -246,6 +253,11 @@ const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
   id: '/v1/callback',
   path: '/v1/callback',
   getParentRoute: () => AuthRoute,
+} as any)
+const ApiPublicCronAiPostsRoute = ApiPublicCronAiPostsRouteImport.update({
+  id: '/api/public/cron/ai-posts',
+  path: '/api/public/cron/ai-posts',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicCronCampaignsRoute = ApiPublicCronCampaignsRouteImport.update({
   id: '/api/public/cron/campaigns',
@@ -395,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
+  '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -410,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -454,6 +468,7 @@ export interface FileRoutesByTo {
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
+  '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -469,6 +484,7 @@ export interface FileRoutesByTo {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -515,6 +531,7 @@ export interface FileRoutesById {
   '/_app/journeys': typeof AppJourneysRoute
   '/_app/knowledge': typeof AppKnowledgeRoute
   '/_app/marketing': typeof AppMarketingRoute
+  '/_app/posts': typeof AppPostsRoute
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
@@ -530,6 +547,7 @@ export interface FileRoutesById {
   '/api/auth/verify': typeof ApiAuthVerifyRoute
   '/api/db/query': typeof ApiDbQueryRoute
   '/auth/v1/callback': typeof AuthV1CallbackRoute
+  '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
@@ -576,6 +594,7 @@ export interface FileRouteTypes {
     | '/journeys'
     | '/knowledge'
     | '/marketing'
+    | '/posts'
     | '/segments'
     | '/settings'
     | '/team'
@@ -591,6 +610,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -635,6 +655,7 @@ export interface FileRouteTypes {
     | '/journeys'
     | '/knowledge'
     | '/marketing'
+    | '/posts'
     | '/segments'
     | '/settings'
     | '/team'
@@ -650,6 +671,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -695,6 +717,7 @@ export interface FileRouteTypes {
     | '/_app/journeys'
     | '/_app/knowledge'
     | '/_app/marketing'
+    | '/_app/posts'
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
@@ -710,6 +733,7 @@ export interface FileRouteTypes {
     | '/api/auth/verify'
     | '/api/db/query'
     | '/auth/v1/callback'
+    | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
     | '/api/public/hooks/automation-tick'
@@ -754,6 +778,7 @@ export interface RootRouteChildren {
   ApiAuthUserRoute: typeof ApiAuthUserRoute
   ApiAuthVerifyRoute: typeof ApiAuthVerifyRoute
   ApiDbQueryRoute: typeof ApiDbQueryRoute
+  ApiPublicCronAiPostsRoute: typeof ApiPublicCronAiPostsRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
@@ -927,6 +952,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMarketingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/posts': {
+      id: '/_app/posts'
+      path: '/posts'
+      fullPath: '/posts'
+      preLoaderRoute: typeof AppPostsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/segments': {
       id: '/_app/segments'
       path: '/segments'
@@ -1031,6 +1063,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/v1/callback'
       preLoaderRoute: typeof AuthV1CallbackRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/api/public/cron/ai-posts': {
+      id: '/api/public/cron/ai-posts'
+      path: '/api/public/cron/ai-posts'
+      fullPath: '/api/public/cron/ai-posts'
+      preLoaderRoute: typeof ApiPublicCronAiPostsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/cron/campaigns': {
       id: '/api/public/cron/campaigns'
@@ -1203,6 +1242,7 @@ interface AppRouteChildren {
   AppJourneysRoute: typeof AppJourneysRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppMarketingRoute: typeof AppMarketingRoute
+  AppPostsRoute: typeof AppPostsRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -1222,6 +1262,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppJourneysRoute: AppJourneysRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppMarketingRoute: AppMarketingRoute,
+  AppPostsRoute: AppPostsRoute,
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
@@ -1259,6 +1300,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthUserRoute: ApiAuthUserRoute,
   ApiAuthVerifyRoute: ApiAuthVerifyRoute,
   ApiDbQueryRoute: ApiDbQueryRoute,
+  ApiPublicCronAiPostsRoute: ApiPublicCronAiPostsRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
