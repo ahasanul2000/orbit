@@ -11,6 +11,7 @@ import {
   sendInstagramCommentPrivateReply,
   toggleSocialCommentHidden,
   deleteSocialComment,
+  editSocialComment,
 } from "@/lib/comments.server";
 
 export interface ConnectedAccount {
@@ -206,6 +207,7 @@ export const listPostComments = createServerFn({ method: "POST" })
       `SELECT 
         c.id, c.workspace_id, c.integration_id, c.post_id, c.platform,
         c.external_comment_id, c.parent_external_id, c.sender_id, c.sender_name,
+        c.sender_avatar,
         c.message, c.is_from_page, c.is_hidden, c.is_deleted, c.ai_replied,
         c.ai_reply_text, c.private_reply_sent, c.created_at
       FROM public.social_comments c
@@ -440,6 +442,69 @@ export const deleteCommentAction = createServerFn({ method: "POST" })
     );
 
     return { ok: true };
+  });
+
+/** Edit an existing page reply comment */
+export const editCommentReplyAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          commentId: z.string().uuid(),
+          message: z.string().min(1).max(2000),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const commentRes = await sql(
+      `SELECT c.*, i.credentials 
+       FROM public.social_comments c
+       JOIN public.integrations i ON i.id = c.integration_id
+       WHERE c.id = $1;`,
+      [data.commentId],
+    );
+
+    const comment = commentRes.rows[0];
+    if (!comment) throw new Error("Comment not found");
+
+    if (!comment.is_from_page) {
+      throw new Error("Only page replies can be edited");
+    }
+
+    const accessToken = (comment.credentials as any)?.access_token;
+    if (!accessToken) throw new Error("Account access token not available");
+
+    await editSocialComment({
+      platform: comment.platform,
+      commentId: comment.external_comment_id,
+      message: data.message,
+      accessToken,
+    });
+
+    await sql(
+      `UPDATE public.social_comments 
+       SET message = $1, updated_at = NOW() 
+       WHERE id = $2;`,
+      [data.message, comment.id],
+    );
+
+    // Emit real-time SSE event for live comment edits
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+        type: "comment",
+        postId: comment.post_id,
+        commentId: comment.id,
+        message: data.message,
+        platform: comment.platform,
+        isFromPage: true,
+      });
+    } catch (e) {
+      console.warn("[comments] SSE edit emit error:", e);
+    }
+
+    return { ok: true, message: data.message };
   });
 
 /** Get Comment Automation settings for a specific integration / page */

@@ -167,9 +167,11 @@ IMPORTANT GUIDELINES:
       if (metaReplyId) {
         await sql(
           `INSERT INTO public.social_comments (
-            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, false, NOW(), NOW())
-          ON CONFLICT (integration_id, external_comment_id) DO NOTHING;`,
+            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, ai_replied, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, false, true, NOW(), NOW())
+          ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            ai_replied = true,
+            updated_at = NOW();`,
           [
             comment.workspace_id,
             comment.integration_id,

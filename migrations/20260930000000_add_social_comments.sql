@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS public.social_comments (
   parent_external_id text,
   sender_id text NOT NULL,
   sender_name text NOT NULL DEFAULT 'User',
+  sender_avatar text,
   message text NOT NULL,
   is_from_page boolean NOT NULL DEFAULT false,
   is_hidden boolean NOT NULL DEFAULT false,

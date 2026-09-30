@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
   MessageSquare,
@@ -19,6 +19,7 @@ import {
   Facebook,
   Instagram,
   Filter,
+  Pencil,
 } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -27,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,6 +56,7 @@ import {
   useSendCommentPrivateReply,
   useToggleCommentHidden,
   useDeleteComment,
+  useEditComment,
 } from "@/hooks/use-comments";
 import { CommentAutomationDialog } from "@/components/orbit/comment-automation-dialog";
 
@@ -81,6 +83,26 @@ function CommentsPage() {
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [automationDialogOpen, setAutomationDialogOpen] = useState(false);
+  const [highlightedPostIds, setHighlightedPostIds] = useState<Set<string>>(new Set());
+
+  // Listen for real-time comment arrivals to highlight posts
+  useEffect(() => {
+    const handleCommentReceived = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const postId = customEvent.detail?.postId;
+      const isFromPage = customEvent.detail?.isFromPage;
+      if (postId && !isFromPage) {
+        setHighlightedPostIds((prev) => {
+          const next = new Set(prev);
+          next.add(postId);
+          return next;
+        });
+      }
+    };
+
+    window.addEventListener("orbit:comment-received", handleCommentReceived);
+    return () => window.removeEventListener("orbit:comment-received", handleCommentReceived);
+  }, []);
 
   // Queries & Mutations
   const accountsQuery = useConnectedSocialAccounts(workspaceId);
@@ -213,16 +235,28 @@ function CommentsPage() {
               <div className="space-y-2.5">
                 {posts.map((post) => {
                   const isSelected = post.id === activePostId;
+                  const isHighlighted = highlightedPostIds.has(post.id);
                   const isFb = post.platform === "facebook";
 
                   return (
                     <Card
                       key={post.id}
-                      onClick={() => setSelectedPostId(post.id)}
-                      className={`cursor-pointer overflow-hidden p-3.5 transition hover:border-primary/50 ${
-                        isSelected
-                          ? "border-primary bg-primary/5 shadow-soft"
-                          : "border-border bg-card"
+                      onClick={() => {
+                        setSelectedPostId(post.id);
+                        if (isHighlighted) {
+                          setHighlightedPostIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(post.id);
+                            return next;
+                          });
+                        }
+                      }}
+                      className={`cursor-pointer overflow-hidden p-3.5 transition-all duration-200 ${
+                        isHighlighted
+                          ? "border-amber-500 bg-amber-500/10 shadow-md ring-2 ring-amber-500/60 dark:border-amber-400 dark:bg-amber-950/30"
+                          : isSelected
+                          ? "border-primary bg-primary/5 shadow-soft ring-1 ring-primary/40"
+                          : "border-border bg-card hover:border-primary/50"
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -244,16 +278,23 @@ function CommentsPage() {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <Badge
-                              variant="outline"
-                              className={`text-[9px] px-1.5 py-0 ${
-                                isFb
-                                  ? "border-blue-500/40 text-blue-600 dark:text-blue-400"
-                                  : "border-pink-500/40 text-pink-600 dark:text-pink-400"
-                              }`}
-                            >
-                              {isFb ? "Facebook" : "Instagram"}
-                            </Badge>
+                            <div className="flex items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] px-1.5 py-0 ${
+                                  isFb
+                                    ? "border-blue-500/40 text-blue-600 dark:text-blue-400"
+                                    : "border-pink-500/40 text-pink-600 dark:text-pink-400"
+                                }`}
+                              >
+                                {isFb ? "Facebook" : "Instagram"}
+                              </Badge>
+                              {isHighlighted && (
+                                <Badge className="bg-amber-500 hover:bg-amber-500 text-white text-[9px] px-1.5 py-0 font-semibold animate-pulse shadow-sm">
+                                  New Comment
+                                </Badge>
+                              )}
+                            </div>
                             <span className="text-[10px] text-muted-foreground">
                               {post.posted_at
                                 ? formatDistanceToNowStrict(new Date(post.posted_at), {
@@ -390,10 +431,15 @@ function CommentCard({
   const [dmText, setDmText] = useState("");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
+  // Edit comment state (e.g. if AI reply made a mistake)
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(comment.message || "");
+
   const replyMutation = useSendCommentReply();
   const privateReplyMutation = useSendCommentPrivateReply();
   const toggleHideMutation = useToggleCommentHidden();
   const deleteMutation = useDeleteComment();
+  const editMutation = useEditComment();
 
   async function handleSendReply() {
     if (!replyText.trim()) return;
@@ -433,6 +479,16 @@ function CommentCard({
     setDeleteConfirmOpen(false);
   }
 
+  async function handleSaveEdit() {
+    if (!editText.trim()) return;
+    await editMutation.mutateAsync({
+      commentId: comment.id,
+      message: editText.trim(),
+      postId,
+    });
+    setIsEditing(false);
+  }
+
   return (
     <div
       className={`rounded-lg border transition ${
@@ -446,6 +502,9 @@ function CommentCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <Avatar className="h-6 w-6">
+            {comment.sender_avatar && (
+              <AvatarImage src={comment.sender_avatar} alt={comment.sender_name || "User"} />
+            )}
             <AvatarFallback className="text-[10px] bg-secondary text-secondary-foreground">
               {initialsOf(comment.sender_name || "User")}
             </AvatarFallback>
@@ -458,14 +517,13 @@ function CommentCard({
               Page
             </Badge>
           )}
-          {comment.is_from_page && /\bAI\b/i.test(comment.sender_name || "") && (
-            <Badge variant="secondary" className="flex items-center gap-1 text-[9px] px-1.5 py-0 bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30">
-              <Bot className="h-2.5 w-2.5" /> AI
-            </Badge>
-          )}
-          {comment.ai_replied && !comment.is_from_page && (
-            <Badge variant="secondary" className="flex items-center gap-1 text-[9px] px-1.5 py-0">
-              <Bot className="h-2.5 w-2.5 text-primary" /> AI Replied
+          {comment.is_from_page && (comment.ai_replied || /\bAI\b/i.test(comment.sender_name || "")) && (
+            <Badge
+              variant="secondary"
+              className="flex items-center gap-1 text-[9px] px-1.5 py-0 bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 font-medium"
+            >
+              <Bot className="h-2.5 w-2.5 text-violet-600 dark:text-violet-400" />
+              AI Replied
             </Badge>
           )}
           {comment.private_reply_sent && (
@@ -487,13 +545,54 @@ function CommentCard({
         </span>
       </div>
 
-      <p className="mt-1.5 text-xs text-foreground leading-relaxed whitespace-pre-wrap pl-8">
-        {comment.message}
-      </p>
+      {/* Message Text or Inline Edit Form */}
+      {isEditing ? (
+        <div className="mt-2 pl-8 space-y-2">
+          <Textarea
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            rows={2}
+            className="text-xs resize-none min-h-[55px] bg-background"
+            autoFocus
+          />
+          <div className="flex gap-2 justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => {
+                setIsEditing(false);
+                setEditText(comment.message);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="h-7 text-xs bg-primary text-primary-foreground"
+              disabled={editMutation.isPending || !editText.trim() || editText === comment.message}
+              onClick={handleSaveEdit}
+            >
+              {editMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save"
+              )}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-1.5 text-xs text-foreground leading-relaxed whitespace-pre-wrap pl-8">
+          {comment.message}
+        </p>
+      )}
 
       {/* Action buttons bar */}
       <div className="mt-2.5 flex items-center gap-2 pl-8 text-xs">
-        {!comment.is_from_page && (
+        {!comment.is_from_page ? (
           <>
             <button
               type="button"
@@ -518,6 +617,23 @@ function CommentCard({
             </button>
             <span>•</span>
           </>
+        ) : (
+          comment.platform === "facebook" && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(!isEditing);
+                  setEditText(comment.message);
+                }}
+                className="text-[11px] font-medium text-muted-foreground hover:text-primary transition flex items-center gap-1"
+              >
+                <Pencil className="h-2.5 w-2.5" />
+                {isEditing ? "Cancel" : "Edit"}
+              </button>
+              <span>•</span>
+            </>
+          )
         )}
 
         <button
