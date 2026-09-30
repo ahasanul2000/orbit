@@ -4,27 +4,27 @@
  */
 
 type AuthChangeEvent =
-  | 'SIGNED_IN'
-  | 'SIGNED_OUT'
-  | 'TOKEN_REFRESHED'
-  | 'USER_UPDATED'
-  | 'PASSWORD_RECOVERY'
-  | 'INITIAL_SESSION';
+  | "SIGNED_IN"
+  | "SIGNED_OUT"
+  | "TOKEN_REFRESHED"
+  | "USER_UPDATED"
+  | "PASSWORD_RECOVERY"
+  | "INITIAL_SESSION";
 
 type AuthListener = (event: AuthChangeEvent, session: any) => void;
 
 const listeners = new Set<AuthListener>();
 
-const TOKEN_KEY = 'orbit_token';
-const SESSION_KEY = 'orbit_session';
+const TOKEN_KEY = "orbit_token";
+const SESSION_KEY = "orbit_session";
 
 const storage = {
   getToken: (): string | null => {
-    if (typeof localStorage === 'undefined') return null;
+    if (typeof localStorage === "undefined") return null;
     return localStorage.getItem(TOKEN_KEY);
   },
   getSession: (): any => {
-    if (typeof localStorage === 'undefined') return null;
+    if (typeof localStorage === "undefined") return null;
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       return raw ? JSON.parse(raw) : null;
@@ -33,7 +33,7 @@ const storage = {
     }
   },
   setSession: (session: any) => {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof localStorage === "undefined") return;
     if (session && session.access_token) {
       localStorage.setItem(TOKEN_KEY, session.access_token);
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -44,10 +44,14 @@ const storage = {
   },
 };
 
-class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error | null; count?: number | null }> {
+class ClientQuery<T = any> implements PromiseLike<{
+  data: T | null;
+  error: Error | null;
+  count?: number | null;
+}> {
   private tableName: string;
-  private operation = 'select';
-  private selectedColumns = '*';
+  private operation = "select";
+  private selectedColumns = "*";
   private filters: Array<{ column: string; operator: string; value: any }> = [];
   private orderBy?: { column: string; ascending: boolean };
   private limitCount?: number;
@@ -61,58 +65,58 @@ class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error
     this.tableName = table;
   }
 
-  select(columns = '*'): this {
+  select(columns = "*"): this {
     this.selectedColumns = columns;
     return this;
   }
 
   eq(column: string, value: any): this {
-    this.filters.push({ column, operator: '=', value });
+    this.filters.push({ column, operator: "=", value });
     return this;
   }
 
   neq(column: string, value: any): this {
-    this.filters.push({ column, operator: '!=', value });
+    this.filters.push({ column, operator: "!=", value });
     return this;
   }
 
   gt(column: string, value: any): this {
-    this.filters.push({ column, operator: '>', value });
+    this.filters.push({ column, operator: ">", value });
     return this;
   }
 
   gte(column: string, value: any): this {
-    this.filters.push({ column, operator: '>=', value });
+    this.filters.push({ column, operator: ">=", value });
     return this;
   }
 
   lt(column: string, value: any): this {
-    this.filters.push({ column, operator: '<', value });
+    this.filters.push({ column, operator: "<", value });
     return this;
   }
 
   lte(column: string, value: any): this {
-    this.filters.push({ column, operator: '<=', value });
+    this.filters.push({ column, operator: "<=", value });
     return this;
   }
 
   like(column: string, pattern: string): this {
-    this.filters.push({ column, operator: 'LIKE', value: pattern });
+    this.filters.push({ column, operator: "LIKE", value: pattern });
     return this;
   }
 
   ilike(column: string, pattern: string): this {
-    this.filters.push({ column, operator: 'ILIKE', value: pattern });
+    this.filters.push({ column, operator: "ILIKE", value: pattern });
     return this;
   }
 
   is(column: string, value: any): this {
-    this.filters.push({ column, operator: 'IS', value });
+    this.filters.push({ column, operator: "IS", value });
     return this;
   }
 
   in(column: string, values: any[]): this {
-    this.filters.push({ column, operator: 'IN', value: values });
+    this.filters.push({ column, operator: "IN", value: values });
     return this;
   }
 
@@ -143,26 +147,26 @@ class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error
   }
 
   insert(values: any): this {
-    this.operation = 'insert';
+    this.operation = "insert";
     this.payload = values;
     return this;
   }
 
   update(values: any): this {
-    this.operation = 'update';
+    this.operation = "update";
     this.payload = values;
     return this;
   }
 
   upsert(values: any, options: { onConflict?: string } = {}): this {
-    this.operation = 'upsert';
+    this.operation = "upsert";
     this.payload = values;
     if (options.onConflict) this.onConflictColumn = options.onConflict;
     return this;
   }
 
   delete(): this {
-    this.operation = 'delete';
+    this.operation = "delete";
     return this;
   }
 
@@ -170,12 +174,12 @@ class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error
     try {
       const token = storage.getToken();
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch('/api/db/query', {
-        method: 'POST',
+      const res = await fetch("/api/db/query", {
+        method: "POST",
         headers,
         body: JSON.stringify({
           table: this.tableName,
@@ -199,13 +203,23 @@ class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error
 
       return { data: json.data as T, error: null, count: json.count };
     } catch (err: any) {
-      return { data: null, error: err instanceof Error ? err : new Error(String(err)), count: null };
+      return {
+        data: null,
+        error: err instanceof Error ? err : new Error(String(err)),
+        count: null,
+      };
     }
   }
 
   then<TResult1 = { data: T | null; error: Error | null; count?: number | null }, TResult2 = never>(
-    onfulfilled?: ((value: { data: T | null; error: Error | null; count?: number | null }) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null
+    onfulfilled?:
+      | ((value: {
+          data: T | null;
+          error: Error | null;
+          count?: number | null;
+        }) => TResult1 | PromiseLike<TResult1>)
+      | null,
+    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
     return this.run().then(onfulfilled, onrejected);
   }
@@ -214,32 +228,38 @@ class ClientQuery<T = any> implements PromiseLike<{ data: T | null; error: Error
 export const nativeAuth = {
   async signInWithPassword({ email, password }: { email: string; password: string }) {
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        return { data: { user: null, session: null }, error: new Error(json?.error || 'Invalid credentials') };
+        return {
+          data: { user: null, session: null },
+          error: new Error(json?.error || "Invalid credentials"),
+        };
       }
 
       storage.setSession(json.session);
-      if (typeof localStorage !== 'undefined' && json?.session?.user?.id && json.has_workspace) {
-        localStorage.setItem(`orbit:has_ws:${json.session.user.id}`, 'true');
+      if (typeof localStorage !== "undefined" && json?.session?.user?.id && json.has_workspace) {
+        localStorage.setItem(`orbit:has_ws:${json.session.user.id}`, "true");
       }
       listeners.forEach((cb) => {
         try {
-          cb('SIGNED_IN', json.session);
+          cb("SIGNED_IN", json.session);
         } catch (e) {
-          console.error('[auth] listener error', e);
+          console.error("[auth] listener error", e);
         }
       });
 
       return { data: json, error: null };
     } catch (err: any) {
-      return { data: { user: null, session: null }, error: err instanceof Error ? err : new Error(String(err)) };
+      return {
+        data: { user: null, session: null },
+        error: err instanceof Error ? err : new Error(String(err)),
+      };
     }
   },
 
@@ -253,43 +273,49 @@ export const nativeAuth = {
     options?: { data?: { full_name?: string; name?: string }; emailRedirectTo?: string };
   }) {
     try {
-      const res = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
           password,
-          fullName: options?.data?.full_name || options?.data?.name || '',
+          fullName: options?.data?.full_name || options?.data?.name || "",
           autoConfirm: false,
         }),
       });
 
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        return { data: { user: null, session: null }, error: new Error(json?.error || 'Sign up failed') };
+        return {
+          data: { user: null, session: null },
+          error: new Error(json?.error || "Sign up failed"),
+        };
       }
 
       if (json.session) {
         storage.setSession(json.session);
-        listeners.forEach((cb) => cb('SIGNED_IN', json.session));
+        listeners.forEach((cb) => cb("SIGNED_IN", json.session));
       }
 
       return { data: json, error: null };
     } catch (err: any) {
-      return { data: { user: null, session: null }, error: err instanceof Error ? err : new Error(String(err)) };
+      return {
+        data: { user: null, session: null },
+        error: err instanceof Error ? err : new Error(String(err)),
+      };
     }
   },
 
   async signInWithOtp({ email }: { email: string; options?: any }) {
     try {
-      const res = await fetch('/api/auth/magic-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        return { data: null, error: new Error(json?.error || 'Failed to send login link') };
+        return { data: null, error: new Error(json?.error || "Failed to send login link") };
       }
       return { data: json, error: null };
     } catch (err: any) {
@@ -299,7 +325,7 @@ export const nativeAuth = {
 
   async signInWithOAuth({ provider, options }: { provider: string; options?: any }) {
     // Redirect to OAuth endpoint
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       window.location.href = `/api/public/oauth/${provider}/start?redirect_to=${encodeURIComponent(options?.redirectTo || window.location.origin)}`;
     }
     return { data: null, error: null };
@@ -320,7 +346,7 @@ export const nativeAuth = {
     if (!token) return { data: { user: null }, error: null };
 
     try {
-      const res = await fetch('/api/auth/user', {
+      const res = await fetch("/api/auth/user", {
         headers: { Authorization: `Bearer ${token}` },
       });
       const json = await res.json().catch(() => null);
@@ -338,9 +364,9 @@ export const nativeAuth = {
     storage.setSession(null);
     listeners.forEach((cb) => {
       try {
-        cb('SIGNED_OUT', null);
+        cb("SIGNED_OUT", null);
       } catch (e) {
-        console.error('[auth] listener error', e);
+        console.error("[auth] listener error", e);
       }
     });
     return { error: null };
@@ -350,13 +376,13 @@ export const nativeAuth = {
     listeners.add(callback);
 
     // Initial check
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       const currentSession = storage.getSession();
       setTimeout(() => {
         try {
-          callback('INITIAL_SESSION', currentSession);
+          callback("INITIAL_SESSION", currentSession);
         } catch (e) {
-          console.error('[auth] initial session listener error', e);
+          console.error("[auth] initial session listener error", e);
         }
       }, 0);
     }
@@ -374,14 +400,14 @@ export const nativeAuth = {
 
   async resetPasswordForEmail(email: string, _options?: { redirectTo?: string }) {
     try {
-      const res = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        return { data: null, error: new Error(json?.error || 'Failed to send reset email') };
+        return { data: null, error: new Error(json?.error || "Failed to send reset email") };
       }
       return { data: json, error: null };
     } catch (err: any) {
@@ -392,25 +418,58 @@ export const nativeAuth = {
   async updateUser({ password }: { password?: string }) {
     try {
       // Find token from URL search or hash
-      let token = '';
-      if (typeof window !== 'undefined') {
+      let token = "";
+      if (typeof window !== "undefined") {
         const searchParams = new URLSearchParams(window.location.search);
-        token = searchParams.get('token') || '';
+        token = searchParams.get("token") || "";
       }
 
       if (!token) {
-        return { data: null, error: new Error('Missing password reset token') };
+        return { data: null, error: new Error("Missing password reset token") };
       }
 
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, newPassword: password }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        return { data: null, error: new Error(json?.error || 'Failed to update password') };
+        return { data: null, error: new Error(json?.error || "Failed to update password") };
       }
+      return { data: json, error: null };
+    } catch (err: any) {
+      return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
+  async changePassword({
+    currentPassword,
+    newPassword,
+  }: {
+    currentPassword: string;
+    newPassword: string;
+  }) {
+    try {
+      const token = storage.getToken();
+      if (!token) {
+        return { data: null, error: new Error("You must be logged in to change your password") };
+      }
+
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { data: null, error: new Error(json?.error || "Failed to update password") };
+      }
+
       return { data: json, error: null };
     } catch (err: any) {
       return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
@@ -435,11 +494,13 @@ export const orbit = {
   },
   storage: {
     from: (_bucket: string) => ({
-      upload: async () => ({ data: null, error: new Error('Direct upload via server functions is recommended') }),
+      upload: async () => ({
+        data: null,
+        error: new Error("Direct upload via server functions is recommended"),
+      }),
       getPublicUrl: (path: string) => ({ data: { publicUrl: `/uploads/${path}` } }),
     }),
   },
 };
 
 export type OrbitClient<T = any> = any;
-
