@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, MessageSquare, Send, Sparkles, Sliders, CheckCircle2, AlertCircle } from "lucide-react";
+import { Bot, MessageSquare, Send, Sparkles, Sliders, CheckCircle2, AlertCircle, Cpu } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +15,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAvailableModels, normalizeAgentModel } from "@/hooks/use-agents";
+import {
   useCommentAutomationSettings,
   useSaveCommentAutomationSettings,
 } from "@/hooks/use-comments";
@@ -29,6 +37,7 @@ type Props = {
 
 export function CommentAutomationDialog({ open, onOpenChange, accounts, workspaceId }: Props) {
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || "");
+  const availableModels = useAvailableModels();
 
   // Update selected account when accounts change
   useEffect(() => {
@@ -42,6 +51,7 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
   const saveMutation = useSaveCommentAutomationSettings();
 
   const [isEnabled, setIsEnabled] = useState(false);
+  const [model, setModel] = useState<string>("");
   const [mode, setMode] = useState<"public_thread" | "private_dm">("public_thread");
   const [customInstructions, setCustomInstructions] = useState("");
   const [publicDmNotice, setPublicDmNotice] = useState(
@@ -55,6 +65,7 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
     if (settingsQuery.data) {
       const s = settingsQuery.data;
       setIsEnabled(!!s.is_enabled);
+      setModel(s.model ? normalizeAgentModel(s.model) : availableModels[0]?.value || "");
       setMode((s.mode as any) || "public_thread");
       setCustomInstructions(s.custom_instructions || "");
       setPublicDmNotice(
@@ -65,6 +76,7 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
       setDelaySeconds(s.delay_seconds ?? 5);
     } else {
       setIsEnabled(false);
+      setModel(availableModels[0]?.value || "");
       setMode("public_thread");
       setCustomInstructions("");
       setPublicDmNotice(
@@ -73,7 +85,7 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
       setSendPublicDmNotice(true);
       setDelaySeconds(5);
     }
-  }, [settingsQuery.data, selectedAccountId]);
+  }, [settingsQuery.data, selectedAccountId, availableModels]);
 
   async function handleSave() {
     if (!selectedAccountId) return;
@@ -82,6 +94,7 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
       integrationId: selectedAccountId,
       isEnabled,
       mode,
+      model: model || null,
       customInstructions,
       publicDmNotice,
       sendPublicDmNotice,
@@ -146,6 +159,36 @@ export function CommentAutomationDialog({ open, onOpenChange, accounts, workspac
                 </p>
               </div>
               <Switch checked={isEnabled} onCheckedChange={setIsEnabled} />
+            </div>
+
+            {/* Model Selection */}
+            <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-primary" />
+                  <Label htmlFor="comment-ai-model" className="text-xs font-semibold text-foreground">
+                    AI Model
+                  </Label>
+                </div>
+                <span className="text-[11px] text-muted-foreground">Select Provider / Model</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Choose the AI model used to generate comment replies and direct messages for this page.
+              </p>
+              <div className="pt-1">
+                <Select value={model} onValueChange={setModel}>
+                  <SelectTrigger id="comment-ai-model" className="h-9 text-xs">
+                    <SelectValue placeholder="Select AI Model" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableModels.map((m) => (
+                      <SelectItem key={m.value} value={m.value} className="text-xs">
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             {/* Mode selection */}

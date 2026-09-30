@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS public.comment_automation_settings (
   integration_id uuid NOT NULL REFERENCES public.integrations(id) ON DELETE CASCADE,
   is_enabled boolean NOT NULL DEFAULT false,
   mode text NOT NULL DEFAULT 'public_thread' CHECK (mode IN ('public_thread', 'private_dm')),
+  model text,
   agent_id uuid REFERENCES public.ai_agents(id) ON DELETE SET NULL,
   custom_instructions text NOT NULL DEFAULT '',
   public_dm_notice text NOT NULL DEFAULT 'Thank you for your comment! We have sent you a private message in your inbox, please check it out 😊',

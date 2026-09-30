@@ -63,11 +63,12 @@ export function useSyncSocialPosts() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["social-posts"] });
       queryClient.invalidateQueries({ queryKey: ["social-comments"] });
-      toast.success(
-        `Synced successfully! (${res.postsSynced} posts, ${res.commentsSynced} comments)`,
-      );
       if (res.errors && res.errors.length > 0) {
-        console.warn("Sync warnings:", res.errors);
+        toast.warning(res.errors[0]);
+      } else {
+        toast.success(
+          `Synced successfully! (${res.postsSynced} posts, ${res.commentsSynced} comments)`,
+        );
       }
     },
     onError: (err: any) => {
@@ -165,6 +166,7 @@ export function useSaveCommentAutomationSettings() {
       integrationId: string;
       isEnabled: boolean;
       mode: "public_thread" | "private_dm";
+      model?: string | null;
       agentId?: string | null;
       customInstructions: string;
       publicDmNotice: string;

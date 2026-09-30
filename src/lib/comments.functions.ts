@@ -132,6 +132,9 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
       if (!accessToken) continue;
 
       try {
+        const { autoSubscribe } = await import("@/lib/meta-oauth.server");
+        await autoSubscribe(acc.provider, accessToken, { page_id: acc.external_account_id }).catch(() => {});
+
         if (acc.provider === "messenger") {
           const res = await syncFacebookPostsAndComments({
             workspaceId: data.workspaceId,
@@ -152,7 +155,7 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
           totalComments += res.commentsSynced;
         }
       } catch (err: any) {
-        errors.push(`Account ${acc.external_account_id}: ${err?.message || "Sync failed"}`);
+        errors.push(err?.message || `Account ${acc.external_account_id} sync failed`);
       }
     }
 
@@ -399,6 +402,7 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
           integrationId: z.string().uuid(),
           isEnabled: z.boolean(),
           mode: z.enum(["public_thread", "private_dm"]),
+          model: z.string().optional().nullable(),
           agentId: z.string().uuid().optional().nullable(),
           customInstructions: z.string().max(8000).default(""),
           publicDmNotice: z.string().max(1000).default(""),
@@ -410,11 +414,12 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
   .handler(async ({ data }) => {
     const res = await sql(
       `INSERT INTO public.comment_automation_settings (
-        workspace_id, integration_id, is_enabled, mode, agent_id, custom_instructions, public_dm_notice, send_public_dm_notice, delay_seconds, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+        workspace_id, integration_id, is_enabled, mode, model, agent_id, custom_instructions, public_dm_notice, send_public_dm_notice, delay_seconds, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
       ON CONFLICT (integration_id) DO UPDATE SET
         is_enabled = EXCLUDED.is_enabled,
         mode = EXCLUDED.mode,
+        model = EXCLUDED.model,
         agent_id = EXCLUDED.agent_id,
         custom_instructions = EXCLUDED.custom_instructions,
         public_dm_notice = EXCLUDED.public_dm_notice,
@@ -427,6 +432,7 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
         data.integrationId,
         data.isEnabled,
         data.mode,
+        data.model || null,
         data.agentId || null,
         data.customInstructions,
         data.publicDmNotice,

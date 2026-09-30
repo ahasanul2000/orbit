@@ -83,6 +83,16 @@ export async function syncFacebookPostsAndComments(opts: {
       opts.pageAccessToken,
     );
 
+    if (!commentsRes.ok) {
+      const errCode = commentsRes.body?.error?.code;
+      if (errCode === 200) {
+        throw new Error(
+          "Facebook permissions required: Please go to Settings → Integrations and click 'Re-authorize' on Facebook to allow reading and automating comments.",
+        );
+      }
+      console.warn("[comments.server] Could not fetch comments for post", p.id, commentsRes.body?.error?.message);
+    }
+
     if (commentsRes.ok && Array.isArray(commentsRes.body?.data)) {
       for (const c of commentsRes.body.data) {
         commentsCount++;

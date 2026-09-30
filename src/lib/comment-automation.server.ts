@@ -54,9 +54,9 @@ export async function handleNewCommentAutomation(commentId: string): Promise<{ o
     }
 
     // 3. Resolve AI model
-    let model: string | undefined = undefined;
+    let model: string | undefined = settings.model?.trim() || undefined;
     let temperature = 0.5;
-    if (settings.agent_id) {
+    if (!model && settings.agent_id) {
       const agentRes = await sql(`SELECT model, temperature FROM public.ai_agents WHERE id = $1;`, [settings.agent_id]);
       if (agentRes.rows[0]) {
         model = agentRes.rows[0].model;
