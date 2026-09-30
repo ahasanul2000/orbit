@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -446,6 +446,9 @@ function CommentCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <Avatar className="h-6 w-6">
+            {comment.sender_avatar && (
+              <AvatarImage src={comment.sender_avatar} alt={comment.sender_name || "User"} />
+            )}
             <AvatarFallback className="text-[10px] bg-secondary text-secondary-foreground">
               {initialsOf(comment.sender_name || "User")}
             </AvatarFallback>

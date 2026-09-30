@@ -206,6 +206,7 @@ export const listPostComments = createServerFn({ method: "POST" })
       `SELECT 
         c.id, c.workspace_id, c.integration_id, c.post_id, c.platform,
         c.external_comment_id, c.parent_external_id, c.sender_id, c.sender_name,
+        c.sender_avatar,
         c.message, c.is_from_page, c.is_hidden, c.is_deleted, c.ai_replied,
         c.ai_reply_text, c.private_reply_sent, c.created_at
       FROM public.social_comments c

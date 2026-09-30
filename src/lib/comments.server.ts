@@ -77,9 +77,9 @@ export async function syncFacebookPostsAndComments(opts: {
     const internalPostId = postRes.rows[0]?.id;
     if (!internalPostId) continue;
 
-    // Fetch comments for this post
+    // Fetch comments for this post with user profile details
     const commentsRes = await graphGetJson(
-      `/${p.id}/comments?fields=id,from,message,created_time,parent,is_hidden,comment_count,comments{id,from,message,created_time,is_hidden}&limit=50`,
+      `/${p.id}/comments?fields=id,from{id,name,picture},message,created_time,parent,is_hidden,comment_count,comments{id,from{id,name,picture},message,created_time,is_hidden}&limit=50`,
       opts.pageAccessToken,
     );
 
@@ -98,13 +98,16 @@ export async function syncFacebookPostsAndComments(opts: {
         commentsCount++;
         const senderId = c.from?.id || "unknown";
         const senderName = c.from?.name || "User";
+        const senderAvatar = c.from?.picture?.data?.url || (senderId && senderId !== "unknown" ? `https://graph.facebook.com/${senderId}/picture?type=small` : null);
         const isFromPage = senderId === opts.pageId;
 
         await sql(
           `INSERT INTO public.social_comments (
-            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, created_at, updated_at
-          ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, sender_avatar, message, is_from_page, is_hidden, created_at, updated_at
+          ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
           ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+            sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
             message = EXCLUDED.message,
             is_hidden = EXCLUDED.is_hidden,
             updated_at = NOW();`,
@@ -116,6 +119,7 @@ export async function syncFacebookPostsAndComments(opts: {
             c.parent?.id || null,
             senderId,
             senderName,
+            senderAvatar,
             c.message || "",
             isFromPage,
             !!c.is_hidden,
@@ -129,13 +133,16 @@ export async function syncFacebookPostsAndComments(opts: {
             commentsCount++;
             const subSenderId = sub.from?.id || "unknown";
             const subSenderName = sub.from?.name || "User";
+            const subSenderAvatar = sub.from?.picture?.data?.url || (subSenderId && subSenderId !== "unknown" ? `https://graph.facebook.com/${subSenderId}/picture?type=small` : null);
             const subIsFromPage = subSenderId === opts.pageId;
 
             await sql(
               `INSERT INTO public.social_comments (
-                workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, created_at, updated_at
-              ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+                workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, sender_avatar, message, is_from_page, is_hidden, created_at, updated_at
+              ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
               ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+                sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+                sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
                 message = EXCLUDED.message,
                 is_hidden = EXCLUDED.is_hidden,
                 updated_at = NOW();`,
@@ -147,6 +154,7 @@ export async function syncFacebookPostsAndComments(opts: {
                 c.id, // parent comment ID
                 subSenderId,
                 subSenderName,
+                subSenderAvatar,
                 sub.message || "",
                 subIsFromPage,
                 !!sub.is_hidden,

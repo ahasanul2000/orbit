@@ -566,6 +566,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const parentId = val.parent_id !== postId ? val.parent_id : null;
         const senderId = val.from?.id || "unknown";
         const senderName = val.from?.name || "User";
+        const senderAvatar = senderId && senderId !== "unknown" ? `https://graph.facebook.com/${senderId}/picture?type=small` : null;
         const message = val.message || "";
         const createdTime = val.created_time
           ? new Date(val.created_time * 1000).toISOString()
@@ -591,9 +592,11 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const isFromPage = senderId === externalAccountId;
         const commentRowRes = await sql(
           `INSERT INTO public.social_comments (
-            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, created_at, updated_at
-          ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, NOW())
+            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, sender_avatar, message, is_from_page, created_at, updated_at
+          ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
           ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+            sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
             message = EXCLUDED.message,
             updated_at = NOW()
           RETURNING id;`,
@@ -605,6 +608,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
             parentId,
             senderId,
             senderName,
+            senderAvatar,
             message,
             isFromPage,
             createdTime,
