@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AiModelUnavailableError,
+  REMOTE_MODELS,
+  configuredProviders,
   invalidateAiCredentialCache,
+  openRouterModelId,
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 
@@ -15,6 +18,8 @@ const ENV_NAMES = [
   "QWEN_API_KEY",
   "QWEN_BASE_URL",
   "OPENAI_BASE_URL",
+  "OPENROUTER_API_KEY",
+  "OPENROUTER_BASE_URL",
 ] as const;
 const originalEnv = Object.fromEntries(ENV_NAMES.map((name) => [name, process.env[name]]));
 
@@ -28,6 +33,9 @@ vi.mock("@/integrations/orbit/client.server", () => ({
 }));
 
 beforeEach(() => {
+  // A developer's .env may carry an OpenRouter key; an empty value keeps it
+  // from being loaded, so these tests see each provider's own routing.
+  process.env.OPENROUTER_API_KEY = "";
   invalidateAiCredentialCache();
 });
 
@@ -216,7 +224,6 @@ describe("provider on/off switch", () => {
     expect(status.gemini).toMatchObject({ hasKey: true, keySource: "env", enabled: true });
     expect(status.anthropic).toMatchObject({ hasKey: false, keySource: null });
   });
-
 });
 
 /** The check that keeps a documented-but-dead model id out of the agent list. */
@@ -265,5 +272,64 @@ describe("model verification", () => {
 
     vi.doUnmock("@/integrations/orbit/client.server");
     vi.resetModules();
+  });
+});
+
+// [AI-POSTS · Ahasanul]
+describe("OpenRouter gateway", () => {
+  it("carries a model on its own key, under OpenRouter's id", async () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+
+    await expect(resolveAiModel("google/gemini-3.6-flash")).resolves.toEqual({
+      provider: "gemini",
+      model: "google/gemini-3.6-flash",
+      apiKey: "test-openrouter-key",
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      via: "openrouter",
+    });
+  });
+
+  it.each([
+    ["google/gemini-2.5-pro", "google/gemini-3.6-flash"],
+    ["openai/gpt-5-mini", "openai/gpt-5.6-terra"],
+    ["anthropic/claude-haiku-4.5", "anthropic/claude-haiku-4.5"],
+    ["deepseek/deepseek-chat", "deepseek/deepseek-chat"],
+  ])("sends %s to OpenRouter as %s", async (requested, expected) => {
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+    await expect(resolveAiModel(requested)).resolves.toMatchObject({ model: expected });
+  });
+
+  it("takes over from a provider's own key while it is on", async () => {
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+    await expect(resolveAiModel("google/gemini-3.5-flash")).resolves.toMatchObject({
+      apiKey: "test-openrouter-key",
+      via: "openrouter",
+    });
+  });
+
+  it("makes every model owner available without their keys", async () => {
+    for (const name of [
+      "GEMINI_API_KEY",
+      "OPENAI_API_KEY",
+      "OPEN_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "DEEPSEEK_API_KEY",
+      "QWEN_API_KEY",
+    ]) {
+      process.env[name] = "";
+    }
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+    await expect(configuredProviders()).resolves.toEqual(
+      expect.arrayContaining(["gemini", "openai", "anthropic", "deepseek", "qwen"]),
+    );
+  });
+
+  it("has an OpenRouter id for every model", () => {
+    for (const id of Object.keys(REMOTE_MODELS)) {
+      expect(openRouterModelId(id)).toMatch(/^[a-z]+\/[a-z0-9.-]+$/);
+    }
+    expect(openRouterModelId("not-a-model")).toBeNull();
   });
 });
