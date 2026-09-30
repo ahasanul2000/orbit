@@ -782,6 +782,29 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
         .in("provider", ["facebook_account", "whatsapp", "messenger", "instagram"])
         .eq("status", "connected");
 
+      // Auto-subscribe the new Meta App to webhooks (Page: messages, feed)
+      try {
+        const { loadMetaAppConfig, getMetaWebhookVerifyToken } = await import("@/lib/meta-oauth.server");
+        const cfg = await loadMetaAppConfig();
+        const verifyToken = await getMetaWebhookVerifyToken();
+        if (cfg.app_id && cfg.app_secret) {
+          const appToken = `${cfg.app_id}|${cfg.app_secret}`;
+          const body = new URLSearchParams({
+            object: "page",
+            callback_url: `https://orbitchatbot.com/api/public/webhooks/messenger`,
+            fields: "messages,messaging_postbacks,message_echoes,message_reads,message_deliveries,message_reactions,messaging_referrals,feed",
+            verify_token: verifyToken,
+            access_token: appToken,
+          });
+          await fetch(`https://graph.facebook.com/v21.0/${cfg.app_id}/subscriptions`, {
+            method: "POST",
+            body,
+          });
+        }
+      } catch (subErr) {
+        console.warn("[setPlatformSetting] Auto-subscribe meta app failed:", subErr);
+      }
+
       try {
         await orbitAdmin.from("audit_logs").insert({
           actor_id: context.userId,
@@ -790,7 +813,7 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
           metadata: {
             setting: data.key,
             reason:
-              "Platform Meta app credentials changed — disconnected user accounts to prevent invalid token failures",
+              "Platform Meta app credentials changed — disconnected user accounts and auto-subscribed new app",
           },
         });
       } catch {}
