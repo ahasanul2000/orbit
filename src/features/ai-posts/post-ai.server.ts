@@ -1,9 +1,9 @@
 // The AI side of AI Posts: writing the post in a chat, and drawing its image.
 //
 // Text goes through the same aiChat() the agents use, on whichever provider has
-// a key. Images need a model that can draw, which none of the chat models can,
-// so they go to Gemini's image models directly — on the Gemini key already
-// saved for chat, no new account needed.
+// a key (or through OpenRouter when that is on). Images need a model that can
+// draw, which none of the chat models can: through OpenRouter when it is on,
+// otherwise straight to Gemini's image models on the Gemini key saved for chat.
 
 import { sql } from "@/lib/db.server";
 import {
@@ -11,6 +11,7 @@ import {
   REMOTE_MODELS,
   aiChat,
   aiProviderStatus,
+  openRouterGateway,
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 
@@ -47,7 +48,7 @@ const MAX_TEXT_ATTEMPTS = 3;
  *  customers may pick for their agents; it does not mean the key stopped
  *  working. So any provider with a key will do here. */
 async function textModelCandidates(): Promise<TextModel[]> {
-  const status = await aiProviderStatus();
+  const [status, gateway] = await Promise.all([aiProviderStatus(), openRouterGateway()]);
   const override = process.env.AI_POSTS_TEXT_MODEL?.trim();
   const ids =
     override && REMOTE_MODELS[override]
@@ -56,11 +57,12 @@ async function textModelCandidates(): Promise<TextModel[]> {
   const candidates: TextModel[] = [];
   for (const id of new Set(ids)) {
     const provider = REMOTE_MODELS[id]?.provider;
-    if (provider && status[provider]?.hasKey) candidates.push({ id, provider });
+    // With OpenRouter on, every model answers on its one key.
+    if (provider && (gateway || status[provider]?.hasKey)) candidates.push({ id, provider });
   }
   if (candidates.length === 0) {
     throw new Error(
-      "No AI provider is set up yet. Ask your platform admin to add a Gemini or OpenAI key in Settings.",
+      "No AI provider is set up yet. Ask your platform admin to add an OpenRouter or Gemini key in Settings.",
     );
   }
   return candidates.slice(0, MAX_TEXT_ATTEMPTS);
@@ -293,8 +295,105 @@ type GeminiImageResponse = {
   error?: { code?: number; message?: string };
 };
 
+// OpenRouter's ids for the same image models, cheapest first.
+const OPENROUTER_IMAGE_MODELS = [
+  "google/gemini-3.1-flash-image",
+  "google/gemini-3.1-flash-lite-image",
+  "google/gemini-2.5-flash-image",
+];
+
+type OpenRouterImageResponse = {
+  choices?: Array<{
+    message?: { content?: unknown; images?: Array<{ image_url?: { url?: string } }> };
+  }>;
+  error?: { code?: number; message?: string };
+};
+
+/** Turns a data URL (or, rarely, a plain link) from OpenRouter into bytes. */
+async function imageBytes(url: string): Promise<{ bytes: Buffer; mime: string } | null> {
+  const data = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(url);
+  if (data) return { bytes: Buffer.from(data[2], "base64"), mime: data[1].toLowerCase() };
+  if (!/^https:\/\//.test(url)) return null;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  return {
+    bytes: Buffer.from(await res.arrayBuffer()),
+    mime: res.headers.get("content-type")?.split(";")[0] ?? "image/png",
+  };
+}
+
+async function generateImageViaOpenRouter(
+  workspaceId: string,
+  prompt: string,
+  gateway: { apiKey: string; baseUrl: string },
+): Promise<string> {
+  const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
+  const preferred = override ? (override.includes("/") ? override : `google/${override}`) : null;
+  const models = preferred
+    ? [preferred, ...OPENROUTER_IMAGE_MODELS.filter((m) => m !== preferred)]
+    : OPENROUTER_IMAGE_MODELS;
+  const endpoint = `${gateway.baseUrl.replace(/\/$/, "")}/chat/completions`;
+
+  let lastProblem = "The image couldn't be created. Please try again.";
+  for (const model of models) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${gateway.apiKey}`,
+        "X-Title": "Orbit Chatbot",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "user", content: `${prompt}\n\nSquare social media image, high quality.` },
+        ],
+        modalities: ["image", "text"],
+        image_config: { aspect_ratio: "1:1" },
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as OpenRouterImageResponse;
+
+    if (res.status === 401 || res.status === 403) {
+      throw new ImageGenerationError(
+        "The OpenRouter key was rejected. Check it in Settings → Model API keys.",
+      );
+    }
+    if (res.status === 402) {
+      throw new ImageGenerationError(
+        "OpenRouter has run out of credit. Add credit at openrouter.ai, then try again.",
+      );
+    }
+    if (res.status === 429) {
+      throw new ImageGenerationError("The image service is busy. Please try again in a minute.");
+    }
+    if (res.status === 404 || res.status === 400) {
+      // This model isn't available (or doesn't draw) on this account; try the next.
+      console.error("[ai-posts] OpenRouter image model unavailable", model, json.error?.message);
+      continue;
+    }
+    if (!res.ok) {
+      console.error("[ai-posts] OpenRouter image failed", model, res.status, json.error?.message);
+      continue;
+    }
+
+    const url = json.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    const image = url ? await imageBytes(url) : null;
+    if (!image) {
+      lastProblem = "The AI didn't return an image. Try describing it differently.";
+      continue;
+    }
+    const mime = ["image/jpeg", "image/webp"].includes(image.mime) ? image.mime : "image/png";
+    return saveImage(workspaceId, image.bytes, mime);
+  }
+  throw new ImageGenerationError(lastProblem);
+}
+
 /** Draws one square image and stores it. Returns the relative /uploads path. */
 export async function generateImage(workspaceId: string, prompt: string): Promise<string> {
+  const gateway = await openRouterGateway();
+  if (gateway) return generateImageViaOpenRouter(workspaceId, prompt, gateway);
+
   const { apiKey, base } = await geminiCredentials();
   const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
   const models = override
