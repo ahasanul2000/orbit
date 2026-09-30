@@ -1,0 +1,439 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import { sql } from "@/lib/db.server";
+import {
+  syncFacebookPostsAndComments,
+  syncInstagramMediaAndComments,
+  replyFacebookComment,
+  replyInstagramComment,
+  sendFacebookCommentPrivateReply,
+  sendInstagramCommentPrivateReply,
+  toggleSocialCommentHidden,
+  deleteSocialComment,
+} from "@/lib/comments.server";
+
+export interface ConnectedAccount {
+  id: string;
+  provider: "messenger" | "instagram";
+  external_account_id: string;
+  display_name: string;
+  page_id?: string;
+  status: string;
+}
+
+/** Get connected Facebook Pages and Instagram accounts for the current workspace */
+export const getConnectedSocialAccounts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
+  .handler(async ({ data }) => {
+    const res = await sql(
+      `SELECT id, provider, external_account_id, metadata, status, credentials
+       FROM public.integrations
+       WHERE workspace_id = $1 
+         AND provider IN ('messenger', 'instagram')
+         AND status = 'connected'
+       ORDER BY created_at DESC;`,
+      [data.workspaceId],
+    );
+
+    return res.rows.map((row) => ({
+      id: row.id,
+      provider: row.provider as "messenger" | "instagram",
+      external_account_id: row.external_account_id,
+      display_name: (row.metadata as any)?.display_name || (row.metadata as any)?.name || row.external_account_id,
+      page_id: (row.credentials as any)?.page_id || null,
+      status: row.status,
+    })) as ConnectedAccount[];
+  });
+
+/** List social posts with their comment counts and account details */
+export const listSocialPosts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid().optional().nullable(),
+          search: z.string().optional(),
+          limit: z.number().min(1).max(100).default(30),
+          offset: z.number().min(0).default(0),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const params: any[] = [data.workspaceId];
+    let query = `
+      SELECT 
+        p.id, p.workspace_id, p.integration_id, p.platform, p.external_post_id,
+        p.caption, p.media_url, p.media_type, p.permalink, p.comments_count, p.posted_at,
+        i.metadata->>'display_name' AS account_name,
+        (SELECT COUNT(*) FROM public.social_comments c WHERE c.post_id = p.id AND c.is_deleted = false) AS local_comments_count,
+        (SELECT COUNT(*) FROM public.social_comments c WHERE c.post_id = p.id AND c.ai_replied = true AND c.is_deleted = false) AS ai_replied_count
+      FROM public.social_posts p
+      JOIN public.integrations i ON i.id = p.integration_id
+      WHERE p.workspace_id = $1
+    `;
+
+    if (data.integrationId) {
+      params.push(data.integrationId);
+      query += ` AND p.integration_id = $${params.length}`;
+    }
+
+    if (data.search && data.search.trim()) {
+      params.push(`%${data.search.trim()}%`);
+      query += ` AND (p.caption ILIKE $${params.length})`;
+    }
+
+    query += ` ORDER BY p.posted_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2};`;
+    params.push(data.limit, data.offset);
+
+    const res = await sql(query, params);
+    return res.rows;
+  });
+
+/** Trigger a manual sync of posts & comments from Meta Graph API */
+export const syncSocialAccountPosts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid().optional().nullable(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    let accountsRes;
+    if (data.integrationId) {
+      accountsRes = await sql(
+        `SELECT id, provider, external_account_id, credentials 
+         FROM public.integrations 
+         WHERE id = $1 AND workspace_id = $2 AND status = 'connected';`,
+        [data.integrationId, data.workspaceId],
+      );
+    } else {
+      accountsRes = await sql(
+        `SELECT id, provider, external_account_id, credentials 
+         FROM public.integrations 
+         WHERE workspace_id = $1 AND provider IN ('messenger', 'instagram') AND status = 'connected';`,
+        [data.workspaceId],
+      );
+    }
+
+    let totalPosts = 0;
+    let totalComments = 0;
+    const errors: string[] = [];
+
+    for (const acc of accountsRes.rows) {
+      const accessToken = (acc.credentials as any)?.access_token;
+      if (!accessToken) continue;
+
+      try {
+        if (acc.provider === "messenger") {
+          const res = await syncFacebookPostsAndComments({
+            workspaceId: data.workspaceId,
+            integrationId: acc.id,
+            pageId: acc.external_account_id,
+            pageAccessToken: accessToken,
+          });
+          totalPosts += res.postsSynced;
+          totalComments += res.commentsSynced;
+        } else if (acc.provider === "instagram") {
+          const res = await syncInstagramMediaAndComments({
+            workspaceId: data.workspaceId,
+            integrationId: acc.id,
+            igBusinessId: acc.external_account_id,
+            pageAccessToken: accessToken,
+          });
+          totalPosts += res.postsSynced;
+          totalComments += res.commentsSynced;
+        }
+      } catch (err: any) {
+        errors.push(`Account ${acc.external_account_id}: ${err?.message || "Sync failed"}`);
+      }
+    }
+
+    return { ok: true, postsSynced: totalPosts, commentsSynced: totalComments, errors };
+  });
+
+/** List all comments for a specific post in threaded / hierarchical order */
+export const listPostComments = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ postId: z.string().uuid() }).parse(i))
+  .handler(async ({ data }) => {
+    const res = await sql(
+      `SELECT 
+        c.id, c.workspace_id, c.integration_id, c.post_id, c.platform,
+        c.external_comment_id, c.parent_external_id, c.sender_id, c.sender_name,
+        c.message, c.is_from_page, c.is_hidden, c.is_deleted, c.ai_replied,
+        c.ai_reply_text, c.private_reply_sent, c.created_at
+      FROM public.social_comments c
+      WHERE c.post_id = $1 AND c.is_deleted = false
+      ORDER BY c.created_at ASC;`,
+      [data.postId],
+    );
+
+    const allComments = res.rows;
+    // Separate into top-level and replies
+    const topLevel: any[] = [];
+    const repliesMap = new Map<string, any[]>();
+
+    for (const c of allComments) {
+      if (!c.parent_external_id) {
+        topLevel.push({ ...c, replies: [] });
+      } else {
+        const existing = repliesMap.get(c.parent_external_id) || [];
+        existing.push(c);
+        repliesMap.set(c.parent_external_id, existing);
+      }
+    }
+
+    // Attach replies to top-level comments
+    for (const top of topLevel) {
+      top.replies = repliesMap.get(top.external_comment_id) || [];
+    }
+
+    return topLevel;
+  });
+
+/** Post a manual public reply from the dashboard */
+export const sendManualCommentReply = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          commentId: z.string().uuid(),
+          message: z.string().min(1).max(2000),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const commentRes = await sql(
+      `SELECT c.*, i.credentials, i.external_account_id 
+       FROM public.social_comments c
+       JOIN public.integrations i ON i.id = c.integration_id
+       WHERE c.id = $1;`,
+      [data.commentId],
+    );
+
+    const comment = commentRes.rows[0];
+    if (!comment) throw new Error("Comment not found");
+
+    const accessToken = (comment.credentials as any)?.access_token;
+    if (!accessToken) throw new Error("Account access token not available");
+
+    let posted: any;
+    if (comment.platform === "facebook") {
+      posted = await replyFacebookComment(comment.external_comment_id, data.message, accessToken);
+    } else {
+      posted = await replyInstagramComment(comment.external_comment_id, data.message, accessToken);
+    }
+
+    // Insert reply record into DB
+    const newCommentRes = await sql(
+      `INSERT INTO public.social_comments (
+        workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, false, NOW(), NOW())
+      RETURNING *;`,
+      [
+        comment.workspace_id,
+        comment.integration_id,
+        comment.post_id,
+        comment.platform,
+        posted?.id || `local_${Date.now()}`,
+        comment.external_comment_id,
+        comment.external_account_id,
+        "Page Admin",
+        data.message,
+      ],
+    );
+
+    return { ok: true, reply: newCommentRes.rows[0] };
+  });
+
+/** Send a manual private reply (DM) from the dashboard */
+export const sendManualCommentPrivateReply = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          commentId: z.string().uuid(),
+          message: z.string().min(1).max(2000),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const commentRes = await sql(
+      `SELECT c.*, i.credentials 
+       FROM public.social_comments c
+       JOIN public.integrations i ON i.id = c.integration_id
+       WHERE c.id = $1;`,
+      [data.commentId],
+    );
+
+    const comment = commentRes.rows[0];
+    if (!comment) throw new Error("Comment not found");
+
+    const accessToken = (comment.credentials as any)?.access_token;
+    if (!accessToken) throw new Error("Account access token not available");
+
+    if (comment.platform === "facebook") {
+      await sendFacebookCommentPrivateReply(comment.external_comment_id, data.message, accessToken);
+    } else {
+      await sendInstagramCommentPrivateReply(comment.external_comment_id, data.message, accessToken);
+    }
+
+    await sql(
+      `UPDATE public.social_comments 
+       SET private_reply_sent = true, updated_at = NOW() 
+       WHERE id = $1;`,
+      [comment.id],
+    );
+
+    return { ok: true };
+  });
+
+/** Hide or unhide a comment */
+export const toggleCommentHiddenAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          commentId: z.string().uuid(),
+          hide: z.boolean(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const commentRes = await sql(
+      `SELECT c.*, i.credentials 
+       FROM public.social_comments c
+       JOIN public.integrations i ON i.id = c.integration_id
+       WHERE c.id = $1;`,
+      [data.commentId],
+    );
+
+    const comment = commentRes.rows[0];
+    if (!comment) throw new Error("Comment not found");
+
+    const accessToken = (comment.credentials as any)?.access_token;
+    if (!accessToken) throw new Error("Account access token not available");
+
+    await toggleSocialCommentHidden({
+      platform: comment.platform,
+      commentId: comment.external_comment_id,
+      hide: data.hide,
+      accessToken,
+    });
+
+    await sql(
+      `UPDATE public.social_comments 
+       SET is_hidden = $1, updated_at = NOW() 
+       WHERE id = $2;`,
+      [data.hide, comment.id],
+    );
+
+    return { ok: true, is_hidden: data.hide };
+  });
+
+/** Delete a comment */
+export const deleteCommentAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ commentId: z.string().uuid() }).parse(i))
+  .handler(async ({ data }) => {
+    const commentRes = await sql(
+      `SELECT c.*, i.credentials 
+       FROM public.social_comments c
+       JOIN public.integrations i ON i.id = c.integration_id
+       WHERE c.id = $1;`,
+      [data.commentId],
+    );
+
+    const comment = commentRes.rows[0];
+    if (!comment) throw new Error("Comment not found");
+
+    const accessToken = (comment.credentials as any)?.access_token;
+    if (!accessToken) throw new Error("Account access token not available");
+
+    await deleteSocialComment({
+      commentId: comment.external_comment_id,
+      accessToken,
+    });
+
+    await sql(
+      `UPDATE public.social_comments 
+       SET is_deleted = true, updated_at = NOW() 
+       WHERE id = $1;`,
+      [comment.id],
+    );
+
+    return { ok: true };
+  });
+
+/** Get Comment Automation settings for a specific integration / page */
+export const getCommentAutomationSettingsAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ integrationId: z.string().uuid() }).parse(i))
+  .handler(async ({ data }) => {
+    const res = await sql(
+      `SELECT * FROM public.comment_automation_settings WHERE integration_id = $1;`,
+      [data.integrationId],
+    );
+    return res.rows[0] || null;
+  });
+
+/** Save Comment Automation settings for a specific integration / page */
+export const saveCommentAutomationSettingsAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid(),
+          isEnabled: z.boolean(),
+          mode: z.enum(["public_thread", "private_dm"]),
+          agentId: z.string().uuid().optional().nullable(),
+          customInstructions: z.string().max(8000).default(""),
+          publicDmNotice: z.string().max(1000).default(""),
+          sendPublicDmNotice: z.boolean().default(true),
+          delaySeconds: z.number().min(0).max(60).default(5),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const res = await sql(
+      `INSERT INTO public.comment_automation_settings (
+        workspace_id, integration_id, is_enabled, mode, agent_id, custom_instructions, public_dm_notice, send_public_dm_notice, delay_seconds, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+      ON CONFLICT (integration_id) DO UPDATE SET
+        is_enabled = EXCLUDED.is_enabled,
+        mode = EXCLUDED.mode,
+        agent_id = EXCLUDED.agent_id,
+        custom_instructions = EXCLUDED.custom_instructions,
+        public_dm_notice = EXCLUDED.public_dm_notice,
+        send_public_dm_notice = EXCLUDED.send_public_dm_notice,
+        delay_seconds = EXCLUDED.delay_seconds,
+        updated_at = NOW()
+      RETURNING *;`,
+      [
+        data.workspaceId,
+        data.integrationId,
+        data.isEnabled,
+        data.mode,
+        data.agentId || null,
+        data.customInstructions,
+        data.publicDmNotice,
+        data.sendPublicDmNotice,
+        data.delaySeconds,
+      ],
+    );
+
+    return { ok: true, settings: res.rows[0] };
+  });

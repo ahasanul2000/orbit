@@ -28,6 +28,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppHelpRouteImport } from './routes/_app.help'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppContactsRouteImport } from './routes/_app.contacts'
+import { Route as AppCommentsRouteImport } from './routes/_app.comments'
 import { Route as AppBillingRouteImport } from './routes/_app.billing'
 import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
@@ -157,6 +158,11 @@ const AppDashboardRoute = AppDashboardRouteImport.update({
 const AppContactsRoute = AppContactsRouteImport.update({
   id: '/contacts',
   path: '/contacts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCommentsRoute = AppCommentsRouteImport.update({
+  id: '/comments',
+  path: '/comments',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillingRoute = AppBillingRouteImport.update({
@@ -368,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
+  '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
   '/help': typeof AppHelpRoute
@@ -424,6 +431,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
+  '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
   '/help': typeof AppHelpRoute
@@ -482,6 +490,7 @@ export interface FileRoutesById {
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/automation': typeof AppAutomationRoute
   '/_app/billing': typeof AppBillingRoute
+  '/_app/comments': typeof AppCommentsRoute
   '/_app/contacts': typeof AppContactsRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/help': typeof AppHelpRoute
@@ -540,6 +549,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/automation'
     | '/billing'
+    | '/comments'
     | '/contacts'
     | '/dashboard'
     | '/help'
@@ -596,6 +606,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/automation'
     | '/billing'
+    | '/comments'
     | '/contacts'
     | '/dashboard'
     | '/help'
@@ -653,6 +664,7 @@ export interface FileRouteTypes {
     | '/_app/analytics'
     | '/_app/automation'
     | '/_app/billing'
+    | '/_app/comments'
     | '/_app/contacts'
     | '/_app/dashboard'
     | '/_app/help'
@@ -872,6 +884,13 @@ declare module '@tanstack/react-router' {
       path: '/contacts'
       fullPath: '/contacts'
       preLoaderRoute: typeof AppContactsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/comments': {
+      id: '/_app/comments'
+      path: '/comments'
+      fullPath: '/comments'
+      preLoaderRoute: typeof AppCommentsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/billing': {
@@ -1135,6 +1154,7 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAutomationRoute: typeof AppAutomationRoute
   AppBillingRoute: typeof AppBillingRoute
+  AppCommentsRoute: typeof AppCommentsRoute
   AppContactsRoute: typeof AppContactsRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppHelpRoute: typeof AppHelpRoute
@@ -1153,6 +1173,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAutomationRoute: AppAutomationRoute,
   AppBillingRoute: AppBillingRoute,
+  AppCommentsRoute: AppCommentsRoute,
   AppContactsRoute: AppContactsRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppHelpRoute: AppHelpRoute,
