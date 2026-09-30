@@ -368,6 +368,7 @@ function CommentsPage() {
           onOpenChange={setAutomationDialogOpen}
           accounts={accounts}
           workspaceId={workspaceId}
+          defaultAccountId={selectedAccountId !== "all" ? selectedAccountId : selectedPost?.integration_id}
         />
       )}
     </PageShell>

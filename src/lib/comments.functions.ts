@@ -154,6 +154,41 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
           totalPosts += res.postsSynced;
           totalComments += res.commentsSynced;
         }
+
+        // Trigger AI Comment Automation for any new unreplied customer comments if enabled
+        try {
+          const setRes = await sql(
+            `SELECT is_enabled FROM public.comment_automation_settings WHERE integration_id = $1;`,
+            [acc.id],
+          );
+          if (setRes.rows[0]?.is_enabled) {
+            const { handleNewCommentAutomation } = await import("@/lib/comment-automation.server");
+            const unreplied = await sql(
+              `SELECT c.id FROM public.social_comments c
+               WHERE c.integration_id = $1 
+                 AND c.is_from_page = false 
+                 AND c.ai_replied = false 
+                 AND c.private_reply_sent = false
+                 AND c.is_deleted = false
+                 AND NOT EXISTS (
+                   SELECT 1 FROM public.social_comments r 
+                   WHERE r.post_id = c.post_id 
+                     AND r.parent_external_id = c.external_comment_id 
+                     AND r.is_from_page = true
+                 )
+               ORDER BY c.created_at ASC
+               LIMIT 5;`,
+              [acc.id],
+            );
+            for (const row of unreplied.rows) {
+              handleNewCommentAutomation(row.id).catch((err) =>
+                console.error("[sync] Automation error:", err),
+              );
+            }
+          }
+        } catch (autoErr) {
+          console.warn("[sync] Failed to trigger automation:", autoErr);
+        }
       } catch (err: any) {
         errors.push(err?.message || `Account ${acc.external_account_id} sync failed`);
       }
@@ -180,23 +215,19 @@ export const listPostComments = createServerFn({ method: "POST" })
     );
 
     const allComments = res.rows;
-    // Separate into top-level and replies
-    const topLevel: any[] = [];
-    const repliesMap = new Map<string, any[]>();
-
+    const commentMap = new Map<string, any>();
     for (const c of allComments) {
-      if (!c.parent_external_id) {
-        topLevel.push({ ...c, replies: [] });
-      } else {
-        const existing = repliesMap.get(c.parent_external_id) || [];
-        existing.push(c);
-        repliesMap.set(c.parent_external_id, existing);
-      }
+      commentMap.set(c.external_comment_id, { ...c, replies: [] });
     }
 
-    // Attach replies to top-level comments
-    for (const top of topLevel) {
-      top.replies = repliesMap.get(top.external_comment_id) || [];
+    const topLevel: any[] = [];
+    for (const c of allComments) {
+      const node = commentMap.get(c.external_comment_id)!;
+      if (c.parent_external_id && commentMap.has(c.parent_external_id)) {
+        commentMap.get(c.parent_external_id)!.replies.push(node);
+      } else {
+        topLevel.push(node);
+      }
     }
 
     return topLevel;
@@ -255,6 +286,22 @@ export const sendManualCommentReply = createServerFn({ method: "POST" })
       ],
     );
 
+    // Emit real-time SSE event for live reply updates
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+        type: "comment",
+        postId: comment.post_id,
+        commentId: newCommentRes.rows[0]?.id,
+        senderName: "Page Admin",
+        message: data.message,
+        platform: comment.platform,
+        isFromPage: true,
+      });
+    } catch (e) {
+      console.warn("[comments] SSE emit error:", e);
+    }
+
     return { ok: true, reply: newCommentRes.rows[0] };
   });
 
@@ -297,6 +344,22 @@ export const sendManualCommentPrivateReply = createServerFn({ method: "POST" })
        WHERE id = $1;`,
       [comment.id],
     );
+
+    // Emit real-time SSE event for live DM state updates
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+        type: "comment",
+        postId: comment.post_id,
+        commentId: comment.id,
+        senderName: "Page Admin",
+        message: data.message,
+        platform: comment.platform,
+        isFromPage: true,
+      });
+    } catch (e) {
+      console.warn("[comments] SSE DM emit error:", e);
+    }
 
     return { ok: true };
   });

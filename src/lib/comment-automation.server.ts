@@ -38,6 +38,17 @@ export async function handleNewCommentAutomation(commentId: string): Promise<{ o
       return { ok: false, reason: "Already handled by AI" };
     }
 
+    // Skip if page admin already manually replied to this comment
+    const existingReply = await sql(
+      `SELECT id FROM public.social_comments 
+       WHERE post_id = $1 AND parent_external_id = $2 AND is_from_page = true LIMIT 1;`,
+      [comment.post_id, comment.external_comment_id],
+    );
+    if (existingReply.rows.length > 0) {
+      await sql(`UPDATE public.social_comments SET ai_replied = true WHERE id = $1;`, [comment.id]);
+      return { ok: false, reason: "Page already replied to this comment" };
+    }
+
     // 2. Fetch automation settings for this integration
     const settingsRes = await sql(
       `SELECT * FROM public.comment_automation_settings WHERE integration_id = $1;`,

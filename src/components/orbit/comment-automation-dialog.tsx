@@ -33,18 +33,23 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   accounts: ConnectedAccount[];
   workspaceId: string;
+  defaultAccountId?: string | null;
 };
 
-export function CommentAutomationDialog({ open, onOpenChange, accounts, workspaceId }: Props) {
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || "");
+export function CommentAutomationDialog({ open, onOpenChange, accounts, workspaceId, defaultAccountId }: Props) {
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(
+    (defaultAccountId && accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId : accounts[0]?.id) || "",
+  );
   const availableModels = useAvailableModels();
 
-  // Update selected account when accounts change
+  // Update selected account when accounts change or when dialog opens with a defaultAccountId
   useEffect(() => {
-    if (!selectedAccountId && accounts.length > 0) {
+    if (defaultAccountId && accounts.some((a) => a.id === defaultAccountId)) {
+      setSelectedAccountId(defaultAccountId);
+    } else if (!selectedAccountId && accounts.length > 0) {
       setSelectedAccountId(accounts[0].id);
     }
-  }, [accounts, selectedAccountId]);
+  }, [accounts, defaultAccountId, open]);
 
   const activeAccount = accounts.find((a) => a.id === selectedAccountId);
   const settingsQuery = useCommentAutomationSettings(selectedAccountId || null);

@@ -303,7 +303,11 @@ export async function replyInstagramComment(commentId: string, message: string, 
 
 /** Send a private reply (DM) to a Facebook comment */
 export async function sendFacebookCommentPrivateReply(commentId: string, message: string, accessToken: string) {
-  const res = await graphPostJson(`/${commentId}/private_replies`, accessToken, { message });
+  // In modern Meta Graph API (v21.0+), sending a private message to a comment is done via POST /me/messages
+  const res = await graphPostJson(`/me/messages`, accessToken, {
+    recipient: { comment_id: commentId },
+    message: { text: message },
+  });
   if (!res.ok) {
     throw new Error(res.body?.error?.message ?? "Failed to send private reply on Facebook");
   }
