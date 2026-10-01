@@ -9,6 +9,8 @@ const DICT: Record<string, string> = {
   "nav.AI Agent": "AI Agent",
   "nav.Automation": "Automation",
   "nav.Marketing": "Marketing",
+  "nav.Emails": "Emails",
+  "nav.Journeys": "Emails",
   "nav.Analytics": "Analytics",
   "nav.Knowledge Base": "Knowledge Base",
   "nav.Team": "Team",
