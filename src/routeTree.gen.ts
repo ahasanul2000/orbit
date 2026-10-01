@@ -9,94 +9,71 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AppRouteImport } from './routes/_app'
-import { Route as AdminLoginRouteImport } from './routes/admin-login'
-import { Route as AuthRouteImport } from './routes/auth'
-import { Route as DataDeletionRouteImport } from './routes/data-deletion'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as AppAdminRouteImport } from './routes/_app.admin'
-import { Route as AppAiRouteImport } from './routes/_app.ai'
-import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
-import { Route as AppAutomationRouteImport } from './routes/_app.automation'
-import { Route as AppBillingRouteImport } from './routes/_app.billing'
-import { Route as AppCommentsRouteImport } from './routes/_app.comments'
-import { Route as AppContactsRouteImport } from './routes/_app.contacts'
-import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
-import { Route as AppHelpRouteImport } from './routes/_app.help'
-import { Route as AppInboxRouteImport } from './routes/_app.inbox'
-import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
-import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
-import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
-import { Route as AppPostsRouteImport } from './routes/_app.posts'
-import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
-import { Route as AppSettingsRouteImport } from './routes/_app.settings'
-import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as DataDeletionRouteImport } from './routes/data-deletion'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AdminLoginRouteImport } from './routes/admin-login'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
-import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
-import { Route as ApiAuthChangePasswordRouteImport } from './routes/api/auth/change-password'
-import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
-import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
-import { Route as ApiAuthMagicLinkRouteImport } from './routes/api/auth/magic-link'
-import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
-import { Route as ApiAuthSignupRouteImport } from './routes/api/auth/signup'
-import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
-import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
-import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
+import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
+import { Route as AppPostsRouteImport } from './routes/_app.posts'
+import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
+import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
+import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
+import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppHelpRouteImport } from './routes/_app.help'
+import { Route as AppEmailsRouteImport } from './routes/_app.emails'
+import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppContactsRouteImport } from './routes/_app.contacts'
+import { Route as AppCommentsRouteImport } from './routes/_app.comments'
+import { Route as AppBillingRouteImport } from './routes/_app.billing'
+import { Route as AppAutomationRouteImport } from './routes/_app.automation'
+import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
+import { Route as AppAiRouteImport } from './routes/_app.ai'
+import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
-import { Route as ApiPublicCronAiPostsRouteImport } from './routes/api/public/cron/ai-posts'
-import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
-import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
-import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
-import { Route as ApiPublicInboxStreamRouteImport } from './routes/api/public/inbox/stream'
-import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
-import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public/webchat/$siteKey'
-import { Route as ApiPublicWebchatWidgetRouteImport } from './routes/api/public/webchat/widget'
-import { Route as ApiPublicWebhooksFacebookRouteImport } from './routes/api/public/webhooks/facebook'
-import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/public/webhooks/instagram'
-import { Route as ApiPublicWebhooksMessengerRouteImport } from './routes/api/public/webhooks/messenger'
-import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
+import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
+import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
+import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
+import { Route as ApiAuthSignupRouteImport } from './routes/api/auth/signup'
+import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
+import { Route as ApiAuthMagicLinkRouteImport } from './routes/api/auth/magic-link'
+import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
+import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
+import { Route as ApiAuthChangePasswordRouteImport } from './routes/api/auth/change-password'
+import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
 import { Route as ApiPublicWebhooksWhatsappRouteImport } from './routes/api/public/webhooks/whatsapp'
-import { Route as ApiPublicOauthGoogleCallbackRouteImport } from './routes/api/public/oauth/google/callback'
-import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
-import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
-import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
-import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
-import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api/public/webhooks/email/$provider'
-import { Route as ApiPublicWebhooksMetaProviderRouteImport } from './routes/api/public/webhooks/meta/$provider'
+import { Route as ApiPublicWebhooksTiktokRouteImport } from './routes/api/public/webhooks/tiktok'
+import { Route as ApiPublicWebhooksMessengerRouteImport } from './routes/api/public/webhooks/messenger'
+import { Route as ApiPublicWebhooksInstagramRouteImport } from './routes/api/public/webhooks/instagram'
+import { Route as ApiPublicWebhooksFacebookRouteImport } from './routes/api/public/webhooks/facebook'
+import { Route as ApiPublicWebchatWidgetRouteImport } from './routes/api/public/webchat/widget'
+import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public/webchat/$siteKey'
+import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
+import { Route as ApiPublicInboxStreamRouteImport } from './routes/api/public/inbox/stream'
+import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
+import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
+import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
+import { Route as ApiPublicCronAiPostsRouteImport } from './routes/api/public/cron/ai-posts'
 import { Route as ApiPublicWebhooksSslcommerzIpnRouteImport } from './routes/api/public/webhooks/sslcommerz.ipn'
+import { Route as ApiPublicWebhooksMetaProviderRouteImport } from './routes/api/public/webhooks/meta/$provider'
+import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api/public/webhooks/email/$provider'
+import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
+import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
+import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
+import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
+import { Route as ApiPublicOauthGoogleCallbackRouteImport } from './routes/api/public/oauth/google/callback'
 import { Route as ApiPublicUnsubscribeWorkspaceIdEmailSigRouteImport } from './routes/api/public/unsubscribe/$workspaceId/$email/$sig'
 import { Route as ApiPublicCampaignsTrackKindCampaignIdRecipientIdSigRouteImport } from './routes/api/public/campaigns/track.$kind.$campaignId.$recipientId.$sig'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminLoginRoute = AdminLoginRouteImport.update({
-  id: '/admin-login',
-  path: '/admin-login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DataDeletionRoute = DataDeletionRouteImport.update({
-  id: '/data-deletion',
-  path: '/data-deletion',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -104,84 +81,43 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AppRoute,
+const DataDeletionRoute = DataDeletionRouteImport.update({
+  id: '/data-deletion',
+  path: '/data-deletion',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppAiRoute = AppAiRouteImport.update({
-  id: '/ai',
-  path: '/ai',
-  getParentRoute: () => AppRoute,
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
-  getParentRoute: () => AppRoute,
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin-login',
+  path: '/admin-login',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppAutomationRoute = AppAutomationRouteImport.update({
-  id: '/automation',
-  path: '/automation',
-  getParentRoute: () => AppRoute,
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppBillingRoute = AppBillingRouteImport.update({
-  id: '/billing',
-  path: '/billing',
-  getParentRoute: () => AppRoute,
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppCommentsRoute = AppCommentsRouteImport.update({
-  id: '/comments',
-  path: '/comments',
-  getParentRoute: () => AppRoute,
+const UploadsSplatRoute = UploadsSplatRouteImport.update({
+  id: '/uploads/$',
+  path: '/uploads/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppContactsRoute = AppContactsRouteImport.update({
-  id: '/contacts',
-  path: '/contacts',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDashboardRoute = AppDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppHelpRoute = AppHelpRouteImport.update({
-  id: '/help',
-  path: '/help',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInboxRoute = AppInboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppJourneysRoute = AppJourneysRouteImport.update({
-  id: '/journeys',
-  path: '/journeys',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
-  id: '/knowledge',
-  path: '/knowledge',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppMarketingRoute = AppMarketingRouteImport.update({
-  id: '/marketing',
-  path: '/marketing',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppPostsRoute = AppPostsRouteImport.update({
-  id: '/posts',
-  path: '/posts',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSegmentsRoute = AppSegmentsRouteImport.update({
-  id: '/segments',
-  path: '/segments',
+const AppTeamRoute = AppTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -189,54 +125,94 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppTeamRoute = AppTeamRouteImport.update({
-  id: '/team',
-  path: '/team',
+const AppSegmentsRoute = AppSegmentsRouteImport.update({
+  id: '/segments',
+  path: '/segments',
   getParentRoute: () => AppRoute,
 } as any)
-const UploadsSplatRoute = UploadsSplatRouteImport.update({
-  id: '/uploads/$',
-  path: '/uploads/$',
-  getParentRoute: () => rootRouteImport,
+const AppPostsRoute = AppPostsRouteImport.update({
+  id: '/posts',
+  path: '/posts',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAiChatRoute = ApiAiChatRouteImport.update({
-  id: '/api/ai/chat',
-  path: '/api/ai/chat',
-  getParentRoute: () => rootRouteImport,
+const AppMarketingRoute = AppMarketingRouteImport.update({
+  id: '/marketing',
+  path: '/marketing',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthChangePasswordRoute = ApiAuthChangePasswordRouteImport.update({
-  id: '/api/auth/change-password',
-  path: '/api/auth/change-password',
-  getParentRoute: () => rootRouteImport,
+const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
+  id: '/knowledge',
+  path: '/knowledge',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthForgotPasswordRoute = ApiAuthForgotPasswordRouteImport.update({
-  id: '/api/auth/forgot-password',
-  path: '/api/auth/forgot-password',
-  getParentRoute: () => rootRouteImport,
+const AppJourneysRoute = AppJourneysRouteImport.update({
+  id: '/journeys',
+  path: '/journeys',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
-  id: '/api/auth/login',
-  path: '/api/auth/login',
-  getParentRoute: () => rootRouteImport,
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthMagicLinkRoute = ApiAuthMagicLinkRouteImport.update({
-  id: '/api/auth/magic-link',
-  path: '/api/auth/magic-link',
-  getParentRoute: () => rootRouteImport,
+const AppHelpRoute = AppHelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthResetPasswordRoute = ApiAuthResetPasswordRouteImport.update({
-  id: '/api/auth/reset-password',
-  path: '/api/auth/reset-password',
-  getParentRoute: () => rootRouteImport,
+const AppEmailsRoute = AppEmailsRouteImport.update({
+  id: '/emails',
+  path: '/emails',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
-  id: '/api/auth/signup',
-  path: '/api/auth/signup',
-  getParentRoute: () => rootRouteImport,
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
 } as any)
-const ApiAuthUserRoute = ApiAuthUserRouteImport.update({
-  id: '/api/auth/user',
-  path: '/api/auth/user',
+const AppContactsRoute = AppContactsRouteImport.update({
+  id: '/contacts',
+  path: '/contacts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCommentsRoute = AppCommentsRouteImport.update({
+  id: '/comments',
+  path: '/comments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAutomationRoute = AppAutomationRouteImport.update({
+  id: '/automation',
+  path: '/automation',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAiRoute = AppAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
+  id: '/v1/callback',
+  path: '/v1/callback',
+  getParentRoute: () => AuthRoute,
+} as any)
+const ApiDbQueryRoute = ApiDbQueryRouteImport.update({
+  id: '/api/db/query',
+  path: '/api/db/query',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthVerifyRoute = ApiAuthVerifyRouteImport.update({
@@ -244,79 +220,44 @@ const ApiAuthVerifyRoute = ApiAuthVerifyRouteImport.update({
   path: '/api/auth/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDbQueryRoute = ApiDbQueryRouteImport.update({
-  id: '/api/db/query',
-  path: '/api/db/query',
+const ApiAuthUserRoute = ApiAuthUserRouteImport.update({
+  id: '/api/auth/user',
+  path: '/api/auth/user',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
-  id: '/v1/callback',
-  path: '/v1/callback',
-  getParentRoute: () => AuthRoute,
-} as any)
-const ApiPublicCronAiPostsRoute = ApiPublicCronAiPostsRouteImport.update({
-  id: '/api/public/cron/ai-posts',
-  path: '/api/public/cron/ai-posts',
+const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
+  id: '/api/auth/signup',
+  path: '/api/auth/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicCronCampaignsRoute = ApiPublicCronCampaignsRouteImport.update({
-  id: '/api/public/cron/campaigns',
-  path: '/api/public/cron/campaigns',
+const ApiAuthResetPasswordRoute = ApiAuthResetPasswordRouteImport.update({
+  id: '/api/auth/reset-password',
+  path: '/api/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicCronJourneysRoute = ApiPublicCronJourneysRouteImport.update({
-  id: '/api/public/cron/journeys',
-  path: '/api/public/cron/journeys',
+const ApiAuthMagicLinkRoute = ApiAuthMagicLinkRouteImport.update({
+  id: '/api/auth/magic-link',
+  path: '/api/auth/magic-link',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicHooksAutomationTickRoute =
-  ApiPublicHooksAutomationTickRouteImport.update({
-    id: '/api/public/hooks/automation-tick',
-    path: '/api/public/hooks/automation-tick',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicInboxStreamRoute = ApiPublicInboxStreamRouteImport.update({
-  id: '/api/public/inbox/stream',
-  path: '/api/public/inbox/stream',
+const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
+  id: '/api/auth/login',
+  path: '/api/auth/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicJourneysTriggerRoute =
-  ApiPublicJourneysTriggerRouteImport.update({
-    id: '/api/public/journeys/trigger',
-    path: '/api/public/journeys/trigger',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicWebchatSiteKeyRoute = ApiPublicWebchatSiteKeyRouteImport.update({
-  id: '/api/public/webchat/$siteKey',
-  path: '/api/public/webchat/$siteKey',
+const ApiAuthForgotPasswordRoute = ApiAuthForgotPasswordRouteImport.update({
+  id: '/api/auth/forgot-password',
+  path: '/api/auth/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicWebchatWidgetRoute = ApiPublicWebchatWidgetRouteImport.update({
-  id: '/api/public/webchat/widget',
-  path: '/api/public/webchat/widget',
+const ApiAuthChangePasswordRoute = ApiAuthChangePasswordRouteImport.update({
+  id: '/api/auth/change-password',
+  path: '/api/auth/change-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicWebhooksFacebookRoute =
-  ApiPublicWebhooksFacebookRouteImport.update({
-    id: '/api/public/webhooks/facebook',
-    path: '/api/public/webhooks/facebook',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicWebhooksInstagramRoute =
-  ApiPublicWebhooksInstagramRouteImport.update({
-    id: '/api/public/webhooks/instagram',
-    path: '/api/public/webhooks/instagram',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicWebhooksMessengerRoute =
-  ApiPublicWebhooksMessengerRouteImport.update({
-    id: '/api/public/webhooks/messenger',
-    path: '/api/public/webhooks/messenger',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicWebhooksTiktokRoute = ApiPublicWebhooksTiktokRouteImport.update({
-  id: '/api/public/webhooks/tiktok',
-  path: '/api/public/webhooks/tiktok',
+const ApiAiChatRoute = ApiAiChatRouteImport.update({
+  id: '/api/ai/chat',
+  path: '/api/ai/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicWebhooksWhatsappRoute =
@@ -325,40 +266,75 @@ const ApiPublicWebhooksWhatsappRoute =
     path: '/api/public/webhooks/whatsapp',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicOauthGoogleCallbackRoute =
-  ApiPublicOauthGoogleCallbackRouteImport.update({
-    id: '/api/public/oauth/google/callback',
-    path: '/api/public/oauth/google/callback',
+const ApiPublicWebhooksTiktokRoute = ApiPublicWebhooksTiktokRouteImport.update({
+  id: '/api/public/webhooks/tiktok',
+  path: '/api/public/webhooks/tiktok',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicWebhooksMessengerRoute =
+  ApiPublicWebhooksMessengerRouteImport.update({
+    id: '/api/public/webhooks/messenger',
+    path: '/api/public/webhooks/messenger',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicOauthGoogleStartRoute =
-  ApiPublicOauthGoogleStartRouteImport.update({
-    id: '/api/public/oauth/google/start',
-    path: '/api/public/oauth/google/start',
+const ApiPublicWebhooksInstagramRoute =
+  ApiPublicWebhooksInstagramRouteImport.update({
+    id: '/api/public/webhooks/instagram',
+    path: '/api/public/webhooks/instagram',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicOauthMetaCallbackRoute =
-  ApiPublicOauthMetaCallbackRouteImport.update({
-    id: '/api/public/oauth/meta/callback',
-    path: '/api/public/oauth/meta/callback',
+const ApiPublicWebhooksFacebookRoute =
+  ApiPublicWebhooksFacebookRouteImport.update({
+    id: '/api/public/webhooks/facebook',
+    path: '/api/public/webhooks/facebook',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicOauthTiktokCallbackRoute =
-  ApiPublicOauthTiktokCallbackRouteImport.update({
-    id: '/api/public/oauth/tiktok/callback',
-    path: '/api/public/oauth/tiktok/callback',
+const ApiPublicWebchatWidgetRoute = ApiPublicWebchatWidgetRouteImport.update({
+  id: '/api/public/webchat/widget',
+  path: '/api/public/webchat/widget',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicWebchatSiteKeyRoute = ApiPublicWebchatSiteKeyRouteImport.update({
+  id: '/api/public/webchat/$siteKey',
+  path: '/api/public/webchat/$siteKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicJourneysTriggerRoute =
+  ApiPublicJourneysTriggerRouteImport.update({
+    id: '/api/public/journeys/trigger',
+    path: '/api/public/journeys/trigger',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicWebhooksAutomationSlugRoute =
-  ApiPublicWebhooksAutomationSlugRouteImport.update({
-    id: '/api/public/webhooks/automation/$slug',
-    path: '/api/public/webhooks/automation/$slug',
+const ApiPublicInboxStreamRoute = ApiPublicInboxStreamRouteImport.update({
+  id: '/api/public/inbox/stream',
+  path: '/api/public/inbox/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicHooksAutomationTickRoute =
+  ApiPublicHooksAutomationTickRouteImport.update({
+    id: '/api/public/hooks/automation-tick',
+    path: '/api/public/hooks/automation-tick',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicWebhooksEmailProviderRoute =
-  ApiPublicWebhooksEmailProviderRouteImport.update({
-    id: '/api/public/webhooks/email/$provider',
-    path: '/api/public/webhooks/email/$provider',
+const ApiPublicCronJourneysRoute = ApiPublicCronJourneysRouteImport.update({
+  id: '/api/public/cron/journeys',
+  path: '/api/public/cron/journeys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCronCampaignsRoute = ApiPublicCronCampaignsRouteImport.update({
+  id: '/api/public/cron/campaigns',
+  path: '/api/public/cron/campaigns',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCronAiPostsRoute = ApiPublicCronAiPostsRouteImport.update({
+  id: '/api/public/cron/ai-posts',
+  path: '/api/public/cron/ai-posts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicWebhooksSslcommerzIpnRoute =
+  ApiPublicWebhooksSslcommerzIpnRouteImport.update({
+    id: '/api/public/webhooks/sslcommerz/ipn',
+    path: '/api/public/webhooks/sslcommerz/ipn',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicWebhooksMetaProviderRoute =
@@ -367,10 +343,40 @@ const ApiPublicWebhooksMetaProviderRoute =
     path: '/api/public/webhooks/meta/$provider',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicWebhooksSslcommerzIpnRoute =
-  ApiPublicWebhooksSslcommerzIpnRouteImport.update({
-    id: '/api/public/webhooks/sslcommerz/ipn',
-    path: '/api/public/webhooks/sslcommerz/ipn',
+const ApiPublicWebhooksEmailProviderRoute =
+  ApiPublicWebhooksEmailProviderRouteImport.update({
+    id: '/api/public/webhooks/email/$provider',
+    path: '/api/public/webhooks/email/$provider',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicWebhooksAutomationSlugRoute =
+  ApiPublicWebhooksAutomationSlugRouteImport.update({
+    id: '/api/public/webhooks/automation/$slug',
+    path: '/api/public/webhooks/automation/$slug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthTiktokCallbackRoute =
+  ApiPublicOauthTiktokCallbackRouteImport.update({
+    id: '/api/public/oauth/tiktok/callback',
+    path: '/api/public/oauth/tiktok/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthMetaCallbackRoute =
+  ApiPublicOauthMetaCallbackRouteImport.update({
+    id: '/api/public/oauth/meta/callback',
+    path: '/api/public/oauth/meta/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthGoogleStartRoute =
+  ApiPublicOauthGoogleStartRouteImport.update({
+    id: '/api/public/oauth/google/start',
+    path: '/api/public/oauth/google/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauthGoogleCallbackRoute =
+  ApiPublicOauthGoogleCallbackRouteImport.update({
+    id: '/api/public/oauth/google/callback',
+    path: '/api/public/oauth/google/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicUnsubscribeWorkspaceIdEmailSigRoute =
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
+  '/emails': typeof AppEmailsRoute
   '/help': typeof AppHelpRoute
   '/inbox': typeof AppInboxRoute
   '/journeys': typeof AppJourneysRoute
@@ -463,6 +470,7 @@ export interface FileRoutesByTo {
   '/comments': typeof AppCommentsRoute
   '/contacts': typeof AppContactsRoute
   '/dashboard': typeof AppDashboardRoute
+  '/emails': typeof AppEmailsRoute
   '/help': typeof AppHelpRoute
   '/inbox': typeof AppInboxRoute
   '/journeys': typeof AppJourneysRoute
@@ -526,6 +534,7 @@ export interface FileRoutesById {
   '/_app/comments': typeof AppCommentsRoute
   '/_app/contacts': typeof AppContactsRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/emails': typeof AppEmailsRoute
   '/_app/help': typeof AppHelpRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/journeys': typeof AppJourneysRoute
@@ -589,6 +598,7 @@ export interface FileRouteTypes {
     | '/comments'
     | '/contacts'
     | '/dashboard'
+    | '/emails'
     | '/help'
     | '/inbox'
     | '/journeys'
@@ -650,6 +660,7 @@ export interface FileRouteTypes {
     | '/comments'
     | '/contacts'
     | '/dashboard'
+    | '/emails'
     | '/help'
     | '/inbox'
     | '/journeys'
@@ -712,6 +723,7 @@ export interface FileRouteTypes {
     | '/_app/comments'
     | '/_app/contacts'
     | '/_app/dashboard'
+    | '/_app/emails'
     | '/_app/help'
     | '/_app/inbox'
     | '/_app/journeys'
@@ -805,46 +817,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin-login': {
-      id: '/admin-login'
-      path: '/admin-login'
-      fullPath: '/admin-login'
-      preLoaderRoute: typeof AdminLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/data-deletion': {
-      id: '/data-deletion'
-      path: '/data-deletion'
-      fullPath: '/data-deletion'
-      preLoaderRoute: typeof DataDeletionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -854,116 +831,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/admin': {
-      id: '/_app/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AppAdminRouteImport
-      parentRoute: typeof AppRoute
+    '/data-deletion': {
+      id: '/data-deletion'
+      path: '/data-deletion'
+      fullPath: '/data-deletion'
+      preLoaderRoute: typeof DataDeletionRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/ai': {
-      id: '/_app/ai'
-      path: '/ai'
-      fullPath: '/ai'
-      preLoaderRoute: typeof AppAiRouteImport
-      parentRoute: typeof AppRoute
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/analytics': {
-      id: '/_app/analytics'
-      path: '/analytics'
-      fullPath: '/analytics'
-      preLoaderRoute: typeof AppAnalyticsRouteImport
-      parentRoute: typeof AppRoute
+    '/admin-login': {
+      id: '/admin-login'
+      path: '/admin-login'
+      fullPath: '/admin-login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/automation': {
-      id: '/_app/automation'
-      path: '/automation'
-      fullPath: '/automation'
-      preLoaderRoute: typeof AppAutomationRouteImport
-      parentRoute: typeof AppRoute
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/billing': {
-      id: '/_app/billing'
-      path: '/billing'
-      fullPath: '/billing'
-      preLoaderRoute: typeof AppBillingRouteImport
-      parentRoute: typeof AppRoute
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/comments': {
-      id: '/_app/comments'
-      path: '/comments'
-      fullPath: '/comments'
-      preLoaderRoute: typeof AppCommentsRouteImport
-      parentRoute: typeof AppRoute
+    '/uploads/$': {
+      id: '/uploads/$'
+      path: '/uploads/$'
+      fullPath: '/uploads/$'
+      preLoaderRoute: typeof UploadsSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/contacts': {
-      id: '/_app/contacts'
-      path: '/contacts'
-      fullPath: '/contacts'
-      preLoaderRoute: typeof AppContactsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/dashboard': {
-      id: '/_app/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AppDashboardRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/help': {
-      id: '/_app/help'
-      path: '/help'
-      fullPath: '/help'
-      preLoaderRoute: typeof AppHelpRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/inbox': {
-      id: '/_app/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof AppInboxRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/journeys': {
-      id: '/_app/journeys'
-      path: '/journeys'
-      fullPath: '/journeys'
-      preLoaderRoute: typeof AppJourneysRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/knowledge': {
-      id: '/_app/knowledge'
-      path: '/knowledge'
-      fullPath: '/knowledge'
-      preLoaderRoute: typeof AppKnowledgeRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/marketing': {
-      id: '/_app/marketing'
-      path: '/marketing'
-      fullPath: '/marketing'
-      preLoaderRoute: typeof AppMarketingRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/posts': {
-      id: '/_app/posts'
-      path: '/posts'
-      fullPath: '/posts'
-      preLoaderRoute: typeof AppPostsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/segments': {
-      id: '/_app/segments'
-      path: '/segments'
-      fullPath: '/segments'
-      preLoaderRoute: typeof AppSegmentsRouteImport
+    '/_app/team': {
+      id: '/_app/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof AppTeamRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -973,74 +894,130 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/team': {
-      id: '/_app/team'
-      path: '/team'
-      fullPath: '/team'
-      preLoaderRoute: typeof AppTeamRouteImport
+    '/_app/segments': {
+      id: '/_app/segments'
+      path: '/segments'
+      fullPath: '/segments'
+      preLoaderRoute: typeof AppSegmentsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/uploads/$': {
-      id: '/uploads/$'
-      path: '/uploads/$'
-      fullPath: '/uploads/$'
-      preLoaderRoute: typeof UploadsSplatRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/posts': {
+      id: '/_app/posts'
+      path: '/posts'
+      fullPath: '/posts'
+      preLoaderRoute: typeof AppPostsRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/ai/chat': {
-      id: '/api/ai/chat'
-      path: '/api/ai/chat'
-      fullPath: '/api/ai/chat'
-      preLoaderRoute: typeof ApiAiChatRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/marketing': {
+      id: '/_app/marketing'
+      path: '/marketing'
+      fullPath: '/marketing'
+      preLoaderRoute: typeof AppMarketingRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/change-password': {
-      id: '/api/auth/change-password'
-      path: '/api/auth/change-password'
-      fullPath: '/api/auth/change-password'
-      preLoaderRoute: typeof ApiAuthChangePasswordRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/knowledge': {
+      id: '/_app/knowledge'
+      path: '/knowledge'
+      fullPath: '/knowledge'
+      preLoaderRoute: typeof AppKnowledgeRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/forgot-password': {
-      id: '/api/auth/forgot-password'
-      path: '/api/auth/forgot-password'
-      fullPath: '/api/auth/forgot-password'
-      preLoaderRoute: typeof ApiAuthForgotPasswordRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/journeys': {
+      id: '/_app/journeys'
+      path: '/journeys'
+      fullPath: '/journeys'
+      preLoaderRoute: typeof AppJourneysRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/login': {
-      id: '/api/auth/login'
-      path: '/api/auth/login'
-      fullPath: '/api/auth/login'
-      preLoaderRoute: typeof ApiAuthLoginRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/magic-link': {
-      id: '/api/auth/magic-link'
-      path: '/api/auth/magic-link'
-      fullPath: '/api/auth/magic-link'
-      preLoaderRoute: typeof ApiAuthMagicLinkRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/help': {
+      id: '/_app/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof AppHelpRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/reset-password': {
-      id: '/api/auth/reset-password'
-      path: '/api/auth/reset-password'
-      fullPath: '/api/auth/reset-password'
-      preLoaderRoute: typeof ApiAuthResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/emails': {
+      id: '/_app/emails'
+      path: '/emails'
+      fullPath: '/emails'
+      preLoaderRoute: typeof AppEmailsRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/signup': {
-      id: '/api/auth/signup'
-      path: '/api/auth/signup'
-      fullPath: '/api/auth/signup'
-      preLoaderRoute: typeof ApiAuthSignupRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/api/auth/user': {
-      id: '/api/auth/user'
-      path: '/api/auth/user'
-      fullPath: '/api/auth/user'
-      preLoaderRoute: typeof ApiAuthUserRouteImport
+    '/_app/contacts': {
+      id: '/_app/contacts'
+      path: '/contacts'
+      fullPath: '/contacts'
+      preLoaderRoute: typeof AppContactsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/comments': {
+      id: '/_app/comments'
+      path: '/comments'
+      fullPath: '/comments'
+      preLoaderRoute: typeof AppCommentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/automation': {
+      id: '/_app/automation'
+      path: '/automation'
+      fullPath: '/automation'
+      preLoaderRoute: typeof AppAutomationRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/analytics': {
+      id: '/_app/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/ai': {
+      id: '/_app/ai'
+      path: '/ai'
+      fullPath: '/ai'
+      preLoaderRoute: typeof AppAiRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/auth/v1/callback': {
+      id: '/auth/v1/callback'
+      path: '/v1/callback'
+      fullPath: '/auth/v1/callback'
+      preLoaderRoute: typeof AuthV1CallbackRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/api/db/query': {
+      id: '/api/db/query'
+      path: '/api/db/query'
+      fullPath: '/api/db/query'
+      preLoaderRoute: typeof ApiDbQueryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/verify': {
@@ -1050,102 +1027,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/db/query': {
-      id: '/api/db/query'
-      path: '/api/db/query'
-      fullPath: '/api/db/query'
-      preLoaderRoute: typeof ApiDbQueryRouteImport
+    '/api/auth/user': {
+      id: '/api/auth/user'
+      path: '/api/auth/user'
+      fullPath: '/api/auth/user'
+      preLoaderRoute: typeof ApiAuthUserRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth/v1/callback': {
-      id: '/auth/v1/callback'
-      path: '/v1/callback'
-      fullPath: '/auth/v1/callback'
-      preLoaderRoute: typeof AuthV1CallbackRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/api/public/cron/ai-posts': {
-      id: '/api/public/cron/ai-posts'
-      path: '/api/public/cron/ai-posts'
-      fullPath: '/api/public/cron/ai-posts'
-      preLoaderRoute: typeof ApiPublicCronAiPostsRouteImport
+    '/api/auth/signup': {
+      id: '/api/auth/signup'
+      path: '/api/auth/signup'
+      fullPath: '/api/auth/signup'
+      preLoaderRoute: typeof ApiAuthSignupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/cron/campaigns': {
-      id: '/api/public/cron/campaigns'
-      path: '/api/public/cron/campaigns'
-      fullPath: '/api/public/cron/campaigns'
-      preLoaderRoute: typeof ApiPublicCronCampaignsRouteImport
+    '/api/auth/reset-password': {
+      id: '/api/auth/reset-password'
+      path: '/api/auth/reset-password'
+      fullPath: '/api/auth/reset-password'
+      preLoaderRoute: typeof ApiAuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/cron/journeys': {
-      id: '/api/public/cron/journeys'
-      path: '/api/public/cron/journeys'
-      fullPath: '/api/public/cron/journeys'
-      preLoaderRoute: typeof ApiPublicCronJourneysRouteImport
+    '/api/auth/magic-link': {
+      id: '/api/auth/magic-link'
+      path: '/api/auth/magic-link'
+      fullPath: '/api/auth/magic-link'
+      preLoaderRoute: typeof ApiAuthMagicLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/hooks/automation-tick': {
-      id: '/api/public/hooks/automation-tick'
-      path: '/api/public/hooks/automation-tick'
-      fullPath: '/api/public/hooks/automation-tick'
-      preLoaderRoute: typeof ApiPublicHooksAutomationTickRouteImport
+    '/api/auth/login': {
+      id: '/api/auth/login'
+      path: '/api/auth/login'
+      fullPath: '/api/auth/login'
+      preLoaderRoute: typeof ApiAuthLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/inbox/stream': {
-      id: '/api/public/inbox/stream'
-      path: '/api/public/inbox/stream'
-      fullPath: '/api/public/inbox/stream'
-      preLoaderRoute: typeof ApiPublicInboxStreamRouteImport
+    '/api/auth/forgot-password': {
+      id: '/api/auth/forgot-password'
+      path: '/api/auth/forgot-password'
+      fullPath: '/api/auth/forgot-password'
+      preLoaderRoute: typeof ApiAuthForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/journeys/trigger': {
-      id: '/api/public/journeys/trigger'
-      path: '/api/public/journeys/trigger'
-      fullPath: '/api/public/journeys/trigger'
-      preLoaderRoute: typeof ApiPublicJourneysTriggerRouteImport
+    '/api/auth/change-password': {
+      id: '/api/auth/change-password'
+      path: '/api/auth/change-password'
+      fullPath: '/api/auth/change-password'
+      preLoaderRoute: typeof ApiAuthChangePasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/webchat/$siteKey': {
-      id: '/api/public/webchat/$siteKey'
-      path: '/api/public/webchat/$siteKey'
-      fullPath: '/api/public/webchat/$siteKey'
-      preLoaderRoute: typeof ApiPublicWebchatSiteKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/webchat/widget': {
-      id: '/api/public/webchat/widget'
-      path: '/api/public/webchat/widget'
-      fullPath: '/api/public/webchat/widget'
-      preLoaderRoute: typeof ApiPublicWebchatWidgetRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/webhooks/facebook': {
-      id: '/api/public/webhooks/facebook'
-      path: '/api/public/webhooks/facebook'
-      fullPath: '/api/public/webhooks/facebook'
-      preLoaderRoute: typeof ApiPublicWebhooksFacebookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/webhooks/instagram': {
-      id: '/api/public/webhooks/instagram'
-      path: '/api/public/webhooks/instagram'
-      fullPath: '/api/public/webhooks/instagram'
-      preLoaderRoute: typeof ApiPublicWebhooksInstagramRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/webhooks/messenger': {
-      id: '/api/public/webhooks/messenger'
-      path: '/api/public/webhooks/messenger'
-      fullPath: '/api/public/webhooks/messenger'
-      preLoaderRoute: typeof ApiPublicWebhooksMessengerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/webhooks/tiktok': {
-      id: '/api/public/webhooks/tiktok'
-      path: '/api/public/webhooks/tiktok'
-      fullPath: '/api/public/webhooks/tiktok'
-      preLoaderRoute: typeof ApiPublicWebhooksTiktokRouteImport
+    '/api/ai/chat': {
+      id: '/api/ai/chat'
+      path: '/api/ai/chat'
+      fullPath: '/api/ai/chat'
+      preLoaderRoute: typeof ApiAiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/webhooks/whatsapp': {
@@ -1155,46 +1090,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/oauth/google/callback': {
-      id: '/api/public/oauth/google/callback'
-      path: '/api/public/oauth/google/callback'
-      fullPath: '/api/public/oauth/google/callback'
-      preLoaderRoute: typeof ApiPublicOauthGoogleCallbackRouteImport
+    '/api/public/webhooks/tiktok': {
+      id: '/api/public/webhooks/tiktok'
+      path: '/api/public/webhooks/tiktok'
+      fullPath: '/api/public/webhooks/tiktok'
+      preLoaderRoute: typeof ApiPublicWebhooksTiktokRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/oauth/google/start': {
-      id: '/api/public/oauth/google/start'
-      path: '/api/public/oauth/google/start'
-      fullPath: '/api/public/oauth/google/start'
-      preLoaderRoute: typeof ApiPublicOauthGoogleStartRouteImport
+    '/api/public/webhooks/messenger': {
+      id: '/api/public/webhooks/messenger'
+      path: '/api/public/webhooks/messenger'
+      fullPath: '/api/public/webhooks/messenger'
+      preLoaderRoute: typeof ApiPublicWebhooksMessengerRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/oauth/meta/callback': {
-      id: '/api/public/oauth/meta/callback'
-      path: '/api/public/oauth/meta/callback'
-      fullPath: '/api/public/oauth/meta/callback'
-      preLoaderRoute: typeof ApiPublicOauthMetaCallbackRouteImport
+    '/api/public/webhooks/instagram': {
+      id: '/api/public/webhooks/instagram'
+      path: '/api/public/webhooks/instagram'
+      fullPath: '/api/public/webhooks/instagram'
+      preLoaderRoute: typeof ApiPublicWebhooksInstagramRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/oauth/tiktok/callback': {
-      id: '/api/public/oauth/tiktok/callback'
-      path: '/api/public/oauth/tiktok/callback'
-      fullPath: '/api/public/oauth/tiktok/callback'
-      preLoaderRoute: typeof ApiPublicOauthTiktokCallbackRouteImport
+    '/api/public/webhooks/facebook': {
+      id: '/api/public/webhooks/facebook'
+      path: '/api/public/webhooks/facebook'
+      fullPath: '/api/public/webhooks/facebook'
+      preLoaderRoute: typeof ApiPublicWebhooksFacebookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/webhooks/automation/$slug': {
-      id: '/api/public/webhooks/automation/$slug'
-      path: '/api/public/webhooks/automation/$slug'
-      fullPath: '/api/public/webhooks/automation/$slug'
-      preLoaderRoute: typeof ApiPublicWebhooksAutomationSlugRouteImport
+    '/api/public/webchat/widget': {
+      id: '/api/public/webchat/widget'
+      path: '/api/public/webchat/widget'
+      fullPath: '/api/public/webchat/widget'
+      preLoaderRoute: typeof ApiPublicWebchatWidgetRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/webhooks/email/$provider': {
-      id: '/api/public/webhooks/email/$provider'
-      path: '/api/public/webhooks/email/$provider'
-      fullPath: '/api/public/webhooks/email/$provider'
-      preLoaderRoute: typeof ApiPublicWebhooksEmailProviderRouteImport
+    '/api/public/webchat/$siteKey': {
+      id: '/api/public/webchat/$siteKey'
+      path: '/api/public/webchat/$siteKey'
+      fullPath: '/api/public/webchat/$siteKey'
+      preLoaderRoute: typeof ApiPublicWebchatSiteKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/journeys/trigger': {
+      id: '/api/public/journeys/trigger'
+      path: '/api/public/journeys/trigger'
+      fullPath: '/api/public/journeys/trigger'
+      preLoaderRoute: typeof ApiPublicJourneysTriggerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/inbox/stream': {
+      id: '/api/public/inbox/stream'
+      path: '/api/public/inbox/stream'
+      fullPath: '/api/public/inbox/stream'
+      preLoaderRoute: typeof ApiPublicInboxStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/automation-tick': {
+      id: '/api/public/hooks/automation-tick'
+      path: '/api/public/hooks/automation-tick'
+      fullPath: '/api/public/hooks/automation-tick'
+      preLoaderRoute: typeof ApiPublicHooksAutomationTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/cron/journeys': {
+      id: '/api/public/cron/journeys'
+      path: '/api/public/cron/journeys'
+      fullPath: '/api/public/cron/journeys'
+      preLoaderRoute: typeof ApiPublicCronJourneysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/cron/campaigns': {
+      id: '/api/public/cron/campaigns'
+      path: '/api/public/cron/campaigns'
+      fullPath: '/api/public/cron/campaigns'
+      preLoaderRoute: typeof ApiPublicCronCampaignsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/cron/ai-posts': {
+      id: '/api/public/cron/ai-posts'
+      path: '/api/public/cron/ai-posts'
+      fullPath: '/api/public/cron/ai-posts'
+      preLoaderRoute: typeof ApiPublicCronAiPostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/webhooks/sslcommerz/ipn': {
+      id: '/api/public/webhooks/sslcommerz/ipn'
+      path: '/api/public/webhooks/sslcommerz/ipn'
+      fullPath: '/api/public/webhooks/sslcommerz/ipn'
+      preLoaderRoute: typeof ApiPublicWebhooksSslcommerzIpnRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/webhooks/meta/$provider': {
@@ -1204,11 +1188,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksMetaProviderRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/webhooks/sslcommerz/ipn': {
-      id: '/api/public/webhooks/sslcommerz/ipn'
-      path: '/api/public/webhooks/sslcommerz/ipn'
-      fullPath: '/api/public/webhooks/sslcommerz/ipn'
-      preLoaderRoute: typeof ApiPublicWebhooksSslcommerzIpnRouteImport
+    '/api/public/webhooks/email/$provider': {
+      id: '/api/public/webhooks/email/$provider'
+      path: '/api/public/webhooks/email/$provider'
+      fullPath: '/api/public/webhooks/email/$provider'
+      preLoaderRoute: typeof ApiPublicWebhooksEmailProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/webhooks/automation/$slug': {
+      id: '/api/public/webhooks/automation/$slug'
+      path: '/api/public/webhooks/automation/$slug'
+      fullPath: '/api/public/webhooks/automation/$slug'
+      preLoaderRoute: typeof ApiPublicWebhooksAutomationSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/tiktok/callback': {
+      id: '/api/public/oauth/tiktok/callback'
+      path: '/api/public/oauth/tiktok/callback'
+      fullPath: '/api/public/oauth/tiktok/callback'
+      preLoaderRoute: typeof ApiPublicOauthTiktokCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/meta/callback': {
+      id: '/api/public/oauth/meta/callback'
+      path: '/api/public/oauth/meta/callback'
+      fullPath: '/api/public/oauth/meta/callback'
+      preLoaderRoute: typeof ApiPublicOauthMetaCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/google/start': {
+      id: '/api/public/oauth/google/start'
+      path: '/api/public/oauth/google/start'
+      fullPath: '/api/public/oauth/google/start'
+      preLoaderRoute: typeof ApiPublicOauthGoogleStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth/google/callback': {
+      id: '/api/public/oauth/google/callback'
+      path: '/api/public/oauth/google/callback'
+      fullPath: '/api/public/oauth/google/callback'
+      preLoaderRoute: typeof ApiPublicOauthGoogleCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/unsubscribe/$workspaceId/$email/$sig': {
@@ -1237,6 +1256,7 @@ interface AppRouteChildren {
   AppCommentsRoute: typeof AppCommentsRoute
   AppContactsRoute: typeof AppContactsRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppEmailsRoute: typeof AppEmailsRoute
   AppHelpRoute: typeof AppHelpRoute
   AppInboxRoute: typeof AppInboxRoute
   AppJourneysRoute: typeof AppJourneysRoute
@@ -1257,6 +1277,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCommentsRoute: AppCommentsRoute,
   AppContactsRoute: AppContactsRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppEmailsRoute: AppEmailsRoute,
   AppHelpRoute: AppHelpRoute,
   AppInboxRoute: AppInboxRoute,
   AppJourneysRoute: AppJourneysRoute,
@@ -1329,3 +1350,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

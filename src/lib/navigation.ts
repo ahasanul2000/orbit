@@ -40,7 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   { title: "Marketing", to: "/marketing", icon: Megaphone, section: "growth", hidden: true },
   { title: "Segments", to: "/segments", icon: Filter, section: "growth", hidden: true },
-  { title: "Emails", to: "/journeys", icon: Mail, section: "growth" },
+  { title: "Emails", to: "/emails", icon: Mail, section: "growth" },
   { title: "Analytics", to: "/analytics", icon: BarChart3, section: "growth" },
   { title: "Team", to: "/team", icon: UserRound, section: "growth" },
 
