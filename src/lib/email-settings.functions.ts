@@ -205,7 +205,7 @@ export const sendTestEmail = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const fromName = settings?.from_name ?? "Orbit Chatbot";
-    const fromEmail = settings?.from_email ?? process.env.DEFAULT_FROM_EMAIL ?? "noreply@orbitchatbot.com";
+    const fromEmail = settings?.from_email ?? process.env.DEFAULT_FROM_EMAIL ?? "support@orbitchatbot.com";
     const provider = settings?.provider ?? "smtp";
     const startedAt = Date.now();
 

@@ -51,9 +51,9 @@ async function pickSender(workspaceId: string, preferred?: string | null) {
   const verified = (data ?? []).filter((s) => (s.verification_status as string) === "verified");
   if (!verified.length) {
     return {
-      from_email: "noreply@orbitchatbot.com",
+      from_email: process.env.DEFAULT_FROM_EMAIL || "support@orbitchatbot.com",
       from_name: "Orbit Chatbot",
-      reply_to: "noreply@orbitchatbot.com",
+      reply_to: process.env.SUPPORT_EMAIL || "support@orbitchatbot.com",
       verification_status: "verified",
       is_default: true,
       provider: null,

@@ -250,7 +250,7 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
           <p className="text-xs text-muted-foreground">
             We sent a secure sign-in link to{" "}
             <span className="font-medium text-foreground">{email}</span> from{" "}
-            <code>noreply@orbitchatbot.com</code>.
+            <code>support@orbitchatbot.com</code>.
           </p>
           <p className="text-xs text-muted-foreground pt-2">
             Click the link in your email to sign in instantly.

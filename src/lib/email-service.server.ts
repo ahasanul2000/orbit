@@ -26,7 +26,7 @@ export const APP_URL =
   process.env.PUBLIC_APP_URL ||
   'https://orbitchatbot.com';
 
-const DEFAULT_FROM = 'Orbit Chatbot <noreply@orbitchatbot.com>';
+const DEFAULT_FROM = `Orbit Chatbot <${process.env.DEFAULT_FROM_EMAIL || 'support@orbitchatbot.com'}>`;
 
 export interface SendMailOptions {
   to: string;
@@ -177,7 +177,7 @@ export async function sendMagicLinkEmail(params: {
 
   return sendSystemMail({
     to: params.to,
-    from: 'Orbit Chatbot <noreply@orbitchatbot.com>',
+    from: `Orbit Chatbot <${process.env.DEFAULT_FROM_EMAIL || 'support@orbitchatbot.com'}>`,
     subject: 'Sign in to Orbit Chatbot',
     html: bodyHtml,
   });

@@ -21,7 +21,7 @@ API_URL=https://orbitchatbot.com/api
 DATABASE_URL="postgres://orbitchatbot:PASSWORD@66.29.143.196:5432/acimotors_orbitchatbot"
 JWT_SECRET="your_jwt_secret"
 ORBIT_API_URL="https://orbitchatbot.com"
-DEFAULT_FROM_EMAIL="noreply@orbitchatbot.com"
+DEFAULT_FROM_EMAIL="support@orbitchatbot.com"
 
 # TikTok App OAuth Credentials (TikTok Business Messaging API)
 TIKTOK_CLIENT_KEY="YOUR_TIKTOK_APP_CLIENT_KEY"
