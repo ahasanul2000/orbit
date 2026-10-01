@@ -30,7 +30,7 @@ import {
 export const Route = createFileRoute("/_app/journeys")({
   head: () => ({
     meta: [
-      { title: "Email Journeys — Orbit Chatbot" },
+      { title: "Emails — Orbit Chatbot" },
       { name: "description", content: "Drip campaigns and triggered email flows." },
     ],
   }),
@@ -101,7 +101,7 @@ function JourneysPage() {
 
   return (
     <PageShell
-      title="Email Journeys"
+      title="Emails"
       description="Automated drip sequences and triggered email flows."
       actions={
         <div className="flex gap-2">
