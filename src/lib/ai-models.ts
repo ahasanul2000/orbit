@@ -1,48 +1,59 @@
-// Display names for the models an agent can be set to, shared by the server
-// function that filters them and the dropdown that renders them. Safe to
-// import from the browser — no keys or server code here.
+// What an agent can be set to, shared by the server function that filters the
+// list and the dropdown that renders it. Safe to import from the browser — no
+// keys or server code here.
 //
-// Order matters: the list is shown in this order, cheapest first within each
-// provider, so the first thing a customer sees is the one that costs least.
+// [MODEL-BRANDS · Ahasanul] Agents pick a brand, not a model. Which model a
+// brand runs (its most capable first, stepping down when busy) is decided on
+// the server in BRAND_CHAINS, ai-provider.server.ts, and can change without
+// touching a single agent.
 
 export const LOCAL_MODEL_OPTION = {
   value: "ollama/qwen2.5:3b",
-  label: "Powerful Orbit AI",
-};
-
-/** Keys match REMOTE_MODELS in ai-provider.server.ts. A model missing here is
- *  reachable but deliberately not offered (retired ids kept for saved agents). */
-export const REMOTE_MODEL_LABELS: Record<string, string> = {
-  // DeepSeek
-  "deepseek/deepseek-chat": "DeepSeek Chat — cheapest",
-
-  // OpenAI
-  "openai/gpt-5.6-luna": "GPT-5.6 Luna — light",
-  "openai/gpt-5.6-terra": "GPT-5.6 Terra — balanced",
-  "openai/gpt-5.6-sol": "GPT-5.6 Sol — flagship",
-
-  // Google
-  "google/gemini-3.1-flash-lite": "Gemini 3.1 Flash Lite — fastest",
-  "google/gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite",
-  "google/gemini-3.5-flash": "Gemini 3.5 Flash — balanced",
-  "google/gemini-3.6-flash": "Gemini 3.6 Flash — latest",
-
-  // Anthropic
-  "anthropic/claude-haiku-4.5": "Claude Haiku 4.5 — quick",
-  "anthropic/claude-sonnet-5": "Claude Sonnet 5 — strongest",
+  label: "Powerful Orbit AI (Free)",
 };
 
 export type ModelOption = { value: string; label: string };
 
-/** Shown while the real list is loading, and if that request fails. Holds the
- *  models this deployment has been serving all along, so the dropdown is never
- *  empty and an existing agent can always be edited. */
+/** In the order the dropdown shows them. Values match Brand in
+ *  ai-provider.server.ts, prefixed "brand/". */
+export const BRAND_OPTIONS: ModelOption[] = [
+  { value: "brand/chatgpt", label: "ChatGPT" },
+  { value: "brand/claude", label: "Claude" },
+  { value: "brand/gemini", label: "Gemini" },
+  { value: "brand/deepseek", label: "DeepSeek" },
+  { value: "brand/qwen", label: "Qwen" },
+  { value: "brand/openrouter", label: "OpenRouter" },
+];
+
+// Agents saved before brands held a specific model id; each belongs to the
+// brand of its provider.
+const PROVIDER_PREFIX_TO_BRAND: Record<string, string> = {
+  "openai/": "brand/chatgpt",
+  "anthropic/": "brand/claude",
+  "google/": "brand/gemini",
+  "deepseek/": "brand/deepseek",
+  "qwen/": "brand/qwen",
+};
+
+/** The brand a saved model belongs to; the free model and brands as they are. */
+export function toBrandValue(model: string): string {
+  if (!model || model.startsWith("brand/") || !model.includes("/") || model.startsWith("ollama/")) {
+    return model;
+  }
+  const prefix = Object.keys(PROVIDER_PREFIX_TO_BRAND).find((p) => model.startsWith(p));
+  return prefix ? PROVIDER_PREFIX_TO_BRAND[prefix] : model;
+}
+
+/** The name to show for whatever an agent is set to. */
+export function modelLabel(model: string): string {
+  const value = toBrandValue(model);
+  if (!value.includes("/") || value.startsWith("ollama/")) return LOCAL_MODEL_OPTION.label;
+  return BRAND_OPTIONS.find((o) => o.value === value)?.label ?? model;
+}
+
+/** Shown while the real list is loading, and if that request fails, so the
+ *  dropdown is never empty and an existing agent can always be edited. */
 export const FALLBACK_MODEL_OPTIONS: ModelOption[] = [
   LOCAL_MODEL_OPTION,
-  { value: "google/gemini-3.6-flash", label: REMOTE_MODEL_LABELS["google/gemini-3.6-flash"] },
-  { value: "google/gemini-3.5-flash", label: REMOTE_MODEL_LABELS["google/gemini-3.5-flash"] },
-  {
-    value: "google/gemini-3.5-flash-lite",
-    label: REMOTE_MODEL_LABELS["google/gemini-3.5-flash-lite"],
-  },
+  { value: "brand/gemini", label: "Gemini" },
 ];

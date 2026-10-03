@@ -63,50 +63,16 @@ export const deleteAgent = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** The models a workspace can actually pick.
- *
- *  A model whose provider has no key saved answers "This Model is not
- *  available", which reads as a broken product, so the list is built from the
- *  keys a super admin has entered rather than hard-coded. The self-hosted
- *  model needs no key and is always offered.
- */
+/** [MODEL-BRANDS · Ahasanul] What a workspace can set an agent to: the free
+ *  self-hosted model, plus each brand that can answer right now, through its
+ *  provider's own key or through OpenRouter. A brand whose provider is
+ *  switched off in Settings is not offered. */
 export const listAvailableModels = createServerFn({ method: "GET" })
   .middleware([requireOrbitAuth])
   .handler(async () => {
-    const { configuredProviders, REMOTE_MODELS, verifiedModelsFor } = await import(
-      "@/lib/ai-provider.server"
-    );
-    const { LOCAL_MODEL_OPTION, REMOTE_MODEL_LABELS } = await import("@/lib/ai-models");
+    const { availableBrands, BRAND_PREFIX } = await import("@/lib/ai-provider.server");
+    const { LOCAL_MODEL_OPTION, BRAND_OPTIONS } = await import("@/lib/ai-models");
 
-    const providers = await configuredProviders();
-    const available = new Set(providers);
-
-    // A provider that has been checked offers only the ids that answered.
-    // Never checked means null, and everything is offered — the behaviour a
-    // server that predates the check keeps.
-    const verified = new Map(
-      await Promise.all(
-        providers.map(async (p) => [p, await verifiedModelsFor(p)] as const),
-      ),
-    );
-    const offered = (value: string, provider: string) => {
-      const list = verified.get(provider as never);
-      return list === null || list === undefined ? true : list.includes(value);
-    };
-
-    const remote = Object.entries(REMOTE_MODELS)
-      .filter(
-        ([value, config]) =>
-          available.has(config.provider) &&
-          value in REMOTE_MODEL_LABELS &&
-          offered(value, config.provider),
-      )
-      .map(([value]) => ({ value, label: REMOTE_MODEL_LABELS[value] }));
-
-    // Keep the order the labels were written in, so the list reads cheapest
-    // to dearest rather than in object-key order.
-    const order = Object.keys(REMOTE_MODEL_LABELS);
-    remote.sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
-
-    return [LOCAL_MODEL_OPTION, ...remote];
+    const brands = new Set((await availableBrands()).map((b) => `${BRAND_PREFIX}${b}`));
+    return [LOCAL_MODEL_OPTION, ...BRAND_OPTIONS.filter((o) => brands.has(o.value))];
   });

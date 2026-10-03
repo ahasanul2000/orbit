@@ -84,6 +84,7 @@ import { useAgentSources, useKnowledgeSources, useSetAgentSources } from "@/hook
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AGENT_TOOLS } from "@/lib/agent-tools";
+import { modelLabel } from "@/lib/ai-models"; // [MODEL-BRANDS · Ahasanul]
 import {
   useChannelIntegrations,
   useDeployments,
@@ -297,7 +298,8 @@ function AgentCard({
         {agent.role || "No role set"}
       </div>
       <div className="mt-3 text-[11px] text-muted-foreground">
-        {normalizeAgentModel(agent.model)}
+        {/* [MODEL-BRANDS · Ahasanul] The brand, not the model behind it. */}
+        {modelLabel(agent.model)}
       </div>
     </Card>
   );
@@ -409,6 +411,17 @@ function ConfigPanel({
               ))}
             </SelectContent>
           </Select>
+          {/* [MODEL-BRANDS · Ahasanul] A brand that can't answer right now (key
+              removed, OpenRouter off) still replies, on Gemini or the free model. */}
+          {!agentModels.some((m) => m.value === form.model) && (
+            <p className="mt-1.5 text-xs text-warning">
+              {modelLabel(form.model)} isn't available right now. Replies use{" "}
+              {form.model !== "brand/gemini" && agentModels.some((m) => m.value === "brand/gemini")
+                ? "Gemini"
+                : modelLabel("ollama/")}{" "}
+              until it is.
+            </p>
+          )}
         </div>
 
         <div>
@@ -597,7 +610,8 @@ function Playground({
       <div className="flex items-center gap-2 border-b p-4 text-sm font-semibold">
         <Play className="h-3.5 w-3.5 text-primary" /> Test playground
         <Badge variant="secondary" className="ml-auto text-[10px]">
-          {agent.model.split("/").pop()}
+          {/* [MODEL-BRANDS · Ahasanul] */}
+          {modelLabel(agent.model)}
         </Badge>
       </div>
       <ScrollArea className="flex-1">

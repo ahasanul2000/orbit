@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { orbit } from "@/integrations/orbit/client";
 
-import { FALLBACK_MODEL_OPTIONS, type ModelOption } from "@/lib/ai-models";
+import { FALLBACK_MODEL_OPTIONS, toBrandValue, type ModelOption } from "@/lib/ai-models";
 import {
   createAgent,
   deleteAgent,
@@ -80,17 +80,10 @@ export function useAvailableModels() {
   return query.data?.length ? query.data : FALLBACK_MODEL_OPTIONS;
 }
 
-// Agent rows created before the Gemini 2.5 line was retired still hold the
-// old ids; map them onto the closest model that still resolves so those
-// agents keep answering instead of failing with a 404.
-const RETIRED_MODEL_ALIASES: Record<string, string> = {
-  "google/gemini-2.5-flash-lite": "google/gemini-3.5-flash-lite",
-  "google/gemini-2.5-flash": "google/gemini-3.5-flash",
-  "google/gemini-2.5-pro": "google/gemini-3.6-flash",
-};
-
+// [MODEL-BRANDS · Ahasanul] Agents saved with a specific model id (including
+// long-retired ones) show, and are saved again, as that model's brand.
 export function normalizeAgentModel(model: string) {
-  return RETIRED_MODEL_ALIASES[model] ?? model;
+  return toBrandValue(model);
 }
 
 export const AGENT_TEMPLATES: Array<{

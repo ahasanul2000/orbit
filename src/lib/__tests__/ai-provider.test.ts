@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AiModelUnavailableError,
   REMOTE_MODELS,
+  aiChat,
+  availableBrands,
   configuredProviders,
   invalidateAiCredentialCache,
   openRouterModelId,
@@ -22,6 +24,14 @@ const ENV_NAMES = [
   "OPENROUTER_BASE_URL",
 ] as const;
 const originalEnv = Object.fromEntries(ENV_NAMES.map((name) => [name, process.env[name]]));
+
+// [MODEL-BRANDS · Ahasanul] Point the database at an address with nothing on
+// it before any module loads. The client stub below does not reach the copy
+// ai-provider imports, so without this every test here read the developer's
+// real database, and their saved keys showed up in results and output.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = "postgres://none:none@127.0.0.1:1/none";
+});
 
 // Keys are read from platform_settings first. There is no database in a unit
 // test, so stub the admin client to return nothing and let the environment
@@ -180,7 +190,12 @@ describe("provider on/off switch", () => {
   };
 
   afterEach(() => {
-    vi.doUnmock("@/integrations/orbit/client.server");
+    // [MODEL-BRANDS · Ahasanul] Put the empty stub back rather than unmocking:
+    // unmocking left every later test reading the real database, so a
+    // developer's saved keys leaked into results and output.
+    vi.doMock("@/integrations/orbit/client.server", () => ({
+      orbitAdmin: { from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }) },
+    }));
     vi.resetModules();
   });
 
@@ -275,13 +290,39 @@ describe("model verification", () => {
   });
 });
 
-// [AI-POSTS · Ahasanul]
-describe("OpenRouter gateway", () => {
-  it("carries a model on its own key, under OpenRouter's id", async () => {
-    delete process.env.GEMINI_API_KEY;
-    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+// [AI-POSTS · Ahasanul] [MODEL-BRANDS · Ahasanul]
+// Keys are blanked rather than deleted: a deleted variable is refilled from a
+// developer's .env on first use, which would change which route wins.
+const ALL_KEYS = [
+  "GEMINI_API_KEY",
+  "OPENAI_API_KEY",
+  "OPEN_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "QWEN_API_KEY",
+];
+/** A fresh copy of the module on an empty settings stub, so these tests never
+ *  read a real database whatever ran before them. */
+async function fresh() {
+  vi.resetModules();
+  vi.doMock("@/integrations/orbit/client.server", () => ({
+    orbitAdmin: { from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }) },
+  }));
+  const mod = await import("@/lib/ai-provider.server");
+  mod.invalidateAiCredentialCache();
+  return mod;
+}
 
-    await expect(resolveAiModel("google/gemini-3.6-flash")).resolves.toEqual({
+function onlyKeys(keys: Record<string, string>) {
+  for (const name of ALL_KEYS) process.env[name] = "";
+  process.env.OPENROUTER_API_KEY = "";
+  Object.assign(process.env, keys);
+}
+
+describe("OpenRouter as a route", () => {
+  it("carries a model under OpenRouter's id when the provider has no key", async () => {
+    onlyKeys({ OPENROUTER_API_KEY: "test-openrouter-key" });
+    await expect((await fresh()).resolveAiModel("google/gemini-3.6-flash")).resolves.toEqual({
       provider: "gemini",
       model: "google/gemini-3.6-flash",
       apiKey: "test-openrouter-key",
@@ -296,20 +337,129 @@ describe("OpenRouter gateway", () => {
     ["anthropic/claude-haiku-4.5", "anthropic/claude-haiku-4.5"],
     ["deepseek/deepseek-chat", "deepseek/deepseek-chat"],
   ])("sends %s to OpenRouter as %s", async (requested, expected) => {
-    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
-    await expect(resolveAiModel(requested)).resolves.toMatchObject({ model: expected });
-  });
-
-  it("takes over from a provider's own key while it is on", async () => {
-    process.env.GEMINI_API_KEY = "test-gemini-key";
-    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
-    await expect(resolveAiModel("google/gemini-3.5-flash")).resolves.toMatchObject({
-      apiKey: "test-openrouter-key",
-      via: "openrouter",
+    onlyKeys({ OPENROUTER_API_KEY: "test-openrouter-key" });
+    await expect((await fresh()).resolveAiModel(requested)).resolves.toMatchObject({
+      model: expected,
     });
   });
 
+  it("uses the provider's own key first while OpenRouter waits as backup", async () => {
+    onlyKeys({ GEMINI_API_KEY: "test-gemini-key", OPENROUTER_API_KEY: "test-openrouter-key" });
+    const resolved = await (await fresh()).resolveAiModel("google/gemini-3.5-flash");
+    expect(resolved).toMatchObject({ apiKey: "test-gemini-key", model: "gemini-3.5-flash" });
+    expect(resolved).not.toHaveProperty("via");
+  });
+
   it("makes every model owner available without their keys", async () => {
+    onlyKeys({ OPENROUTER_API_KEY: "test-openrouter-key" });
+    await expect((await fresh()).configuredProviders()).resolves.toEqual(
+      expect.arrayContaining(["gemini", "openai", "anthropic", "deepseek", "qwen"]),
+    );
+  });
+
+  it("has an OpenRouter id for every model", () => {
+    for (const id of Object.keys(REMOTE_MODELS)) {
+      expect(openRouterModelId(id)).toMatch(/^[a-z]+\/[a-z0-9.-]+$/);
+    }
+    expect(openRouterModelId("not-a-model")).toBeNull();
+  });
+});
+
+describe("brands", () => {
+  it("runs a brand's most capable model first", async () => {
+    onlyKeys({ OPENROUTER_API_KEY: "test-openrouter-key" });
+    await expect((await fresh()).resolveAiModel("brand/gemini")).resolves.toMatchObject({
+      model: "google/gemini-3.8-flash",
+      via: "openrouter",
+    });
+    await expect((await fresh()).resolveAiModel("brand/claude")).resolves.toMatchObject({
+      model: "anthropic/claude-opus-5.5",
+    });
+    await expect((await fresh()).resolveAiModel("brand/chatgpt")).resolves.toMatchObject({
+      model: "openai/gpt-5.6-sol",
+    });
+    await expect((await fresh()).resolveAiModel("brand/openrouter")).resolves.toMatchObject({
+      model: "openrouter/auto",
+    });
+  });
+
+  it("skips OpenRouter-only models on a provider's own key", async () => {
+    onlyKeys({ ANTHROPIC_API_KEY: "test-anthropic-key" });
+    await expect((await fresh()).resolveAiModel("brand/claude")).resolves.toMatchObject({
+      model: "claude-sonnet-5",
+      apiKey: "test-anthropic-key",
+    });
+  });
+
+  it("falls back to Gemini, then to the free model, when a brand can't answer", async () => {
+    onlyKeys({ GEMINI_API_KEY: "test-gemini-key" });
+    await expect((await fresh()).resolveAiModel("brand/chatgpt")).resolves.toMatchObject({
+      provider: "gemini",
+      model: "gemini-3.8-flash",
+    });
+    onlyKeys({});
+    await expect((await fresh()).resolveAiModel("brand/chatgpt")).resolves.toMatchObject({
+      provider: "local",
+    });
+    await expect((await fresh()).resolveAiModel("brand/openrouter")).resolves.toMatchObject({
+      provider: "local",
+    });
+  });
+
+  it("offers every brand on an OpenRouter key alone, and only keyed ones without it", async () => {
+    onlyKeys({ OPENROUTER_API_KEY: "test-openrouter-key" });
+    await expect((await fresh()).availableBrands()).resolves.toEqual([
+      "chatgpt",
+      "claude",
+      "gemini",
+      "deepseek",
+      "qwen",
+      "openrouter",
+    ]);
+    onlyKeys({ GEMINI_API_KEY: "test-gemini-key" });
+    await expect((await fresh()).availableBrands()).resolves.toEqual(["gemini"]);
+  });
+
+  it("moves to the next route when one fails or is too slow", async () => {
+    onlyKeys({ GEMINI_API_KEY: "test-gemini-key", OPENROUTER_API_KEY: "test-openrouter-key" });
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
+      const { model } = JSON.parse(init.body);
+      calls.push(`${url.includes("openrouter") ? "or" : "direct"}:${model}`);
+      if (calls.length === 1) return new Response("busy", { status: 503 });
+      if (calls.length === 2) throw new DOMException("aborted", "AbortError");
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const res = await (await fresh()).aiChat({ model: "brand/gemini", messages: [] });
+      expect(res.status).toBe(200);
+      expect(calls).toEqual([
+        "direct:gemini-3.8-flash",
+        "or:google/gemini-3.8-flash",
+        "direct:gemini-3.7-flash",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("brand names in the browser", () => {
+  it("shows saved model ids as their brand", async () => {
+    const { toBrandValue, modelLabel } = await import("@/lib/ai-models");
+    expect(toBrandValue("google/gemini-3.5-flash-lite")).toBe("brand/gemini");
+    expect(toBrandValue("openai/gpt-5")).toBe("brand/chatgpt");
+    expect(toBrandValue("ollama/qwen2.5:3b")).toBe("ollama/qwen2.5:3b");
+    expect(toBrandValue("brand/claude")).toBe("brand/claude");
+    expect(modelLabel("anthropic/claude-sonnet-5")).toBe("Claude");
+    expect(modelLabel("qwen2.5:3b")).toBe("Powerful Orbit AI (Free)");
+    expect(modelLabel("brand/openrouter")).toBe("OpenRouter");
+  });
+});
+
+describe("agents saved before brands", () => {
+  it("reply on their brand's most capable model first", async () => {
     for (const name of [
       "GEMINI_API_KEY",
       "OPENAI_API_KEY",
@@ -320,16 +470,23 @@ describe("OpenRouter gateway", () => {
     ]) {
       process.env[name] = "";
     }
-    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
-    await expect(configuredProviders()).resolves.toEqual(
-      expect.arrayContaining(["gemini", "openai", "anthropic", "deepseek", "qwen"]),
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+    const models: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        models.push(JSON.parse(init.body).model);
+        return new Response("{}", { status: 200 });
+      }),
     );
-  });
-
-  it("has an OpenRouter id for every model", () => {
-    for (const id of Object.keys(REMOTE_MODELS)) {
-      expect(openRouterModelId(id)).toMatch(/^[a-z]+\/[a-z0-9.-]+$/);
+    try {
+      vi.resetModules();
+      const mod = await import("@/lib/ai-provider.server");
+      mod.invalidateAiCredentialCache();
+      await mod.aiChat({ model: "google/gemini-3.5-flash-lite", messages: [] });
+      expect(models).toEqual(["gemini-3.8-flash"]);
+    } finally {
+      vi.unstubAllGlobals();
     }
-    expect(openRouterModelId("not-a-model")).toBeNull();
   });
 });

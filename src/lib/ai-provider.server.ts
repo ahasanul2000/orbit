@@ -84,10 +84,16 @@ type RemoteModelConfig = {
   upstreamModel: string;
   /** [AI-POSTS · Ahasanul] OpenRouter's id, when it isn't "<vendor>/<upstreamModel>". */
   openrouterModel?: string;
+  /** [MODEL-BRANDS · Ahasanul] Reachable only through OpenRouter: the
+   *  provider's own API id isn't known for certain, so its key isn't tried. */
+  openrouterOnly?: boolean;
 };
 
 export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   // ---- Google ----
+  // [MODEL-BRANDS · Ahasanul] The newest Flash models, top of the Gemini brand.
+  "google/gemini-3.8-flash": { provider: "gemini", upstreamModel: "gemini-3.8-flash" },
+  "google/gemini-3.7-flash": { provider: "gemini", upstreamModel: "gemini-3.7-flash" },
   "google/gemini-3.6-flash": { provider: "gemini", upstreamModel: "gemini-3.6-flash" },
   "google/gemini-3.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
   "google/gemini-3.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
@@ -115,6 +121,17 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   "openai/gpt-5-nano": { provider: "openai", upstreamModel: "gpt-5.6-luna" },
 
   // ---- Anthropic ----
+  // [MODEL-BRANDS · Ahasanul] Newest Claude models, through OpenRouter only.
+  "anthropic/claude-opus-5.5": {
+    provider: "anthropic",
+    upstreamModel: "claude-opus-5.5",
+    openrouterOnly: true,
+  },
+  "anthropic/claude-sonnet-5.5": {
+    provider: "anthropic",
+    upstreamModel: "claude-sonnet-5.5",
+    openrouterOnly: true,
+  },
   "anthropic/claude-sonnet-5": { provider: "anthropic", upstreamModel: "claude-sonnet-5" },
   "anthropic/claude-haiku-4.5": {
     provider: "anthropic",
@@ -123,9 +140,22 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   },
 
   // ---- DeepSeek ----
+  // [MODEL-BRANDS · Ahasanul] V4 models through OpenRouter only.
+  "deepseek/deepseek-v4-pro": {
+    provider: "deepseek",
+    upstreamModel: "deepseek-v4-pro",
+    openrouterOnly: true,
+  },
+  "deepseek/deepseek-v4.1-flash": {
+    provider: "deepseek",
+    upstreamModel: "deepseek-v4.1-flash",
+    openrouterOnly: true,
+  },
   "deepseek/deepseek-chat": { provider: "deepseek", upstreamModel: "deepseek-chat" },
 
   // ---- Qwen ----
+  // [MODEL-BRANDS · Ahasanul] Qwen3 Max through OpenRouter only.
+  "qwen/qwen3-max": { provider: "qwen", upstreamModel: "qwen3-max", openrouterOnly: true },
   "qwen/qwen-plus": { provider: "qwen", upstreamModel: "qwen-plus" },
 };
 
@@ -186,6 +216,8 @@ async function loadStoredCredentials(): Promise<StoredCredentials> {
       `${def.settingPrefix}_base_url`,
       `${def.settingPrefix}_enabled`,
       `${def.settingPrefix}_models`,
+      // [MODEL-BRANDS · Ahasanul] What failed the last "Check models".
+      `${def.settingPrefix}_failed_models`,
     ]);
     const { data } = await orbitAdmin
       .from("platform_settings")
@@ -331,39 +363,177 @@ export function isLocalModelId(modelId: string): boolean {
   return true;
 }
 
+/* ------------------------------------------------------------------ */
+/*  [MODEL-BRANDS · Ahasanul] Brands                                   */
+/* ------------------------------------------------------------------ */
+
+// Agents pick a brand ("brand/gemini"), not a model. Each brand runs its most
+// capable model first and steps down when that one is busy or down. Every
+// model is tried on the provider's own key first, then through OpenRouter as
+// a backup. Changing what a brand runs is a change to this list only.
+export const BRAND_PREFIX = "brand/";
+export type Brand = "chatgpt" | "claude" | "gemini" | "deepseek" | "qwen" | "openrouter";
+
+export const BRAND_CHAINS: Record<
+  Exclude<Brand, "openrouter">,
+  { provider: RemoteProvider; models: string[] }
+> = {
+  chatgpt: {
+    provider: "openai",
+    models: ["openai/gpt-5.6-sol", "openai/gpt-5.6-terra", "openai/gpt-5.6-luna"],
+  },
+  claude: {
+    provider: "anthropic",
+    models: [
+      "anthropic/claude-opus-5.5",
+      "anthropic/claude-sonnet-5.5",
+      "anthropic/claude-sonnet-5",
+      "anthropic/claude-haiku-4.5",
+    ],
+  },
+  gemini: {
+    provider: "gemini",
+    models: [
+      "google/gemini-3.8-flash",
+      "google/gemini-3.7-flash",
+      "google/gemini-3.6-flash",
+      "google/gemini-3.5-flash",
+    ],
+  },
+  deepseek: {
+    provider: "deepseek",
+    models: ["deepseek/deepseek-v4-pro", "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-chat"],
+  },
+  qwen: { provider: "qwen", models: ["qwen/qwen3-max", "qwen/qwen-plus"] },
+};
+
+/** OpenRouter picks the best model for each message itself. */
+const OPENROUTER_AUTO = "openrouter/auto";
+
+export function brandOf(modelId: string): Brand | null {
+  if (modelId.startsWith(BRAND_PREFIX)) {
+    const brand = modelId.slice(BRAND_PREFIX.length) as Brand;
+    return brand === "openrouter" || brand in BRAND_CHAINS ? brand : null;
+  }
+  const provider = REMOTE_MODELS[modelId]?.provider;
+  if (!provider) return null;
+  return (
+    (Object.keys(BRAND_CHAINS) as Array<keyof typeof BRAND_CHAINS>).find(
+      (b) => BRAND_CHAINS[b].provider === provider,
+    ) ?? null
+  );
+}
+
+type Attempt = Extract<ResolvedAiModel, { endpoint: string }>;
+
+/** Models that failed the last "Check models" on this route. Only failures are
+ *  skipped: a model added since the check is tried, not hidden. */
+function failedOn(stored: StoredCredentials, provider: KeyedProvider): Set<string> {
+  const raw = stored.get(`${PROVIDER_DEFS[provider].settingPrefix}_failed_models`) ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
+  );
+}
+
+/** Every way to reach these models, best first: for each model, its own
+ *  provider's key, then OpenRouter. A model that failed an admin's "Check
+ *  models" on a route is left off that route. */
+async function attemptsFor(modelIds: string[]): Promise<Attempt[]> {
+  const stored = await loadStoredCredentials();
+  const gateway = await openRouterGateway();
+  const orFailed = failedOn(stored, "openrouter");
+  const attempts: Attempt[] = [];
+  for (const id of [...new Set(modelIds)]) {
+    const config = REMOTE_MODELS[id];
+    if (!config) continue;
+    if (!config.openrouterOnly) {
+      const { apiKey, baseUrl } = await credentialsFor(config.provider);
+      if (apiKey && baseUrl && !failedOn(stored, config.provider).has(id)) {
+        attempts.push({
+          provider: config.provider,
+          model: config.upstreamModel,
+          apiKey,
+          endpoint: chatCompletionsUrl(baseUrl),
+        });
+      }
+    }
+    if (gateway && !orFailed.has(id)) {
+      attempts.push({
+        provider: config.provider,
+        model: openRouterModelId(id)!,
+        apiKey: gateway.apiKey,
+        endpoint: chatCompletionsUrl(gateway.baseUrl),
+        via: "openrouter",
+      });
+    }
+  }
+  return attempts;
+}
+
+async function brandAttempts(brand: Brand): Promise<Attempt[]> {
+  if (brand !== "openrouter") return attemptsFor(BRAND_CHAINS[brand].models);
+  const gateway = await openRouterGateway();
+  if (!gateway) return [];
+  const auto: Attempt = {
+    provider: "gemini",
+    model: OPENROUTER_AUTO,
+    apiKey: gateway.apiKey,
+    endpoint: chatCompletionsUrl(gateway.baseUrl),
+    via: "openrouter",
+  };
+  const backup = (await attemptsFor(BRAND_CHAINS.gemini.models)).filter(
+    (x) => x.via === "openrouter",
+  );
+  return [auto, ...backup];
+}
+
+/** How a request for this model is answered. A brand that can't be reached
+ *  (its key removed, OpenRouter switched off) falls back to Gemini, then to
+ *  the free self-hosted model, so a customer always gets a reply. A specific
+ *  model id runs that model first, then the rest of its brand. */
+async function routeFor(
+  modelId: string,
+  opts: { brandFirst?: boolean } = {},
+): Promise<{ local: string } | { attempts: Attempt[] }> {
+  if (isLocalModelId(modelId)) return { local: resolveOllamaModel(modelId) };
+  const brand = brandOf(modelId);
+  if (modelId.startsWith(BRAND_PREFIX)) {
+    if (!brand) throw new AiModelUnavailableError();
+    let attempts = await brandAttempts(brand);
+    if (attempts.length === 0 && brand !== "gemini") attempts = await brandAttempts("gemini");
+    return attempts.length ? { attempts } : { local: resolveOllamaModel("") };
+  }
+  if (!REMOTE_MODELS[modelId]) throw new AiModelUnavailableError();
+  const chain = brand && brand !== "openrouter" ? BRAND_CHAINS[brand].models : [];
+  // Replies treat a saved model id as its brand (most capable first), so an
+  // agent set up before brands answers like one set to the brand.
+  const order = opts.brandFirst ? [...chain, modelId] : [modelId, ...chain];
+  const attempts = await attemptsFor(order);
+  if (attempts.length === 0) throw new AiModelUnavailableError();
+  return { attempts };
+}
+
+/** Which brands can answer right now, for the agent model list. A provider's
+ *  own switch still hides its brand from customers. */
+export async function availableBrands(): Promise<Brand[]> {
+  const status = await aiProviderStatus();
+  const out: Brand[] = [];
+  for (const brand of Object.keys(BRAND_CHAINS) as Array<keyof typeof BRAND_CHAINS>) {
+    if (!status[BRAND_CHAINS[brand].provider]?.enabled) continue;
+    if ((await brandAttempts(brand)).length) out.push(brand);
+  }
+  if (await openRouterGateway()) out.push("openrouter");
+  return out;
+}
+
 export async function resolveAiModel(requested?: string | null): Promise<ResolvedAiModel> {
   const modelId = (requested ?? "").trim();
-  if (isLocalModelId(modelId)) {
-    return { provider: "local", model: resolveOllamaModel(modelId), apiKey: null };
-  }
-
-  const config = REMOTE_MODELS[modelId];
-  if (!config) throw new AiModelUnavailableError();
-
-  // [AI-POSTS · Ahasanul] OpenRouter, when on, carries every remote model.
-  const gateway = await openRouterGateway();
-  if (gateway) {
-    return {
-      provider: config.provider,
-      model: openRouterModelId(modelId)!,
-      apiKey: gateway.apiKey,
-      endpoint: chatCompletionsUrl(gateway.baseUrl),
-      via: "openrouter",
-    };
-  }
-
-  // The switch decides what a customer may pick, not whether the key works.
-  // Vision handover uses Gemini even when Gemini is withdrawn from the list,
-  // and an agent already set to a withdrawn model keeps answering.
-  const { apiKey, baseUrl } = await credentialsFor(config.provider);
-  if (!apiKey || !baseUrl) throw new AiModelUnavailableError();
-
-  return {
-    provider: config.provider,
-    model: config.upstreamModel,
-    apiKey,
-    endpoint: chatCompletionsUrl(baseUrl),
-  };
+  const route = await routeFor(modelId);
+  if ("local" in route) return { provider: "local", model: route.local, apiKey: null };
+  return route.attempts[0];
 }
 
 function unavailableResponse() {
@@ -373,29 +543,62 @@ function unavailableResponse() {
   });
 }
 
+// [MODEL-BRANDS · Ahasanul] How long a model may take before the next one is
+// tried. Streaming replies show their first words within seconds, so their
+// limit is short; a full reply needs longer.
+const STREAM_START_LIMIT_MS = 12_000;
+const FULL_REPLY_LIMIT_MS = 25_000;
+
 export async function aiChat(body: Record<string, unknown>): Promise<Response> {
-  let resolved: ResolvedAiModel;
+  let route: Awaited<ReturnType<typeof routeFor>>;
   try {
-    resolved = await resolveAiModel(body.model as string | undefined);
+    route = await routeFor(String(body.model ?? "").trim(), { brandFirst: true });
   } catch (error) {
     if (error instanceof AiModelUnavailableError) return unavailableResponse();
     throw error;
   }
 
-  if (resolved.provider === "local") {
-    return ollamaChat({ ...body, model: resolved.model });
-  }
+  if ("local" in route) return ollamaChat({ ...body, model: route.local });
 
-  return fetch(resolved.endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${resolved.apiKey}`,
-      // [AI-POSTS · Ahasanul] Names the app on OpenRouter's usage page.
-      ...(resolved.via === "openrouter" ? { "X-Title": "Orbit Chatbot" } : {}),
-    },
-    body: JSON.stringify({ ...body, model: resolved.model }),
-  });
+  // [MODEL-BRANDS · Ahasanul] Down the list until one answers in time.
+  const limit = body.stream ? STREAM_START_LIMIT_MS : FULL_REPLY_LIMIT_MS;
+  let last: Response | null = null;
+  for (const attempt of route.attempts) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limit);
+    try {
+      const res = await fetch(attempt.endpoint, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${attempt.apiKey}`,
+          // [AI-POSTS · Ahasanul] Names the app on OpenRouter's usage page.
+          ...(attempt.via === "openrouter" ? { "X-Title": "Orbit Chatbot" } : {}),
+        },
+        body: JSON.stringify({ ...body, model: attempt.model }),
+      });
+      // Headers are in: from here a streamed body must not be cut off.
+      clearTimeout(timer);
+      if (res.ok) return res;
+      console.error(
+        "[ai] model failed, trying the next",
+        attempt.model,
+        attempt.via ?? "direct",
+        res.status,
+      );
+      last = res;
+    } catch (error) {
+      clearTimeout(timer);
+      console.error(
+        "[ai] model timed out or unreachable, trying the next",
+        attempt.model,
+        attempt.via ?? "direct",
+        String(error).slice(0, 120),
+      );
+    }
+  }
+  return last ?? unavailableResponse();
 }
 
 /* ------------------------------------------------------------------ */
@@ -421,7 +624,8 @@ export async function probeProviderModels(provider: KeyedProvider): Promise<Mode
     provider === "openrouter"
       ? Object.keys(REMOTE_MODELS).map((value) => ({ value, upstream: openRouterModelId(value)! }))
       : Object.entries(REMOTE_MODELS)
-          .filter(([, config]) => config.provider === provider)
+          // [MODEL-BRANDS · Ahasanul] OpenRouter-only models aren't asked of the provider.
+          .filter(([, config]) => config.provider === provider && !config.openrouterOnly)
           .map(([value, config]) => ({ value, upstream: config.upstreamModel }));
 
   // One id can be reached under several of our names (retired aliases point at
@@ -467,7 +671,29 @@ export async function probeProviderModels(provider: KeyedProvider): Promise<Mode
       return { ...r, model: value };
     }),
   );
+  await rememberFailures(provider, results);
   return results;
+}
+
+/** [MODEL-BRANDS · Ahasanul] Records what failed this check, which is what
+ *  routing skips, so a model added after the check is still tried rather than
+ *  hidden. Kept here so the admin screen needs no change. */
+async function rememberFailures(provider: KeyedProvider, results: ModelProbe[]): Promise<void> {
+  const failed = results.filter((r) => !r.ok).map((r) => r.model);
+  try {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    await orbitAdmin.from("platform_settings").upsert(
+      {
+        key: `${PROVIDER_DEFS[provider].settingPrefix}_failed_models`,
+        value: { value: failed.join(",") },
+        is_secret: false,
+      },
+      { onConflict: "key" },
+    );
+    invalidateAiCredentialCache();
+  } catch (error) {
+    console.error("[ai provider] could not record failed models", error);
+  }
 }
 
 /** Model ids a super admin has verified for this provider, or null when the
@@ -475,10 +701,7 @@ export async function probeProviderModels(provider: KeyedProvider): Promise<Mode
  *  a server upgraded from an older build keeps behaving. */
 export async function verifiedModelsFor(provider: RemoteProvider): Promise<string[] | null> {
   const stored = await loadStoredCredentials();
-  // [AI-POSTS · Ahasanul] Through OpenRouter, what answers is what OpenRouter's
-  // own check found, whichever owner the model belongs to.
-  const source = (await openRouterGateway()) ? "openrouter" : provider;
-  const raw = stored.get(`${PROVIDER_DEFS[source].settingPrefix}_models`);
+  const raw = stored.get(`${PROVIDER_DEFS[provider].settingPrefix}_models`);
   if (!raw) return null;
   const list = raw
     .split(",")
