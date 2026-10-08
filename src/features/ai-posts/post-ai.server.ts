@@ -1,7 +1,8 @@
 // The AI side of AI Posts: writing the post in a chat, and drawing its image.
 //
-// Text goes through the same aiChat() the agents use, on whichever provider has
-// a key (or through OpenRouter when that is on). Images need a model that can
+// Text goes straight to OpenRouter's strongest models when OpenRouter is on;
+// otherwise through the same aiChat() the agents use, on whichever provider has
+// a key. Images need a model that can
 // draw, which none of the chat models can: through OpenRouter when it is on,
 // otherwise straight to Gemini's image models on the Gemini key saved for chat.
 
@@ -12,6 +13,7 @@ import {
   aiChat,
   aiProviderStatus,
   openRouterGateway,
+  openRouterModelId,
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 
@@ -36,6 +38,19 @@ const TEXT_MODEL_PREFERENCE = [
   "qwen/qwen-plus",
 ];
 
+// With OpenRouter on, posts are written by the strongest models on that one
+// key, asked by exact name: no free-tier key in front, no stepping down a
+// brand's chain. Best first; the next answers when one is busy.
+const OPENROUTER_TEXT_MODELS = [
+  "openai/gpt-5.6-sol",
+  "anthropic/claude-opus-5.5",
+  "google/gemini-3.8-flash",
+];
+
+// A model that hasn't answered by then is treated as busy and the next is
+// asked, so one slow model can't keep the chat waiting for minutes.
+const TEXT_TIMEOUT_MS = 30_000;
+
 // These can look at a photo the user attaches; the others only read text.
 const VISION_PROVIDERS = new Set(["gemini", "openai", "anthropic"]);
 
@@ -50,10 +65,8 @@ const MAX_TEXT_ATTEMPTS = 3;
 async function textModelCandidates(): Promise<TextModel[]> {
   const [status, gateway] = await Promise.all([aiProviderStatus(), openRouterGateway()]);
   const override = process.env.AI_POSTS_TEXT_MODEL?.trim();
-  const ids =
-    override && REMOTE_MODELS[override]
-      ? [override, ...TEXT_MODEL_PREFERENCE]
-      : TEXT_MODEL_PREFERENCE;
+  const preference = gateway ? OPENROUTER_TEXT_MODELS : TEXT_MODEL_PREFERENCE;
+  const ids = override && REMOTE_MODELS[override] ? [override, ...preference] : preference;
   const candidates: TextModel[] = [];
   for (const id of new Set(ids)) {
     const provider = REMOTE_MODELS[id]?.provider;
@@ -66,6 +79,32 @@ async function textModelCandidates(): Promise<TextModel[]> {
     );
   }
   return candidates.slice(0, MAX_TEXT_ATTEMPTS);
+}
+
+/** One model, one try. Through OpenRouter by exact name when it is on, so the
+ *  model asked is the model that answers; otherwise through aiChat(). */
+async function askTextModel(
+  model: TextModel,
+  body: Record<string, unknown>,
+  gateway: { apiKey: string; baseUrl: string } | null,
+): Promise<Response> {
+  const routed = gateway ? openRouterModelId(model.id) : null;
+  if (!gateway || !routed) return aiChat(body);
+  try {
+    return await fetch(`${gateway.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${gateway.apiKey}`,
+        "X-Title": "Orbit Chatbot",
+      },
+      body: JSON.stringify({ ...body, model: routed }),
+      signal: AbortSignal.timeout(TEXT_TIMEOUT_MS),
+    });
+  } catch (error) {
+    // Timed out or unreachable: let the next model answer.
+    return new Response(String((error as Error)?.message ?? error), { status: 504 });
+  }
 }
 
 /** Overloaded or rate-limited: another model may well answer. */
@@ -185,9 +224,10 @@ export async function writePost(params: {
   hasPreviousImage: boolean;
   timeZone: string;
 }): Promise<ModelAnswer> {
-  const [candidates, context] = await Promise.all([
+  const [candidates, context, gateway] = await Promise.all([
     textModelCandidates(),
     businessContext(params.workspaceId),
+    openRouterGateway(),
   ]);
   const now = new Date();
   const text = params.message.trim() || "Create a post from this photo.";
@@ -221,7 +261,7 @@ export async function writePost(params: {
       body.response_format = { type: "json_object" };
     }
 
-    const res = await aiChat(body);
+    const res = await askTextModel(model, body, gateway);
     if (!res.ok) {
       lastStatus = res.status;
       const detail = await res.text().catch(() => "");
@@ -295,6 +335,8 @@ type GeminiImageResponse = {
   error?: { code?: number; message?: string };
 };
 
+const IMAGE_TIMEOUT_MS = 60_000;
+
 // OpenRouter's ids for the same image models, cheapest first.
 const OPENROUTER_IMAGE_MODELS = [
   "google/gemini-3.1-flash-image",
@@ -336,7 +378,10 @@ async function generateImageViaOpenRouter(
 
   let lastProblem = "The image couldn't be created. Please try again.";
   for (const model of models) {
+    // A drawing normally takes 10–20 seconds; past this, try the next model
+    // instead of leaving the user waiting.
     const res = await fetch(endpoint, {
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -351,7 +396,14 @@ async function generateImageViaOpenRouter(
         modalities: ["image", "text"],
         image_config: { aspect_ratio: "1:1" },
       }),
+    }).catch((error: unknown) => {
+      console.error("[ai-posts] OpenRouter image timed out", model, (error as Error)?.message);
+      return null;
     });
+    if (!res) {
+      lastProblem = "The image took too long. Please try again.";
+      continue;
+    }
     const json = (await res.json().catch(() => ({}))) as OpenRouterImageResponse;
 
     if (res.status === 401 || res.status === 403) {
