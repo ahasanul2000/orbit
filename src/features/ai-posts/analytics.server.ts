@@ -9,15 +9,22 @@
 // with reach marked as needing the permission.
 //
 // Meta renames insight metrics now and then (post_impressions became
-// post_media_view, Instagram impressions became views), so each lookup tries
-// the current names first and falls back to the older ones.
+// post_media_view, Instagram impressions became views) and only knows the new
+// names on newer Graph versions. One unknown name fails a whole request, so
+// each metric is asked on its own: the first post of a Page finds which name
+// and version answer, and every other post of that Page uses just those.
 
 import { listPosts } from "./ai-posts.server";
 import { targetsFor, type TargetCredentials } from "./targets.server";
 import type { InsightsState, PostAnalytics, PostStats, SourceProblem } from "./analytics";
 import type { Platform } from "./types";
 
-const GRAPH = "https://graph.facebook.com/v21.0";
+const GRAPH_HOST = "https://graph.facebook.com";
+// The version the rest of the app uses, for posts and their counts.
+const GRAPH_VERSION = "v21.0";
+// Insights are also tried on newer versions, which know the newer metric
+// names. Newest first; a version Meta doesn't have simply fails over.
+const INSIGHTS_VERSIONS = ["v24.0", "v23.0", GRAPH_VERSION];
 
 /** Latest posts read per Page and platform. */
 export const RECENT_LIMIT = 25;
@@ -25,9 +32,15 @@ export const RECENT_LIMIT = 25;
 type GraphError = { message?: string; code?: number };
 type GraphResult<T> = { ok: boolean; body: T & { error?: GraphError } };
 
-async function graphGet<T>(path: string, token: string): Promise<GraphResult<T>> {
+async function graphGet<T>(
+  path: string,
+  token: string,
+  version = GRAPH_VERSION,
+): Promise<GraphResult<T>> {
   const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${GRAPH}${path}${sep}access_token=${encodeURIComponent(token)}`);
+  const res = await fetch(
+    `${GRAPH_HOST}/${version}${path}${sep}access_token=${encodeURIComponent(token)}`,
+  );
   const body = (await res.json().catch(() => ({}))) as T & { error?: GraphError };
   return { ok: res.ok && !body?.error, body };
 }
@@ -60,61 +73,132 @@ type InsightsBody = {
   }>;
 };
 
-/** Metric names to try, newest first. Each set is asked in one request; a set
- *  Meta rejects as unknown moves on to the next. */
-const FACEBOOK_METRICS = [
-  ["post_total_media_view_unique", "post_media_view"],
-  ["post_impressions_unique", "post_impressions"],
-];
-const INSTAGRAM_METRICS = [
-  ["reach", "views", "shares"],
-  ["reach", "impressions", "shares"],
-  ["reach"],
-];
+type Measure = "reach" | "views" | "shares";
 
-const REACH_NAMES = ["post_total_media_view_unique", "post_impressions_unique", "reach"];
-const VIEW_NAMES = ["post_media_view", "post_impressions", "views", "impressions"];
+/** Names each measure has gone by, newest first. */
+type MetricNames = Partial<Record<Measure, string[]>>;
 
-export async function fetchInsights(
-  id: string,
-  token: string,
-  metricSets: string[][],
-): Promise<{ values: Record<string, number>; state: InsightsState; reason: string | null }> {
-  let reason: string | null = null;
-  for (const metrics of metricSets) {
-    const r = await graphGet<InsightsBody>(`/${id}/insights?metric=${metrics.join(",")}`, token);
-    if (r.ok) {
-      const values: Record<string, number> = {};
-      for (const row of r.body.data ?? []) {
-        const raw = row.values?.[0]?.value ?? row.total_value?.value;
-        if (typeof raw === "number") values[row.name] = raw;
-      }
-      if (Object.keys(values).length > 0) return { values, state: "ok", reason: null };
-      // Answered, but with none of these metrics: older names may still work.
-      reason = "Meta answered without any reach or view numbers for this post.";
-      continue;
-    }
-    const error = r.body.error;
-    reason = error?.message
-      ? `${error.message}${error.code ? ` (code ${error.code})` : ""}`
-      : "Meta couldn't be reached.";
-    // Meta sometimes reports a missing permission as a plain "invalid
-    // parameter" (100), naming the permission only in the message.
-    if (
-      isPermissionError(error) ||
-      /permission|read_insights|manage_insights/i.test(error?.message ?? "")
-    ) {
-      return { values: {}, state: "no_permission", reason };
-    }
-    // 100 is "invalid parameter", which an unknown metric name gives.
-    if (error?.code !== 100) break;
-  }
-  return { values: {}, state: "unavailable", reason };
+const FACEBOOK_METRICS: MetricNames = {
+  reach: ["post_total_media_view_unique", "post_impressions_unique"],
+  views: ["post_media_view", "post_impressions"],
+};
+const INSTAGRAM_METRICS: MetricNames = {
+  reach: ["reach"],
+  views: ["views", "impressions"],
+  shares: ["shares"],
+};
+
+type InsightsResult = {
+  values: Partial<Record<Measure, number>>;
+  state: InsightsState;
+  reason: string | null;
+};
+
+function describe(error: GraphError | undefined): string {
+  return error?.message
+    ? `${error.message}${error.code ? ` (code ${error.code})` : ""}`
+    : "Meta couldn't be reached.";
 }
 
-function firstOf(values: Record<string, number>, names: string[]): number | null {
-  for (const name of names) if (name in values) return values[name];
-  return null;
+// Meta sometimes reports a missing permission as a plain "invalid parameter"
+// (100), naming the permission only in the message.
+function lacksInsightsPermission(error: GraphError | undefined): boolean {
+  return (
+    isPermissionError(error) ||
+    /permission|read_insights|manage_insights/i.test(error?.message ?? "")
+  );
+}
+
+function readValue(body: InsightsBody, metric: string): number | null {
+  const row = body.data?.find((r) => r.name === metric) ?? body.data?.[0];
+  const raw = row?.values?.[0]?.value ?? row?.total_value?.value;
+  return typeof raw === "number" ? raw : null;
+}
+
+/** Which name and version answer for each measure, found on one post. */
+type InsightsPlan = {
+  found: Array<{ measure: Measure; metric: string; version: string }>;
+  state: InsightsState;
+  reason: string | null;
+};
+
+export async function findInsightsPlan(
+  id: string,
+  token: string,
+  names: MetricNames,
+): Promise<InsightsPlan> {
+  const found: InsightsPlan["found"] = [];
+  let reason: string | null = null;
+  let permission = false;
+  for (const [measure, metrics] of Object.entries(names) as Array<[Measure, string[]]>) {
+    search: for (const version of INSIGHTS_VERSIONS) {
+      for (const metric of metrics) {
+        const r = await graphGet<InsightsBody>(`/${id}/insights?metric=${metric}`, token, version);
+        if (r.ok) {
+          found.push({ measure, metric, version });
+          break search;
+        }
+        reason = describe(r.body.error);
+        if (lacksInsightsPermission(r.body.error)) {
+          permission = true;
+          break search;
+        }
+      }
+    }
+    if (permission) break;
+  }
+  if (found.length > 0) return { found, state: "ok", reason: null };
+  return { found, state: permission ? "no_permission" : "unavailable", reason };
+}
+
+/** Reach, views and shares of one post, using a plan found on another. */
+export async function readInsights(
+  id: string,
+  token: string,
+  plan: InsightsPlan,
+): Promise<InsightsResult> {
+  if (plan.found.length === 0) return { values: {}, state: plan.state, reason: plan.reason };
+  const values: InsightsResult["values"] = {};
+  let reason: string | null = null;
+  // Names known to work can share a request when they share a version.
+  const byVersion = new Map<string, InsightsPlan["found"]>();
+  for (const f of plan.found) byVersion.set(f.version, [...(byVersion.get(f.version) ?? []), f]);
+  for (const [version, found] of byVersion) {
+    const metrics = found.map((f) => f.metric).join(",");
+    const r = await graphGet<InsightsBody>(`/${id}/insights?metric=${metrics}`, token, version);
+    if (!r.ok) {
+      reason = describe(r.body.error);
+      continue;
+    }
+    for (const f of found) {
+      const value = readValue(
+        { data: r.body.data?.filter((row) => row.name === f.metric) },
+        f.metric,
+      );
+      if (value !== null) values[f.measure] = value;
+    }
+  }
+  if (Object.keys(values).length === 0 && !reason) {
+    reason = "Meta has no reach or view numbers for this post yet.";
+  }
+  return { values, state: "ok", reason };
+}
+
+/** Insights for every post of one Page. The plan is found once, before any
+ *  post is read, on up to three posts, AI posts first: a post Meta keeps no
+ *  insights for (a profile picture change, say) moves on to the next. */
+async function insightsReader(token: string, names: MetricNames, ids: string[]) {
+  let plan: InsightsPlan = { found: [], state: "unavailable", reason: null };
+  for (const id of ids.slice(0, 3)) {
+    plan = await findInsightsPlan(id, token, names);
+    if (plan.state !== "unavailable") break;
+  }
+  return (id: string) => readInsights(id, token, plan);
+}
+
+/** AI posts first: they are ordinary posts, the likeliest to have insights. */
+function probeOrder(ids: string[], aiIds: Set<string>): string[] {
+  return [...ids.filter((id) => aiIds.has(id)), ...ids.filter((id) => !aiIds.has(id))];
 }
 
 /* ------------------------------------------------------------------ */
@@ -166,8 +250,16 @@ async function facebookPosts(
   );
   for (const r of older) if (r.ok && r.body.id) raw.push(r.body);
 
+  const insights = await insightsReader(
+    token,
+    FACEBOOK_METRICS,
+    probeOrder(
+      raw.map((p) => p.id),
+      aiIds,
+    ),
+  );
   const posts = await mapLimited(raw, async (p): Promise<PostStats> => {
-    const { values, state, reason } = await fetchInsights(p.id, token, FACEBOOK_METRICS);
+    const { values, state, reason } = await insights(p.id);
     return {
       id: p.id,
       platform: "facebook",
@@ -178,8 +270,8 @@ async function facebookPosts(
       url: p.permalink_url ?? `https://www.facebook.com/${p.id}`,
       created_at: p.created_time,
       from_ai: aiIds.has(p.id),
-      reach: firstOf(values, REACH_NAMES),
-      views: firstOf(values, VIEW_NAMES),
+      reach: values.reach ?? null,
+      views: values.views ?? null,
       reactions: p.reactions?.summary?.total_count ?? null,
       comments: p.comments?.summary?.total_count ?? null,
       shares: p.shares?.count ?? 0,
@@ -221,8 +313,17 @@ async function instagramPosts(
   );
   if (!list.ok) return { posts: [], problem: readProblem(list.body.error, "instagram") };
 
-  const posts = await mapLimited(list.body.data ?? [], async (m): Promise<PostStats> => {
-    const { values, state, reason } = await fetchInsights(m.id, token, INSTAGRAM_METRICS);
+  const media = list.body.data ?? [];
+  const insights = await insightsReader(
+    token,
+    INSTAGRAM_METRICS,
+    probeOrder(
+      media.map((m) => m.id),
+      aiIds,
+    ),
+  );
+  const posts = await mapLimited(media, async (m): Promise<PostStats> => {
+    const { values, state, reason } = await insights(m.id);
     return {
       id: m.id,
       platform: "instagram",
@@ -233,8 +334,8 @@ async function instagramPosts(
       url: m.permalink ?? null,
       created_at: m.timestamp,
       from_ai: aiIds.has(m.id),
-      reach: firstOf(values, REACH_NAMES),
-      views: firstOf(values, VIEW_NAMES),
+      reach: values.reach ?? null,
+      views: values.views ?? null,
       reactions: m.like_count ?? null,
       comments: m.comments_count ?? null,
       shares: values.shares ?? null,

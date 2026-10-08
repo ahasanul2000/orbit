@@ -29,7 +29,7 @@ vi.mock("../targets.server", () => ({
 }));
 
 import { engagementOf, totalsOf, type PostStats } from "../analytics";
-import { fetchInsights, postAnalytics } from "../analytics.server";
+import { findInsightsPlan, postAnalytics, readInsights } from "../analytics.server";
 
 type Reply = { status?: number; body: unknown };
 
@@ -50,60 +50,74 @@ function fakeGraph(routes: Array<[RegExp, Reply]>) {
   return calls;
 }
 
-const unknownMetric = { status: 400, body: { error: { code: 100, message: "invalid metric" } } };
+const unknownMetric = {
+  status: 400,
+  body: { error: { code: 100, message: "(#100) The value must be a valid insights metric" } },
+};
 const noPermission = { status: 403, body: { error: { code: 10, message: "needs read_insights" } } };
+
+/** An insights answer with these metric values. */
+const numbers = (values: Record<string, number>) => ({
+  body: { data: Object.entries(values).map(([name, value]) => ({ name, values: [{ value }] })) },
+});
+
+const FB_NAMES = {
+  reach: ["post_total_media_view_unique", "post_impressions_unique"],
+  views: ["post_media_view", "post_impressions"],
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("fetchInsights", () => {
-  it("falls back to older metric names when Meta rejects the new ones", async () => {
+describe("findInsightsPlan", () => {
+  it("asks each metric alone and finds the version that knows it", async () => {
+    // Only v24.0 knows the new names; one unknown name no longer sinks the rest.
     const calls = fakeGraph([
-      [/metric=post_total_media_view_unique/, unknownMetric],
       [
-        /metric=post_impressions_unique/,
-        {
-          body: {
-            data: [
-              { name: "post_impressions_unique", values: [{ value: 420 }] },
-              { name: "post_impressions", values: [{ value: 900 }] },
-            ],
-          },
-        },
+        /^\/v24\.0\/p1\/insights\?metric=post_total_media_view_unique&/,
+        numbers({ post_total_media_view_unique: 1 }),
       ],
+      [/^\/v24\.0\/p1\/insights\?metric=post_media_view&/, numbers({ post_media_view: 1 })],
+      [/insights/, unknownMetric],
     ]);
-    const r = await fetchInsights("p1", "t", [
-      ["post_total_media_view_unique", "post_media_view"],
-      ["post_impressions_unique", "post_impressions"],
-    ]);
-    expect(r).toEqual({
-      values: { post_impressions_unique: 420, post_impressions: 900 },
+    const plan = await findInsightsPlan("p1", "t", FB_NAMES);
+    expect(plan).toEqual({
+      found: [
+        { measure: "reach", metric: "post_total_media_view_unique", version: "v24.0" },
+        { measure: "views", metric: "post_media_view", version: "v24.0" },
+      ],
       state: "ok",
       reason: null,
     });
     expect(calls).toHaveLength(2);
   });
 
-  it("reads Instagram's total_value shape", async () => {
-    fakeGraph([[/insights/, { body: { data: [{ name: "reach", total_value: { value: 77 } }] } }]]);
-    expect((await fetchInsights("m", "t", [["reach"]])).values).toEqual({ reach: 77 });
-  });
-
-  it("tries older names when Meta answers with no numbers, then says so", async () => {
-    const calls = fakeGraph([[/insights/, { body: { data: [] } }]]);
-    const r = await fetchInsights("p1", "t", [["a"], ["b"]]);
-    expect(r).toEqual({
-      values: {},
-      state: "unavailable",
-      reason: "Meta answered without any reach or view numbers for this post.",
-    });
-    expect(calls).toHaveLength(2);
-  });
-
-  it("passes Meta's own words on, and spots a permission named only in the message", async () => {
+  it("falls back to an older name on an older version", async () => {
     fakeGraph([
-      [/insights/, { status: 400, body: { error: { code: 1, message: "Something broke" } } }],
+      [
+        /^\/v21\.0\/p1\/insights\?metric=post_impressions_unique&/,
+        numbers({ post_impressions_unique: 1 }),
+      ],
+      [/insights/, unknownMetric],
     ]);
-    expect((await fetchInsights("p1", "t", [["a"]])).reason).toBe("Something broke (code 1)");
+    const plan = await findInsightsPlan("p1", "t", FB_NAMES);
+    expect(plan.found).toEqual([
+      { measure: "reach", metric: "post_impressions_unique", version: "v21.0" },
+    ]);
+  });
+
+  it("passes on Meta's words when no name works anywhere", async () => {
+    fakeGraph([[/insights/, unknownMetric]]);
+    expect(await findInsightsPlan("p1", "t", FB_NAMES)).toEqual({
+      found: [],
+      state: "unavailable",
+      reason: "(#100) The value must be a valid insights metric (code 100)",
+    });
+  });
+
+  it("stops at a permission error, even one Meta words as code 100", async () => {
+    const calls = fakeGraph([[/insights/, noPermission]]);
+    expect((await findInsightsPlan("p1", "t", FB_NAMES)).state).toBe("no_permission");
+    expect(calls).toHaveLength(1);
 
     fakeGraph([
       [
@@ -111,22 +125,50 @@ describe("fetchInsights", () => {
         { status: 400, body: { error: { code: 100, message: "Requires read_insights" } } },
       ],
     ]);
-    expect((await fetchInsights("p1", "t", [["a"], ["b"]])).state).toBe("no_permission");
+    expect((await findInsightsPlan("p1", "t", FB_NAMES)).state).toBe("no_permission");
+  });
+});
+
+describe("readInsights", () => {
+  it("asks the found names together and reads Instagram's total_value shape", async () => {
+    const calls = fakeGraph([
+      [
+        /^\/v24\.0\/m1\/insights\?metric=reach,shares&/,
+        {
+          body: {
+            data: [
+              { name: "reach", total_value: { value: 77 } },
+              { name: "shares", values: [{ value: 2 }] },
+            ],
+          },
+        },
+      ],
+    ]);
+    const r = await readInsights("m1", "t", {
+      found: [
+        { measure: "reach", metric: "reach", version: "v24.0" },
+        { measure: "shares", metric: "shares", version: "v24.0" },
+      ],
+      state: "ok",
+      reason: null,
+    });
+    expect(r).toEqual({ values: { reach: 77, shares: 2 }, state: "ok", reason: null });
+    expect(calls).toHaveLength(1);
   });
 
-  it("stops at a permission error instead of trying more names", async () => {
-    const calls = fakeGraph([[/insights/, noPermission]]);
-    const r = await fetchInsights("p1", "t", [["a"], ["b"]]);
-    expect(r.state).toBe("no_permission");
-    expect(calls).toHaveLength(1);
+  it("asks nothing when the plan found nothing", async () => {
+    const calls = fakeGraph([]);
+    const r = await readInsights("m1", "t", { found: [], state: "no_permission", reason: "x" });
+    expect(r).toEqual({ values: {}, state: "no_permission", reason: "x" });
+    expect(calls).toHaveLength(0);
   });
 });
 
 describe("postAnalytics", () => {
   it("lists Facebook and Instagram posts, newest first, with AI posts marked", async () => {
-    fakeGraph([
+    const calls = fakeGraph([
       [
-        /^\/v\d+\.\d+\/111\/posts/,
+        /^\/v21\.0\/111\/posts/,
         {
           body: {
             data: [
@@ -143,7 +185,7 @@ describe("postAnalytics", () => {
       ],
       // The AI post is older than the latest few, so it is fetched by id.
       [
-        /^\/v\d+\.\d+\/111_2\?fields/,
+        /^\/v21\.0\/111_2\?fields/,
         {
           body: {
             id: "111_2",
@@ -155,18 +197,17 @@ describe("postAnalytics", () => {
           },
         },
       ],
-      [/111_1\/insights/, noPermission],
+      // Facebook: only the new names, only on v24.0.
       [
-        /111_2\/insights\?metric=post_total_media_view_unique/,
-        {
-          body: {
-            data: [
-              { name: "post_total_media_view_unique", values: [{ value: 1200 }] },
-              { name: "post_media_view", values: [{ value: 2000 }] },
-            ],
-          },
-        },
+        /^\/v24\.0\/111_1\/insights\?metric=post_total_media_view_unique,post_media_view&/,
+        numbers({ post_total_media_view_unique: 40, post_media_view: 90 }),
       ],
+      [
+        /^\/v24\.0\/111_2\/insights\?metric=post_total_media_view_unique,post_media_view&/,
+        numbers({ post_total_media_view_unique: 1200, post_media_view: 2000 }),
+      ],
+      [/^\/v24\.0\/111_\d\/insights\?metric=post_total_media_view_unique&/, numbers({})],
+      [/^\/v24\.0\/111_\d\/insights\?metric=post_media_view&/, numbers({})],
       [
         /ig-1\/media/,
         {
@@ -187,17 +228,11 @@ describe("postAnalytics", () => {
         },
       ],
       [
-        /ig-9\/insights\?metric=reach,views,shares/,
-        {
-          body: {
-            data: [
-              { name: "reach", values: [{ value: 300 }] },
-              { name: "views", values: [{ value: 500 }] },
-              { name: "shares", values: [{ value: 3 }] },
-            ],
-          },
-        },
+        /^\/v24\.0\/ig-9\/insights\?metric=reach,views,shares&/,
+        numbers({ reach: 300, views: 500, shares: 3 }),
       ],
+      [/^\/v24\.0\/ig-9\/insights\?metric=(reach|views|shares)&/, numbers({})],
+      [/insights/, unknownMetric],
     ]);
 
     const { posts, problems } = await postAnalytics("ws", ["111"]);
@@ -221,8 +256,46 @@ describe("postAnalytics", () => {
       comments: 1,
       shares: 3,
     });
-    // No insights permission: the post still shows, reach marked missing.
-    expect(posts[2]).toMatchObject({ reach: null, reactions: 5, insights: "no_permission" });
+    expect(posts[2]).toMatchObject({ reach: 40, views: 90, reactions: 5, insights: "ok" });
+    // The plan is found once per Page: two probes for Facebook, not two per post.
+    const fbProbes = calls.filter((c) => /111_\d\/insights\?metric=[a-z_]+&/.test(c));
+    expect(fbProbes).toHaveLength(2);
+  });
+
+  it("finds the plan on the next post when the first has no insights", async () => {
+    fakeGraph([
+      [
+        /^\/v21\.0\/111\/posts/,
+        {
+          body: {
+            data: [
+              {
+                id: "111_7",
+                story: "Updated their profile picture",
+                created_time: "2026-10-05T10:00:00+0000",
+              },
+              { id: "111_8", message: "A real post", created_time: "2026-10-04T10:00:00+0000" },
+            ],
+          },
+        },
+      ],
+      [
+        /^\/v21\.0\/111_2\?fields/,
+        { status: 400, body: { error: { code: 100, message: "gone" } } },
+      ],
+      [/111_7\/insights/, unknownMetric],
+      [/^\/v24\.0\/111_8\/insights\?metric=post_total_media_view_unique&/, numbers({})],
+      [/^\/v24\.0\/111_8\/insights\?metric=post_media_view&/, numbers({})],
+      [
+        /^\/v24\.0\/111_8\/insights/,
+        numbers({ post_total_media_view_unique: 15, post_media_view: 20 }),
+      ],
+      [/insights/, unknownMetric],
+      [/ig-1\/media/, { body: { data: [] } }],
+    ]);
+    const { posts } = await postAnalytics("ws", ["111"]);
+    const real = posts.find((p) => p.id === "111_8");
+    expect(real).toMatchObject({ reach: 15, views: 20 });
   });
 
   it("reports a Page it can't read instead of failing the whole tab", async () => {

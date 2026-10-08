@@ -85,8 +85,11 @@ Nothing is stored: Meta is asked when the tab opens, the answer is kept for
 | Reach, views            | the insights endpoint | `read_insights` (Facebook), `instagram_manage_insights` (Instagram)       |
 
 Without the insights permission the posts still show, with reach and views as
-"—" and a note saying why. Meta renames insight metrics from time to time, so
-each lookup tries the current names first and falls back to older ones.
+"—" and a note saying why. Meta renames insight metrics from time to time
+and only knows the new names on newer Graph versions, so each metric is asked
+on its own, on v24.0, then v23.0, then the app's v21.0. The first ordinary
+post of a Page finds which name and version answer; the Page's other posts
+reuse that.
 
 Connections only ask for the insights permissions when
 `META_REQUEST_INSIGHTS_SCOPES=true` is set (`[POST-ANALYTICS · Ahasanul]` in
