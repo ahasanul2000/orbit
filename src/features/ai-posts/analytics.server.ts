@@ -79,7 +79,8 @@ export async function fetchInsights(
   id: string,
   token: string,
   metricSets: string[][],
-): Promise<{ values: Record<string, number>; state: InsightsState }> {
+): Promise<{ values: Record<string, number>; state: InsightsState; reason: string | null }> {
+  let reason: string | null = null;
   for (const metrics of metricSets) {
     const r = await graphGet<InsightsBody>(`/${id}/insights?metric=${metrics.join(",")}`, token);
     if (r.ok) {
@@ -88,13 +89,27 @@ export async function fetchInsights(
         const raw = row.values?.[0]?.value ?? row.total_value?.value;
         if (typeof raw === "number") values[row.name] = raw;
       }
-      return { values, state: "ok" };
+      if (Object.keys(values).length > 0) return { values, state: "ok", reason: null };
+      // Answered, but with none of these metrics: older names may still work.
+      reason = "Meta answered without any reach or view numbers for this post.";
+      continue;
     }
-    if (isPermissionError(r.body.error)) return { values: {}, state: "no_permission" };
+    const error = r.body.error;
+    reason = error?.message
+      ? `${error.message}${error.code ? ` (code ${error.code})` : ""}`
+      : "Meta couldn't be reached.";
+    // Meta sometimes reports a missing permission as a plain "invalid
+    // parameter" (100), naming the permission only in the message.
+    if (
+      isPermissionError(error) ||
+      /permission|read_insights|manage_insights/i.test(error?.message ?? "")
+    ) {
+      return { values: {}, state: "no_permission", reason };
+    }
     // 100 is "invalid parameter", which an unknown metric name gives.
-    if (r.body.error?.code !== 100) break;
+    if (error?.code !== 100) break;
   }
-  return { values: {}, state: "unavailable" };
+  return { values: {}, state: "unavailable", reason };
 }
 
 function firstOf(values: Record<string, number>, names: string[]): number | null {
@@ -152,7 +167,7 @@ async function facebookPosts(
   for (const r of older) if (r.ok && r.body.id) raw.push(r.body);
 
   const posts = await mapLimited(raw, async (p): Promise<PostStats> => {
-    const { values, state } = await fetchInsights(p.id, token, FACEBOOK_METRICS);
+    const { values, state, reason } = await fetchInsights(p.id, token, FACEBOOK_METRICS);
     return {
       id: p.id,
       platform: "facebook",
@@ -169,6 +184,7 @@ async function facebookPosts(
       comments: p.comments?.summary?.total_count ?? null,
       shares: p.shares?.count ?? 0,
       insights: state,
+      insights_reason: reason,
     };
   });
   return { posts };
@@ -206,7 +222,7 @@ async function instagramPosts(
   if (!list.ok) return { posts: [], problem: readProblem(list.body.error, "instagram") };
 
   const posts = await mapLimited(list.body.data ?? [], async (m): Promise<PostStats> => {
-    const { values, state } = await fetchInsights(m.id, token, INSTAGRAM_METRICS);
+    const { values, state, reason } = await fetchInsights(m.id, token, INSTAGRAM_METRICS);
     return {
       id: m.id,
       platform: "instagram",
@@ -223,6 +239,7 @@ async function instagramPosts(
       comments: m.comments_count ?? null,
       shares: values.shares ?? null,
       insights: state,
+      insights_reason: reason,
     };
   });
   return { posts };

@@ -78,6 +78,7 @@ describe("fetchInsights", () => {
     expect(r).toEqual({
       values: { post_impressions_unique: 420, post_impressions: 900 },
       state: "ok",
+      reason: null,
     });
     expect(calls).toHaveLength(2);
   });
@@ -85,6 +86,32 @@ describe("fetchInsights", () => {
   it("reads Instagram's total_value shape", async () => {
     fakeGraph([[/insights/, { body: { data: [{ name: "reach", total_value: { value: 77 } }] } }]]);
     expect((await fetchInsights("m", "t", [["reach"]])).values).toEqual({ reach: 77 });
+  });
+
+  it("tries older names when Meta answers with no numbers, then says so", async () => {
+    const calls = fakeGraph([[/insights/, { body: { data: [] } }]]);
+    const r = await fetchInsights("p1", "t", [["a"], ["b"]]);
+    expect(r).toEqual({
+      values: {},
+      state: "unavailable",
+      reason: "Meta answered without any reach or view numbers for this post.",
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("passes Meta's own words on, and spots a permission named only in the message", async () => {
+    fakeGraph([
+      [/insights/, { status: 400, body: { error: { code: 1, message: "Something broke" } } }],
+    ]);
+    expect((await fetchInsights("p1", "t", [["a"]])).reason).toBe("Something broke (code 1)");
+
+    fakeGraph([
+      [
+        /insights/,
+        { status: 400, body: { error: { code: 100, message: "Requires read_insights" } } },
+      ],
+    ]);
+    expect((await fetchInsights("p1", "t", [["a"], ["b"]])).state).toBe("no_permission");
   });
 
   it("stops at a permission error instead of trying more names", async () => {
@@ -228,6 +255,7 @@ describe("totals", () => {
     comments: 0,
     shares: 0,
     insights: "ok",
+    insights_reason: null,
     ...over,
   });
 

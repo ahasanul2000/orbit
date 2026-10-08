@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import { totalsOf, type PostStats } from "../analytics";
+import { missingReachReasons, totalsOf, type PostStats } from "../analytics";
 import { usePostAnalytics } from "../hooks";
 import { PLATFORM_LABELS, type Platform, type PostTarget } from "../types";
 import { formatWhen, relativeWhen } from "./format";
@@ -61,6 +61,7 @@ export function PostAnalytics({
   );
   const totals = totalsOf(posts);
   const needsInsights = posts.some((p) => p.insights === "no_permission");
+  const otherReasons = missingReachReasons(posts);
   const pageName = (id: string) => targets.find((t) => t.page_id === id)?.page_name ?? id;
 
   if (targets.length === 0) {
@@ -142,6 +143,16 @@ export function PostAnalytics({
           meanwhile. Reconnect the Page in Settings → Integrations once the permission is enabled.
         </Notice>
       )}
+      {otherReasons.length > 0 && (
+        <Notice>
+          Meta didn't give reach and views for some posts. Meta said:{" "}
+          {otherReasons.map((r, i) => (
+            <span key={r}>
+              {i > 0 && " · "}“{r}”
+            </span>
+          ))}
+        </Notice>
+      )}
 
       {/* Totals for what's shown */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -210,8 +221,8 @@ export function PostAnalytics({
                     <TableCell className="pl-4">
                       <PostCell post={p} />
                     </TableCell>
-                    <Num value={p.reach} missing={p.insights} />
-                    <Num value={p.views} missing={p.insights} />
+                    <Num value={p.reach} post={p} />
+                    <Num value={p.views} post={p} />
                     <Num value={p.reactions} />
                     <Num value={p.comments} />
                     <Num value={p.shares} className="pr-4" />
@@ -285,19 +296,20 @@ function Stat({
 
 function Num({
   value,
-  missing,
+  post,
   className,
 }: {
   value: number | null;
-  missing?: PostStats["insights"];
+  /** Given for reach and views, so a missing number can say why. */
+  post?: PostStats;
   className?: string;
 }) {
   const why =
-    value === null && missing === "no_permission"
-      ? "Needs Meta's insights permission"
-      : value === null
-        ? "Meta didn't give this number"
-        : undefined;
+    value !== null
+      ? undefined
+      : post?.insights === "no_permission"
+        ? "Needs Meta's insights permission"
+        : (post?.insights_reason ?? "Meta didn't give this number");
   return (
     <TableCell
       className={cn(

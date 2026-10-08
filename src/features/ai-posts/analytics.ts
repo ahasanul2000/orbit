@@ -27,6 +27,8 @@ export type PostStats = {
   comments: number | null;
   shares: number | null;
   insights: InsightsState;
+  /** What Meta said when reach and views didn't come back, as it said it. */
+  insights_reason: string | null;
 };
 
 /** A Page or account that couldn't be read at all, and why. */
@@ -67,4 +69,13 @@ export function totalsOf(posts: PostStats[]): AnalyticsTotals {
 /** Likes, comments and shares together. */
 export function engagementOf(p: PostStats): number {
   return (p.reactions ?? 0) + (p.comments ?? 0) + (p.shares ?? 0);
+}
+
+/** Why reach is missing, once per distinct reason, for the note above the
+ *  table. Permission problems have their own note, so they're left out. */
+export function missingReachReasons(posts: PostStats[]): string[] {
+  const reasons = posts
+    .filter((p) => p.insights === "unavailable" && p.insights_reason)
+    .map((p) => p.insights_reason as string);
+  return [...new Set(reasons)].slice(0, 3);
 }
