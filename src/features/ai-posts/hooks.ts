@@ -10,6 +10,7 @@ import {
   deleteAiPost,
   generatePostImage,
   getLatestPostChat,
+  getPostAnalytics,
   listAiPosts,
   listPostTargets,
   sendPostChat,
@@ -17,12 +18,14 @@ import {
   updateAiPost,
   uploadPostImage,
 } from "./ai-posts.functions";
+import type { PostAnalytics } from "./analytics";
 import type { AiPost, ChatMessage, Platform, PostTarget } from "./types";
 
 const keys = {
   posts: (ws: string | null) => ["ai-posts", ws] as const,
   targets: (ws: string | null) => ["ai-post-targets", ws] as const,
   chat: (ws: string | null) => ["ai-post-chat", ws] as const,
+  analytics: (ws: string | null, pageIds: string[]) => ["ai-post-analytics", ws, pageIds] as const,
 };
 
 export function useAiPosts() {
@@ -46,6 +49,20 @@ export function usePostTargets() {
     queryFn: () => fn({ data: { workspaceId: workspaceId! } }) as Promise<PostTarget[]>,
     enabled: !!workspaceId,
     // Asks Meta about permissions, so don't repeat it on every focus.
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** [POST-ANALYTICS · Ahasanul] Numbers for the Analytics tab. Each load asks
+ *  Meta about every post, so it only runs while the tab is open and is kept
+ *  for a few minutes; Refresh asks again. */
+export function usePostAnalytics(pageIds: string[], enabled: boolean) {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(getPostAnalytics);
+  return useQuery({
+    queryKey: keys.analytics(workspaceId, pageIds),
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, pageIds } }) as Promise<PostAnalytics>,
+    enabled: !!workspaceId && enabled,
     staleTime: 5 * 60_000,
   });
 }

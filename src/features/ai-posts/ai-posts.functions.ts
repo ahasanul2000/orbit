@@ -39,6 +39,22 @@ export const listPostTargets = createServerFn({ method: "POST" })
     return targets.listTargets(data.workspaceId);
   });
 
+/** [POST-ANALYTICS · Ahasanul] Reach and engagement of the latest posts on the
+ *  picked Pages, asked of Meta. Empty means the workspace's first Page. */
+export const getPostAnalytics = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    workspaceOnly.extend({ pageIds: z.array(z.string().max(64)).max(50).default([]) }).parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    const db = await import("./ai-posts.server");
+    const targets = await import("./targets.server");
+    const analytics = await import("./analytics.server");
+    await db.requireMember(context.userId, data.workspaceId);
+    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds);
+    return analytics.postAnalytics(data.workspaceId, pageIds);
+  });
+
 export const getLatestPostChat = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => workspaceOnly.parse(i))

@@ -31,22 +31,24 @@ Statuses: `draft → scheduled → publishing → posted | failed`.
 
 ## Files
 
-| File                      | What it does                                                           |
-| ------------------------- | ---------------------------------------------------------------------- |
-| `types.ts`                | Shared types, labels, rules (safe for the browser)                     |
-| `parse.ts`                | Reads the model's JSON answer; the default post time                   |
-| `ai-posts.functions.ts`   | Server functions the page calls (auth and membership checks)           |
-| `ai-posts.server.ts`      | Database queries                                                       |
-| `post-ai.server.ts`       | Writing the post (any provider with a key), drawing the image (Gemini) |
-| `publish.server.ts`       | Facebook and Instagram publishing, scheduler                           |
-| `targets.server.ts`       | Pages connected in Settings → Integrations, and whether each may post  |
-| `storage.server.ts`       | Images under `public/uploads/ai-posts/<workspace>/`                    |
-| `hooks.ts`, `components/` | The page                                                               |
+| File                                  | What it does                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| `types.ts`                            | Shared types, labels, rules (safe for the browser)                     |
+| `parse.ts`                            | Reads the model's JSON answer; the default post time                   |
+| `ai-posts.functions.ts`               | Server functions the page calls (auth and membership checks)           |
+| `ai-posts.server.ts`                  | Database queries                                                       |
+| `post-ai.server.ts`                   | Writing the post (any provider with a key), drawing the image (Gemini) |
+| `publish.server.ts`                   | Facebook and Instagram publishing, scheduler                           |
+| `targets.server.ts`                   | Pages connected in Settings → Integrations, and whether each may post  |
+| `analytics.ts`, `analytics.server.ts` | Analytics tab: shapes and totals; reading numbers from Meta            |
+| `storage.server.ts`                   | Images under `public/uploads/ai-posts/<workspace>/`                    |
+| `hooks.ts`, `components/`             | The page                                                               |
 
 Outside this folder: `src/routes/_app.posts.tsx`,
 `src/routes/api/public/cron/ai-posts.ts`, one menu line in
 `src/lib/navigation.ts`, the posting permissions in
-`src/lib/meta-oauth.server.ts` (behind a switch, see below), and
+`src/lib/meta-oauth.server.ts` (posting and insights, each behind a switch,
+see below), and
 `migrations/20260928000000_add_ai_posts.sql`.
 
 ## Facebook Pages
@@ -65,6 +67,30 @@ which Pages succeeded, and a retry only resends to the ones that failed.
 Those connections only ask Meta for posting permissions when
 `META_REQUEST_POSTING_SCOPES=true` is set. Until then the Settings connect
 flow is exactly what it was, so the inbox is unaffected.
+
+## Analytics
+
+The **Analytics** tab (`post-analytics.tsx` → `getPostAnalytics` →
+`analytics.server.ts`) shows the latest 25 posts on each picked Page and its
+Instagram account (manual posts too), plus any older post AI Posts
+published, with an **AI** badge on the ones AI Posts published. Totals sit on
+top; filters pick Facebook, Instagram or AI posts only.
+
+Nothing is stored: Meta is asked when the tab opens, the answer is kept for
+5 minutes, and **Refresh** asks again.
+
+| Number                  | Comes from            | Permission                                                                |
+| ----------------------- | --------------------- | ------------------------------------------------------------------------- |
+| Likes, comments, shares | the post itself       | `pages_read_engagement` / `instagram_basic` (connections already have it) |
+| Reach, views            | the insights endpoint | `read_insights` (Facebook), `instagram_manage_insights` (Instagram)       |
+
+Without the insights permission the posts still show, with reach and views as
+"—" and a note saying why. Meta renames insight metrics from time to time, so
+each lookup tries the current names first and falls back to older ones.
+
+Connections only ask for the insights permissions when
+`META_REQUEST_INSIGHTS_SCOPES=true` is set (`[POST-ANALYTICS · Ahasanul]` in
+`src/lib/meta-oauth.server.ts`). Unset, the connect flow is unchanged.
 
 ## Deploying
 
@@ -88,11 +114,16 @@ flow is exactly what it was, so the inbox is unaffected.
      warning until they do.
    - Before approval, leave it unset: requesting unapproved permissions could
      break the inbox connect flow for customers.
-4. **Gemini image generation** needs billing on the Gemini key. A free-tier
+4. **Reach in Analytics (optional):** enable `read_insights` and
+   `instagram_manage_insights` on the Meta app (App Review), then set
+   `META_REQUEST_INSIGHTS_SCOPES=true` in `.env`, restart, and reconnect the
+   Page in Settings → Integrations. Leave it unset until Meta approves, for
+   the same reason as the posting switch.
+5. **Gemini image generation** needs billing on the Gemini key. A free-tier
    key writes text fine, but for images it returns "limit: 0", and the page
    says so. Optional: `AI_POSTS_IMAGE_MODEL` picks the image model (default
    `gemini-3.1-flash-image`), and `AI_POSTS_TEXT_MODEL` picks the writing model.
-5. **Instagram** downloads the image from our server, so `PUBLIC_APP_URL` (or
+6. **Instagram** downloads the image from our server, so `PUBLIC_APP_URL` (or
    `APP_URL`) must be the public site address. Facebook gets the file uploaded
    directly and needs nothing extra.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Download, ListTodo, Sparkles, X } from "lucide-react";
+import { AlertTriangle, BarChart3, Download, ListTodo, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -30,9 +30,12 @@ import {
 import { targetProblem, type AiPost } from "../types";
 import { EditPostDialog } from "./edit-post-dialog";
 import { PagePicker } from "./page-picker";
+import { PostAnalytics } from "./post-analytics";
 import { downloadName, formatWhen } from "./format";
 import { PostChat } from "./post-chat";
 import { PostQueue, type QueueActions } from "./post-queue";
+
+type Tab = "create" | "queue" | "analytics";
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof Error ? e.message : fallback;
@@ -61,7 +64,7 @@ export function PostsPage() {
   const [deleting, setDeleting] = useState<AiPost | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"create" | "queue">("create");
+  const [tab, setTab] = useState<Tab>("create");
   // Hidden for this browser session only, and only for this exact warning:
   // a new problem shows again.
   const [warningHidden, setWarningHidden] = useState(false);
@@ -163,7 +166,7 @@ export function PostsPage() {
           </button>
         </div>
       )}
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "create" | "queue")}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList className="mb-3">
           <TabsTrigger value="create" className="gap-1.5">
             <Sparkles className="h-4 w-4" /> Create with AI
@@ -178,6 +181,10 @@ export function PostsPage() {
                 {needsAttention}
               </span>
             )}
+          </TabsTrigger>
+          {/* [POST-ANALYTICS · Ahasanul] */}
+          <TabsTrigger value="analytics" className="gap-1.5">
+            <BarChart3 className="h-4 w-4" /> Analytics
           </TabsTrigger>
         </TabsList>
 
@@ -197,6 +204,9 @@ export function PostsPage() {
             busyId={busyId}
             actions={actions}
           />
+        </TabsContent>
+        <TabsContent value="analytics" className="mt-0">
+          <PostAnalytics pageIds={pageIds} targets={targets} active={tab === "analytics"} />
         </TabsContent>
       </Tabs>
 
