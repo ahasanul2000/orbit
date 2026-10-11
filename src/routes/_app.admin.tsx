@@ -55,6 +55,7 @@ import {
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
+import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({ meta: [{ title: "Super Admin — Orbit Chatbot" }] }),
@@ -1457,6 +1458,123 @@ function AuditTab() {
 
 /* =============== PLATFORM OWNERS =============== */
 
+function CurrentOwnerCard() {
+  const { profile, user } = useOrbit();
+  const [copied, setCopied] = useState(false);
+
+  const displayName = profile?.full_name || user?.email?.split("@")[0] || "Super Admin";
+  const initials = (displayName || "SA")
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  const handleCopyId = () => {
+    if (!user?.id) return;
+    navigator.clipboard.writeText(user.id);
+    setCopied(true);
+    toast.success("Account ID copied to clipboard");
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <Card className="flex flex-col justify-between p-6 space-y-5">
+      <div className="space-y-4">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold leading-none">Active Admin Account</h3>
+              <p className="text-xs text-muted-foreground">
+                Details and session credentials for your signed-in account.
+              </p>
+            </div>
+          </div>
+          <Badge variant="default" className="gap-1 font-semibold shrink-0">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            Active Session
+          </Badge>
+        </div>
+
+        {/* Profile Card Banner */}
+        <div className="flex items-center gap-3.5 rounded-xl border bg-secondary/30 p-3.5">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-primary via-indigo-600 to-violet-500 text-sm font-bold text-white shadow-xs">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-foreground text-sm truncate">{displayName}</span>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0">Owner</Badge>
+            </div>
+            <div className="text-xs text-muted-foreground truncate">{user?.email ?? "—"}</div>
+          </div>
+        </div>
+
+        {/* Key Info Details Grid */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
+            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">Role Privileges</span>
+            <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              Super Admin
+            </div>
+          </div>
+
+          <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
+            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">Access Scope</span>
+            <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Command Center
+            </div>
+          </div>
+        </div>
+
+        {/* Account ID / UUID with copy button */}
+        <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">User ID</span>
+            <button
+              type="button"
+              onClick={handleCopyId}
+              className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                  <span className="text-emerald-500 font-medium">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+          <div className="font-mono text-[11px] text-muted-foreground truncate select-all">
+            {user?.id ?? "—"}
+          </div>
+        </div>
+      </div>
+
+      {/* Security notice footer */}
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 font-medium text-foreground mb-1">
+          <Shield className="h-3.5 w-3.5 text-primary" />
+          <span>Security Protocol</span>
+        </div>
+        <p className="text-[11px] leading-relaxed">
+          As a Platform Owner, you have complete authority over all workspaces and platform operations. Ensure your credentials remain confidential.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
 function AdminsTab() {
   const { data = [], isLoading } = usePlatformAdmins();
   const { data: myRole } = usePlatformRole();
@@ -1473,6 +1591,7 @@ function AdminsTab() {
       email: string;
       full_name: string | null;
       id: string;
+      created_at: string;
     }>();
     for (const row of adminRows) {
       if (!byUser.has(row.user_id)) {
@@ -1481,14 +1600,27 @@ function AdminsTab() {
           email: row.email,
           full_name: row.full_name,
           id: row.id,
+          created_at: row.created_at,
         });
       }
     }
-    return Array.from(byUser.values());
+    return Array.from(byUser.values()).sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
   }, [adminRows]);
 
   return (
     <div className="space-y-6">
+      {/* Top 2-column grid for active admin password change and profile info */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <ChangePasswordCard
+          className="max-w-none w-full"
+          title="Change Platform Owner Password"
+          description="Update your super admin dashboard account password to maintain command center security."
+        />
+        <CurrentOwnerCard />
+      </div>
+
       <Card>
         <div className="flex items-center justify-between border-b p-3">
           <div className="text-sm font-medium">Platform owners ({admins.length})</div>
@@ -1506,32 +1638,46 @@ function AdminsTab() {
         )}
 
         {isLoading && <div className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></div>}
-        {admins.map((pa) => (
-          <div key={pa.user_id} className="flex flex-wrap items-center justify-between gap-4 border-t p-4">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
-              <div className="text-xs text-muted-foreground">{pa.email}</div>
+        {admins.map((pa, idx) => {
+          const isPrimary = idx === 0;
+          const canRemove = isSuper && !isPrimary && admins.length > 1;
+
+          return (
+            <div key={pa.user_id} className="flex flex-wrap items-center justify-between gap-4 border-t p-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</span>
+                  {isPrimary && (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                      Primary
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground">{pa.email}</div>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant={isPrimary ? "default" : "secondary"}>
+                  {isPrimary ? "Primary Owner" : "Owner"}
+                </Badge>
+                {canRemove && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={revoke.isPending}
+                    onClick={() => {
+                      if (confirm(`Remove owner access for ${pa.email}?`)) {
+                        revoke.mutate({ userId: pa.user_id, role: "super_admin" });
+                      }
+                    }}
+                  >
+                    <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
+                  </Button>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <Badge variant="default">Owner</Badge>
-              {isSuper && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  disabled={revoke.isPending}
-                  onClick={() => {
-                    if (confirm(`Remove owner access for ${pa.email}?`)) {
-                      revoke.mutate({ userId: pa.user_id, role: "super_admin" });
-                    }
-                  }}
-                >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
-                </Button>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>
@@ -1544,7 +1690,7 @@ function AdminsTab() {
             <div className="space-y-3">
               <div>
                 <label className="text-xs font-medium">Full name</label>
-                <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Jane Doe" />
+                <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Faruk Hasan" />
               </div>
               <div>
                 <label className="text-xs font-medium">Email</label>
@@ -1571,11 +1717,6 @@ function AdminsTab() {
           </DialogContent>
         </Dialog>
       </Card>
-
-      <ChangePasswordCard
-        title="Change Platform Owner Password"
-        description="Update your super admin dashboard account password to maintain command center security."
-      />
     </div>
   );
 }

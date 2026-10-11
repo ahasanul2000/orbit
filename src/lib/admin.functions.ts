@@ -156,6 +156,25 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context, "super_admin").catch(() => {
+      throw new Error("Only super admins can revoke platform owners");
+    });
+
+    const { data: owners, error: listErr } = await context.orbit
+      .from("platform_admins")
+      .select("user_id, created_at")
+      .eq("role", data.role)
+      .order("created_at", { ascending: true });
+
+    if (!listErr && owners) {
+      if (owners.length <= 1) {
+        throw new Error("কমপক্ষে একজন প্ল্যাটফর্ম মালিক থাকা আবশ্যক। এটি রিমুভ করা যাবে না।");
+      }
+      if (owners[0]?.user_id === data.userId) {
+        throw new Error("মূল সুপার এডমিনকে রিমুভ করা যাবে না।");
+      }
+    }
+
     const { error } = await context.orbit.rpc("revoke_platform_admin", {
       _user_id: data.userId, _role: data.role,
     });
