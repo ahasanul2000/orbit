@@ -133,7 +133,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "health", label: "System health", icon: Activity, group: "Insights", render: () => <HealthTab /> },
 
   { value: "users", label: "Users", icon: Users, group: "Customers", render: () => <UsersTab /> },
-  { value: "workspaces", label: "Workspaces", icon: Building2, group: "Customers", render: () => <UsersTab defaultSub="workspaces" /> },
+  { value: "workspaces", label: "Users", icon: Users, group: "Customers", render: () => <UsersTab /> },
   { value: "subscriptions", label: "Subscriptions", icon: RefreshCw, group: "Customers", render: () => <SubscriptionsTab /> },
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing", render: () => <PlansTab /> },
@@ -380,157 +380,7 @@ type WorkspaceRow = {
   subscription_status: string | null;
 };
 
-function WorkspacesTab({ initialQuery = "" }: { initialQuery?: string }) {
-  const [q, setQ] = useState(initialQuery);
-  useEffect(() => {
-    if (initialQuery) setQ(initialQuery);
-  }, [initialQuery]);
-  const { data = [], isLoading } = useAdminWorkspaces(q || undefined);
-  const { data: plans = [] } = useAdminPlans();
-  const setPlan = useSetWorkspacePlan();
-  const setStatus = useSetWorkspaceStatus();
-  const del = useDeleteWorkspace();
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [planTarget, setPlanTarget] = useState<WorkspaceRow | null>(null);
-  const [delTarget, setDelTarget] = useState<WorkspaceRow | null>(null);
 
-  return (
-    <>
-      <Card>
-        <div className="flex items-center gap-2 border-b p-3">
-          <div className="relative max-w-sm flex-1">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search workspaces or owners…" className="h-9 pl-8" />
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="p-3 text-left font-medium">Workspace</th>
-                <th className="p-3 text-left font-medium">Owner</th>
-                <th className="p-3 text-left font-medium">Plan</th>
-                <th className="p-3 text-left font-medium">Status</th>
-                <th className="p-3 text-left font-medium">Members</th>
-                <th className="p-3 text-left font-medium">Created</th>
-                <th className="p-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && <tr><td colSpan={7} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-              {(data as WorkspaceRow[]).map((w) => {
-                const isActive = w.subscription_status === "active";
-                return (
-                  <tr key={w.id} className="border-t hover:bg-muted/30">
-                    <td className="cursor-pointer p-3" onClick={() => setDetailId(w.id)}>
-                      <div className="font-medium">{w.name}</div>
-                      <div className="text-xs text-muted-foreground">{w.slug}</div>
-                    </td>
-                    <td className="p-3 text-muted-foreground">{w.owner_email ?? "—"}</td>
-                    <td className="p-3"><Badge variant="outline" className="capitalize">{w.plan}</Badge></td>
-                    <td className="p-3">
-                      {isActive ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/20">
-                          Active
-                        </Badge>
-                      ) : w.subscription_status === "canceled" || w.subscription_status === "paused" ? (
-                        <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-500/30">
-                          Inactive
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="capitalize text-muted-foreground">
-                          {w.subscription_status ?? "—"}
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="p-3">{w.member_count}</td>
-                    <td className="p-3 text-xs text-muted-foreground">
-                      {formatDistanceToNowStrict(new Date(w.created_at), { addSuffix: true })}
-                    </td>
-                    <td className="p-3 text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>{w.name}</DropdownMenuLabel>
-                          {isActive ? (
-                            <DropdownMenuItem
-                              className="text-amber-600 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 cursor-pointer font-medium"
-                              disabled={setStatus.isPending}
-                              onClick={() =>
-                                setStatus.mutate({ workspaceId: w.id, status: "canceled" })
-                              }
-                            >
-                              <PowerOff className="mr-2 h-4 w-4" />
-                              Deactivate (Inactive)
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              className="text-emerald-600 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 cursor-pointer font-medium"
-                              disabled={setStatus.isPending}
-                              onClick={() =>
-                                setStatus.mutate({ workspaceId: w.id, status: "active" })
-                              }
-                            >
-                              <Power className="mr-2 h-4 w-4" />
-                              Activate (Active)
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => setDetailId(w.id)}>View details & flags</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setPlanTarget(w)}>Change plan…</DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive" onClick={() => setDelTarget(w)}>
-                            Delete workspace
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <WorkspaceDetailSheet workspaceId={detailId} onClose={() => setDetailId(null)} />
-
-      <ChangePlanDialog
-        target={planTarget}
-        plans={plans as Array<{ code: string; name: string }>}
-        onClose={() => setPlanTarget(null)}
-        onSubmit={(planCode, interval, status) => {
-          if (!planTarget) return;
-          setPlan.mutate(
-            { workspaceId: planTarget.id, planCode, interval, status },
-            { onSuccess: () => setPlanTarget(null) },
-          );
-        }}
-        pending={setPlan.isPending}
-      />
-
-      <Dialog open={!!delTarget} onOpenChange={(o) => !o && setDelTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete workspace</DialogTitle>
-            <DialogDescription>
-              This permanently deletes <b>{delTarget?.name}</b> and all its data. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDelTarget(null)}>Cancel</Button>
-            <Button variant="destructive" disabled={del.isPending}
-              onClick={() => { if (!delTarget) return; del.mutate(delTarget.id, { onSuccess: () => setDelTarget(null) }); }}>
-              {del.isPending ? "Deleting…" : "Delete workspace"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
 
 function ChangePlanDialog({
   target, plans, onClose, onSubmit, pending,
@@ -697,122 +547,348 @@ function WorkspaceDetailSheet({ workspaceId, onClose }: { workspaceId: string | 
 
 /* =============== USERS =============== */
 
-function UsersListView({ onSelectUserWorkspaces }: { onSelectUserWorkspaces?: (email: string) => void }) {
+type CombinedUserRow = {
+  id: string;
+  name: string;
+  email: string;
+  plan: string;
+  createdAt: string;
+  status: string;
+  isPlatformAdmin: boolean;
+  workspace?: WorkspaceRow;
+};
+
+function UsersTab() {
   const [q, setQ] = useState("");
-  const { data = [], isLoading } = useAdminUsers(q || undefined);
-  return (
-    <Card>
-      <div className="flex items-center gap-2 border-b p-3">
-        <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users by name or email…" className="h-9 pl-8" />
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="p-3 text-left font-medium">User</th>
-              <th className="p-3 text-left font-medium">Workspaces</th>
-              <th className="p-3 text-left font-medium">Signed up</th>
-              <th className="p-3 text-left font-medium">Platform Role</th>
-              <th className="p-3 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && <tr><td colSpan={5} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-            {!isLoading && data.length === 0 && (
-              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">No users found.</td></tr>
-            )}
-            {(data as Array<{ id: string; email: string; full_name: string | null; created_at: string; workspace_count: number; is_platform_admin: boolean; }>).map((u) => (
-              <tr key={u.id} className="border-t hover:bg-muted/30">
-                <td className="p-3">
-                  <div className="font-medium">{u.full_name ?? u.email.split("@")[0]}</div>
-                  <div className="text-xs text-muted-foreground">{u.email}</div>
-                </td>
-                <td className="p-3">
-                  {onSelectUserWorkspaces ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectUserWorkspaces(u.email)}
-                      className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs font-medium hover:bg-secondary/80 hover:text-primary transition"
-                      title="View workspaces owned by this user"
-                    >
-                      <Building2 className="h-3 w-3 text-muted-foreground" />
-                      {u.workspace_count} {u.workspace_count === 1 ? "workspace" : "workspaces"}
-                    </button>
-                  ) : (
-                    u.workspace_count
-                  )}
-                </td>
-                <td className="p-3 text-xs text-muted-foreground">
-                  {formatDistanceToNowStrict(new Date(u.created_at), { addSuffix: true })}
-                </td>
-                <td className="p-3">
-                  {u.is_platform_admin
-                    ? <Badge variant="default" className="gap-1 bg-amber-500/15 text-amber-500 border-amber-500/30 hover:bg-amber-500/20"><ShieldCheck className="h-3 w-3" /> Super Admin</Badge>
-                    : <Badge variant="outline" className="text-muted-foreground">Standard User</Badge>}
-                </td>
-                <td className="p-3 text-right text-xs">
-                  {onSelectUserWorkspaces ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => onSelectUserWorkspaces(u.email)}
-                    >
-                      View workspaces
-                    </Button>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
-}
+  const { data: usersData = [], isLoading: usersLoading } = useAdminUsers();
+  const { data: workspacesData = [], isLoading: workspacesLoading } = useAdminWorkspaces();
+  const { data: plans = [] } = useAdminPlans();
 
-function UsersTab({ defaultSub = "users" }: { defaultSub?: "users" | "workspaces" }) {
-  const [activeSub, setActiveSub] = useState<"users" | "workspaces">(defaultSub);
-  const [workspaceQuery, setWorkspaceQuery] = useState("");
+  const setPlan = useSetWorkspacePlan();
+  const setStatus = useSetWorkspaceStatus();
+  const del = useDeleteWorkspace();
 
-  const handleSelectUserWorkspaces = (email: string) => {
-    setWorkspaceQuery(email);
-    setActiveSub("workspaces");
-  };
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [planTarget, setPlanTarget] = useState<WorkspaceRow | null>(null);
+  const [delTarget, setDelTarget] = useState<WorkspaceRow | null>(null);
+
+  const isLoading = usersLoading || workspacesLoading;
+
+  const users = usersData as Array<{
+    id: string;
+    email: string;
+    full_name: string | null;
+    created_at: string;
+    workspace_count: number;
+    is_platform_admin: boolean;
+  }>;
+
+  const workspaces = workspacesData as WorkspaceRow[];
+
+  // Merge users with workspaces into a single unified list
+  const mergedRows: CombinedUserRow[] = useMemo(() => {
+    const list: CombinedUserRow[] = [];
+    const seenWorkspaces = new Set<string>();
+
+    for (const u of users) {
+      const ws = workspaces.find(
+        (w) =>
+          (w.owner_id && w.owner_id === u.id) ||
+          (w.owner_email && w.owner_email.toLowerCase() === u.email.toLowerCase())
+      );
+      if (ws) seenWorkspaces.add(ws.id);
+
+      const plan = u.is_platform_admin ? "Owner" : (ws?.plan || "free");
+      const status = ws?.subscription_status || "active";
+      const name = u.full_name || ws?.name || u.email.split("@")[0];
+
+      list.push({
+        id: u.id,
+        name,
+        email: u.email,
+        plan,
+        createdAt: u.created_at,
+        status,
+        isPlatformAdmin: u.is_platform_admin,
+        workspace: ws,
+      });
+    }
+
+    // Include any workspaces without an auth user match
+    for (const ws of workspaces) {
+      if (!seenWorkspaces.has(ws.id) && ws.owner_email) {
+        list.push({
+          id: ws.owner_id || ws.id,
+          name: ws.name,
+          email: ws.owner_email,
+          plan: ws.plan || "free",
+          createdAt: ws.created_at,
+          status: ws.subscription_status || "active",
+          isPlatformAdmin: false,
+          workspace: ws,
+        });
+      }
+    }
+
+    return list;
+  }, [users, workspaces]);
+
+  const filteredRows = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return mergedRows;
+    return mergedRows.filter(
+      (r) =>
+        r.name.toLowerCase().includes(query) ||
+        r.email.toLowerCase().includes(query) ||
+        r.plan.toLowerCase().includes(query) ||
+        r.status.toLowerCase().includes(query)
+    );
+  }, [mergedRows, q]);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Users</h2>
-          <p className="text-xs text-muted-foreground">
-            Manage platform users, account access, and client business workspaces.
-          </p>
+      <Card>
+        <div className="flex items-center justify-between gap-3 border-b p-3">
+          <div className="relative max-w-sm flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search users by name, email, or plan…"
+              className="h-9 pl-8"
+            />
+          </div>
+          <div className="text-xs text-muted-foreground font-medium pr-1">
+            {filteredRows.length} {filteredRows.length === 1 ? "user" : "users"}
+          </div>
         </div>
-        <Tabs value={activeSub} onValueChange={(v) => setActiveSub(v as "users" | "workspaces")}>
-          <TabsList className="grid grid-cols-2">
-            <TabsTrigger value="users" className="gap-1.5 text-xs font-medium">
-              <Users className="h-3.5 w-3.5" />
-              <span>Users</span>
-            </TabsTrigger>
-            <TabsTrigger value="workspaces" className="gap-1.5 text-xs font-medium">
-              <Building2 className="h-3.5 w-3.5" />
-              <span>Workspaces</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
 
-      {activeSub === "users" ? (
-        <UsersListView onSelectUserWorkspaces={handleSelectUserWorkspaces} />
-      ) : (
-        <WorkspacesTab initialQuery={workspaceQuery} />
-      )}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="p-3 text-left font-medium">User</th>
+                <th className="p-3 text-left font-medium">Plan</th>
+                <th className="p-3 text-left font-medium">Created</th>
+                <th className="p-3 text-left font-medium">Status</th>
+                <th className="p-3 text-right font-medium w-12" />
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center">
+                    <Loader2 className="mx-auto h-4 w-4 animate-spin text-muted-foreground" />
+                  </td>
+                </tr>
+              )}
+              {!isLoading && filteredRows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">
+                    No users found.
+                  </td>
+                </tr>
+              )}
+              {!isLoading &&
+                filteredRows.map((row) => {
+                  const isActive = row.status === "active";
+                  return (
+                    <tr key={row.id} className="border-t hover:bg-muted/30 transition-colors">
+                      <td className="p-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary uppercase">
+                            {(row.name || row.email)[0]}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-medium text-foreground">
+                              <span className="truncate">{row.name}</span>
+                              {row.isPlatformAdmin && (
+                                <Badge
+                                  variant="default"
+                                  className="h-4 px-1.5 text-[10px] bg-amber-500/15 text-amber-500 border-amber-500/30 hover:bg-amber-500/20"
+                                >
+                                  Admin
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate">{row.email}</div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="p-3">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "capitalize font-medium text-xs",
+                            row.plan.toLowerCase() === "enterprise" &&
+                              "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
+                            row.plan.toLowerCase() === "pro" &&
+                              "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
+                            row.plan.toLowerCase() === "starter" &&
+                              "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30",
+                            (row.plan.toLowerCase() === "owner" || row.isPlatformAdmin) &&
+                              "bg-amber-500/15 text-amber-500 border-amber-500/30",
+                          )}
+                        >
+                          {row.plan}
+                        </Badge>
+                      </td>
+
+                      <td
+                        className="p-3 text-xs text-muted-foreground"
+                        title={new Date(row.createdAt).toLocaleString()}
+                      >
+                        {formatDistanceToNowStrict(new Date(row.createdAt), { addSuffix: true })}
+                      </td>
+
+                      <td className="p-3">
+                        {isActive ? (
+                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                            Active
+                          </Badge>
+                        ) : row.status === "canceled" || row.status === "paused" ? (
+                          <Badge variant="outline" className="bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30">
+                            Inactive
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="capitalize text-muted-foreground">
+                            {row.status}
+                          </Badge>
+                        )}
+                      </td>
+
+                      <td className="p-3 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">Actions</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuLabel className="truncate">{row.name}</DropdownMenuLabel>
+                            {row.workspace ? (
+                              <>
+                                {isActive ? (
+                                  <DropdownMenuItem
+                                    className="text-amber-600 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 cursor-pointer font-medium"
+                                    disabled={setStatus.isPending}
+                                    onClick={() =>
+                                      setStatus.mutate({ workspaceId: row.workspace!.id, status: "canceled" })
+                                    }
+                                  >
+                                    <PowerOff className="mr-2 h-4 w-4" />
+                                    Deactivate
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem
+                                    className="text-emerald-600 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 cursor-pointer font-medium"
+                                    disabled={setStatus.isPending}
+                                    onClick={() =>
+                                      setStatus.mutate({ workspaceId: row.workspace!.id, status: "active" })
+                                    }
+                                  >
+                                    <Power className="mr-2 h-4 w-4" />
+                                    Activate
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="cursor-pointer"
+                                  onClick={() => setPlanTarget(row.workspace!)}
+                                >
+                                  Change plan…
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  className="cursor-pointer"
+                                  onClick={() => setDetailId(row.workspace!.id)}
+                                >
+                                  View details & flags
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive cursor-pointer"
+                                  onClick={() => setDelTarget(row.workspace!)}
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete workspace
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="cursor-pointer"
+                              onClick={() => {
+                                navigator.clipboard.writeText(row.email);
+                                toast.success("Email copied to clipboard");
+                              }}
+                            >
+                              <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                              Copy email
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="cursor-pointer"
+                              onClick={() => {
+                                navigator.clipboard.writeText(row.id);
+                                toast.success("User ID copied to clipboard");
+                              }}
+                            >
+                              <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                              Copy User ID
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <WorkspaceDetailSheet workspaceId={detailId} onClose={() => setDetailId(null)} />
+
+      <ChangePlanDialog
+        target={planTarget}
+        plans={plans as Array<{ code: string; name: string }>}
+        onClose={() => setPlanTarget(null)}
+        onSubmit={(planCode, interval, status) => {
+          if (!planTarget) return;
+          setPlan.mutate(
+            { workspaceId: planTarget.id, planCode, interval, status },
+            { onSuccess: () => setPlanTarget(null) },
+          );
+        }}
+        pending={setPlan.isPending}
+      />
+
+      <Dialog open={!!delTarget} onOpenChange={(o) => !o && setDelTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete workspace</DialogTitle>
+            <DialogDescription>
+              This permanently deletes <b>{delTarget?.name}</b> and all its data. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDelTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={del.isPending}
+              onClick={() => {
+                if (!delTarget) return;
+                del.mutate(delTarget.id, { onSuccess: () => setDelTarget(null) });
+              }}
+            >
+              {del.isPending ? "Deleting…" : "Delete workspace"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
