@@ -54,6 +54,7 @@ import {
   useSetWorkspaceStatus, useAdminWebChatWidgets,
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
+import { ChangePasswordCard } from "@/components/orbit/change-password-card";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({ meta: [{ title: "Super Admin — Orbit Chatbot" }] }),
@@ -1487,88 +1488,95 @@ function AdminsTab() {
   }, [adminRows]);
 
   return (
-    <Card>
-      <div className="flex items-center justify-between border-b p-3">
-        <div className="text-sm font-medium">Platform owners ({admins.length})</div>
-        {isSuper && (
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <ShieldCheck className="mr-2 h-4 w-4" /> Create owner
-          </Button>
-        )}
-      </div>
-
-      {!isSuper && (
-        <div className="border-b bg-secondary/30 p-3 text-xs text-muted-foreground">
-          Only owners can create or remove platform owners.
-        </div>
-      )}
-
-      {isLoading && <div className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></div>}
-      {admins.map((pa) => (
-        <div key={pa.user_id} className="flex flex-wrap items-center justify-between gap-4 border-t p-4">
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
-            <div className="text-xs text-muted-foreground">{pa.email}</div>
-          </div>
-          <div className="flex items-center gap-3">
-            <Badge variant="default">Owner</Badge>
-            {isSuper && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={revoke.isPending}
-                onClick={() => {
-                  if (confirm(`Remove owner access for ${pa.email}?`)) {
-                    revoke.mutate({ userId: pa.user_id, role: "super_admin" });
-                  }
-                }}
-              >
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
-              </Button>
-            )}
-          </div>
-        </div>
-      ))}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create platform owner</DialogTitle>
-            <DialogDescription>
-              This creates a brand-new owner account with full access to the Command Center.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium">Full name</label>
-              <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Jane Doe" />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Email</label>
-              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="owner@orbit.app" />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Temporary password</label>
-              <Input type="text" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} placeholder="At least 8 characters" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button
-              disabled={create.isPending || !form.email || form.password.length < 8}
-              onClick={() => create.mutate(
-                { email: form.email, password: form.password, fullName: form.fullName || undefined, role: "super_admin" },
-                { onSuccess: () => { setOpen(false); setForm({ email: "", password: "", fullName: "" }); } },
-              )}
-            >
-              {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Create owner
+    <div className="space-y-6">
+      <Card>
+        <div className="flex items-center justify-between border-b p-3">
+          <div className="text-sm font-medium">Platform owners ({admins.length})</div>
+          {isSuper && (
+            <Button size="sm" onClick={() => setOpen(true)}>
+              <ShieldCheck className="mr-2 h-4 w-4" /> Create owner
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Card>
+          )}
+        </div>
+
+        {!isSuper && (
+          <div className="border-b bg-secondary/30 p-3 text-xs text-muted-foreground">
+            Only owners can create or remove platform owners.
+          </div>
+        )}
+
+        {isLoading && <div className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></div>}
+        {admins.map((pa) => (
+          <div key={pa.user_id} className="flex flex-wrap items-center justify-between gap-4 border-t p-4">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium">{pa.full_name ?? pa.email.split("@")[0]}</div>
+              <div className="text-xs text-muted-foreground">{pa.email}</div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Badge variant="default">Owner</Badge>
+              {isSuper && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={revoke.isPending}
+                  onClick={() => {
+                    if (confirm(`Remove owner access for ${pa.email}?`)) {
+                      revoke.mutate({ userId: pa.user_id, role: "super_admin" });
+                    }
+                  }}
+                >
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
+
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create platform owner</DialogTitle>
+              <DialogDescription>
+                This creates a brand-new owner account with full access to the Command Center.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-medium">Full name</label>
+                <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Jane Doe" />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Email</label>
+                <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="owner@orbit.app" />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Temporary password</label>
+                <Input type="text" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} placeholder="At least 8 characters" />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button
+                disabled={create.isPending || !form.email || form.password.length < 8}
+                onClick={() => create.mutate(
+                  { email: form.email, password: form.password, fullName: form.fullName || undefined, role: "super_admin" },
+                  { onSuccess: () => { setOpen(false); setForm({ email: "", password: "", fullName: "" }); } },
+                )}
+              >
+                {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Create owner
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Card>
+
+      <ChangePasswordCard
+        title="Change Platform Owner Password"
+        description="Update your super admin dashboard account password to maintain command center security."
+      />
+    </div>
   );
 }
 

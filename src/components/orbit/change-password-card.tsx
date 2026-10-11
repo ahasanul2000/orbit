@@ -7,8 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { orbit } from "@/integrations/orbit/client";
+import { cn } from "@/lib/utils";
 
-export function ChangePasswordCard() {
+export interface ChangePasswordCardProps {
+  className?: string;
+  title?: string;
+  description?: string;
+}
+
+export function ChangePasswordCard({
+  className,
+  title = "Change Password",
+  description = "Ensure your account is protected with a strong, secure password.",
+}: ChangePasswordCardProps = {}) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -91,16 +102,14 @@ export function ChangePasswordCard() {
   }
 
   return (
-    <Card className="p-6 max-w-2xl space-y-5">
+    <Card className={cn("p-6 max-w-2xl space-y-5", className)}>
       <div className="flex items-start gap-3">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
           <KeyRound className="h-5 w-5" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-base font-semibold leading-none">Change Password</h3>
-          <p className="text-xs text-muted-foreground">
-            Ensure your account is protected with a strong, secure password.
-          </p>
+          <h3 className="text-base font-semibold leading-none">{title}</h3>
+          <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>
 
