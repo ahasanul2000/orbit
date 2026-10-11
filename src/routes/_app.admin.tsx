@@ -1514,29 +1514,19 @@ function CurrentOwnerCard() {
           </div>
         </div>
 
-        {/* Key Info Details Grid */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
-            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">Role Privileges</span>
-            <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              Super Admin
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
-            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">Access Scope</span>
-            <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Command Center
-            </div>
+        {/* Role Privileges Banner */}
+        <div className="rounded-lg border bg-background/50 px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">Role Privileges</span>
+          <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+            Super Admin
           </div>
         </div>
 
         {/* Account ID / UUID with copy button */}
-        <div className="rounded-lg border bg-background/50 p-2.5 space-y-1">
+        <div className="rounded-lg border bg-background/50 px-3.5 py-2.5 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">User ID</span>
+            <span className="text-[11px] uppercase tracking-wider font-medium text-muted-foreground">User ID</span>
             <button
               type="button"
               onClick={handleCopyId}
@@ -1611,14 +1601,14 @@ function AdminsTab() {
 
   return (
     <div className="space-y-6">
-      {/* Top 2-column grid for active admin password change and profile info */}
+      {/* Top 2-column grid: Active Admin Account on the left, Change Password on the right */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <CurrentOwnerCard />
         <ChangePasswordCard
           className="max-w-none w-full"
           title="Change Platform Owner Password"
           description="Update your super admin dashboard account password to maintain command center security."
         />
-        <CurrentOwnerCard />
       </div>
 
       <Card>
