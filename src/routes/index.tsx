@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { useOrbit } from "@/lib/orbit-context";
+import { usePlatformRole } from "@/hooks/use-admin";
 import { Button } from "@/components/ui/button";
 import { OrbitLogo } from "@/components/orbit/logo";
 
@@ -47,8 +48,9 @@ export const Route = createFileRoute("/")({
 
 function HomePage() {
   const { loading, session, workspacesLoaded } = useOrbit();
+  const platformRole = usePlatformRole(!!session);
 
-  if (loading || (!!session && !workspacesLoaded)) {
+  if (loading || (!!session && (!workspacesLoaded || platformRole.isLoading))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -56,6 +58,9 @@ function HomePage() {
     );
   }
 
+  if (session && platformRole.data) {
+    return <Navigate to="/admin" search={{ section: "overview" }} replace />;
+  }
   if (session) return <Navigate to="/dashboard" replace />;
 
   return (

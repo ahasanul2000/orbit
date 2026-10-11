@@ -3,7 +3,7 @@ import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
   Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
-  ArrowLeft, type LucideIcon,
+  LogOut, type LucideIcon,
 } from "lucide-react";
 
 import {
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { usePlatformRole } from "@/hooks/use-admin";
+import { useOrbit } from "@/lib/orbit-context";
 import type { AdminSectionValue } from "@/lib/admin-sections";
 
 type AdminNavItem = {
@@ -35,7 +36,6 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "revenue", label: "Revenue", icon: TrendingUp, group: "Insights" },
   { value: "health", label: "System health", icon: Activity, group: "Insights" },
 
-  { value: "workspaces", label: "Workspaces", icon: Building2, group: "Customers" },
   { value: "users", label: "Users", icon: Users, group: "Customers" },
   { value: "subscriptions", label: "Subscriptions", icon: RefreshCw, group: "Customers" },
 
@@ -73,6 +73,7 @@ export function AdminSidebar() {
   const search = useSearch({ strict: false }) as { section?: string };
   const active = pathname.startsWith("/admin") ? (search.section ?? "overview") : "";
   const { data: role } = usePlatformRole();
+  const { signOut } = useOrbit();
 
   return (
     <Sidebar
@@ -106,7 +107,7 @@ export function AdminSidebar() {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {items.map((item) => {
-                    const isActive = active === item.value;
+                    const isActive = active === item.value || (item.value === "users" && active === "workspaces");
                     return (
                       <SidebarMenuItem key={item.value}>
                         <SidebarMenuButton
@@ -143,14 +144,12 @@ export function AdminSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              asChild
-              tooltip="Exit to app"
-              className="h-8 rounded-md text-sidebar-foreground/70 hover:bg-white/5 hover:text-white"
+              onClick={() => signOut()}
+              tooltip="Sign out"
+              className="h-8 rounded-md text-sidebar-foreground/70 hover:bg-destructive/15 hover:text-destructive transition-colors cursor-pointer"
             >
-              <Link to="/dashboard" className="flex items-center gap-2.5">
-                <ArrowLeft className="h-4 w-4 shrink-0" />
-                <span className="truncate text-[13px]">Exit to app</span>
-              </Link>
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span className="truncate text-[13px]">Sign out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

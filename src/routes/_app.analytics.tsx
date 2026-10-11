@@ -24,7 +24,7 @@ function AnalyticsPage() {
   return (
     <PageShell title="Analytics" description="Track revenue, conversations, AI performance and satisfaction.">
       <div className="grid gap-4 sm:grid-cols-4">
-        <Stat icon={TrendingUp} label="Revenue" value="$742k" delta="+18.2%" />
+        <Stat icon={TrendingUp} label="Revenue" value="৳742k" delta="+18.2%" />
         <Stat icon={MessageSquare} label="Conversations" value="24,918" delta="+12.4%" />
         <Stat icon={Bot} label="AI resolution rate" value="92%" delta="+3.2 pts" />
         <Stat icon={Star} label="CSAT" value="4.6 / 5" delta="+0.2" />
@@ -45,7 +45,7 @@ function AnalyticsPage() {
                 <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
                 <XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v)=>`৳${v/1000}k`} />
-                <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                <Tooltip formatter={(v: any) => [`৳${Number(v).toLocaleString()}`, "Revenue"]} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
                 <Area dataKey="revenue" stroke="#4F46E5" fill="url(#rev2)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>

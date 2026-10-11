@@ -272,7 +272,7 @@ export function demoNotifications(): DemoNotif[] {
   const now = new Date();
   return [
     { id: "n1", title: "New message from Sofia Rossi", body: "Ready to move forward with the contract.", at: subMinutes(now, 4), type: "message", unread: true },
-    { id: "n2", title: "Deal moved to Won 🎉", body: "Northwind Labs — $42,500", at: subHours(now, 2), type: "deal", unread: true },
+    { id: "n2", title: "Deal moved to Won 🎉", body: "Northwind Labs — ৳42,500", at: subHours(now, 2), type: "deal", unread: true },
     { id: "n3", title: "Task due today", body: "Send renewal quote to Meridian Health", at: subHours(now, 6), type: "task", unread: true },
     { id: "n4", title: "AI agent handled 24 replies", body: "Average response time 12s.", at: subHours(now, 10), type: "system", unread: false },
     { id: "n5", title: "Automation completed", body: "Trial onboarding flow — 12 contacts enrolled.", at: subDays(now, 1), type: "system", unread: false },

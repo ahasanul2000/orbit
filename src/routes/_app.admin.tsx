@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +16,6 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
-import { PageShell } from "@/components/orbit/page-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -40,6 +39,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useAdminAnnouncements, useAdminAuditLogs, useAdminCoupons, useAdminInvoices,
   useAdminPlans, useAdminStats, useAdminSubscriptions, useAdminUsers,
@@ -89,16 +89,12 @@ function AdminPage() {
   const claim = useClaimSuperAdmin();
 
   if (isLoading) {
-    return (
-      <PageShell title="Super Admin" description="Platform-wide operations">
-        <Spinner />
-      </PageShell>
-    );
+    return <Spinner />;
   }
 
   if (!role) {
     return (
-      <PageShell title="Super Admin" description="Platform-wide operations">
+      <div className="mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8">
         <Card className="mx-auto max-w-lg p-8 text-center">
           <Shield className="mx-auto h-10 w-10 text-muted-foreground" />
           <h2 className="mt-4 text-lg font-semibold">Restricted</h2>
@@ -110,22 +106,14 @@ function AdminPage() {
             {claim.isPending ? "Claiming…" : "Claim super admin"}
           </Button>
         </Card>
-      </PageShell>
+      </div>
     );
   }
 
   return (
-    <PageShell
-      title="Command Center"
-      description="Platform-wide operations, revenue and controls."
-      actions={
-        <Badge variant="default" className="gap-1">
-          <ShieldCheck className="h-3.5 w-3.5" /> Owner
-        </Badge>
-      }
-    >
+    <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
       <AdminShell />
-    </PageShell>
+    </div>
   );
 }
 
@@ -142,8 +130,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "revenue", label: "Revenue", icon: TrendingUp, group: "Insights", render: () => <RevenueTab /> },
   { value: "health", label: "System health", icon: Activity, group: "Insights", render: () => <HealthTab /> },
 
-  { value: "workspaces", label: "Workspaces", icon: Building2, group: "Customers", render: () => <WorkspacesTab /> },
   { value: "users", label: "Users", icon: Users, group: "Customers", render: () => <UsersTab /> },
+  { value: "workspaces", label: "Workspaces", icon: Building2, group: "Customers", render: () => <UsersTab defaultSub="workspaces" /> },
   { value: "subscriptions", label: "Subscriptions", icon: RefreshCw, group: "Customers", render: () => <SubscriptionsTab /> },
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing", render: () => <PlansTab /> },
@@ -333,8 +321,8 @@ function RevenueTab() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
               <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${v}`} />
-              <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} />
+              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `৳${v}`} />
+              <Tooltip formatter={(v: number) => `৳${v.toLocaleString()}`} />
               <Area type="monotone" dataKey="mrr" name="MRR" stroke="hsl(var(--primary))" fill="url(#mrr)" />
             </AreaChart>
           </ResponsiveContainer>
@@ -390,8 +378,11 @@ type WorkspaceRow = {
   subscription_status: string | null;
 };
 
-function WorkspacesTab() {
-  const [q, setQ] = useState("");
+function WorkspacesTab({ initialQuery = "" }: { initialQuery?: string }) {
+  const [q, setQ] = useState(initialQuery);
+  useEffect(() => {
+    if (initialQuery) setQ(initialQuery);
+  }, [initialQuery]);
   const { data = [], isLoading } = useAdminWorkspaces(q || undefined);
   const { data: plans = [] } = useAdminPlans();
   const setPlan = useSetWorkspacePlan();
@@ -704,7 +695,7 @@ function WorkspaceDetailSheet({ workspaceId, onClose }: { workspaceId: string | 
 
 /* =============== USERS =============== */
 
-function UsersTab() {
+function UsersListView({ onSelectUserWorkspaces }: { onSelectUserWorkspaces?: (email: string) => void }) {
   const [q, setQ] = useState("");
   const { data = [], isLoading } = useAdminUsers(q || undefined);
   return (
@@ -712,7 +703,7 @@ function UsersTab() {
       <div className="flex items-center gap-2 border-b p-3">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users…" className="h-9 pl-8" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users by name or email…" className="h-9 pl-8" />
         </div>
       </div>
       <div className="overflow-x-auto">
@@ -722,29 +713,57 @@ function UsersTab() {
               <th className="p-3 text-left font-medium">User</th>
               <th className="p-3 text-left font-medium">Workspaces</th>
               <th className="p-3 text-left font-medium">Signed up</th>
-              <th className="p-3 text-left font-medium">Platform</th>
-              <th className="p-3" />
+              <th className="p-3 text-left font-medium">Platform Role</th>
+              <th className="p-3 text-right font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={5} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
+            {!isLoading && data.length === 0 && (
+              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">No users found.</td></tr>
+            )}
             {(data as Array<{ id: string; email: string; full_name: string | null; created_at: string; workspace_count: number; is_platform_admin: boolean; }>).map((u) => (
-              <tr key={u.id} className="border-t">
+              <tr key={u.id} className="border-t hover:bg-muted/30">
                 <td className="p-3">
                   <div className="font-medium">{u.full_name ?? u.email.split("@")[0]}</div>
                   <div className="text-xs text-muted-foreground">{u.email}</div>
                 </td>
-                <td className="p-3">{u.workspace_count}</td>
+                <td className="p-3">
+                  {onSelectUserWorkspaces ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectUserWorkspaces(u.email)}
+                      className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs font-medium hover:bg-secondary/80 hover:text-primary transition"
+                      title="View workspaces owned by this user"
+                    >
+                      <Building2 className="h-3 w-3 text-muted-foreground" />
+                      {u.workspace_count} {u.workspace_count === 1 ? "workspace" : "workspaces"}
+                    </button>
+                  ) : (
+                    u.workspace_count
+                  )}
+                </td>
                 <td className="p-3 text-xs text-muted-foreground">
                   {formatDistanceToNowStrict(new Date(u.created_at), { addSuffix: true })}
                 </td>
                 <td className="p-3">
                   {u.is_platform_admin
-                    ? <Badge variant="default" className="gap-1"><ShieldCheck className="h-3 w-3" /> admin</Badge>
-                    : <Badge variant="outline">user</Badge>}
+                    ? <Badge variant="default" className="gap-1 bg-amber-500/15 text-amber-500 border-amber-500/30 hover:bg-amber-500/20"><ShieldCheck className="h-3 w-3" /> Super Admin</Badge>
+                    : <Badge variant="outline" className="text-muted-foreground">Standard User</Badge>}
                 </td>
-                <td className="p-3 text-right text-xs text-muted-foreground">
-                  {u.is_platform_admin ? "—" : "read-only"}
+                <td className="p-3 text-right text-xs">
+                  {onSelectUserWorkspaces ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => onSelectUserWorkspaces(u.email)}
+                    >
+                      View workspaces
+                    </Button>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -752,6 +771,47 @@ function UsersTab() {
         </table>
       </div>
     </Card>
+  );
+}
+
+function UsersTab({ defaultSub = "users" }: { defaultSub?: "users" | "workspaces" }) {
+  const [activeSub, setActiveSub] = useState<"users" | "workspaces">(defaultSub);
+  const [workspaceQuery, setWorkspaceQuery] = useState("");
+
+  const handleSelectUserWorkspaces = (email: string) => {
+    setWorkspaceQuery(email);
+    setActiveSub("workspaces");
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Users</h2>
+          <p className="text-xs text-muted-foreground">
+            Manage platform users, account access, and client business workspaces.
+          </p>
+        </div>
+        <Tabs value={activeSub} onValueChange={(v) => setActiveSub(v as "users" | "workspaces")}>
+          <TabsList className="grid grid-cols-2">
+            <TabsTrigger value="users" className="gap-1.5 text-xs font-medium">
+              <Users className="h-3.5 w-3.5" />
+              <span>Users</span>
+            </TabsTrigger>
+            <TabsTrigger value="workspaces" className="gap-1.5 text-xs font-medium">
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Workspaces</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {activeSub === "users" ? (
+        <UsersListView onSelectUserWorkspaces={handleSelectUserWorkspaces} />
+      ) : (
+        <WorkspacesTab initialQuery={workspaceQuery} />
+      )}
+    </div>
   );
 }
 
@@ -873,8 +933,8 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
               <Label htmlFor="pub" className="text-sm">Publicly listed</Label>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <NumField label="Monthly (¢)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
-              <NumField label="Yearly (¢)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
+              <NumField label="Monthly (paisa)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
+              <NumField label="Yearly (paisa)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
               <NumField label="Trial days" value={form.trial_days} onChange={(v) => setField("trial_days", v)} />
             </div>
             <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Limits</div>
@@ -1126,7 +1186,7 @@ function CouponEditor({ open, coupon, onClose }: { open: boolean; coupon: Coupon
           <div><Label className="text-xs">Description</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label className="text-xs">% off (1–100)</Label><Input type="number" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value, cents: "" })} /></div>
-            <div><Label className="text-xs">Amount off (¢)</Label><Input type="number" value={form.cents} onChange={(e) => setForm({ ...form, cents: e.target.value, percent: "" })} /></div>
+            <div><Label className="text-xs">Amount off (paisa)</Label><Input type="number" value={form.cents} onChange={(e) => setForm({ ...form, cents: e.target.value, percent: "" })} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

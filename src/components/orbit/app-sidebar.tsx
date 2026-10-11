@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronsUpDown, Plus, Search, ShieldAlert } from "lucide-react";
+import { ChevronsUpDown, Plus, Search } from "lucide-react";
 
 
 import {
@@ -19,7 +19,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { OrbitLogo } from "./logo";
 import { NAV_ITEMS, type NavItem } from "@/lib/navigation";
 import { useOrbit } from "@/lib/orbit-context";
-import { usePlatformRole } from "@/hooks/use-admin";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 
@@ -29,9 +28,7 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const { workspace, profile, user, session } = useOrbit();
-  const platformRole = usePlatformRole(!!session);
-  const isPlatformAdmin = !!platformRole.data;
+  const { workspace, profile, user } = useOrbit();
 
   const t = useT();
 
@@ -114,38 +111,6 @@ export function AppSidebar() {
           );
         })}
 
-        {isPlatformAdmin && (
-          <SidebarGroup className="py-1">
-            {!collapsed && (
-              <SidebarGroupLabel className="px-2 text-[11px] font-semibold uppercase tracking-wider text-amber-400/90">
-                Platform Owner
-              </SidebarGroupLabel>
-            )}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    asChild
-                    tooltip="Command Center"
-                    className={cn(
-                      "h-8 rounded-md text-amber-400 transition-colors",
-                      "hover:bg-amber-400/10 hover:text-amber-300",
-                    )}
-                  >
-                    <Link
-                      to="/admin"
-                      search={{ section: "overview" } as any}
-                      className="flex items-center gap-2.5"
-                    >
-                      <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
-                      <span className="truncate text-[13px] font-medium">Command Center</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
       </SidebarContent>
 
 

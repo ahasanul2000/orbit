@@ -85,16 +85,18 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
 
     const planPrices: Record<string, number> = {
       free: 0,
-      starter: 49,
-      pro: 199,
-      enterprise: 999,
+      starter: 0,
+      growth: 2999,
+      pro: 2999,
+      scale: 9999,
+      enterprise: 9999,
     };
     const baseMrr = planPrices[wsData?.plan || "free"] || 0;
 
     return {
       mrr: {
         label: "MRR",
-        value: `$${baseMrr.toLocaleString()}`,
+        value: `৳${baseMrr.toLocaleString()}`,
         delta: baseMrr > 0 ? "+100%" : "0%",
         hint: `plan: ${wsData?.plan || "free"}`,
       },
@@ -220,9 +222,11 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
 
     const planPrices: Record<string, number> = {
       free: 0,
-      starter: 49,
-      pro: 199,
-      enterprise: 999,
+      starter: 0,
+      growth: 2999,
+      pro: 2999,
+      scale: 9999,
+      enterprise: 9999,
     };
     const monthlyVal = planPrices[wsData?.plan || "free"] || 0;
 
@@ -231,7 +235,7 @@ export const getDashboardCharts = createServerFn({ method: "POST" })
       return {
         month: format(d, "MMM"),
         revenue: monthlyVal,
-        target: monthlyVal ? monthlyVal * 1.2 : 100,
+        target: monthlyVal ? Math.round(monthlyVal * 1.2) : 5000,
       };
     });
 

@@ -1,4 +1,4 @@
-import { Bell, BellOff, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, ShieldAlert, User as UserIcon } from "lucide-react";
+import { Bell, BellOff, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, User as UserIcon } from "lucide-react";
 import { useRouterState, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -19,7 +19,6 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { Badge } from "@/components/ui/badge";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { useOrbit } from "@/lib/orbit-context";
-import { usePlatformRole } from "@/hooks/use-admin";
 import { useNotifications } from "@/hooks/use-notifications";
 import { timeAgo } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
@@ -27,8 +26,7 @@ import { useI18n } from "@/lib/i18n";
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, workspaces, setWorkspace, profile, user, session, signOut } = useOrbit();
-  const platformRole = usePlatformRole(!!session);
+  const { workspace, workspaces, setWorkspace, profile, user, signOut } = useOrbit();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { t } = useI18n();
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -52,7 +50,7 @@ export function AppTopbar() {
         <Separator orientation="vertical" className="h-5" />
 
         {/* Workspace display / switcher */}
-        {platformRole.data && workspaces.length > 1 ? (
+        {workspaces.length > 1 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary/60">
@@ -105,17 +103,7 @@ export function AppTopbar() {
             <Search className="h-4 w-4" />
           </Button>
 
-          {platformRole.data && !pathname.startsWith("/admin") && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate({ to: "/admin", search: { section: "overview" } as any })}
-              className="h-9 gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 hover:text-amber-400"
-            >
-              <ShieldAlert className="h-4 w-4 text-amber-500" />
-              <span className="hidden sm:inline font-medium">Command Center</span>
-            </Button>
-          )}
+
 
           <Button size="sm" className="h-9 gap-1.5 rounded-lg shadow-soft" onClick={() => navigate({ to: "/contacts" })}>
             <Plus className="h-4 w-4" />
@@ -214,18 +202,6 @@ export function AppTopbar() {
                 <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
               </div>
               <DropdownMenuSeparator />
-              {platformRole.data && !pathname.startsWith("/admin") && (
-                <>
-                  <DropdownMenuItem
-                    onClick={() => navigate({ to: "/admin", search: { section: "overview" } as any })}
-                    className="font-medium text-amber-500 focus:text-amber-400 cursor-pointer"
-                  >
-                    <ShieldAlert className="mr-2 h-4 w-4 text-amber-500" />
-                    Command Center
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
               <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
                 <UserIcon className="mr-2 h-4 w-4" /> {t("top.profile")}
               </DropdownMenuItem>
@@ -246,18 +222,6 @@ export function AppTopbar() {
         <CommandList>
           <CommandEmpty>{t("top.noResults")}</CommandEmpty>
           <CommandGroup heading={t("top.jumpTo")}>
-            {platformRole.data && (
-              <CommandItem
-                onSelect={() => {
-                  setCmdOpen(false);
-                  navigate({ to: "/admin", search: { section: "overview" } as any });
-                }}
-              >
-                <ShieldAlert className="mr-2 h-4 w-4 text-amber-500" />
-                <span>Command Center</span>
-                <Badge variant="secondary" className="ml-auto text-[10px] text-amber-500 border-amber-500/20">Admin</Badge>
-              </CommandItem>
-            )}
             {NAV_ITEMS.filter((n) => !n.hidden).map((n) => (
               <CommandItem key={n.to} onSelect={() => { setCmdOpen(false); navigate({ to: n.to }); }}>
                 <n.icon className="mr-2 h-4 w-4" /> {t("nav." + n.title, n.title)}

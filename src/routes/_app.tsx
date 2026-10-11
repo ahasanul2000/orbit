@@ -6,6 +6,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/orbit/app-sidebar";
 import { AdminSidebar } from "@/components/orbit/admin-sidebar";
 import { AppTopbar } from "@/components/orbit/app-topbar";
+import { AdminTopbar } from "@/components/orbit/admin-topbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,7 +65,7 @@ function WorkspaceSuspendedView({ workspace, isSuperAdmin }: { workspace: Return
               className="w-full border-primary/30 text-primary hover:bg-primary/5"
               asChild
             >
-              <a href="/admin?section=workspaces">Go to Super Admin Panel</a>
+              <a href="/admin?section=users">Go to Super Admin Panel</a>
             </Button>
           )}
           <Button variant="ghost" className="w-full text-muted-foreground hover:text-foreground" onClick={() => signOut()}>
@@ -182,12 +183,12 @@ function AppLayout() {
   if (isAdmin) {
     if (!platformRole.data) return <Navigate to="/dashboard" replace />;
   } else {
-    const activeWorkspace = workspace || (workspaces && workspaces.length > 0 ? workspaces[0] : null);
-
-    // If the user is a super admin and has no workspace, redirect directly to /admin
-    if (platformRole.data && !activeWorkspace && (!workspaces || workspaces.length === 0)) {
+    // Super admins have NO app panel — only the super admin panel
+    if (platformRole.data) {
       return <Navigate to="/admin" search={{ section: "overview" }} replace />;
     }
+
+    const activeWorkspace = workspace || (workspaces && workspaces.length > 0 ? workspaces[0] : null);
 
     if (!activeWorkspace) {
       // If workspaces are still loading, wait with spinner
@@ -226,7 +227,7 @@ function AppLayout() {
       <div className="flex min-h-screen w-full bg-background text-foreground">
         {isAdmin ? <AdminSidebar /> : <AppSidebar />}
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
-          <AppTopbar />
+          {isAdmin ? <AdminTopbar /> : <AppTopbar />}
           <main className="flex-1">
             <Outlet />
           </main>

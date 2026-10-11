@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bot,
-  DollarSign,
   MessageSquare,
   Plus,
   Sparkles,
@@ -13,6 +12,7 @@ import {
   Activity,
   CheckCircle2,
 } from "lucide-react";
+import { TakaSign } from "@/components/orbit/taka-icon";
 import {
   Area,
   AreaChart,
@@ -66,9 +66,9 @@ function DashboardPage() {
   const stats = [
     {
       label: overview?.mrr.label ?? "Monthly Revenue",
-      value: overview?.mrr.value ?? "$0",
+      value: overview?.mrr.value ?? "৳0",
       delta: overview?.mrr.delta ?? "+12.5%",
-      icon: DollarSign,
+      icon: TakaSign,
       hint: overview?.mrr.hint ?? "vs last month",
       gradient: "from-blue-500/10 via-indigo-500/5 to-transparent",
       iconColor: "text-blue-500",
@@ -221,8 +221,9 @@ function DashboardPage() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
                 <XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v}`} />
+                <YAxis fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `৳${v}`} />
                 <Tooltip
+                  formatter={(v: any) => [`৳${Number(v).toLocaleString()}`, "Revenue"]}
                   contentStyle={{
                     backgroundColor: "var(--card)",
                     borderColor: "var(--border)",
