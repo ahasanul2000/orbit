@@ -128,17 +128,7 @@ export function AppSidebar() {
               <p className="truncate text-[11px] text-sidebar-foreground/60">{displayEmail}</p>
             </div>
           )}
-          {!collapsed && isPlatformAdmin && (
-            <Link
-              to="/admin"
-              search={{ section: "overview" } as any}
-              className="grid h-7 w-7 place-items-center rounded-md text-amber-400 hover:bg-amber-400/10 hover:text-amber-300 transition-colors"
-              title="Command Center"
-            >
-              <ShieldAlert className="h-4 w-4" />
-            </Link>
-          )}
-          {!collapsed && !isPlatformAdmin && (
+          {!collapsed && (
             <button
               type="button"
               className="grid h-7 w-7 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-white/5 hover:text-white"
