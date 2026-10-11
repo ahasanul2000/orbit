@@ -1345,62 +1345,97 @@ function AnnouncementEditor({ open, announcement, onClose }: { open: boolean; an
 function HealthTab() {
   const { data, isLoading } = useSystemHealth();
   if (isLoading || !data) return <Spinner />;
-  const webhookRate = data.webhooks_24h.total > 0
-    ? 100 - (data.webhooks_24h.failed / data.webhooks_24h.total) * 100 : 100;
-  const autoRate = data.automation_runs_24h.total > 0
-    ? 100 - (data.automation_runs_24h.failed / data.automation_runs_24h.total) * 100 : 100;
+
+  const hasWebhooks = data.webhooks_24h.total > 0;
+  const webhookRate = hasWebhooks
+    ? 100 - (data.webhooks_24h.failed / data.webhooks_24h.total) * 100
+    : 0;
+
+  const hasAutomations = data.automation_runs_24h.total > 0;
+  const autoRate = hasAutomations
+    ? 100 - (data.automation_runs_24h.failed / data.automation_runs_24h.total) * 100
+    : 0;
+
   const tables = Object.entries(data.table_sizes).sort((a, b) => Number(b[1]) - Number(a[1]));
+  const maxTableSize = Math.max(...tables.map(([, s]) => Number(s)), 1);
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground">Database</span>
+            <span className="text-xs uppercase text-muted-foreground font-medium">Database</span>
             <Database className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="mt-2 text-2xl font-semibold">{fmtBytes(data.db_size_bytes)}</div>
-          <div className="mt-1 text-xs text-muted-foreground">total size</div>
+          <div className="mt-1 text-xs text-muted-foreground">total database storage</div>
         </Card>
+
         <Card className="p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground">Active users 24h</span>
+            <span className="text-xs uppercase text-muted-foreground font-medium">Active users 24h</span>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="mt-2 text-2xl font-semibold">{data.active_users_24h}</div>
-          <div className="mt-1 text-xs text-muted-foreground">{data.signups_24h} new signups</div>
+          <div className="mt-1 text-xs text-muted-foreground">{data.signups_24h} new signup{data.signups_24h === 1 ? "" : "s"} today</div>
         </Card>
+
         <Card className="p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground">Webhook success 24h</span>
-            <Badge variant={webhookRate > 95 ? "default" : webhookRate > 80 ? "secondary" : "destructive"}>{webhookRate.toFixed(1)}%</Badge>
+            <span className="text-xs uppercase text-muted-foreground font-medium">Webhook success 24h</span>
+            {hasWebhooks ? (
+              <Badge variant={webhookRate > 95 ? "default" : webhookRate > 80 ? "secondary" : "destructive"}>
+                {webhookRate.toFixed(1)}%
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-muted-foreground text-[11px]">
+                No events
+              </Badge>
+            )}
           </div>
           <div className="mt-2 text-2xl font-semibold">{data.webhooks_24h.total}</div>
-          <Progress value={webhookRate} className="mt-2 h-1.5" />
-          <div className="mt-1 text-xs text-muted-foreground">{data.webhooks_24h.failed} failed</div>
+          <Progress value={hasWebhooks ? webhookRate : 0} className="mt-2 h-1.5" />
+          <div className="mt-1 text-xs text-muted-foreground">
+            {hasWebhooks ? `${data.webhooks_24h.failed} failed` : "No webhook traffic in 24h"}
+          </div>
         </Card>
+
         <Card className="p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground">Automations 24h</span>
-            <Badge variant={autoRate > 95 ? "default" : autoRate > 80 ? "secondary" : "destructive"}>{autoRate.toFixed(1)}%</Badge>
+            <span className="text-xs uppercase text-muted-foreground font-medium">Automations 24h</span>
+            {hasAutomations ? (
+              <Badge variant={autoRate > 95 ? "default" : autoRate > 80 ? "secondary" : "destructive"}>
+                {autoRate.toFixed(1)}%
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-muted-foreground text-[11px]">
+                No runs
+              </Badge>
+            )}
           </div>
           <div className="mt-2 text-2xl font-semibold">{data.automation_runs_24h.total}</div>
-          <Progress value={autoRate} className="mt-2 h-1.5" />
-          <div className="mt-1 text-xs text-muted-foreground">{data.automation_runs_24h.failed} failed</div>
+          <Progress value={hasAutomations ? autoRate : 0} className="mt-2 h-1.5" />
+          <div className="mt-1 text-xs text-muted-foreground">
+            {hasAutomations ? `${data.automation_runs_24h.failed} failed` : "No automations triggered"}
+          </div>
         </Card>
       </div>
 
       <Card className="p-5">
-        <div className="mb-3 text-sm font-semibold">Largest tables</div>
-        <div className="space-y-2">
+        <div className="mb-1 text-sm font-semibold">Largest tables</div>
+        <div className="mb-3 text-xs text-muted-foreground">Top PostgreSQL storage consumers in the public schema</div>
+        <div className="space-y-3">
           {tables.map(([name, size]) => {
-            const pct = (Number(size) / data.db_size_bytes) * 100;
+            const numSize = Number(size);
+            const relativePct = (numSize / maxTableSize) * 100;
+            const dbPct = ((numSize / data.db_size_bytes) * 100).toFixed(1);
             return (
               <div key={name}>
                 <div className="flex items-center justify-between text-xs">
-                  <code>{name}</code>
-                  <span className="text-muted-foreground">{fmtBytes(Number(size))} · {pct.toFixed(1)}%</span>
+                  <code className="font-semibold text-foreground">{name}</code>
+                  <span className="text-muted-foreground">{fmtBytes(numSize)} · {dbPct}% of DB</span>
                 </div>
-                <Progress value={pct} className="mt-1 h-1" />
+                <Progress value={relativePct} className="mt-1.5 h-1.5" />
               </div>
             );
           })}
@@ -1410,6 +1445,7 @@ function HealthTab() {
       <Card className="p-5">
         <div className="mb-1 text-sm font-semibold">Message volume 24h</div>
         <div className="text-2xl font-semibold">{data.messages_24h.toLocaleString()}</div>
+        <div className="mt-1 text-xs text-muted-foreground">Customer and agent messages received/sent across all channels in the last 24 hours</div>
       </Card>
     </div>
   );
