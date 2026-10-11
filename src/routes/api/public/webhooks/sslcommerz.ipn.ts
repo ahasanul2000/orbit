@@ -56,7 +56,7 @@ export const Route = createFileRoute("/api/public/webhooks/sslcommerz/ipn")({
           validatorPayload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
           const vstatus = String(validatorPayload.status ?? "");
           const vamount = Number(validatorPayload.amount ?? 0);
-          const expected = session.amount_cents / 100;
+          const expected = Number(session.amount_cents);
           validated =
             (vstatus === "VALID" || vstatus === "VALIDATED") &&
             String(validatorPayload.tran_id ?? "") === tranId &&

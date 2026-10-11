@@ -70,7 +70,7 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
     const body = new URLSearchParams({
       store_id: storeId,
       store_passwd: storePass,
-      total_amount: (priceCents / 100).toFixed(2),
+      total_amount: Number(priceCents || 0).toFixed(2),
       currency,
       tran_id: tranId,
       success_url: `${baseUrl}/billing?sslcz=success&tran=${tranId}`,

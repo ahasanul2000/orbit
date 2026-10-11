@@ -200,7 +200,7 @@ function BillingPage() {
                   <div className="text-2xl font-semibold">Free</div>
                 ) : (
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-semibold">৳{(monthly / 100).toFixed(0)}</span>
+                    <span className="text-3xl font-semibold">৳{monthly.toLocaleString()}</span>
                     <span className="text-xs text-muted-foreground">/mo</span>
                     {interval === "yearly" && (
                       <span className="ml-1 text-[11px] text-muted-foreground">billed yearly</span>
@@ -265,7 +265,7 @@ function BillingPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <Badge variant={inv.status === "paid" ? "outline" : "destructive"}>{inv.status}</Badge>
-                  <span className="font-semibold">৳{(inv.amount_cents / 100).toFixed(2)}</span>
+                  <span className="font-semibold">৳{Number(inv.amount_cents).toLocaleString()}</span>
                 </div>
               </div>
             ))}

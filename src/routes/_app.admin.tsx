@@ -68,8 +68,8 @@ export const Route = createFileRoute("/_app/admin")({
 });
 
 
-function fmtMoney(cents: number) {
-  return `৳${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+function fmtMoney(amount: number) {
+  return `৳${Number(amount || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 }
 function fmtBytes(n: number) {
   if (n < 1024) return `${n} B`;
@@ -301,7 +301,7 @@ function RevenueTab() {
   const chartData = trend.map((r) => ({
     ...r,
     month: format(new Date(r.month), "MMM"),
-    mrr: Number(r.mrr_cents) / 100,
+    mrr: Number(r.mrr_cents),
   }));
   return (
     <div className="space-y-4">
@@ -591,15 +591,18 @@ function UsersTab() {
     const seenWorkspaces = new Set<string>();
 
     for (const u of users) {
-      const ws = workspaces.find(
-        (w) =>
-          (w.owner_id && w.owner_id === u.id) ||
-          (w.owner_email && w.owner_email.toLowerCase() === u.email.toLowerCase())
-      );
+      // Super admin / Owner accounts only have admin panel access, no client workspace
+      const ws = u.is_platform_admin
+        ? undefined
+        : workspaces.find(
+            (w) =>
+              (w.owner_id && w.owner_id === u.id) ||
+              (w.owner_email && w.owner_email.toLowerCase() === u.email.toLowerCase())
+          );
       if (ws) seenWorkspaces.add(ws.id);
 
       const plan = u.is_platform_admin ? "Owner" : (ws?.plan || "free");
-      const status = ws?.subscription_status || "active";
+      const status = u.is_platform_admin ? "active" : (ws?.subscription_status || "active");
       const name = u.full_name || ws?.name || u.email.split("@")[0];
 
       list.push({
@@ -759,86 +762,90 @@ function UsersTab() {
                       </td>
 
                       <td className="p-3 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Actions</span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-48">
-                            <DropdownMenuLabel className="truncate">{row.name}</DropdownMenuLabel>
-                            {row.workspace ? (
-                              <>
-                                {isActive ? (
+                        {!row.isPlatformAdmin && row.plan.toLowerCase() !== "owner" ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                                <MoreHorizontal className="h-4 w-4" />
+                                <span className="sr-only">Actions</span>
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuLabel className="truncate">{row.name}</DropdownMenuLabel>
+                              {row.workspace ? (
+                                <>
+                                  {isActive ? (
+                                    <DropdownMenuItem
+                                      className="text-amber-600 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 cursor-pointer font-medium"
+                                      disabled={setStatus.isPending}
+                                      onClick={() =>
+                                        setStatus.mutate({ workspaceId: row.workspace!.id, status: "canceled" })
+                                      }
+                                    >
+                                      <PowerOff className="mr-2 h-4 w-4" />
+                                      Deactivate
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem
+                                      className="text-emerald-600 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 cursor-pointer font-medium"
+                                      disabled={setStatus.isPending}
+                                      onClick={() =>
+                                        setStatus.mutate({ workspaceId: row.workspace!.id, status: "active" })
+                                      }
+                                    >
+                                      <Power className="mr-2 h-4 w-4" />
+                                      Activate
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuSeparator />
                                   <DropdownMenuItem
-                                    className="text-amber-600 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 cursor-pointer font-medium"
-                                    disabled={setStatus.isPending}
-                                    onClick={() =>
-                                      setStatus.mutate({ workspaceId: row.workspace!.id, status: "canceled" })
-                                    }
+                                    className="cursor-pointer"
+                                    onClick={() => setPlanTarget(row.workspace!)}
                                   >
-                                    <PowerOff className="mr-2 h-4 w-4" />
-                                    Deactivate
+                                    Change plan…
                                   </DropdownMenuItem>
-                                ) : (
                                   <DropdownMenuItem
-                                    className="text-emerald-600 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 cursor-pointer font-medium"
-                                    disabled={setStatus.isPending}
-                                    onClick={() =>
-                                      setStatus.mutate({ workspaceId: row.workspace!.id, status: "active" })
-                                    }
+                                    className="cursor-pointer"
+                                    onClick={() => setDetailId(row.workspace!.id)}
                                   >
-                                    <Power className="mr-2 h-4 w-4" />
-                                    Activate
+                                    View details & flags
                                   </DropdownMenuItem>
-                                )}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  className="cursor-pointer"
-                                  onClick={() => setPlanTarget(row.workspace!)}
-                                >
-                                  Change plan…
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  className="cursor-pointer"
-                                  onClick={() => setDetailId(row.workspace!.id)}
-                                >
-                                  View details & flags
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  className="text-destructive focus:text-destructive cursor-pointer"
-                                  onClick={() => setDelTarget(row.workspace!)}
-                                >
-                                  <Trash2 className="mr-2 h-4 w-4" />
-                                  Delete workspace
-                                </DropdownMenuItem>
-                              </>
-                            ) : null}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="cursor-pointer"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.email);
-                                toast.success("Email copied to clipboard");
-                              }}
-                            >
-                              <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                              Copy email
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="cursor-pointer"
-                              onClick={() => {
-                                navigator.clipboard.writeText(row.id);
-                                toast.success("User ID copied to clipboard");
-                              }}
-                            >
-                              <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
-                              Copy User ID
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive cursor-pointer"
+                                    onClick={() => setDelTarget(row.workspace!)}
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete workspace
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              ) : null}
+                              <DropdownMenuItem
+                                className="cursor-pointer"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(row.email);
+                                  toast.success("Email copied to clipboard");
+                                }}
+                              >
+                                <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                                Copy email
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="cursor-pointer"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(row.id);
+                                  toast.success("User ID copied to clipboard");
+                                }}
+                              >
+                                <Copy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                                Copy User ID
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <span className="text-xs text-muted-foreground pr-2">—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1011,8 +1018,8 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
               <Label htmlFor="pub" className="text-sm">Publicly listed</Label>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <NumField label="Monthly (paisa)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
-              <NumField label="Yearly (paisa)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
+              <NumField label="Monthly (Taka)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
+              <NumField label="Yearly (Taka)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
               <NumField label="Trial days" value={form.trial_days} onChange={(v) => setField("trial_days", v)} />
             </div>
             <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Limits</div>
@@ -1264,7 +1271,7 @@ function CouponEditor({ open, coupon, onClose }: { open: boolean; coupon: Coupon
           <div><Label className="text-xs">Description</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label className="text-xs">% off (1–100)</Label><Input type="number" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value, cents: "" })} /></div>
-            <div><Label className="text-xs">Amount off (paisa)</Label><Input type="number" value={form.cents} onChange={(e) => setForm({ ...form, cents: e.target.value, percent: "" })} /></div>
+            <div><Label className="text-xs">Amount off (Taka)</Label><Input type="number" value={form.cents} onChange={(e) => setForm({ ...form, cents: e.target.value, percent: "" })} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
