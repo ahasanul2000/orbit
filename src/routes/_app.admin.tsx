@@ -10,7 +10,7 @@ import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
-  Tag, Trash2, TrendingUp, Users, type LucideIcon,
+  Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, type LucideIcon,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -52,6 +52,8 @@ import {
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
   useSetWorkspaceStatus, useAdminWebChatWidgets,
+  useAdminEmailDeliveryLogs, useToggleWorkspaceEmailMarketing,
+  usePreviewAdminBroadcastAudience, useSendAdminBroadcast, useAdminBroadcasts,
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
@@ -157,6 +159,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "webchat-config", label: "Global Settings", icon: ShieldCheck, group: "Web chat", render: () => <WebchatConfigTab /> },
 
   { value: "email", label: "Email overview", icon: Mail, group: "Email", render: () => <EmailOverviewTab /> },
+  { value: "email-broadcasts", label: "Broadcast Emails", icon: Megaphone, group: "Email", render: () => <BroadcastEmailsTab /> },
+  { value: "email-logs", label: "Delivery logs", icon: FileText, group: "Email", render: () => <EmailDeliveryLogsTab /> },
   { value: "email-provider", label: "Provider config", icon: Plug, group: "Email", render: () => <EmailProviderTab /> },
   { value: "email-senders", label: "Verified senders", icon: ShieldCheck, group: "Email", render: () => <EmailSendersTab /> },
   { value: "email-suppressions", label: "Suppressions", icon: Shield, group: "Email", render: () => <EmailSuppressionsTab /> },
@@ -504,6 +508,38 @@ function WorkspaceDetailSheet({ workspaceId, onClose }: { workspaceId: string | 
                 ))}
               </div>
             </div>
+            <div className="rounded-lg border p-3 bg-muted/20 space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold uppercase text-muted-foreground">Email Marketing Permission</div>
+                  <div className="text-sm font-medium mt-0.5">
+                    {flags.some((f) => f.flag_key === "disable_email_marketing" && f.enabled) ? (
+                      <span className="text-destructive font-medium flex items-center gap-1.5">
+                        <PowerOff className="h-3.5 w-3.5" /> Suspended by Super Admin
+                      </span>
+                    ) : (
+                      <span className="text-emerald-500 font-medium flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Allowed & Active
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Switch
+                  checked={!flags.some((f) => f.flag_key === "disable_email_marketing" && f.enabled)}
+                  onCheckedChange={(allowed) => {
+                    setFlag.mutate({
+                      workspaceId: workspaceId!,
+                      flagKey: "disable_email_marketing",
+                      enabled: !allowed,
+                    });
+                  }}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                When turned off, outgoing marketing campaigns and journey emails for this workspace are immediately blocked.
+              </p>
+            </div>
+
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <div className="text-xs font-semibold uppercase text-muted-foreground">Feature flags</div>
@@ -2321,6 +2357,8 @@ function EmailOverviewTab() {
           </div>
         </Card>
       </div>
+
+      <EmailSafetyPolicyCard />
     </div>
   );
 }
@@ -2408,6 +2446,782 @@ function EmailSuppressionsTab() {
         </tbody>
       </table>
     </Card>
+  );
+}
+
+function EmailSafetyPolicyCard() {
+  const { data: settings, isLoading } = usePlatformSettings();
+  const setSetting = useSetPlatformSetting();
+
+  const [dailyLimit, setDailyLimit] = useState("");
+  const [ratePerSec, setRatePerSec] = useState("");
+  const [bouncePausePct, setBouncePausePct] = useState("");
+
+  useEffect(() => {
+    if (settings) {
+      setDailyLimit(
+        String(settings.email_daily_limit_per_workspace?.value ?? settings.email_daily_cap_per_workspace?.value ?? "2500"),
+      );
+      setRatePerSec(String(settings.email_rate_per_second?.value ?? "10"));
+      setBouncePausePct(String(settings.email_bounce_pause_threshold?.value ?? "15"));
+    }
+  }, [settings]);
+
+  if (isLoading) return null;
+
+  const handleSave = async () => {
+    try {
+      await Promise.all([
+        setSetting.mutateAsync({ key: "email_daily_limit_per_workspace", value: dailyLimit.trim() || "2500" }),
+        setSetting.mutateAsync({ key: "email_rate_per_second", value: ratePerSec.trim() || "10" }),
+        setSetting.mutateAsync({ key: "email_bounce_pause_threshold", value: bouncePausePct.trim() || "15" }),
+      ]);
+      toast.success("Email safety & spam policies updated");
+    } catch {
+      // toast handled in hook
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <div className="flex items-center justify-between border-b pb-3">
+        <div>
+          <div className="text-sm font-semibold flex items-center gap-2">
+            <Shield className="h-4 w-4 text-primary" />
+            Safety, Rate Limiting & Spam Protection Policies
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            Platform-wide automated guardrails enforced across all workspaces to protect IP reputation.
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div>
+          <Label className="text-xs font-medium">Daily Limit per Workspace</Label>
+          <Input
+            className="mt-1 h-8"
+            type="number"
+            min="0"
+            placeholder="2500"
+            value={dailyLimit}
+            onChange={(e) => setDailyLimit(e.target.value)}
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">Max marketing emails sent in a rolling 24h window.</p>
+        </div>
+
+        <div>
+          <Label className="text-xs font-medium">Send Rate Limit (emails / sec)</Label>
+          <Input
+            className="mt-1 h-8"
+            type="number"
+            min="1"
+            max="100"
+            placeholder="10"
+            value={ratePerSec}
+            onChange={(e) => setRatePerSec(e.target.value)}
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">Throttling pacing per second to avoid ISP rate bans.</p>
+        </div>
+
+        <div>
+          <Label className="text-xs font-medium">Auto-Pause Failure Threshold (%)</Label>
+          <Input
+            className="mt-1 h-8"
+            type="number"
+            min="1"
+            max="100"
+            placeholder="15"
+            value={bouncePausePct}
+            onChange={(e) => setBouncePausePct(e.target.value)}
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">Auto-pauses campaign if bounce/failure exceeds this %.</p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex justify-end">
+        <Button size="sm" onClick={handleSave} disabled={setSetting.isPending}>
+          {setSetting.isPending ? "Saving policies…" : "Save safety policies"}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function EmailDeliveryLogsTab() {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const limit = 30;
+
+  const { data, isLoading, refetch } = useAdminEmailDeliveryLogs({
+    search: search.trim() || undefined,
+    status: status !== "all" ? status : undefined,
+    limit,
+    offset: (page - 1) * limit,
+  });
+
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const rows = data?.rows ?? [];
+
+  const getStatusBadge = (st: string) => {
+    switch (st) {
+      case "delivered":
+        return <Badge className="bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 border-emerald-500/30">Delivered</Badge>;
+      case "sent":
+        return <Badge className="bg-blue-500/15 text-blue-600 hover:bg-blue-500/25 border-blue-500/30">Sent</Badge>;
+      case "opened":
+        return <Badge className="bg-indigo-500/15 text-indigo-600 hover:bg-indigo-500/25 border-indigo-500/30">Opened</Badge>;
+      case "clicked":
+        return <Badge className="bg-violet-500/15 text-violet-600 hover:bg-violet-500/25 border-violet-500/30">Clicked</Badge>;
+      case "failed":
+        return <Badge variant="destructive">Failed</Badge>;
+      case "bounced":
+        return <Badge className="bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 border-amber-500/30">Bounced</Badge>;
+      case "suppressed":
+        return <Badge className="bg-purple-500/15 text-purple-600 hover:bg-purple-500/25 border-purple-500/30">Suppressed</Badge>;
+      case "queued":
+        return <Badge variant="secondary">Queued</Badge>;
+      default:
+        return <Badge variant="outline">{st}</Badge>;
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 items-center gap-2">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search recipient, workspace, campaign…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="pl-9 h-9"
+            />
+          </div>
+          <Select
+            value={status}
+            onValueChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-[140px] h-9">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="sent">Sent</SelectItem>
+              <SelectItem value="delivered">Delivered</SelectItem>
+              <SelectItem value="opened">Opened</SelectItem>
+              <SelectItem value="clicked">Clicked</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="bounced">Bounced</SelectItem>
+              <SelectItem value="suppressed">Suppressed</SelectItem>
+              <SelectItem value="queued">Queued</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>{total.toLocaleString()} total delivery records</span>
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="h-9 gap-1.5">
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </Button>
+        </div>
+      </div>
+
+      <Card className="p-0 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="p-3 font-medium">Recipient</th>
+                <th className="p-3 font-medium">Workspace</th>
+                <th className="p-3 font-medium">Campaign / Subject</th>
+                <th className="p-3 font-medium">Status</th>
+                <th className="p-3 font-medium">Details / Error</th>
+                <th className="p-3 font-medium text-right">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center">
+                    <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+                  </td>
+                </tr>
+              )}
+              {!isLoading && rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                    No email delivery logs found.
+                  </td>
+                </tr>
+              )}
+              {!isLoading &&
+                rows.map((row) => (
+                  <tr key={row.id} className="border-t hover:bg-muted/20 transition-colors">
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{row.recipient_email ?? "—"}</div>
+                      {row.recipient_phone && (
+                        <div className="text-[11px] text-muted-foreground">{row.recipient_phone}</div>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{row.workspace_name ?? "Workspace"}</div>
+                      <div className="font-mono text-[11px] text-muted-foreground">{row.workspace_id.slice(0, 8)}…</div>
+                    </td>
+                    <td className="p-3 max-w-[240px]">
+                      <div className="font-medium truncate text-foreground">{row.campaign_name || "Direct Email"}</div>
+                      <div className="text-xs text-muted-foreground truncate">{row.campaign_subject || "—"}</div>
+                    </td>
+                    <td className="p-3">{getStatusBadge(row.status)}</td>
+                    <td className="p-3 max-w-[260px]">
+                      {row.error ? (
+                        <div className="text-xs text-destructive truncate" title={row.error}>
+                          {row.error}
+                        </div>
+                      ) : row.provider_message_id ? (
+                        <div className="font-mono text-[11px] text-muted-foreground truncate" title={row.provider_message_id}>
+                          msg: {row.provider_message_id}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="p-3 text-right text-xs text-muted-foreground whitespace-nowrap">
+                      {row.sent_at || row.created_at ? (
+                        <div>
+                          <div>{formatDistanceToNowStrict(new Date(row.sent_at || row.created_at))} ago</div>
+                          <div className="text-[10px] opacity-75">{format(new Date(row.sent_at || row.created_at), "yyyy-MM-dd HH:mm")}</div>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t p-3 text-xs text-muted-foreground">
+            <div>
+              Page {page} of {totalPages}
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function BroadcastEmailsTab() {
+  const [tab, setTab] = useState<"compose" | "history">("compose");
+  const { data: settings } = usePlatformSettings();
+  const setSetting = useSetPlatformSetting();
+
+  // Emergency Pause
+  const isEmergencyPaused = settings?.email_global_emergency_pause?.value === "true";
+
+  // Form State
+  const [subject, setSubject] = useState("");
+  const [previewText, setPreviewText] = useState("");
+  const [targetAudience, setTargetAudience] = useState<"all_users" | "workspace_owners" | "paid_users" | "free_users" | "custom">("workspace_owners");
+  const [customEmailsText, setCustomEmailsText] = useState("");
+  const [fromName, setFromName] = useState("Orbit Chatbot");
+  const [fromEmail, setFromEmail] = useState("noreply@orbitchatbot.com");
+  const [replyTo, setReplyTo] = useState("support@orbitchatbot.com");
+  const [bodyHtml, setBodyHtml] = useState(
+    `<h2>Important Update from Orbit Chatbot</h2>\n<p>Hello {{name}},</p>\n<p>We are reaching out to share an important update regarding our platform services and features.</p>\n<p>Thank you for using Orbit Chatbot!</p>\n<p>Best regards,<br/>The Orbit Team</p>`
+  );
+
+  // Test Email Modal
+  const [testModalOpen, setTestModalOpen] = useState(false);
+  const [testEmail, setTestEmail] = useState("");
+  const [confirmSendOpen, setConfirmSendOpen] = useState(false);
+
+  // Audience Preview
+  const previewAudience = usePreviewAdminBroadcastAudience();
+  const sendBroadcast = useSendAdminBroadcast();
+  const { data: historyData, isLoading: historyLoading, refetch: refetchHistory } = useAdminBroadcasts();
+
+  const customEmailsList = useMemo(() => {
+    return customEmailsText
+      .split(/[\n,]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e.includes("@"));
+  }, [customEmailsText]);
+
+  // Load audience estimate
+  useEffect(() => {
+    previewAudience.mutate({
+      targetAudience,
+      customEmails: targetAudience === "custom" ? customEmailsList : undefined,
+    });
+  }, [targetAudience, customEmailsList.length]);
+
+  const estimatedCount = previewAudience.data?.count ?? 0;
+
+  const handleApplyTemplate = (type: "maintenance" | "announcement" | "policy") => {
+    if (type === "maintenance") {
+      setSubject("Scheduled Maintenance & Platform Upgrade Notice");
+      setPreviewText("Orbit Chatbot infrastructure upgrade window");
+      setBodyHtml(
+        `<h2>Scheduled Maintenance Notice</h2>\n<p>Hello {{name}},</p>\n<p>We are writing to let you know that our engineering team will be performing scheduled platform upgrades on our infrastructure to boost performance, security, and response times.</p>\n<p><strong>Scheduled Time:</strong> Sunday, 2:00 AM – 3:30 AM UTC</p>\n<p>During this window, brief intermittent connection drops may occur. All automated bots and incoming messages will be safely queued and processed immediately after the update completes.</p>\n<p>Thank you for your patience and for choosing Orbit Chatbot!</p>\n<p>Best regards,<br/>The Orbit Team</p>`
+      );
+    } else if (type === "announcement") {
+      setSubject("🚀 Exciting New Features are Now Live on Orbit Chatbot!");
+      setPreviewText("Autonomous AI Agents, Omnichannel Inbox & Email Marketing");
+      setBodyHtml(
+        `<h2>Exciting New Features Are Live!</h2>\n<p>Hello {{name}},</p>\n<p>We are thrilled to announce major new enhancements to Orbit Chatbot designed to supercharge your customer automation and engagement:</p>\n<ul>\n  <li><strong>AI Autonomous Agent Upgrades:</strong> Smarter, faster, and more contextual responses.</li>\n  <li><strong>Live Omnichannel Sync:</strong> Seamless social & web inbox experience.</li>\n  <li><strong>Advanced Email Marketing & Drip Journeys:</strong> Automated nurture funnels built right in.</li>\n</ul>\n<p>Log in to your dashboard today to explore these powerful updates.</p>\n<p>Best regards,<br/>The Orbit Team</p>`
+      );
+    } else if (type === "policy") {
+      setSubject("Important Update Regarding Your Orbit Chatbot Account & Services");
+      setPreviewText("Updated Terms of Service and Platform Safeguards");
+      setBodyHtml(
+        `<h2>Important Service Update</h2>\n<p>Hello {{name}},</p>\n<p>We have updated our terms of service, platform security safeguards, and privacy guidelines to ensure standard compliance and data protection.</p>\n<p>Please review our latest guidelines in your account settings. If you have any questions or require custom assistance, our support team is always here to help.</p>\n<p>Best regards,<br/>Orbit Team</p>`
+      );
+    }
+    toast.success("Template loaded into composer");
+  };
+
+  const handleSendTest = () => {
+    if (!testEmail || !testEmail.includes("@")) {
+      toast.error("Please enter a valid test email address");
+      return;
+    }
+    sendBroadcast.mutate(
+      {
+        subject,
+        previewText: previewText || undefined,
+        bodyHtml,
+        targetAudience,
+        fromName,
+        fromEmail,
+        replyTo,
+        isTest: true,
+        testEmail,
+      },
+      {
+        onSuccess: () => setTestModalOpen(false),
+      }
+    );
+  };
+
+  const handleSendBroadcast = () => {
+    sendBroadcast.mutate(
+      {
+        subject,
+        previewText: previewText || undefined,
+        bodyHtml,
+        targetAudience,
+        customEmails: targetAudience === "custom" ? customEmailsList : undefined,
+        fromName,
+        fromEmail,
+        replyTo,
+        isTest: false,
+      },
+      {
+        onSuccess: () => {
+          setConfirmSendOpen(false);
+          setTab("history");
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner: Master Outbound Email Pause Control */}
+      <Card className={cn("p-4 border transition-colors", isEmergencyPaused ? "border-destructive/60 bg-destructive/10" : "bg-card")}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className={cn("p-2 rounded-lg", isEmergencyPaused ? "bg-destructive/20 text-destructive" : "bg-emerald-500/15 text-emerald-600")}>
+              {isEmergencyPaused ? <PowerOff className="h-5 w-5" /> : <Power className="h-5 w-5" />}
+            </div>
+            <div>
+              <div className="text-sm font-semibold flex items-center gap-2">
+                Emergency Platform-wide Outbound Mail Pause
+                {isEmergencyPaused ? (
+                  <Badge variant="destructive">HALTED</Badge>
+                ) : (
+                  <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30">OPERATIONAL</Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {isEmergencyPaused
+                  ? "EMERGENCY ENGAGED: All outbound marketing campaigns, drip journeys, and broadcasts are currently suspended platform-wide."
+                  : "Normal status. Outbound marketing campaigns, journeys, and broadcasts are permitted."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-muted-foreground">{isEmergencyPaused ? "Resume Mails" : "Emergency Pause"}</span>
+            <Switch
+              checked={isEmergencyPaused}
+              onCheckedChange={(checked) => {
+                setSetting.mutate({
+                  key: "email_global_emergency_pause",
+                  value: checked ? "true" : "false",
+                });
+              }}
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Tabs Switcher */}
+      <div className="flex items-center justify-between border-b pb-2">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "compose" | "history")}>
+          <TabsList>
+            <TabsTrigger value="compose" className="gap-2">
+              <Megaphone className="h-4 w-4" /> Compose & Send Broadcast
+            </TabsTrigger>
+            <TabsTrigger value="history" className="gap-2">
+              <Activity className="h-4 w-4" /> Broadcast History ({historyData?.total ?? 0})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {tab === "history" && (
+          <Button variant="outline" size="sm" onClick={() => refetchHistory()} className="gap-1.5 h-8">
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </Button>
+        )}
+      </div>
+
+      {tab === "compose" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left Form: 7 cols */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* 1. Audience Selector */}
+            <Card className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  1. Target Audience
+                </Label>
+                <Badge variant="outline" className="text-xs gap-1 font-mono">
+                  <Users className="h-3 w-3 text-primary" />
+                  Estimated: {estimatedCount.toLocaleString()} {estimatedCount === 1 ? "recipient" : "recipients"}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {[
+                  { id: "workspace_owners", label: "Workspace Owners", desc: "Decision makers & creators" },
+                  { id: "all_users", label: "All Users", desc: "Every registered account" },
+                  { id: "paid_users", label: "Paid / Pro Users", desc: "Active premium subscribers" },
+                  { id: "free_users", label: "Free Plan Users", desc: "Free tier accounts" },
+                  { id: "custom", label: "Custom Email List", desc: "Enter specific addresses" },
+                ].map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => setTargetAudience(item.id as any)}
+                    className={cn(
+                      "p-3 rounded-lg border cursor-pointer transition-all",
+                      targetAudience === item.id
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/40 font-medium"
+                        : "hover:bg-muted/30"
+                    )}
+                  >
+                    <div className="font-semibold">{item.label}</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{item.desc}</div>
+                  </div>
+                ))}
+              </div>
+
+              {targetAudience === "custom" && (
+                <div className="pt-2 space-y-1">
+                  <Label className="text-xs">Custom Email Addresses (comma or line separated)</Label>
+                  <Textarea
+                    placeholder="shishir@example.com, ceo@client.com, ..."
+                    rows={3}
+                    value={customEmailsText}
+                    onChange={(e) => setCustomEmailsText(e.target.value)}
+                    className="font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Parsed: {customEmailsList.length} valid email addresses
+                  </p>
+                </div>
+              )}
+            </Card>
+
+            {/* 2. Quick Presets */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <Sparkles className="h-3.5 w-3.5 text-primary" /> Quick Presets:
+              </span>
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleApplyTemplate("maintenance")}>
+                Maintenance Notice
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleApplyTemplate("announcement")}>
+                New Feature Launch
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleApplyTemplate("policy")}>
+                Policy Update
+              </Button>
+            </div>
+
+            {/* 3. Sender & Content */}
+            <Card className="p-4 space-y-4">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                2. Broadcast Details
+              </Label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-xs">From Name</Label>
+                  <Input value={fromName} onChange={(e) => setFromName(e.target.value)} className="h-8 text-xs mt-1" />
+                </div>
+                <div>
+                  <Label className="text-xs">From Email</Label>
+                  <Input value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} className="h-8 text-xs mt-1" />
+                </div>
+                <div>
+                  <Label className="text-xs">Reply-To</Label>
+                  <Input value={replyTo} onChange={(e) => setReplyTo(e.target.value)} className="h-8 text-xs mt-1" />
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-xs">Subject Line *</Label>
+                <Input
+                  placeholder="e.g. [Important] Orbit Chatbot System Update..."
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="mt-1 h-9 font-medium"
+                />
+              </div>
+
+              <div>
+                <Label className="text-xs">Preview Text (Preheader)</Label>
+                <Input
+                  placeholder="Summary snippet displayed in email clients before opening..."
+                  value={previewText}
+                  onChange={(e) => setPreviewText(e.target.value)}
+                  className="mt-1 h-8 text-xs"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Email Message (HTML / Formatted Text) *</Label>
+                  <span className="text-[11px] text-muted-foreground font-mono">Variables: &#123;&#123;name&#125;&#125;, &#123;&#123;email&#125;&#125;</span>
+                </div>
+                <Textarea
+                  rows={9}
+                  value={bodyHtml}
+                  onChange={(e) => setBodyHtml(e.target.value)}
+                  className="mt-1 font-mono text-xs leading-relaxed"
+                />
+              </div>
+            </Card>
+
+            {/* Actions */}
+            <div className="flex items-center justify-between pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setTestModalOpen(true)}
+                disabled={!subject.trim() || !bodyHtml.trim() || sendBroadcast.isPending}
+              >
+                <Mail className="h-4 w-4" /> Send Test Email
+              </Button>
+
+              <Button
+                size="sm"
+                className="gap-2 px-5 bg-primary hover:bg-primary/90 text-primary-foreground shadow-md"
+                onClick={() => setConfirmSendOpen(true)}
+                disabled={!subject.trim() || !bodyHtml.trim() || estimatedCount === 0 || sendBroadcast.isPending || isEmergencyPaused}
+              >
+                <Megaphone className="h-4 w-4" />
+                {sendBroadcast.isPending ? "Broadcasting…" : `Send Broadcast to ${estimatedCount.toLocaleString()} Users`}
+              </Button>
+            </div>
+          </div>
+
+          {/* Right Live Preview: 5 cols */}
+          <div className="lg:col-span-5 space-y-3">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Eye className="h-3.5 w-3.5 text-primary" /> Live Email Preview
+            </Label>
+            <Card className="p-0 overflow-hidden border shadow-lg bg-card">
+              {/* Window Header */}
+              <div className="bg-muted/60 border-b p-3 flex items-center gap-2">
+                <div className="flex gap-1.5">
+                  <div className="h-2.5 w-2.5 rounded-full bg-red-400/80" />
+                  <div className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                  <div className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+                </div>
+                <div className="text-[11px] font-mono text-muted-foreground truncate ml-2 flex-1">
+                  From: {fromName} &lt;{fromEmail}&gt;
+                </div>
+              </div>
+
+              {/* Subject Bar */}
+              <div className="p-3 border-b bg-muted/20 text-xs">
+                <div className="font-semibold text-foreground text-sm">{subject || "No subject specified"}</div>
+                {previewText && <div className="text-muted-foreground text-[11px] truncate mt-0.5">{previewText}</div>}
+              </div>
+
+              {/* Rendered Body */}
+              <div className="p-5 text-sm prose prose-sm dark:prose-invert max-w-none min-h-[280px]">
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: bodyHtml
+                      .replace(/\{\{\s*name\s*\}\}/gi, "John Doe")
+                      .replace(/\{\{\s*email\s*\}\}/gi, "user@example.com"),
+                  }}
+                />
+              </div>
+
+              {/* Orbit Email Footer */}
+              <div className="border-t p-4 bg-muted/10 text-center text-[11px] text-muted-foreground space-y-1">
+                <div>Sent by <strong>Orbit Chatbot</strong> &middot; orbitchatbot.com</div>
+                <div>You received this official notice as a registered account holder.</div>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {tab === "history" && (
+        <Card className="p-0 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="p-3 font-medium">Subject</th>
+                <th className="p-3 font-medium">Audience</th>
+                <th className="p-3 font-medium">Recipients</th>
+                <th className="p-3 font-medium">Delivery</th>
+                <th className="p-3 font-medium">Status</th>
+                <th className="p-3 font-medium text-right">Sent Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {historyLoading && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></td>
+                </tr>
+              )}
+              {!historyLoading && (!historyData?.rows || historyData.rows.length === 0) && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                    No broadcast emails sent yet.
+                  </td>
+                </tr>
+              )}
+              {!historyLoading &&
+                historyData?.rows.map((b) => (
+                  <tr key={b.id} className="border-t hover:bg-muted/20 transition-colors">
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{b.subject}</div>
+                      {b.preview_text && <div className="text-xs text-muted-foreground truncate">{b.preview_text}</div>}
+                    </td>
+                    <td className="p-3">
+                      <Badge variant="outline" className="capitalize text-xs">
+                        {b.target_audience.replace("_", " ")}
+                      </Badge>
+                    </td>
+                    <td className="p-3 text-xs font-mono">{b.recipient_count.toLocaleString()}</td>
+                    <td className="p-3 text-xs">
+                      <span className="text-emerald-500 font-medium">{b.sent_count} sent</span>
+                      {b.failed_count > 0 && <span className="text-destructive ml-1.5 font-medium">({b.failed_count} failed)</span>}
+                    </td>
+                    <td className="p-3">
+                      <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 capitalize">
+                        {b.status}
+                      </Badge>
+                    </td>
+                    <td className="p-3 text-right text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDistanceToNowStrict(new Date(b.created_at))} ago
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {/* Test Email Dialog */}
+      <Dialog open={testModalOpen} onOpenChange={setTestModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send Test Email</DialogTitle>
+            <DialogDescription>
+              Preview this broadcast in your personal inbox before sending it to real users.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-3 space-y-2">
+            <Label className="text-xs">Recipient Email</Label>
+            <Input
+              type="email"
+              placeholder="your-email@example.com"
+              value={testEmail}
+              onChange={(e) => setTestEmail(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTestModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleSendTest} disabled={sendBroadcast.isPending}>
+              {sendBroadcast.isPending ? "Sending…" : "Send Test"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Send Broadcast Dialog */}
+      <Dialog open={confirmSendOpen} onOpenChange={setConfirmSendOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm Live Broadcast</DialogTitle>
+            <DialogDescription>
+              You are about to send this email to <strong>{estimatedCount.toLocaleString()} real users</strong> across the platform. This action cannot be reversed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 text-xs space-y-2 border-y my-2 bg-muted/20 p-3 rounded-lg">
+            <div><strong>Subject:</strong> {subject}</div>
+            <div><strong>Audience:</strong> {targetAudience.replace("_", " ")} ({estimatedCount} recipients)</div>
+            <div><strong>Sender:</strong> {fromName} &lt;{fromEmail}&gt;</div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmSendOpen(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleSendBroadcast} disabled={sendBroadcast.isPending}>
+              {sendBroadcast.isPending ? "Broadcasting…" : "Yes, Send Broadcast Now"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

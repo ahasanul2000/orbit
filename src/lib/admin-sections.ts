@@ -19,6 +19,8 @@ export const ADMIN_SECTION_VALUES = [
   "webchat",
   "webchat-config",
   "email",
+  "email-broadcasts",
+  "email-logs",
   "email-provider",
   "email-senders",
   "email-suppressions",

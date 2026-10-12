@@ -92,6 +92,17 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
   const baseUrl = process.env.PUBLIC_APP_URL
     || "https://orbitchatbot.com";
 
+  // Global Emergency Kill-Switch check
+  const { data: emergencySetting } = await orbitAdmin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", "email_global_emergency_pause")
+    .maybeSingle();
+  const rawEmergency = (emergencySetting?.value as { value?: unknown } | null)?.value;
+  if (rawEmergency === "true" || rawEmergency === true) {
+    return { processed: 0, sent: 0, failed: 0 };
+  }
+
   for (const enr of (dueList ?? []) as EnrollmentRow[]) {
     processed++;
     const { data: j } = await orbitAdmin
@@ -101,6 +112,24 @@ export async function processDueEnrollments(limit = 25): Promise<{ processed: nu
       .single<JourneyRow>();
     if (!j || j.status !== "active") {
       await orbitAdmin.from("journey_enrollments").update({ status: "cancelled" }).eq("id", enr.id);
+      continue;
+    }
+
+    // Check if workspace email marketing is disabled by admin
+    const { data: wsFlag } = await orbitAdmin
+      .from("workspace_feature_flags")
+      .select("enabled")
+      .eq("workspace_id", j.workspace_id)
+      .eq("flag_key", "disable_email_marketing")
+      .maybeSingle();
+    if (wsFlag?.enabled) {
+      await orbitAdmin
+        .from("journey_enrollments")
+        .update({
+          next_run_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+          metadata: { ...(enr.metadata ?? {}), paused_reason: "email_marketing_disabled_by_admin" },
+        })
+        .eq("id", enr.id);
       continue;
     }
 

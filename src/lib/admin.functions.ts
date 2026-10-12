@@ -748,6 +748,8 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
         "email_provider", "email_api_key", "email_api_region",
         "email_default_from_name", "email_default_from_address", "email_reply_to",
         "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
+        "email_daily_limit_per_workspace", "email_bounce_pause_threshold",
+        "email_global_emergency_pause",
         "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
         "google_oauth_client_id", "google_oauth_client_secret",
         ...AI_PROVIDER_SETTING_KEYS,
@@ -1445,3 +1447,474 @@ export const verifyAiProviderModels = createServerFn({ method: "POST" })
 
     return { results, working };
   });
+
+/* ─── Email marketing administration & audit logs ─── */
+
+export const listAdminEmailDeliveryLogs = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        limit: z.number().int().min(1).max(200).default(50),
+        offset: z.number().int().min(0).default(0),
+        search: z.string().optional(),
+        status: z.string().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    const conditions: string[] = [];
+    const params: any[] = [];
+
+    if (data.status && data.status !== "all") {
+      params.push(data.status);
+      conditions.push(`r.status = $${params.length}`);
+    }
+
+    if (data.search && data.search.trim()) {
+      params.push(`%${data.search.trim().toLowerCase()}%`);
+      const pIdx = params.length;
+      conditions.push(`(
+        LOWER(COALESCE(r.recipient_email, '')) LIKE $${pIdx}
+        OR LOWER(COALESCE(c.name, '')) LIKE $${pIdx}
+        OR LOWER(COALESCE(c.subject, '')) LIKE $${pIdx}
+        OR LOWER(COALESCE(w.name, '')) LIKE $${pIdx}
+      )`);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const countRes = await sql<{ count: string }>(
+      `SELECT COUNT(*)::text as count
+       FROM campaign_recipients r
+       LEFT JOIN workspaces w ON w.id = r.workspace_id
+       LEFT JOIN campaigns c ON c.id = r.campaign_id
+       ${whereClause}`,
+      params,
+    );
+    const total = parseInt(countRes.rows[0]?.count ?? "0", 10);
+
+    const qParams = [...params];
+    qParams.push(data.limit);
+    const limitIdx = qParams.length;
+    qParams.push(data.offset);
+    const offsetIdx = qParams.length;
+
+    const rowsRes = await sql<{
+      id: string;
+      workspace_id: string;
+      campaign_id: string;
+      recipient_email: string | null;
+      recipient_phone: string | null;
+      status: string;
+      error: string | null;
+      provider_message_id: string | null;
+      sent_at: string | null;
+      delivered_at: string | null;
+      opened_at: string | null;
+      clicked_at: string | null;
+      bounced_at: string | null;
+      created_at: string;
+      workspace_name: string | null;
+      campaign_name: string | null;
+      campaign_subject: string | null;
+    }>(
+      `SELECT r.id, r.workspace_id, r.campaign_id, r.recipient_email, r.recipient_phone,
+              r.status, r.error, r.provider_message_id, r.sent_at, r.delivered_at,
+              r.opened_at, r.clicked_at, r.bounced_at, r.created_at,
+              w.name as workspace_name, c.name as campaign_name, c.subject as campaign_subject
+       FROM campaign_recipients r
+       LEFT JOIN workspaces w ON w.id = r.workspace_id
+       LEFT JOIN campaigns c ON c.id = r.campaign_id
+       ${whereClause}
+       ORDER BY r.created_at DESC
+       LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+      qParams,
+    );
+
+    return {
+      total,
+      rows: rowsRes.rows,
+      limit: data.limit,
+      offset: data.offset,
+    };
+  });
+
+export const toggleWorkspaceEmailMarketing = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        disabled: z.boolean(),
+        notes: z.string().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+
+    const { error } = await orbitAdmin
+      .from("workspace_feature_flags")
+      .upsert(
+        {
+          workspace_id: data.workspaceId,
+          flag_key: "disable_email_marketing",
+          enabled: data.disabled,
+          notes: data.notes || (data.disabled ? "Email marketing suspended by Super Admin" : "Active"),
+          updated_at: new Date().toISOString(),
+        } as never,
+        { onConflict: "workspace_id,flag_key" },
+      );
+
+    if (error) throw new Error((error as { message: string }).message);
+    return { success: true, disabled: data.disabled };
+  });
+
+/* ─── Super Admin Broadcast Emails ─── */
+
+export const previewAdminBroadcastAudience = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        targetAudience: z.enum(["all_users", "workspace_owners", "paid_users", "free_users", "custom"]),
+        customEmails: z.array(z.string()).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    let count = 0;
+    let sample: Array<{ email: string; name?: string | null }> = [];
+
+    if (data.targetAudience === "custom") {
+      const cleaned = (data.customEmails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"));
+      count = cleaned.length;
+      sample = cleaned.slice(0, 10).map((e) => ({ email: e, name: e.split("@")[0] }));
+    } else if (data.targetAudience === "workspace_owners") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+        ORDER BY u.email ASC
+      `);
+      count = res.rows.length;
+      sample = res.rows.slice(0, 10);
+    } else if (data.targetAudience === "paid_users") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+          AND w.plan NOT IN ('free', 'starter')
+          AND w.subscription_status = 'active'
+        ORDER BY u.email ASC
+      `);
+      count = res.rows.length;
+      sample = res.rows.slice(0, 10);
+    } else if (data.targetAudience === "free_users") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+          AND (w.plan IN ('free', 'starter') OR w.plan IS NULL)
+        ORDER BY u.email ASC
+      `);
+      count = res.rows.length;
+      sample = res.rows.slice(0, 10);
+    } else {
+      // all_users
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT email, (raw_user_meta_data->>'full_name') as name
+        FROM auth.users
+        WHERE email IS NOT NULL AND email != ''
+        ORDER BY email ASC
+      `);
+      count = res.rows.length;
+      sample = res.rows.slice(0, 10);
+    }
+
+    return { count, sample };
+  });
+
+export const sendAdminBroadcast = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        subject: z.string().min(1).max(250),
+        previewText: z.string().max(250).optional(),
+        bodyHtml: z.string().min(1).max(100_000),
+        bodyText: z.string().max(100_000).optional(),
+        targetAudience: z.enum(["all_users", "workspace_owners", "paid_users", "free_users", "custom"]),
+        customEmails: z.array(z.string()).optional(),
+        fromName: z.string().max(100).default("Orbit Chatbot"),
+        fromEmail: z.string().email().default("noreply@orbitchatbot.com"),
+        replyTo: z.string().email().default("support@orbitchatbot.com"),
+        isTest: z.boolean().default(false),
+        testEmail: z.string().email().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const { sendSystemMail } = await import("@/lib/email-service.server");
+    const { loadActiveProvider, sendEmailViaActiveProvider } = await import("@/lib/email-dispatch.server");
+
+    // 1. If it's a test send
+    if (data.isTest) {
+      const recipient = data.testEmail || context.user.email;
+      if (!recipient) throw new Error("No test email recipient provided");
+
+      let sent = false;
+      let errStr = "";
+      const activeProvider = await loadActiveProvider();
+      if (activeProvider) {
+        const provRes = await sendEmailViaActiveProvider({
+          to: recipient,
+          subject: `[TEST] ${data.subject}`,
+          html: data.bodyHtml,
+          text: data.bodyText,
+          fromName: data.fromName,
+          fromEmail: data.fromEmail,
+          replyTo: data.replyTo,
+        });
+        sent = provRes.ok;
+        if (!sent) errStr = provRes.error || "Provider send failed";
+      }
+
+      if (!sent) {
+        const sysRes = await sendSystemMail({
+          to: recipient,
+          subject: `[TEST] ${data.subject}`,
+          html: data.bodyHtml,
+          text: data.bodyText,
+          from: data.fromName ? `"${data.fromName}" <${data.fromEmail}>` : data.fromEmail,
+        });
+        sent = sysRes.success;
+        if (!sent) errStr = sysRes.error || "System mail send failed";
+      }
+
+      if (!sent) throw new Error(`Test send failed: ${errStr}`);
+      return { ok: true, isTest: true, sent: 1, failed: 0 };
+    }
+
+    // 2. Global Emergency Kill-Switch check
+    const { data: emergencySetting } = await context.orbit
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "email_global_emergency_pause")
+      .maybeSingle();
+    const rawEmergency = (emergencySetting?.value as { value?: unknown } | null)?.value;
+    if (rawEmergency === "true" || rawEmergency === true) {
+      throw new Error("All outbound emails are currently paused by Super Admin emergency kill-switch.");
+    }
+
+    // 3. Resolve audience recipients
+    let recipients: Array<{ email: string; name?: string | null }> = [];
+    if (data.targetAudience === "custom") {
+      const cleaned = (data.customEmails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"));
+      recipients = cleaned.map((e) => ({ email: e, name: e.split("@")[0] }));
+    } else if (data.targetAudience === "workspace_owners") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+      `);
+      recipients = res.rows;
+    } else if (data.targetAudience === "paid_users") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+          AND w.plan NOT IN ('free', 'starter')
+          AND w.subscription_status = 'active'
+      `);
+      recipients = res.rows;
+    } else if (data.targetAudience === "free_users") {
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT u.email, COALESCE(w.name, u.raw_user_meta_data->>'full_name') as name
+        FROM workspaces w
+        JOIN auth.users u ON u.id = w.owner_id
+        WHERE u.email IS NOT NULL AND u.email != ''
+          AND (w.plan IN ('free', 'starter') OR w.plan IS NULL)
+      `);
+      recipients = res.rows;
+    } else {
+      // all_users
+      const res = await sql<{ email: string; name: string | null }>(`
+        SELECT DISTINCT email, (raw_user_meta_data->>'full_name') as name
+        FROM auth.users
+        WHERE email IS NOT NULL AND email != ''
+      `);
+      recipients = res.rows;
+    }
+
+    if (!recipients.length) {
+      throw new Error("No recipients found for the selected audience.");
+    }
+
+    // 4. Suppressions check
+    const { rows: sups } = await sql<{ email: string }>("SELECT LOWER(email) as email FROM email_suppressions");
+    const suppressedSet = new Set(sups.map((s) => s.email));
+    const finalRecipients = recipients.filter((r) => !suppressedSet.has(r.email.toLowerCase()));
+
+    if (!finalRecipients.length) {
+      throw new Error("All recipients in this audience are suppressed or unsubscribed.");
+    }
+
+    // 5. Create broadcast record in DB
+    const ins = await sql<{ id: string }>(
+      `
+      INSERT INTO admin_email_broadcasts
+        (subject, preview_text, body_html, body_text, target_audience, from_name, from_email, reply_to, status, recipient_count, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'sending', $9, $10)
+      RETURNING id
+    `,
+      [
+        data.subject,
+        data.previewText ?? null,
+        data.bodyHtml,
+        data.bodyText ?? null,
+        data.targetAudience,
+        data.fromName,
+        data.fromEmail,
+        data.replyTo,
+        finalRecipients.length,
+        context.user.id,
+      ],
+    );
+    const broadcastId = ins.rows[0]?.id;
+
+    // 6. Send loop
+    const activeProvider = await loadActiveProvider();
+    let sentCount = 0;
+    let failedCount = 0;
+
+    for (const r of finalRecipients) {
+      let ok = false;
+      const personalizedHtml = data.bodyHtml
+        .replace(/\{\{\s*name\s*\}\}/gi, r.name || "Customer")
+        .replace(/\{\{\s*email\s*\}\}/gi, r.email);
+
+      if (activeProvider) {
+        try {
+          const pr = await sendEmailViaActiveProvider({
+            to: r.email,
+            subject: data.subject,
+            html: personalizedHtml,
+            text: data.bodyText,
+            fromName: data.fromName,
+            fromEmail: data.fromEmail,
+            replyTo: data.replyTo,
+          });
+          ok = pr.ok;
+        } catch {
+          ok = false;
+        }
+      }
+
+      if (!ok) {
+        try {
+          const sr = await sendSystemMail({
+            to: r.email,
+            subject: data.subject,
+            html: personalizedHtml,
+            text: data.bodyText,
+            from: data.fromName ? `"${data.fromName}" <${data.fromEmail}>` : data.fromEmail,
+          });
+          ok = sr.success;
+        } catch {
+          ok = false;
+        }
+      }
+
+      if (ok) sentCount++;
+      else failedCount++;
+
+      // Minimal delay to prevent socket exhaustion
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+
+    // 7. Update broadcast record
+    if (broadcastId) {
+      await sql(
+        `
+        UPDATE admin_email_broadcasts
+        SET status = 'sent', sent_count = $1, failed_count = $2
+        WHERE id = $3
+      `,
+        [sentCount, failedCount, broadcastId],
+      );
+    }
+
+    return {
+      ok: true,
+      broadcastId,
+      recipientCount: finalRecipients.length,
+      sent: sentCount,
+      failed: failedCount,
+    };
+  });
+
+export const listAdminBroadcasts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        limit: z.number().int().min(1).max(100).default(30),
+        offset: z.number().int().min(0).default(0),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    const countRes = await sql<{ count: string }>("SELECT COUNT(*)::text as count FROM admin_email_broadcasts");
+    const total = parseInt(countRes.rows[0]?.count ?? "0", 10);
+
+    const rowsRes = await sql<{
+      id: string;
+      subject: string;
+      preview_text: string | null;
+      target_audience: string;
+      from_name: string | null;
+      from_email: string | null;
+      status: string;
+      recipient_count: number;
+      sent_count: number;
+      failed_count: number;
+      created_at: string;
+    }>(
+      `
+      SELECT id, subject, preview_text, target_audience, from_name, from_email,
+             status, recipient_count, sent_count, failed_count, created_at
+      FROM admin_email_broadcasts
+      ORDER BY created_at DESC
+      LIMIT $1 OFFSET $2
+    `,
+      [data.limit, data.offset],
+    );
+
+    return {
+      total,
+      rows: rowsRes.rows,
+      limit: data.limit,
+      offset: data.offset,
+    };
+  });
+
+

@@ -3,7 +3,7 @@ import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
   Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
-  LogOut, type LucideIcon,
+  FileText, LogOut, type LucideIcon,
 } from "lucide-react";
 
 import {
@@ -59,6 +59,8 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "webchat-config", label: "Global Settings", icon: ShieldCheck, group: "Web chat" },
 
   { value: "email", label: "Overview", icon: Mail, group: "Email" },
+  { value: "email-broadcasts", label: "Broadcast Emails", icon: Megaphone, group: "Email" },
+  { value: "email-logs", label: "Delivery logs", icon: FileText, group: "Email" },
   { value: "email-provider", label: "Provider config", icon: Plug, group: "Email" },
   { value: "email-senders", label: "Verified senders", icon: ShieldCheck, group: "Email" },
   { value: "email-suppressions", label: "Suppressions", icon: Shield, group: "Email" },
