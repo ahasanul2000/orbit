@@ -458,3 +458,81 @@ export function useAdminWebChatWidgets() {
     staleTime: 30_000,
   });
 }
+
+import { listAdminEmailDeliveryLogs, toggleWorkspaceEmailMarketing } from "@/lib/admin.functions";
+
+export function useAdminEmailDeliveryLogs(params?: { limit?: number; offset?: number; search?: string; status?: string }) {
+  const fn = useServerFn(listAdminEmailDeliveryLogs);
+  return useQuery({
+    queryKey: ["admin", "email-delivery-logs", params],
+    queryFn: () => fn({ data: { limit: params?.limit ?? 50, offset: params?.offset ?? 0, search: params?.search, status: params?.status } }),
+  });
+}
+
+export function useToggleWorkspaceEmailMarketing() {
+  const qc = useQueryClient();
+  const fn = useServerFn(toggleWorkspaceEmailMarketing);
+  return useMutation({
+    mutationFn: (input: { workspaceId: string; disabled: boolean; notes?: string }) => fn({ data: input }),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: ["admin", "workspaces"] });
+      qc.invalidateQueries({ queryKey: ["admin", "workspace-flags", variables.workspaceId] });
+      toast.success(variables.disabled ? "Email marketing suspended for workspace" : "Email marketing resumed for workspace");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+import {
+  previewAdminBroadcastAudience,
+  sendAdminBroadcast,
+  listAdminBroadcasts,
+} from "@/lib/admin.functions";
+
+export function usePreviewAdminBroadcastAudience() {
+  const fn = useServerFn(previewAdminBroadcastAudience);
+  return useMutation({
+    mutationFn: (input: { targetAudience: "all_users" | "workspace_owners" | "paid_users" | "free_users" | "custom"; customEmails?: string[] }) =>
+      fn({ data: input }),
+  });
+}
+
+export function useSendAdminBroadcast() {
+  const qc = useQueryClient();
+  const fn = useServerFn(sendAdminBroadcast);
+  return useMutation({
+    mutationFn: (input: {
+      subject: string;
+      previewText?: string;
+      bodyHtml: string;
+      bodyText?: string;
+      targetAudience: "all_users" | "workspace_owners" | "paid_users" | "free_users" | "custom";
+      customEmails?: string[];
+      fromName?: string;
+      fromEmail?: string;
+      replyTo?: string;
+      isTest?: boolean;
+      testEmail?: string;
+    }) => fn({ data: input }),
+    onSuccess: (res, vars) => {
+      if (vars.isTest) {
+        toast.success(`Test email sent successfully to ${vars.testEmail || "your inbox"}`);
+      } else {
+        qc.invalidateQueries({ queryKey: ["admin", "broadcasts"] });
+        qc.invalidateQueries({ queryKey: ["admin", "email-delivery-logs"] });
+        toast.success(`Broadcast sent! (${res.sent} delivered, ${res.failed} failed)`);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useAdminBroadcasts(params?: { limit?: number; offset?: number }) {
+  const fn = useServerFn(listAdminBroadcasts);
+  return useQuery({
+    queryKey: ["admin", "broadcasts", params],
+    queryFn: () => fn({ data: { limit: params?.limit ?? 30, offset: params?.offset ?? 0 } }),
+  });
+}
+
+

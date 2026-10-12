@@ -102,6 +102,56 @@ export async function runCampaignSend(
   }
   if (!campaign.subject || !campaign.body_html) throw new Error("Email campaigns need a subject and body");
 
+  // 0. Global Emergency Kill-Switch check
+  const { data: emergencySetting } = await orbitAdmin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", "email_global_emergency_pause")
+    .maybeSingle();
+  const rawEmergency = (emergencySetting?.value as { value?: unknown } | null)?.value;
+  if (rawEmergency === "true" || rawEmergency === true) {
+    throw new Error("All outbound email campaigns are temporarily paused platform-wide by Super Admin emergency kill-switch.");
+  }
+
+  // 1. Check if Email Marketing is suspended by platform admin
+  const { data: suspendFlag } = await orbitAdmin
+    .from("workspace_feature_flags")
+    .select("enabled")
+    .eq("workspace_id", workspaceId)
+    .eq("flag_key", "disable_email_marketing")
+    .maybeSingle();
+  if (suspendFlag?.enabled) {
+    throw new Error("Email marketing is suspended for this workspace by platform admin.");
+  }
+
+  // 2. Check Daily Rate Limit per Workspace
+  const { data: dailyLimitSetting } = await orbitAdmin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", "email_daily_limit_per_workspace")
+    .maybeSingle();
+  const rawDaily = (dailyLimitSetting?.value as { value?: unknown } | null)?.value;
+  const dailyLimit = typeof rawDaily === "string" ? parseInt(rawDaily, 10) : 2500;
+  if (dailyLimit > 0) {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { count } = await orbitAdmin
+      .from("campaign_recipients")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .gte("created_at", since24h);
+    if ((count ?? 0) >= dailyLimit) {
+      throw new Error(`Daily email limit reached (${count}/${dailyLimit} emails in last 24h). Contact support.`);
+    }
+  }
+
+  const { data: pauseSetting } = await orbitAdmin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", "email_bounce_pause_threshold")
+    .maybeSingle();
+  const rawPause = (pauseSetting?.value as { value?: unknown } | null)?.value;
+  const failureThreshold = typeof rawPause === "string" ? (parseFloat(rawPause) / 100) : 0.15;
+
   // Verified sender enforcement
   let fromEmail = campaign.from_email as string | null;
   let fromName = campaign.from_name as string | null;
@@ -270,6 +320,23 @@ export async function runCampaignSend(
         error: (result.error ?? "send failed").slice(0, 500),
       });
     }
+
+    // Safety check: Auto-pause campaign if bounce/failure rate is alarmingly high
+    const totalProcessed = sent + failed;
+    if (totalProcessed >= 15 && (failed / totalProcessed) > failureThreshold) {
+      await orbitAdmin
+        .from("campaigns")
+        .update({ status: "paused", sent_count: sent, failed_count: failed })
+        .eq("id", campaignId);
+      return {
+        sent,
+        failed,
+        suppressed,
+        provider: activeProvider ?? "queue",
+        pausedReason: `Auto-paused: failure rate reached ${Math.round((failed / totalProcessed) * 100)}% (threshold: ${Math.round(failureThreshold * 100)}%)`,
+      };
+    }
+
     if (delayMs > 0) await sleep(delayMs);
   }
 

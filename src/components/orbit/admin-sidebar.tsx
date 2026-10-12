@@ -1,9 +1,10 @@
-import { Link, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useRouterState, useSearch, useNavigate } from "@tanstack/react-router";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
   Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
-  LogOut, type LucideIcon,
+  FileText, LogOut, Search, X, type LucideIcon,
 } from "lucide-react";
 
 import {
@@ -60,6 +61,8 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "webchat-config", label: "Global Settings", icon: ShieldCheck, group: "Web chat" },
 
   { value: "email", label: "Overview", icon: Mail, group: "Email" },
+  { value: "email-broadcasts", label: "Broadcast Emails", icon: Megaphone, group: "Email" },
+  { value: "email-logs", label: "Delivery logs", icon: FileText, group: "Email" },
   { value: "email-provider", label: "Provider config", icon: Plug, group: "Email" },
   { value: "email-senders", label: "Verified senders", icon: ShieldCheck, group: "Email" },
   { value: "email-suppressions", label: "Suppressions", icon: Shield, group: "Email" },
@@ -71,17 +74,43 @@ export function AdminSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { section?: string };
   const active = pathname.startsWith("/admin") ? (search.section ?? "overview") : "";
   const { data: role } = usePlatformRole();
   const { signOut } = useOrbit();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    document.addEventListener("keydown", down);
+    return () => document.removeEventListener("keydown", down);
+  }, []);
+
+  const q = searchQuery.trim().toLowerCase();
+  const isSearching = q.length > 0;
+
+  const filteredItems = useMemo(() => {
+    if (!isSearching) return [];
+    return ADMIN_NAV.filter((item) => {
+      return item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q);
+    });
+  }, [q, isSearching]);
 
   return (
     <Sidebar
       collapsible="icon"
       className="border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
     >
-      <SidebarHeader className="gap-3 px-3 pt-4">
+      <SidebarHeader className="gap-2.5 px-3 pt-3.5 pb-1">
         <div className="flex items-center gap-2">
           <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-primary via-indigo-500 to-fuchsia-500 shadow-lg shadow-primary/30 ring-1 ring-white/10">
             <ShieldCheck className="h-4 w-4 text-white" />
@@ -93,21 +122,79 @@ export function AdminSidebar() {
             </div>
           )}
         </div>
+
+        {!collapsed && (
+          <div className="relative flex w-full items-center gap-2 rounded-lg border border-sidebar-border bg-white/[0.04] px-2.5 py-1 text-[13px] text-sidebar-foreground transition-all focus-within:border-sidebar-ring focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-sidebar-ring">
+            <Search className="h-3.5 w-3.5 shrink-0 text-sidebar-foreground/60" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setSearchQuery("");
+                  searchInputRef.current?.blur();
+                } else if (e.key === "Enter" && filteredItems.length > 0) {
+                  const first = filteredItems[0];
+                  navigate({ to: "/admin", search: { section: first.value } });
+                }
+              }}
+              placeholder="Search admin menu…"
+              aria-label="Search admin navigation"
+              className="w-full min-w-0 bg-transparent py-0.5 text-[13px] text-white placeholder:text-sidebar-foreground/50 focus:outline-none"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  searchInputRef.current?.focus();
+                }}
+                className="shrink-0 rounded p-0.5 text-sidebar-foreground/50 hover:bg-white/10 hover:text-white"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <kbd className="shrink-0 rounded border border-sidebar-border bg-white/5 px-1 py-0.5 font-mono text-[9px] text-sidebar-foreground/60">
+                ⌘K
+              </kbd>
+            )}
+          </div>
+        )}
       </SidebarHeader>
 
-      <SidebarContent className="px-2 pt-2">
-        {GROUPS.map((group) => {
-          const items = ADMIN_NAV.filter((i) => i.group === group);
-          return (
-            <SidebarGroup key={group} className="py-1">
-              {!collapsed && (
-                <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
-                  {group}
-                </SidebarGroupLabel>
-              )}
-              <SidebarGroupContent>
+      <SidebarContent className="px-2 pt-0.5">
+        {isSearching ? (
+          <SidebarGroup className="py-0.5">
+            {!collapsed && (
+              <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/50 flex items-center justify-between">
+                <span>Matching Sections ({filteredItems.length})</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="text-[10px] lowercase text-primary hover:underline font-normal"
+                >
+                  Clear
+                </button>
+              </SidebarGroupLabel>
+            )}
+            <SidebarGroupContent>
+              {filteredItems.length === 0 ? (
+                <div className="px-3 py-6 text-center text-xs text-sidebar-foreground/60 space-y-1.5">
+                  <p>No admin sections match &ldquo;{searchQuery}&rdquo;</p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="text-[11px] text-primary hover:underline"
+                  >
+                    Reset search
+                  </button>
+                </div>
+              ) : (
                 <SidebarMenu>
-                  {items.map((item) => {
+                  {filteredItems.map((item) => {
                     const isActive = active === item.value || (item.value === "users" && active === "workspaces");
                     return (
                       <SidebarMenuItem key={item.value}>
@@ -129,16 +216,63 @@ export function AdminSidebar() {
                           >
                             <item.icon className="h-4 w-4 shrink-0" />
                             <span className="truncate text-[13px]">{item.label}</span>
+                            <span className="ml-auto text-[9px] uppercase tracking-wider text-sidebar-foreground/40 font-mono">
+                              {item.group}
+                            </span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     );
                   })}
                 </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          );
-        })}
+              )}
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : (
+          GROUPS.map((group) => {
+            const items = ADMIN_NAV.filter((i) => i.group === group);
+            return (
+              <SidebarGroup key={group} className="py-1">
+                {!collapsed && (
+                  <SidebarGroupLabel className="px-2 text-[11px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                    {group}
+                  </SidebarGroupLabel>
+                )}
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {items.map((item) => {
+                      const isActive = active === item.value || (item.value === "users" && active === "workspaces");
+                      return (
+                        <SidebarMenuItem key={item.value}>
+                          <SidebarMenuButton
+                            asChild
+                            isActive={isActive}
+                            tooltip={item.label}
+                            className={cn(
+                              "h-8 rounded-md text-sidebar-foreground/80 transition-colors",
+                              "hover:bg-white/5 hover:text-white",
+                              "data-[active=true]:bg-white/10 data-[active=true]:text-white",
+                              "data-[active=true]:shadow-[inset_2px_0_0_theme(colors.primary.DEFAULT)]",
+                            )}
+                          >
+                            <Link
+                              to="/admin"
+                              search={{ section: item.value }}
+                              className="flex items-center gap-2.5"
+                            >
+                              <item.icon className="h-4 w-4 shrink-0" />
+                              <span className="truncate text-[13px]">{item.label}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            );
+          })
+        )}
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border px-2 py-2">
