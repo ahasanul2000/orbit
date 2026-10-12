@@ -2,8 +2,10 @@
 
 Admin → Billing → **Accounting** (`/admin?section=accounting`). Every AI reply is recorded
 with the model that actually answered, its tokens and its cost, so each user
-can be billed for exactly what they used. Monthly report by user and model,
-in dollars and taka, with a CSV download.
+can be billed for exactly what they used. The report shows each user's cost
+over any dates, in taka only (costs are stored in dollars, the way AI is
+billed, and converted for display), with an Excel download and a printable
+invoice per user.
 
 Built by Ahasanul. Every change outside this folder is marked
 `[ACCOUNTING · Ahasanul]`:

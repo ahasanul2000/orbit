@@ -137,42 +137,35 @@ export function toTaka(usd: number, rate: number): number {
   return usd * rate;
 }
 
-/** Rows for the CSV download: one per user and model. */
-export function csvRows(report: UsageReport): string[][] {
-  const rows: string[][] = [
-    [
-      "From",
-      "To",
-      "User",
-      "Email",
-      "Model",
-      "Calls",
-      "Input tokens",
-      "Output tokens",
-      "Cost (USD)",
-      "Cost (BDT)",
-    ],
+/** Rows for the Excel download: one per user, in taka, with a total. The
+ *  first row is the header and the last the total (both shown bold). */
+export function excelRows(report: UsageReport): Array<Array<string | number>> {
+  const taka = (usd: number) => Math.round(toTaka(usd, report.usd_to_bdt) * 100) / 100;
+  const rows: Array<Array<string | number>> = [
+    ["From", "To", "User", "Email", "Replies", "Input tokens", "Output tokens", "Cost (BDT)"],
   ];
   for (const u of report.users) {
-    for (const m of u.models) {
-      rows.push([
-        report.from,
-        report.to,
-        u.name ?? (u.user_id ? "" : "Not assigned"),
-        u.email ?? "",
-        m.model,
-        String(m.calls),
-        String(m.input_tokens),
-        String(m.output_tokens),
-        m.cost_usd.toFixed(6),
-        toTaka(m.cost_usd, report.usd_to_bdt).toFixed(2),
-      ]);
-    }
+    rows.push([
+      report.from,
+      report.to,
+      u.name ?? (u.user_id ? (u.email ?? u.user_id) : "Not assigned"),
+      u.email ?? "",
+      u.calls,
+      u.input_tokens,
+      u.output_tokens,
+      taka(u.cost_usd),
+    ]);
   }
+  const sum = (pick: (u: UserUsage) => number) => report.users.reduce((n, u) => n + pick(u), 0);
+  rows.push([
+    "Total",
+    "",
+    "",
+    "",
+    sum((u) => u.calls),
+    sum((u) => u.input_tokens),
+    sum((u) => u.output_tokens),
+    taka(sum((u) => u.cost_usd)),
+  ]);
   return rows;
-}
-
-export function toCsv(rows: string[][]): string {
-  const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return rows.map((r) => r.map(cell).join(",")).join("\n");
 }

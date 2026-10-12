@@ -1,7 +1,8 @@
 // [ACCOUNTING · Ahasanul] Admin → Accounting: what each user's AI cost over the
-// chosen dates, by model, in dollars and taka, with a CSV for accounts and an
-// invoice per user.
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+// chosen dates, in taka, with an Excel file for accounts and an invoice per
+// user. Costs are kept in dollars underneath (that is how AI is billed) and
+// only ever shown in taka.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -9,7 +10,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -41,19 +41,18 @@ import {
 
 import { getAiUsageReport, setAiUsageOwner, setAiUsageRate } from "../accounting.functions";
 import {
-  FEATURE_LABELS,
   PRESET_LABELS,
   RANGE_PRESETS,
-  csvRows,
+  excelRows,
   dayOf,
   periodLabel,
   presetRange,
-  toCsv,
   toTaka,
   type UsageReport,
   type UserUsage,
 } from "../types";
 import { invoiceHtml } from "../invoice";
+import { XLSX_MIME, buildXlsx } from "../xlsx";
 import {
   USER_PAGE_SIZES,
   nextSort,
@@ -66,7 +65,6 @@ import {
 } from "../user-table";
 
 const int = new Intl.NumberFormat("en");
-const usd = (n: number) => `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`;
 const bdt = (n: number) =>
   `৳${new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(n)}`;
 
@@ -76,7 +74,6 @@ function errorText(e: unknown, fallback: string) {
 
 export function AccountingTab() {
   const [range, setRange] = useState(() => presetRange("this_month", new Date()));
-  const [open, setOpen] = useState<Set<string>>(new Set());
   const qc = useQueryClient();
   const today = dayOf(new Date());
   const rangeValid = Boolean(range.from && range.to && range.from <= range.to);
@@ -136,21 +133,17 @@ export function AccountingTab() {
     onError: (e) => toast.error(errorText(e, "Couldn't save the rate")),
   });
 
-  const toggle = (key: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
   function download() {
     if (!data) return;
-    const blob = new Blob([toCsv(csvRows(data))], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+    const bytes = buildXlsx(excelRows(data), {
+      sheetName: "AI cost",
+      widths: [12, 12, 28, 32, 10, 14, 14, 14],
+      boldRows: [0, data.users.length + 1],
+    });
+    const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `orbit-accounting-${data.from}_${data.to}.csv`;
+    a.download = `orbit-accounting-${data.from}_${data.to}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -187,9 +180,8 @@ export function AccountingTab() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Accounting</h2>
         <p className="text-sm text-muted-foreground">
-          What each user's AI cost, by model. Automatic replies on a Page bill to the Page's owner.
+          What each user's AI cost, in taka. Automatic replies on a Page bill to the Page's owner.
         </p>
       </div>
 
@@ -245,7 +237,7 @@ export function AccountingTab() {
           }}
         >
           <label className="space-y-1 text-xs font-medium text-muted-foreground">
-            ৳ per $1
+            Dollar rate (৳)
             <Input
               inputMode="decimal"
               placeholder={r ? String(r) : "122"}
@@ -265,7 +257,7 @@ export function AccountingTab() {
           onClick={download}
           disabled={!data || data.users.length === 0}
         >
-          <Download className="h-4 w-4" /> Download CSV
+          <Download className="h-4 w-4" /> Download Excel
         </Button>
       </div>
 
@@ -278,18 +270,13 @@ export function AccountingTab() {
       )}
 
       {/* Totals */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Total cost"
-          value={data ? bdt(toTaka(data.total.cost_usd, r)) : null}
-          sub={data ? usd(data.total.cost_usd) : undefined}
-        />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <Stat label="Total cost" value={data ? bdt(toTaka(data.total.cost_usd, r)) : null} />
         <Stat label="AI replies" value={data ? int.format(data.total.calls) : null} />
         <Stat
           label="Users billed"
           value={data ? int.format(data.users.filter((u) => u.user_id).length) : null}
         />
-        <Stat label="Rate" value={data ? `৳${r} / $1` : null} />
       </div>
 
       {/* Connections nobody can be billed for yet */}
@@ -416,66 +403,39 @@ export function AccountingTab() {
                     onSort={sortBy}
                     right
                   />
-                  <SortHead label="Cost ($)" column="cost_usd" sort={sort} onSort={sortBy} right />
                   <SortHead label="Cost (৳)" column="cost_usd" sort={sort} onSort={sortBy} right />
                   <TableHead className="pr-4 text-right">Invoice</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {view.items.map((u) => {
-                  const key = u.user_id ?? "none";
-                  const expanded = open.has(key);
-                  return (
-                    <Fragment key={key}>
-                      <TableRow className="cursor-pointer" onClick={() => toggle(key)}>
-                        <TableCell className="pl-4">
-                          <div className="flex items-center gap-2">
-                            {expanded ? (
-                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                            )}
-                            <UserName user={u} />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {int.format(u.calls)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {int.format(u.input_tokens)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {int.format(u.output_tokens)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">{usd(u.cost_usd)}</TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">
-                          {bdt(toTaka(u.cost_usd, r))}
-                        </TableCell>
-                        <TableCell className="pr-4 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 gap-1.5"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              printInvoice(u);
-                            }}
-                            title="Opens the print dialog; choose Save as PDF"
-                          >
-                            <FileText className="h-3.5 w-3.5" /> Invoice
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <TableRow className="bg-muted/30 hover:bg-muted/30">
-                          <TableCell colSpan={7} className="px-4 py-3">
-                            <Breakdown user={u} rate={r} />
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </Fragment>
-                  );
-                })}
+                {view.items.map((u) => (
+                  <TableRow key={u.user_id ?? "none"}>
+                    <TableCell className="pl-4">
+                      <UserName user={u} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{int.format(u.calls)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {int.format(u.input_tokens)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {int.format(u.output_tokens)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {bdt(toTaka(u.cost_usd, r))}
+                    </TableCell>
+                    <TableCell className="pr-4 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5"
+                        onClick={() => printInvoice(u)}
+                        title="Opens the print dialog; choose Save as PDF"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Invoice
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </div>
@@ -590,45 +550,6 @@ function UserName({ user }: { user: UserUsage }) {
           {int.format(user.unpriced_calls)} replies without a known price
         </p>
       )}
-    </div>
-  );
-}
-
-function Breakdown({ user, rate }: { user: UserUsage; rate: number }) {
-  return (
-    <div className="space-y-3">
-      <table className="w-full text-xs">
-        <thead className="text-muted-foreground">
-          <tr>
-            <th className="py-1 text-left font-medium">Model</th>
-            <th className="py-1 text-right font-medium">Replies</th>
-            <th className="py-1 text-right font-medium">Input</th>
-            <th className="py-1 text-right font-medium">Output</th>
-            <th className="py-1 text-right font-medium">Cost ($)</th>
-            <th className="py-1 text-right font-medium">Cost (৳)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {user.models.map((m) => (
-            <tr key={m.model} className="border-t border-border/50">
-              <td className="py-1.5 font-mono">{m.model}</td>
-              <td className="py-1.5 text-right tabular-nums">{int.format(m.calls)}</td>
-              <td className="py-1.5 text-right tabular-nums">{int.format(m.input_tokens)}</td>
-              <td className="py-1.5 text-right tabular-nums">{int.format(m.output_tokens)}</td>
-              <td className="py-1.5 text-right tabular-nums">{usd(m.cost_usd)}</td>
-              <td className="py-1.5 text-right tabular-nums">{bdt(toTaka(m.cost_usd, rate))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex flex-wrap gap-2">
-        {user.features.map((f) => (
-          <span key={f.feature} className="rounded-md bg-background px-2 py-1 text-xs">
-            {FEATURE_LABELS[f.feature] ?? f.feature}: {int.format(f.calls)} ·{" "}
-            {bdt(toTaka(f.cost_usd, rate))}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }

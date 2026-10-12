@@ -1,4 +1,4 @@
-// [ACCOUNTING · Ahasanul] One user's AI invoice for the chosen dates, as a
+// [ACCOUNTING · Ahasanul] One user's AI invoice for the chosen dates, in taka, as a
 // printable page. The browser's print dialog saves it as a PDF, so no PDF
 // library is needed and the taka sign prints correctly. Pure, so it can be
 // tested without a page.
@@ -12,7 +12,6 @@ const escape = (v: string) =>
   );
 
 const int = (n: number) => new Intl.NumberFormat("en").format(n);
-const usd = (n: number) => `$${n.toFixed(4)}`;
 const bdt = (n: number) =>
   `৳${new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
 
@@ -36,19 +35,6 @@ export function invoiceHtml(user: UserUsage, report: UsageReport, issuedAt: Date
     month: "short",
     year: "numeric",
   });
-
-  const modelRows = user.models
-    .map(
-      (m) => `<tr>
-        <td class="mono">${escape(m.model)}</td>
-        <td class="num">${int(m.calls)}</td>
-        <td class="num">${int(m.input_tokens)}</td>
-        <td class="num">${int(m.output_tokens)}</td>
-        <td class="num">${usd(m.cost_usd)}</td>
-        <td class="num">${bdt(toTaka(m.cost_usd, rate))}</td>
-      </tr>`,
-    )
-    .join("");
 
   const featureRows = user.features
     .map(
@@ -121,15 +107,6 @@ export function invoiceHtml(user: UserUsage, report: UsageReport, issuedAt: Date
     </div>
   </div>
 
-  <h2>By model</h2>
-  <table>
-    <thead><tr>
-      <th>Model</th><th class="num">Replies</th><th class="num">Input tokens</th>
-      <th class="num">Output tokens</th><th class="num">Cost (USD)</th><th class="num">Cost (BDT)</th>
-    </tr></thead>
-    <tbody>${modelRows}</tbody>
-  </table>
-
   <h2>By feature</h2>
   <table>
     <thead><tr><th>Feature</th><th class="num">Replies</th><th class="num">Cost (BDT)</th></tr></thead>
@@ -139,12 +116,10 @@ export function invoiceHtml(user: UserUsage, report: UsageReport, issuedAt: Date
   <table class="total">
     <tr><td>Replies</td><td class="num">${int(user.calls)}</td></tr>
     <tr><td>Tokens (input / output)</td><td class="num">${int(user.input_tokens)} / ${int(user.output_tokens)}</td></tr>
-    <tr><td>Total (USD)</td><td class="num">${usd(user.cost_usd)}</td></tr>
     <tr class="grand"><td>Total (BDT)</td><td class="num">${bdt(toTaka(user.cost_usd, rate))}</td></tr>
   </table>
 
-  <p class="note">Charged at actual AI cost. Converted at ৳${escape(String(rate))} per US dollar.
-  Days are counted in Bangladesh time.</p>
+  <p class="note">Charged at actual AI cost. Days are counted in Bangladesh time.</p>
   ${unpriced}
 </body>
 </html>`;

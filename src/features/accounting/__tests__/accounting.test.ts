@@ -26,7 +26,7 @@ import {
 } from "../record.server";
 import { invoiceHtml, invoiceNumber } from "../invoice";
 import { foldUsers, rangeBounds } from "../report.server";
-import { csvRows, dayOf, periodLabel, presetRange, toCsv, type UsageReport } from "../types";
+import { dayOf, excelRows, periodLabel, presetRange, type UsageReport } from "../types";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const column = (row: unknown[], name: string) =>
@@ -245,7 +245,7 @@ describe("report", () => {
     expect(periodLabel("2026-10-01", "2026-10-12")).toBe("1 Oct 2026 – 12 Oct 2026");
   });
 
-  it("writes one CSV row per user and model, in dollars and taka", () => {
+  it("writes one Excel row per user in taka, with a total and no dollars", () => {
     const report: UsageReport = {
       from: "2026-10-01",
       to: "2026-10-12",
@@ -275,11 +275,29 @@ describe("report", () => {
         },
       ],
     };
-    const csv = toCsv(csvRows(report)).split("\n");
-    expect(csv).toHaveLength(2);
-    expect(csv[1]).toBe(
-      '2026-10-01,2026-10-12,"Rahim, Sales",r@aci.test,openai/gpt-5.6-sol,1,10,2,0.500000,60.00',
-    );
+    const rows = excelRows(report);
+    expect(rows[0]).toEqual([
+      "From",
+      "To",
+      "User",
+      "Email",
+      "Replies",
+      "Input tokens",
+      "Output tokens",
+      "Cost (BDT)",
+    ]);
+    expect(rows[1]).toEqual([
+      "2026-10-01",
+      "2026-10-12",
+      "Rahim, Sales",
+      "r@aci.test",
+      1,
+      10,
+      2,
+      60,
+    ]);
+    expect(rows[2]).toEqual(["Total", "", "", "", 1, 10, 2, 60]);
+    expect(JSON.stringify(rows)).not.toMatch(/USD|openai/);
   });
 });
 
@@ -324,12 +342,12 @@ describe("invoice", () => {
     expect(invoiceNumber(rahim, report.from, report.to)).toBe("AI-20261001-20261012-A4CE5105");
   });
 
-  it("lists every model, the total in taka, and escapes names", () => {
+  it("shows the total in taka only, by feature, and escapes names", () => {
     const html = invoiceHtml(rahim, report, new Date("2026-10-12T06:00:00Z"));
     expect(html).toContain("Rahim &lt;Sales&gt;");
     expect(html).not.toContain("Rahim <Sales>");
-    expect(html).toContain("openai/gpt-5.6-sol");
-    expect(html).toContain("google/gemini-3.8-flash");
+    expect(html).not.toContain("openai/gpt-5.6-sol");
+    expect(html).not.toMatch(/USD|\$\d/);
     expect(html).toContain("Inbox auto-reply");
     expect(html).toContain("৳60.00"); // $0.50 × 120
     expect(html).toContain("1 Oct 2026 – 12 Oct 2026");
