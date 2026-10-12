@@ -118,7 +118,6 @@ export const sendPostChat = createServerFn({ method: "POST" })
       hasUpload: Boolean(latestUpload),
       hasPreviousImage: Boolean(previousDraft?.image_url),
       timeZone,
-      userId: context.userId, // [ACCOUNTING · Ahasanul]
     });
 
     let draft: PostDraft | null = null;
@@ -131,7 +130,7 @@ export const sendPostChat = createServerFn({ method: "POST" })
       if (d.imageAction === "new") {
         imagePrompt = d.imagePrompt ?? d.caption.slice(0, 400);
         try {
-          imageUrl = await ai.generateImage(data.workspaceId, imagePrompt, context.userId);
+          imageUrl = await ai.generateImage(data.workspaceId, imagePrompt);
         } catch (error) {
           if (!(error instanceof ai.ImageGenerationError))
             console.error("[ai-posts] image failed", error);
@@ -324,7 +323,7 @@ export const generatePostImage = createServerFn({ method: "POST" })
     const ai = await import("./post-ai.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     try {
-      return { image_url: await ai.generateImage(data.workspaceId, data.prompt, context.userId) };
+      return { image_url: await ai.generateImage(data.workspaceId, data.prompt) };
     } catch (error) {
       if (error instanceof ai.ImageGenerationError) throw new Error(error.message);
       console.error("[ai-posts] image failed", error);

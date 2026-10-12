@@ -36,11 +36,9 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
 
         const v = verifyState(state, cfg.app_secret);
         if (!v.ok) return errorPage(v.error);
-        const { workspace_id, provider, user_id: connectedBy } = v.payload as {
+        const { workspace_id, provider } = v.payload as {
           workspace_id: string;
           provider: "whatsapp" | "messenger" | "instagram";
-          // [ACCOUNTING · Ahasanul] The Orbit user who connected, already in the signed state.
-          user_id?: string;
         };
 
         const baseUrl = process.env.VITE_PUBLIC_WEBHOOK_BASE_URL || process.env.PUBLIC_WEBHOOK_BASE_URL || url.origin;
@@ -139,8 +137,6 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
                 metadata: {
                   display_name: acct.display_name ?? null,
                   connected_via: "meta_oauth",
-                  // [ACCOUNTING · Ahasanul] This Page's automatic AI replies bill to whoever connected it.
-                  connected_by: connectedBy ?? null,
                   webhook_subscribed: sub.ok,
                   webhook_error: sub.ok ? null : sub.error,
                 } as any,

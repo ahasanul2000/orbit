@@ -1,7 +1,6 @@
 // Server-only agent runner: single-turn LLM call with tool loop.
 // Used by inbound webhook auto-reply. Not imported by client code.
 
-import type { AiUsageContext } from "@/features/accounting/types"; // [ACCOUNTING · Ahasanul]
 import { AGENT_TOOLS, getToolDefs, type AgentToolDef } from "@/lib/agent-tools";
 import {
   aiChat,
@@ -187,8 +186,6 @@ export async function runAgentTurn(params: {
   workspaceId: string;
   agentId: string;
   orbit: ExecuteCtx["orbit"];
-  /** [ACCOUNTING · Ahasanul] Who the reply is billed to (its Page or channel). */
-  usage?: AiUsageContext;
 }): Promise<AgentRunResult> {
   const resolvedModel = await resolveAiModel(params.model);
   const apiKey = resolvedModel.apiKey ?? "";
@@ -248,7 +245,7 @@ export async function runAgentTurn(params: {
       body.tool_choice = "auto";
     }
 
-    const res = await aiChat(body, params.usage); // [ACCOUNTING · Ahasanul]
+    const res = await aiChat(body);
     if (!res.ok) {
       const detail = (await res.text().catch(() => "")).trim();
       if (res.status === 503 && detail === MODEL_NOT_AVAILABLE_MESSAGE) {

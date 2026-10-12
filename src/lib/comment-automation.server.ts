@@ -129,11 +129,11 @@ IMPORTANT GUIDELINES:
         { role: "user", content: `${comment.sender_name}: ${comment.message}` },
       ];
 
-      const aiRes = await aiChat(
-        { model, temperature, messages },
-        // [ACCOUNTING · Ahasanul] Billed to this Page's owner.
-        { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
-      );
+      const aiRes = await aiChat({
+        model,
+        temperature,
+        messages,
+      });
 
       if (!aiRes.ok) {
         throw new Error(`AI model response failed with HTTP ${aiRes.status}`);
@@ -224,11 +224,11 @@ IMPORTANT GUIDELINES:
 - Warm, professional, and helpful.
 - Reply in the same language as customer (Bengali or English).`;
 
-      const aiRes = await aiChat(
-        { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
-        // [ACCOUNTING · Ahasanul] Billed to this Page's owner.
-        { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
-      );
+      const aiRes = await aiChat({
+        model,
+        temperature,
+        messages: [{ role: "system", content: dmPrompt }],
+      });
 
       if (!aiRes.ok) {
         throw new Error(`AI model response failed with HTTP ${aiRes.status}`);
