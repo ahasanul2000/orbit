@@ -1,4 +1,7 @@
 import { ollamaChat, resolveOllamaModel } from "@/lib/ollama.server";
+// [ACCOUNTING · Ahasanul] Every reply is recorded for per-user billing.
+import { observeUsage } from "@/features/accounting/record.server";
+import type { AiUsageContext } from "@/features/accounting/types";
 
 export const MODEL_NOT_AVAILABLE_MESSAGE = "This Model is not available";
 
@@ -549,7 +552,27 @@ function unavailableResponse() {
 const STREAM_START_LIMIT_MS = 12_000;
 const FULL_REPLY_LIMIT_MS = 25_000;
 
-export async function aiChat(body: Record<string, unknown>): Promise<Response> {
+/** [ACCOUNTING · Ahasanul] The model an attempt runs, named the OpenRouter way
+ *  (vendor/model) whichever route it takes, so usage and prices line up. */
+function usageModelName(attempt: Attempt): string {
+  if (attempt.via === "openrouter") return attempt.model;
+  const id = Object.keys(REMOTE_MODELS).find(
+    (key) =>
+      REMOTE_MODELS[key].provider === attempt.provider &&
+      REMOTE_MODELS[key].upstreamModel === attempt.model,
+  );
+  return (
+    (id && openRouterModelId(id)) ||
+    `${OPENROUTER_VENDOR[attempt.provider as RemoteProvider] ?? attempt.provider}/${attempt.model}`
+  );
+}
+
+/** [ACCOUNTING · Ahasanul] `usage` says who the reply is for (workspace, user,
+ *  Page, feature), so its tokens and cost are billed to the right person. */
+export async function aiChat(
+  body: Record<string, unknown>,
+  usage: AiUsageContext = {},
+): Promise<Response> {
   let route: Awaited<ReturnType<typeof routeFor>>;
   try {
     route = await routeFor(String(body.model ?? "").trim(), { brandFirst: true });
@@ -558,7 +581,10 @@ export async function aiChat(body: Record<string, unknown>): Promise<Response> {
     throw error;
   }
 
-  if ("local" in route) return ollamaChat({ ...body, model: route.local });
+  if ("local" in route) {
+    const res = await ollamaChat({ ...body, model: route.local });
+    return observeUsage(res, { ...usage, model: `ollama/${route.local}`, route: "local" });
+  }
 
   // [MODEL-BRANDS · Ahasanul] Down the list until one answers in time.
   const limit = body.stream ? STREAM_START_LIMIT_MS : FULL_REPLY_LIMIT_MS;
@@ -576,11 +602,22 @@ export async function aiChat(body: Record<string, unknown>): Promise<Response> {
           // [AI-POSTS · Ahasanul] Names the app on OpenRouter's usage page.
           ...(attempt.via === "openrouter" ? { "X-Title": "Orbit Chatbot" } : {}),
         },
-        body: JSON.stringify({ ...body, model: attempt.model }),
+        body: JSON.stringify({
+          ...body,
+          model: attempt.model,
+          // [ACCOUNTING · Ahasanul] Asks OpenRouter to say what the reply cost.
+          ...(attempt.via === "openrouter" ? { usage: { include: true } } : {}),
+        }),
       });
       // Headers are in: from here a streamed body must not be cut off.
       clearTimeout(timer);
-      if (res.ok) return res;
+      if (res.ok) {
+        return observeUsage(res, {
+          ...usage,
+          model: usageModelName(attempt),
+          route: attempt.via === "openrouter" ? "openrouter" : "direct",
+        });
+      }
       console.error(
         "[ai] model failed, trying the next",
         attempt.model,

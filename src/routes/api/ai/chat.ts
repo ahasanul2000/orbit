@@ -48,6 +48,7 @@ async function trackUsage(
 }
 
 import { aiChat } from "@/lib/ai-provider.server";
+import type { AiUsageContext } from "@/features/accounting/types"; // [ACCOUNTING · Ahasanul]
 import { ollamaEmbed } from "@/lib/ollama.server";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -180,6 +181,7 @@ async function callGateway(
   messages: ChatMsg[],
   tools: ReturnType<typeof getToolDefs>,
   stream: boolean,
+  usage: AiUsageContext = {}, // [ACCOUNTING · Ahasanul]
 ) {
   const body: Record<string, unknown> = {
     model,
@@ -191,7 +193,7 @@ async function callGateway(
     body.tools = tools.map((t) => t.openai);
     body.tool_choice = "auto";
   }
-  return aiChat(body);
+  return aiChat(body, usage); // [ACCOUNTING · Ahasanul]
 }
 
 async function handle(request: Request) {
@@ -216,6 +218,19 @@ async function handle(request: Request) {
   const workspaceId = body.workspaceId ?? "";
   const agentId = body.agentId ?? null;
   const canTrack = !!bearer && !!workspaceId && bearer.split(".").length === 3;
+
+  // [ACCOUNTING · Ahasanul] Playground replies are billed to the signed-in user.
+  const workspaceUuid = /^[0-9a-f-]{36}$/i.test(workspaceId) ? workspaceId : null;
+  let usage: AiUsageContext = { workspaceId: workspaceUuid, feature: "agent_test" };
+  if (bearer) {
+    try {
+      const { getUserFromSessionToken } = await import("@/lib/auth.server");
+      const user = await getUserFromSessionToken(bearer);
+      if (user) usage = { ...usage, userId: user.id };
+    } catch {
+      /* billed as "not assigned" */
+    }
+  }
 
   // Look up agent tools
   let toolIds: string[] = [];
@@ -252,7 +267,7 @@ async function handle(request: Request) {
 
   // Path A: no tools → stream directly (original behaviour)
   if (!hasTools) {
-    const upstream = await callGateway(model, temperature, messages, [], true);
+    const upstream = await callGateway(model, temperature, messages, [], true, usage);
     if (!upstream.ok || !upstream.body) {
       const text = await upstream.text().catch(() => "");
       return new Response(text || "Upstream error", { status: upstream.status });
@@ -321,7 +336,7 @@ async function handle(request: Request) {
       try {
         const convo: ChatMsg[] = [...messages];
         for (let step = 0; step < 5; step++) {
-          const res = await callGateway(model, temperature, convo, enabledTools, false);
+          const res = await callGateway(model, temperature, convo, enabledTools, false, usage);
           if (!res.ok) {
             const text = await res.text().catch(() => "");
             controller.enqueue(encoder.encode(`\n⚠️ Upstream error: ${text || res.status}`));

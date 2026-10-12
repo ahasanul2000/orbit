@@ -1,0 +1,70 @@
+# Accounting (per-user AI billing)
+
+Admin → Billing → **Accounting** (`/admin?section=accounting`). Every AI reply is recorded
+with the model that actually answered, its tokens and its cost, so each user
+can be billed for exactly what they used. Monthly report by user and model,
+in dollars and taka, with a CSV download.
+
+Built by Ahasanul. Every change outside this folder is marked
+`[ACCOUNTING · Ahasanul]`:
+
+```bash
+grep -rn "ACCOUNTING · Ahasanul" src migrations
+```
+
+## Who pays
+
+| Reply                                                                                   | Billed to                                       |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| AI Posts (text, image), agent playground                                                | The signed-in user who ran it                   |
+| Inbox auto-reply (Messenger, Instagram, WhatsApp, TikTok, web chat), comment auto-reply | The owner of the Page or channel it answered on |
+
+A Page's owner is the user picked in the report (`ai_usage_owners`), else the
+user who connected it (`integrations.metadata.connected_by`, saved on connect
+from now on). Pages connected before this have no `connected_by`: the report
+lists them under "Pick who pays for these Pages" until an owner is picked.
+The owner is worked out when the report is read, so picking one also bills
+that Page's earlier replies.
+
+## What it costs
+
+| Route                    | Cost                                                           |
+| ------------------------ | -------------------------------------------------------------- |
+| OpenRouter               | OpenRouter's own figure for the call (`usage.cost`)            |
+| Provider's own key       | Tokens × the model's price from OpenRouter's public model list |
+| Powerful Orbit AI (Free) | 0 (self-hosted)                                                |
+
+A call whose price can't be worked out is recorded with its tokens and no
+cost, and the report counts it. Dollars become taka at the rate set on the
+report page (`platform_settings.ai_usage_usd_to_bdt`, 122 until set).
+
+Not counted: knowledge-base embeddings (self-hosted, free).
+
+## Files
+
+| File                            | What it does                                                    |
+| ------------------------------- | --------------------------------------------------------------- |
+| `types.ts`                      | Shapes, feature names, CSV (safe for the browser)               |
+| `record.server.ts`              | Reads usage off each reply (plain or streamed) and writes a row |
+| `pricing.server.ts`             | Model prices from OpenRouter, cached for six hours              |
+| `report.server.ts`              | Monthly report, Page owners, the taka rate                      |
+| `accounting.functions.ts`       | Server functions (platform admins only)                         |
+| `components/accounting-tab.tsx` | The admin page                                                  |
+
+`aiChat()` in `src/lib/ai-provider.server.ts` hands every successful reply
+to `observeUsage()`. Callers pass who it is for as `aiChat(body, usage)`.
+Recording never breaks a reply: errors are swallowed, and if the table is
+missing it pauses for ten minutes.
+
+## Deploying
+
+Run `migrations/20261012000000_add_ai_usage.sql` as the role the app connects
+with. It only adds two tables and can be run twice. To undo it, run
+`migrations/20261012000000_add_ai_usage.rollback.sql`. Until the migration
+runs, the app works as before and simply records nothing.
+
+## Tests
+
+```bash
+npx vitest run src/features/accounting
+```

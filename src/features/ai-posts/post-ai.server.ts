@@ -17,6 +17,9 @@ import {
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 
+import { observeUsage, recordUsage, usageFromJson } from "@/features/accounting/record.server";
+import type { AiUsageContext } from "@/features/accounting/types";
+
 import { draftForHistory, parseModelAnswer, type ModelAnswer } from "./parse";
 import { saveImage } from "./storage.server";
 import type { ChatMessage } from "./types";
@@ -87,20 +90,23 @@ async function askTextModel(
   model: TextModel,
   body: Record<string, unknown>,
   gateway: { apiKey: string; baseUrl: string } | null,
+  usage: AiUsageContext,
 ): Promise<Response> {
   const routed = gateway ? openRouterModelId(model.id) : null;
-  if (!gateway || !routed) return aiChat(body);
+  if (!gateway || !routed) return aiChat(body, usage);
   try {
-    return await fetch(`${gateway.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    const res = await fetch(`${gateway.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${gateway.apiKey}`,
         "X-Title": "Orbit Chatbot",
       },
-      body: JSON.stringify({ ...body, model: routed }),
+      body: JSON.stringify({ ...body, model: routed, usage: { include: true } }),
       signal: AbortSignal.timeout(TEXT_TIMEOUT_MS),
     });
+    // [ACCOUNTING · Ahasanul] Billed to the person writing the post.
+    return observeUsage(res, { ...usage, model: routed, route: "openrouter" });
   } catch (error) {
     // Timed out or unreachable: let the next model answer.
     return new Response(String((error as Error)?.message ?? error), { status: 504 });
@@ -223,6 +229,8 @@ export async function writePost(params: {
   hasUpload: boolean;
   hasPreviousImage: boolean;
   timeZone: string;
+  /** Who the AI's cost is billed to. */
+  userId?: string | null;
 }): Promise<ModelAnswer> {
   const [candidates, context, gateway] = await Promise.all([
     textModelCandidates(),
@@ -261,7 +269,11 @@ export async function writePost(params: {
       body.response_format = { type: "json_object" };
     }
 
-    const res = await askTextModel(model, body, gateway);
+    const res = await askTextModel(model, body, gateway, {
+      workspaceId: params.workspaceId,
+      userId: params.userId ?? null,
+      feature: "ai_post_text",
+    });
     if (!res.ok) {
       lastStatus = res.status;
       const detail = await res.text().catch(() => "");
@@ -332,6 +344,7 @@ type GeminiImageResponse = {
     };
   }>;
   promptFeedback?: { blockReason?: string };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
   error?: { code?: number; message?: string };
 };
 
@@ -368,6 +381,7 @@ async function generateImageViaOpenRouter(
   workspaceId: string,
   prompt: string,
   gateway: { apiKey: string; baseUrl: string },
+  userId: string | null,
 ): Promise<string> {
   const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
   const preferred = override ? (override.includes("/") ? override : `google/${override}`) : null;
@@ -405,6 +419,13 @@ async function generateImageViaOpenRouter(
       continue;
     }
     const json = (await res.json().catch(() => ({}))) as OpenRouterImageResponse;
+    // [ACCOUNTING · Ahasanul] A drawing is billed whether or not it came back usable.
+    if (res.ok) {
+      void recordUsage(
+        { workspaceId, userId, feature: "ai_post_image", model, route: "openrouter" },
+        usageFromJson(json as Parameters<typeof usageFromJson>[0]),
+      );
+    }
 
     if (res.status === 401 || res.status === 403) {
       throw new ImageGenerationError(
@@ -442,9 +463,14 @@ async function generateImageViaOpenRouter(
 }
 
 /** Draws one square image and stores it. Returns the relative /uploads path. */
-export async function generateImage(workspaceId: string, prompt: string): Promise<string> {
+export async function generateImage(
+  workspaceId: string,
+  prompt: string,
+  /** Who the drawing is billed to. */
+  userId: string | null = null,
+): Promise<string> {
   const gateway = await openRouterGateway();
-  if (gateway) return generateImageViaOpenRouter(workspaceId, prompt, gateway);
+  if (gateway) return generateImageViaOpenRouter(workspaceId, prompt, gateway, userId);
 
   const { apiKey, base } = await geminiCredentials();
   const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
@@ -468,6 +494,18 @@ export async function generateImage(workspaceId: string, prompt: string): Promis
       }),
     });
     const json = (await res.json().catch(() => ({}))) as GeminiImageResponse;
+    // [ACCOUNTING · Ahasanul] Gemini reports tokens; the price comes from the price list.
+    if (res.ok) {
+      void recordUsage(
+        { workspaceId, userId, feature: "ai_post_image", model: `google/${model}`, route: "direct" },
+        {
+          input: json.usageMetadata?.promptTokenCount ?? 0,
+          output: json.usageMetadata?.candidatesTokenCount ?? 0,
+          cost: null,
+          model: null,
+        },
+      );
+    }
 
     if (res.status === 404) continue; // this key has no such model; try the next
     if (res.status === 429) {

@@ -9,7 +9,7 @@ import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
-  Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
+  Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, type LucideIcon,
 } from "lucide-react";
 import {
@@ -55,6 +55,7 @@ import {
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
+import { AccountingTab } from "@/features/accounting/components/accounting-tab"; // [ACCOUNTING · Ahasanul]
 import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
@@ -139,6 +140,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "plans", label: "Plans", icon: Tag, group: "Billing", render: () => <PlansTab /> },
   { value: "billing", label: "Invoices", icon: Receipt, group: "Billing", render: () => <InvoicesTab /> },
   { value: "coupons", label: "Coupons", icon: Percent, group: "Billing", render: () => <CouponsTab /> },
+  // [ACCOUNTING · Ahasanul] Per-user AI cost by model; the module lives in src/features/accounting.
+  { value: "accounting", label: "Accounting", icon: Calculator, group: "Billing", render: () => <AccountingTab /> },
 
   { value: "announcements", label: "Announcements", icon: Megaphone, group: "Platform", render: () => <AnnouncementsTab /> },
   { value: "audit", label: "Audit log", icon: Shield, group: "Platform", render: () => <AuditTab /> },

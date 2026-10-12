@@ -2,7 +2,7 @@ import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
-  Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
+  Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
   LogOut, type LucideIcon,
 } from "lucide-react";
 
@@ -42,6 +42,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "plans", label: "Plans", icon: Tag, group: "Billing" },
   { value: "billing", label: "Invoices", icon: Receipt, group: "Billing" },
   { value: "coupons", label: "Coupons", icon: Percent, group: "Billing" },
+  { value: "accounting", label: "Accounting", icon: Calculator, group: "Billing" }, // [ACCOUNTING · Ahasanul]
 
   { value: "announcements", label: "Announcements", icon: Megaphone, group: "Platform" },
   { value: "audit", label: "Audit log", icon: Shield, group: "Platform" },

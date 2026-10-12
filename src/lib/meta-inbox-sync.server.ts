@@ -553,6 +553,8 @@ async function runAutoReplyForSyncedInbound(
       toolIds,
       workspaceId: integration.workspace_id,
       agentId: agent.id,
+      // [ACCOUNTING · Ahasanul] Billed to this Page or channel's owner.
+      usage: { workspaceId: integration.workspace_id, integrationId: integration.id, feature: "agent_reply" },
       orbit: orbitAdmin,
     });
 

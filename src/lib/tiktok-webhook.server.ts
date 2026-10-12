@@ -339,6 +339,8 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
         toolIds,
         workspaceId: integ.workspace_id,
         agentId: agent.id,
+        // [ACCOUNTING · Ahasanul] Billed to this Page or channel's owner.
+        usage: { workspaceId: integ.workspace_id, integrationId: integ.id, feature: "agent_reply" },
         orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
       });
 

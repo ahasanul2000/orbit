@@ -527,6 +527,8 @@ async function autoReply(
     toolIds,
     workspaceId: integration.workspace_id,
     agentId: agent.id,
+    // [ACCOUNTING · Ahasanul] Billed to this Page or channel's owner.
+    usage: { workspaceId: integration.workspace_id, integrationId: integration.id, feature: "agent_reply" },
     orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
   });
   if (result.escalate) {
