@@ -279,38 +279,47 @@ async function handle(request: Request) {
     let completionTokens = 0;
     const stream = new ReadableStream({
       async pull(controller) {
-        const { value, done } = await reader.read();
-        if (done) {
-          if (canTrack)
-            await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
-          controller.close();
-          return;
-        }
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload === "[DONE]") {
+        // [ACCOUNTING · Ahasanul] Keep reading until there is text to send or the
+        // stream ends. A pull that returns without enqueuing is never called
+        // again, and OpenRouter opens with a comment-only chunk, so returning
+        // after it left the playground spinning forever.
+        for (let sent = false; !sent; ) {
+          const { value, done } = await reader.read();
+          if (done) {
             if (canTrack)
               await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
             controller.close();
             return;
           }
-          try {
-            const json = JSON.parse(payload);
-            const delta: string | undefined = json?.choices?.[0]?.delta?.content;
-            if (delta) controller.enqueue(encoder.encode(delta));
-            const usage = json?.usage;
-            if (usage) {
-              promptTokens = Number(usage.prompt_tokens ?? promptTokens) || promptTokens;
-              completionTokens =
-                Number(usage.completion_tokens ?? completionTokens) || completionTokens;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() ?? "";
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (!line.startsWith("data:")) continue;
+            const payload = line.slice(5).trim();
+            if (payload === "[DONE]") {
+              if (canTrack)
+                await trackUsage(bearer, workspaceId, promptTokens, completionTokens, model);
+              controller.close();
+              return;
             }
-          } catch {
-            /* ignore partial */
+            try {
+              const json = JSON.parse(payload);
+              const delta: string | undefined = json?.choices?.[0]?.delta?.content;
+              if (delta) {
+                controller.enqueue(encoder.encode(delta));
+                sent = true;
+              }
+              const usage = json?.usage;
+              if (usage) {
+                promptTokens = Number(usage.prompt_tokens ?? promptTokens) || promptTokens;
+                completionTokens =
+                  Number(usage.completion_tokens ?? completionTokens) || completionTokens;
+              }
+            } catch {
+              /* ignore partial */
+            }
           }
         }
       },
