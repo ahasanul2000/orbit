@@ -180,6 +180,8 @@ function AdminShell() {
   return (
     <div className="space-y-5">
       {/* KPI strip */}
+      {/* [ACCOUNTING · Ahasanul] Hidden on Accounting, which has its own totals. */}
+      {current.value !== "accounting" && (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MiniStat label="MRR" value={stats ? fmtMoney(stats.mrr_cents) : "—"} icon={TrendingUp} />
         <MiniStat label="Workspaces" value={stats ? stats.workspaces_total.toLocaleString() : "—"} icon={Building2} />
@@ -191,6 +193,7 @@ function AdminShell() {
           tone={healthy ? "ok" : "bad"}
         />
       </div>
+      )}
 
       {/* Active section header + body */}
       <div className="flex items-center gap-3">
