@@ -161,7 +161,6 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
 
-  { value: "social", label: "Social overview", icon: MessageCircle, group: "Social", render: () => <SocialOverviewTab /> },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social", render: () => <SocialAccountsTab /> },
 
@@ -284,6 +283,14 @@ function OverviewTab() {
             )}
           </div>
         </Card>
+      </div>
+
+      <div className="space-y-3 pt-2">
+        <div className="flex items-center gap-2">
+          <MessageCircle className="h-4 w-4 text-muted-foreground" />
+          <h3 className="text-sm font-semibold tracking-tight">Social Channels Overview</h3>
+        </div>
+        <SocialOverviewTab />
       </div>
     </div>
   );
