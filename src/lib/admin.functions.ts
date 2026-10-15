@@ -1189,17 +1189,7 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
     await requirePlatformAdmin(context);
     const { data, error } = await context.orbit
       .from("platform_settings")
-      .select("key, value, is_secret, updated_at, updated_by")
-      .in("key", [
-        "meta_app_id", "meta_app_secret", "meta_config_id", "meta_webhook_verify_token",
-        "email_provider", "email_api_key", "email_api_region",
-        "email_default_from_name", "email_default_from_address", "email_reply_to",
-        "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
-        "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
-        "google_oauth_client_id", "google_oauth_client_secret",
-        "webchat_enabled", "webchat_rate_limit", "webchat_allowed_domains",
-        ...AI_PROVIDER_SETTING_KEYS,
-      ]);
+      .select("key, value, is_secret, updated_at, updated_by");
     if (error) throw new Error(error.message);
     const editorIds = Array.from(new Set((data ?? []).map((r: any) => r.updated_by).filter(Boolean))) as string[];
     const editors: Record<string, { email: string | null; full_name: string | null }> = {};
@@ -1268,18 +1258,8 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
-      key: z.enum([
-        "meta_app_id", "meta_app_secret", "meta_config_id", "meta_webhook_verify_token",
-        "email_provider", "email_api_key", "email_api_region",
-        "email_default_from_name", "email_default_from_address", "email_reply_to",
-        "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
-        "email_daily_limit_per_workspace", "email_bounce_pause_threshold",
-        "email_global_emergency_pause",
-        "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
-        "google_oauth_client_id", "google_oauth_client_secret",
-        ...AI_PROVIDER_SETTING_KEYS,
-      ]),
-      value: z.string().trim().max(500),
+      key: z.string().trim().min(1).max(100),
+      value: z.string().trim().max(2000),
       is_secret: z.boolean().default(false),
     }).parse(input),
   )
@@ -1701,13 +1681,30 @@ export const testEmailProvider = createServerFn({ method: "POST" })
           };
         }
         case "smtp": {
-          const missing = ["host", "port", "username", "password"].filter((k) => !cfg[k]);
-          return {
-            ok: false, provider: "smtp", status: missing.length ? "misconfigured" : "unsupported",
-            message: missing.length
-              ? `Missing SMTP fields: ${missing.join(", ")}`
-              : "Raw SMTP test isn't performed in the edge runtime. Credentials are stored and will be used by the SMTP worker.",
-          };
+          const nodemailer = (await import("nodemailer")).default;
+          const host = cfg.host || (process.platform === "linux" ? "127.0.0.1" : (process.env.SMTP_HOST || "66.29.143.196"));
+          const port = Number(cfg.port || (process.platform === "linux" ? 25 : (process.env.SMTP_PORT || 25)));
+          const secure = cfg.secure === "ssl" || port === 465;
+          const auth = (cfg.username && cfg.password) ? { user: cfg.username, pass: cfg.password } : undefined;
+
+          const transporter = nodemailer.createTransport({
+            host,
+            port,
+            secure,
+            ...(auth ? { auth } : {}),
+            tls: { rejectUnauthorized: false },
+          });
+
+          const info = await transporter.sendMail({
+            from: `${fromName} <${fromAddress}>`,
+            to: data.to,
+            subject,
+            text,
+            html,
+            ...(replyTo ? { replyTo } : {}),
+          });
+
+          return ok({ message_id: info.messageId });
         }
       }
     } catch (e: any) {

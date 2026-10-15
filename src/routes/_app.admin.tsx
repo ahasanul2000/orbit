@@ -3784,7 +3784,8 @@ function EmailProviderTab() {
 function EmailOverviewTab() {
   const { data, isLoading } = useEmailAdminOverview();
   const { data: settings } = usePlatformSettings();
-  const configured = !!settings?.email_api_key?.value && !!settings?.email_default_from_address?.value;
+  const activeProvider = settings?.email_active_provider?.value;
+  const configured = !!activeProvider || (!!settings?.email_smtp_host?.value && !!settings?.email_smtp_from_address?.value);
 
   if (isLoading) return <Spinner />;
   if (!data) return <Card className="p-8 text-sm text-muted-foreground">No email data yet.</Card>;
@@ -3793,7 +3794,12 @@ function EmailOverviewTab() {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MiniStat label="Provider" value={configured ? "Configured" : "Not set"} icon={Plug} tone={configured ? "ok" : "bad"} />
+        <MiniStat
+          label="Provider"
+          value={configured ? (activeProvider ? `${activeProvider.toUpperCase()} Active` : "Configured") : "Not set"}
+          icon={Plug}
+          tone={configured ? "ok" : "bad"}
+        />
         <MiniStat label="Verified senders" value={`${data.senders_verified} / ${data.senders_total}`} icon={ShieldCheck} />
         <MiniStat label="Suppressions" value={data.suppressions_total.toLocaleString()} icon={Shield} />
         <MiniStat label="30d sends" value={data.last_30d.sent.toLocaleString()} icon={Mail} />
@@ -4866,16 +4872,16 @@ const EMAIL_PROVIDERS: ProviderDef[] = [
   },
   {
     id: "smtp",
-    name: "Custom SMTP",
-    description: "Any SMTP server — Gmail Workspace, Zoho, cPanel, self-hosted.",
+    name: "Custom SMTP (aaPanel VPS)",
+    description: "Self-hosted aaPanel Postfix SMTP (127.0.0.1:25) or custom external SMTP relay.",
     fields: [
-      { key: "host", label: "SMTP host", placeholder: "smtp.example.com" },
-      { key: "port", label: "Port", placeholder: "587", type: "number" },
-      { key: "username", label: "Username" },
-      { key: "password", label: "Password", secret: true },
-      { key: "secure", label: "TLS mode", placeholder: "tls | ssl | none" },
-      { key: "from_name", label: "Default from name", placeholder: "Orbit" },
-      { key: "from_address", label: "Default from address", placeholder: "noreply@orbit.app" },
+      { key: "host", label: "SMTP host", placeholder: "127.0.0.1" },
+      { key: "port", label: "Port", placeholder: "25", type: "number" },
+      { key: "username", label: "Username (optional for local)", placeholder: "Leave empty for local VPS relay" },
+      { key: "password", label: "Password (optional for local)", secret: true, placeholder: "Leave empty for local VPS relay" },
+      { key: "secure", label: "TLS mode", placeholder: "none | tls | ssl" },
+      { key: "from_name", label: "Default from name", placeholder: "Orbit Chatbot" },
+      { key: "from_address", label: "Default from address", placeholder: "support@orbitchatbot.com" },
     ],
   },
 ];
@@ -4910,9 +4916,11 @@ function ProviderCard({
     | null
   >(null);
 
-  const configured = provider.fields
-    .filter((f) => f.secret || f.key === "from_address" || f.key === "host" || f.key === "server_token")
-    .every((f) => !!settings[`email_${provider.id}_${f.key}`]?.value);
+  const configured = provider.id === "smtp"
+    ? !!settings[`email_smtp_host`]?.value && !!settings[`email_smtp_from_address`]?.value
+    : provider.fields
+        .filter((f) => f.secret || f.key === "from_address" || f.key === "host" || f.key === "server_token")
+        .every((f) => !!settings[`email_${provider.id}_${f.key}`]?.value);
 
   return (
     <Card className="p-5">
@@ -5124,7 +5132,8 @@ function EmailProviderCard() {
     { key: "email_unsubscribe_footer", label: "Unsubscribe footer HTML", textarea: true, hint: "Auto-appended to every bulk email (CAN-SPAM)." },
   ];
 
-  const enabledCount = EMAIL_PROVIDERS.filter((p) => settings[`email_${p.id}_enabled`]?.value === "true").length;
+  const activeProviders = EMAIL_PROVIDERS.filter((p) => p.id === "smtp");
+  const enabledCount = activeProviders.filter((p) => settings[`email_${p.id}_enabled`]?.value === "true").length;
   const primary = settings.email_active_provider?.value ?? null;
 
   async function handleToggle(id: string, enabled: boolean) {
@@ -5159,26 +5168,25 @@ function EmailProviderCard() {
       <Card className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-base font-semibold">Email providers</div>
+            <div className="text-base font-semibold">Email provider configuration</div>
             <div className="mt-1 text-xs text-muted-foreground">
-              Configure multiple providers and toggle them on/off. Only the <span className="font-medium">primary</span> provider is used to send; others stay as warm fallbacks.
+              Self-hosted SMTP server on aaPanel VPS. Handles marketing broadcasts, automations, and transactional emails.
             </div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-muted-foreground">Enabled</div>
-            <div className="text-lg font-semibold">
-              {enabledCount}
-              <span className="text-sm text-muted-foreground"> / {EMAIL_PROVIDERS.length}</span>
+            <div className="text-xs text-muted-foreground">Status</div>
+            <div className="text-lg font-semibold text-emerald-600">
+              {primary ? "Active" : "Inactive"}
             </div>
             <div className="mt-1 text-[11px] text-muted-foreground">
-              Primary: <span className="font-mono">{primary || "—"}</span>
+              Primary: <span className="font-mono font-medium">{primary ? "Custom SMTP (aaPanel)" : "—"}</span>
             </div>
           </div>
         </div>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        {EMAIL_PROVIDERS.map((p) => (
+      <div className="grid gap-4 xl:grid-cols-1">
+        {activeProviders.map((p) => (
           <ProviderCard
             key={p.id}
             provider={p}
