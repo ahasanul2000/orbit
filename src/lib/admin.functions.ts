@@ -883,11 +883,33 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_invoices", {
-      _limit: data.limit, _offset: data.offset, _status: data.status ?? null,
-    } as never);
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const query = `
+      SELECT 
+        i.id,
+        i.workspace_id,
+        w.name AS workspace_name,
+        u.email AS user_email,
+        i.number,
+        i.status,
+        i.amount_cents,
+        i.currency,
+        i.created_at,
+        i.paid_at,
+        COALESCE(i.plan_code, s.plan::text, 'free') AS plan_code,
+        COALESCE(p.name, initcap(COALESCE(i.plan_code, s.plan::text, 'free'))) AS plan_name
+      FROM public.invoices i
+      LEFT JOIN public.workspaces w ON w.id = i.workspace_id
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = i.workspace_id
+      LEFT JOIN public.plans p ON p.code = COALESCE(i.plan_code, s.plan::text)
+      WHERE ($1::text IS NULL OR i.status = $1)
+      ORDER BY i.created_at DESC
+      LIMIT $2 OFFSET $3;
+    `;
+    const res = await sql(query, [data.status || null, data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const refundInvoice = createServerFn({ method: "POST" })

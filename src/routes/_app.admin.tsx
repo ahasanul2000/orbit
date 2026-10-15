@@ -1566,9 +1566,18 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
 /* =============== INVOICES / BILLING OPS =============== */
 
 type InvoiceRow = {
-  id: string; workspace_id: string; workspace_name: string | null;
-  number: string | null; status: string; amount_cents: number; currency: string;
-  created_at: string; paid_at: string | null;
+  id: string;
+  workspace_id: string;
+  workspace_name: string | null;
+  user_email?: string | null;
+  plan_code?: string | null;
+  plan_name?: string | null;
+  number: string | null;
+  status: string;
+  amount_cents: number;
+  currency: string;
+  created_at: string;
+  paid_at: string | null;
 };
 
 function InvoicesTab() {
@@ -1587,6 +1596,9 @@ function InvoicesTab() {
       const q = search.toLowerCase();
       return (
         (i.number && i.number.toLowerCase().includes(q)) ||
+        (i.user_email && i.user_email.toLowerCase().includes(q)) ||
+        (i.plan_name && i.plan_name.toLowerCase().includes(q)) ||
+        (i.plan_code && i.plan_code.toLowerCase().includes(q)) ||
         (i.workspace_name && i.workspace_name.toLowerCase().includes(q)) ||
         i.id.toLowerCase().includes(q) ||
         (i.status && i.status.toLowerCase().includes(q)) ||
@@ -1606,7 +1618,7 @@ function InvoicesTab() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by invoice #, workspace, amount…"
+              placeholder="Search by invoice #, user email, plan, amount…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-8 pl-8 pr-7 text-xs"
@@ -1645,32 +1657,45 @@ function InvoicesTab() {
         <table className="w-full text-sm">
           <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-3 text-left font-medium">Invoice</th>
-              <th className="p-3 text-left font-medium">Workspace</th>
-              <th className="p-3 text-left font-medium">Amount</th>
-              <th className="p-3 text-left font-medium">Status</th>
               <th className="p-3 text-left font-medium">Date</th>
-              <th className="p-3" />
+              <th className="p-3 text-left font-medium">Invoice</th>
+              <th className="p-3 text-left font-medium">User Email</th>
+              <th className="p-3 text-left font-medium">Plan</th>
+              <th className="p-3 text-right font-medium">Amount</th>
+              <th className="p-3 text-right font-medium">Action</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
             {!isLoading && filteredInvoices.map((i) => (
               <tr key={i.id} className="border-t hover:bg-muted/20">
+                <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
+                  {i.created_at ? (
+                    <div>
+                      <div className="font-medium text-foreground">
+                        {format(new Date(i.created_at), "dd MMM yyyy")}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {format(new Date(i.created_at), "HH:mm")}
+                      </div>
+                    </div>
+                  ) : "—"}
+                </td>
                 <td className="p-3 font-mono text-xs">{i.number ?? i.id.slice(0, 8)}</td>
-                <td className="p-3 font-medium">{i.workspace_name ?? "—"}</td>
-                <td className="p-3 font-medium">{fmtMoney(i.amount_cents)} <span className="text-xs text-muted-foreground">{i.currency}</span></td>
+                <td className="p-3 text-xs font-medium text-foreground">{i.user_email ?? "—"}</td>
                 <td className="p-3">
-                  <Badge variant={i.status === "paid" ? "default" : i.status === "refunded" ? "secondary" : "outline"} className="capitalize">
-                    {i.status}
+                  <Badge variant="secondary" className="font-medium">
+                    {i.plan_name ?? i.plan_code ?? "—"}
                   </Badge>
                 </td>
-                <td className="p-3 text-xs text-muted-foreground">
-                  {formatDistanceToNowStrict(new Date(i.created_at), { addSuffix: true })}
+                <td className="p-3 text-right font-medium">
+                  {fmtMoney(i.amount_cents)} <span className="text-xs text-muted-foreground">{i.currency}</span>
                 </td>
                 <td className="p-3 text-right">
-                  {i.status === "paid" && (
+                  {i.status === "paid" ? (
                     <Button size="sm" variant="outline" onClick={() => { setRefundTarget(i); setReason(""); }}>Refund</Button>
+                  ) : (
+                    <span className="text-xs capitalize text-muted-foreground">{i.status}</span>
                   )}
                 </td>
               </tr>
