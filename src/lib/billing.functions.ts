@@ -19,11 +19,43 @@ export const listPlans = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
-/** Snapshot of a workspace's active plan + limits. */
+/** Snapshot of a workspace's active plan + limits. Auto-downgrades expired subscriptions to free. */
 export const getPlanSnapshot = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
+    const { sql } = await import("@/lib/db.server");
+    // Auto-downgrade expired subscriptions to free when period has ended
+    try {
+      await sql(`
+        UPDATE public.subscriptions s
+        SET plan = 'free',
+            plan_id = (SELECT id FROM public.plans WHERE code = 'free' LIMIT 1),
+            status = 'active',
+            billing_interval = 'monthly',
+            cancel_at_period_end = false,
+            updated_at = NOW()
+        WHERE s.workspace_id = $1
+          AND s.plan::text != 'free'
+          AND s.current_period_end IS NOT NULL
+          AND s.current_period_end < NOW();
+
+        UPDATE public.workspaces w
+        SET plan = 'free',
+            updated_at = NOW()
+        WHERE w.id = $1
+          AND w.plan::text != 'free'
+          AND EXISTS (
+            SELECT 1 FROM public.subscriptions s
+            WHERE s.workspace_id = w.id
+              AND s.current_period_end IS NOT NULL
+              AND s.current_period_end < NOW()
+          );
+      `, [data.workspaceId]);
+    } catch (e) {
+      console.warn("[getPlanSnapshot] auto-downgrade check failed:", e);
+    }
+
     const { data: rows, error } = await context.orbit.rpc("workspace_plan_snapshot", {
       _workspace_id: data.workspaceId,
     });
@@ -50,7 +82,7 @@ export const getUsage = createServerFn({ method: "POST" })
     return counters;
   });
 
-/** Change a workspace's plan (owner/admin only). Stub — real payment provider hookup lands in Phase 2. */
+/** Change a workspace's plan (owner/admin only). Blocks premature downgrade to free while paid plan is active. */
 export const changePlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
@@ -63,6 +95,34 @@ export const changePlan = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    const { sql } = await import("@/lib/db.server");
+
+    // If attempting to switch to free or trial, verify whether the workspace has an active paid plan
+    if (data.planCode === "free" || data.planCode === "trial") {
+      const subRes = await sql(`
+        SELECT s.plan, s.status, s.current_period_end, p.name AS plan_name, p.price_monthly_cents
+        FROM public.subscriptions s
+        LEFT JOIN public.plans p ON p.code = s.plan::text
+        WHERE s.workspace_id = $1
+        LIMIT 1;
+      `, [data.workspaceId]);
+
+      const currentSub = subRes.rows[0];
+      if (currentSub) {
+        const isPaid = (currentSub.price_monthly_cents ?? 0) > 0 || (currentSub.plan !== "free" && currentSub.plan !== "trial");
+        const isStillActive = currentSub.status === "active" && currentSub.current_period_end && new Date(currentSub.current_period_end).getTime() > Date.now();
+
+        if (isPaid && isStillActive) {
+          const endDateStr = new Date(currentSub.current_period_end).toLocaleDateString("en-US", {
+            year: "numeric", month: "short", day: "numeric"
+          });
+          throw new Error(
+            `আপনার বর্তমান ${currentSub.plan_name || currentSub.plan} প্ল্যানটির মেয়াদ ${endDateStr} পর্যন্ত সক্রিয় রয়েছে। মেয়াদ থাকা অবস্থায় ফ্রি প্ল্যানে ডাউনগ্রেড করা যাবে না। মেয়াদ শেষ হলে এটি স্বয়ংক্রিয়ভাবে ফ্রি প্যাকেজে ডাউনগ্রেড হয়ে যাবে।`
+          );
+        }
+      }
+    }
+
     const { error } = await context.orbit.rpc("change_workspace_plan", {
       _workspace_id: data.workspaceId,
       _plan_code: data.planCode,

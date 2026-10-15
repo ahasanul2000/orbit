@@ -130,7 +130,19 @@ function BillingPage() {
     ? new Date(snap.data.trial_ends_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
     : null;
 
+  const isPaidPlan = activeCode !== "free" && activeCode !== "trial";
+  const isPeriodActive = snap.data?.current_period_end
+    ? new Date(snap.data.current_period_end).getTime() > Date.now()
+    : false;
+  const hasActivePaidPlan = isPaidPlan && status === "active" && isPeriodActive;
+
   const openCheckout = (code: string) => {
+    if ((code === "free" || code === "trial") && hasActivePaidPlan) {
+      toast.error(
+        `আপনার বর্তমান ${snap.data?.plan_name ?? activeCode} প্ল্যানের মেয়াদ ${periodEnd} পর্যন্ত সক্রিয়। মেয়াদ শেষ হলে এটি স্বয়ংক্রিয়ভাবে ফ্রি প্যাকেজে ডাউনগ্রেড হবে।`
+      );
+      return;
+    }
     if (code === "free" || code === "trial" || code === "enterprise") {
       setConfirmPlan(code);
     } else {
@@ -188,6 +200,9 @@ function BillingPage() {
           const popular = p.code === "professional";
           const isEnterprise = p.code === "enterprise";
           const isPaid = !isEnterprise && priceCents > 0;
+          const isFreeOrTrial = p.code === "free" || p.code === "trial" || priceCents === 0;
+          const isDowngradeBlocked = isFreeOrTrial && hasActivePaidPlan;
+
           return (
             <Card key={p.id} className={"relative flex flex-col p-5 " + (popular ? "border-primary shadow-elevated" : "")}>
               {popular && <Badge className="absolute -top-2 right-4">Popular</Badge>}
@@ -219,19 +234,26 @@ function BillingPage() {
                 variant={isCurrent ? "outline" : popular ? "default" : "outline"}
                 className="mt-5 w-full gap-1.5"
                 size="sm"
-                disabled={isCurrent || !canManage || isEnterprise}
+                disabled={isCurrent || !canManage || isEnterprise || isDowngradeBlocked}
                 onClick={() => openCheckout(p.code)}
               >
                 {isCurrent ? (
                   "Current plan"
                 ) : isEnterprise ? (
                   "Contact sales"
+                ) : isDowngradeBlocked ? (
+                  "Active until expiry"
                 ) : isPaid ? (
                   <><CreditCard className="h-3.5 w-3.5" /> Pay with SSLCommerz</>
                 ) : (
                   "Choose plan"
                 )}
               </Button>
+              {isDowngradeBlocked && (
+                <p className="mt-2 text-center text-[11px] leading-tight text-muted-foreground">
+                  Auto-downgrades on {periodEnd}
+                </p>
+              )}
             </Card>
           );
         })}
