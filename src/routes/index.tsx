@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -25,10 +25,13 @@ import {
   Activity,
   Package,
   SlidersHorizontal,
+  CreditCard,
 } from "lucide-react";
 
 import { useOrbit } from "@/lib/orbit-context";
 import { usePlatformRole } from "@/hooks/use-admin";
+import { usePlans } from "@/hooks/use-billing";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { OrbitLogo } from "@/components/orbit/logo";
 
@@ -789,38 +792,68 @@ function Bubble({
 
 /* ---------------- Pricing ---------------- */
 
-const PLANS = [
-  {
-    name: "Starter",
-    price: "৳0",
-    period: "forever",
-    desc: "For solo founders getting started.",
-    features: ["1 channel", "500 conversations/mo", "Basic AI replies", "Email support"],
-    cta: "Start free",
-  },
-  {
-    name: "Growth",
-    price: "৳2,999",
-    period: "/month",
-    desc: "For growing teams that need more.",
-    features: ["All channels", "10,000 conversations/mo", "Advanced AI agents", "Automations", "Priority support"],
-    cta: "Start 14-day trial",
-    highlight: true,
-  },
-  {
-    name: "Scale",
-    price: "৳9,999",
-    period: "/month",
-    desc: "For established brands.",
-    features: ["Unlimited conversations", "Custom AI training", "SLA & audit logs", "Dedicated success manager"],
-    cta: "Talk to sales",
-  },
-];
+function getPlanFeatures(plan: any): string[] {
+  if (Array.isArray(plan.features) && plan.features.length > 0) {
+    return plan.features.map(String);
+  }
+
+  const items: string[] = [];
+  if (plan.limit_channels > 0) {
+    items.push(
+      plan.limit_channels >= 999
+        ? "Unlimited connected channels"
+        : `${plan.limit_channels} connected channel${plan.limit_channels > 1 ? "s" : ""}`
+    );
+  }
+  if (plan.limit_monthly_messages > 0) {
+    items.push(`${plan.limit_monthly_messages.toLocaleString()} messages / month`);
+  }
+  if (plan.limit_team_members > 0) {
+    items.push(`${plan.limit_team_members} team seat${plan.limit_team_members > 1 ? "s" : ""}`);
+  }
+  if (plan.limit_contacts > 0) {
+    items.push(`${plan.limit_contacts.toLocaleString()} contacts`);
+  }
+  if (plan.limit_ai_tokens > 0) {
+    items.push(`${(plan.limit_ai_tokens / 1000).toLocaleString()}k AI tokens`);
+  } else if (plan.code === "trial" || plan.code === "professional") {
+    items.push("Advanced AI assistant & memory");
+  } else {
+    items.push("Standard AI automated replies");
+  }
+  if (plan.limit_automations > 0) {
+    items.push(
+      `${plan.limit_automations} automated workflow${plan.limit_automations > 1 ? "s" : ""}`
+    );
+  }
+  if (items.length === 0) {
+    items.push("Full platform access", "Email support");
+  }
+  return items;
+}
 
 function Pricing() {
+  const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
+  const { data: plansData = [], isLoading } = usePlans();
+
+  const publicPlans = useMemo(() => {
+    return (plansData || []).filter((p) => p.is_public !== false);
+  }, [plansData]);
+
+  const gridClass =
+    publicPlans.length === 1
+      ? "mx-auto max-w-md"
+      : publicPlans.length === 2
+      ? "mx-auto grid max-w-2xl gap-6 sm:grid-cols-2"
+      : publicPlans.length === 3
+      ? "mx-auto grid max-w-5xl gap-6 sm:grid-cols-2 lg:grid-cols-3"
+      : publicPlans.length === 4
+      ? "mx-auto grid max-w-7xl gap-6 sm:grid-cols-2 lg:grid-cols-4"
+      : "mx-auto grid max-w-7xl gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5";
+
   return (
     <section id="pricing" className="py-20 sm:py-28">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-semibold uppercase tracking-wider text-primary">
             Pricing
@@ -831,47 +864,188 @@ function Pricing() {
           <p className="mt-4 text-muted-foreground">
             Start free. Upgrade when you outgrow it. No hidden fees.
           </p>
+
+          {/* Billing Interval Toggle (Only visible if plans exist) */}
+          {!isLoading && publicPlans.length > 0 && (
+            <div className="mt-8 flex justify-center">
+              <div className="inline-flex items-center rounded-full border border-border/70 bg-muted/40 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setInterval("monthly")}
+                  className={cn(
+                    "rounded-full px-4 py-1.5 font-medium transition-all",
+                    interval === "monthly"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Monthly billing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInterval("yearly")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all",
+                    interval === "yearly"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>Yearly billing</span>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Save 15%
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="mt-14 grid gap-5 lg:grid-cols-3">
-          {PLANS.map((p) => (
-            <div
-              key={p.name}
-              className={`relative flex flex-col rounded-2xl border p-6 ${
-                p.highlight
-                  ? "border-primary bg-card shadow-lg ring-1 ring-primary/30"
-                  : "border-border bg-card"
-              }`}
-            >
-              {p.highlight && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary-foreground">
-                  Most popular
-                </span>
-              )}
-              <h3 className="text-lg font-semibold">{p.name}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
-              <div className="mt-5 flex items-baseline gap-1">
-                <span className="text-4xl font-semibold tracking-tight">{p.price}</span>
-                <span className="text-sm text-muted-foreground">{p.period}</span>
-              </div>
-              <ul className="mt-6 flex-1 space-y-2.5 text-sm">
-                {p.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <Button
-                asChild
-                variant={p.highlight ? "default" : "outline"}
-                className="mt-6 w-full"
+        {/* Loading Skeletons */}
+        {isLoading && (
+          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="flex flex-col rounded-2xl border border-border bg-card/50 p-6 animate-pulse"
               >
-                <Link to="/auth">{p.cta}</Link>
+                <div className="h-5 w-24 rounded bg-muted" />
+                <div className="mt-2 h-4 w-40 rounded bg-muted/60" />
+                <div className="mt-6 h-8 w-28 rounded bg-muted" />
+                <div className="mt-6 flex-1 space-y-3">
+                  <div className="h-4 w-full rounded bg-muted/50" />
+                  <div className="h-4 w-3/4 rounded bg-muted/50" />
+                  <div className="h-4 w-4/5 rounded bg-muted/50" />
+                </div>
+                <div className="mt-6 h-10 w-full rounded-md bg-muted" />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Empty State: No Publicly Listed Plans */}
+        {!isLoading && publicPlans.length === 0 && (
+          <div className="mt-12 rounded-2xl border border-dashed border-border bg-card/40 p-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <CreditCard className="h-6 w-6 text-muted-foreground" />
+            </div>
+            <h3 className="mt-4 text-base font-semibold text-foreground">
+              No Pricing Plans Available
+            </h3>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+              There are currently no publicly listed pricing plans available. Please check back later or contact our team for assistance.
+            </p>
+            <div className="mt-6">
+              <Button asChild variant="outline">
+                <Link to="/auth">Contact Us</Link>
               </Button>
             </div>
-          ))}
-        </div>
+          </div>
+        )}
+
+        {/* Dynamic Live Public Plans */}
+        {!isLoading && publicPlans.length > 0 && (
+          <div className={cn("mt-14", gridClass)}>
+            {publicPlans.map((p) => {
+              const isEnterprise = p.code === "enterprise";
+              const isTrial = p.code === "trial";
+              const isPopular = p.code === "professional";
+              const priceMonthly = p.price_monthly_cents;
+              const priceYearly = p.price_yearly_cents;
+              const isFree = !isEnterprise && !isTrial && priceMonthly === 0 && priceYearly === 0;
+              const displayMonthly =
+                interval === "yearly" ? Math.round(priceYearly / 12) : priceMonthly;
+              const features = getPlanFeatures(p);
+
+              const ctaText = isEnterprise
+                ? "Talk to sales"
+                : isTrial
+                ? `Start ${p.trial_days > 0 ? `${p.trial_days}-day` : "14-day"} trial`
+                : isFree
+                ? "Start free"
+                : "Get started";
+
+              return (
+                <div
+                  key={p.id || p.code}
+                  className={cn(
+                    "relative flex flex-col rounded-2xl border p-6 transition-all",
+                    isPopular
+                      ? "border-primary bg-card shadow-lg ring-1 ring-primary/30"
+                      : "border-border bg-card hover:border-border/80"
+                  )}
+                >
+                  {isPopular && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary-foreground shadow-sm">
+                      Most popular
+                    </span>
+                  )}
+                  <h3 className="text-lg font-semibold text-foreground">{p.name}</h3>
+                  <p className="mt-1 min-h-[2.5rem] text-sm text-muted-foreground line-clamp-2">
+                    {p.description || "Designed to power your business communications."}
+                  </p>
+
+                  <div className="mt-5 flex items-baseline gap-1">
+                    {isEnterprise ? (
+                      <>
+                        <span className="text-3xl font-semibold tracking-tight text-foreground">
+                          Custom
+                        </span>
+                        <span className="text-sm text-muted-foreground">/ tailored</span>
+                      </>
+                    ) : isTrial ? (
+                      <>
+                        <span className="text-4xl font-semibold tracking-tight text-foreground">
+                          ৳0
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          /{p.trial_days > 0 ? `${p.trial_days}-day trial` : "14-day trial"}
+                        </span>
+                      </>
+                    ) : isFree ? (
+                      <>
+                        <span className="text-4xl font-semibold tracking-tight text-foreground">
+                          Free
+                        </span>
+                        <span className="text-sm text-muted-foreground">forever</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-4xl font-semibold tracking-tight text-foreground">
+                          ৳{displayMonthly.toLocaleString()}
+                        </span>
+                        <span className="text-sm text-muted-foreground">/month</span>
+                      </>
+                    )}
+                  </div>
+
+                  {interval === "yearly" && !isEnterprise && !isTrial && !isFree && (
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      Billed annually (৳{priceYearly.toLocaleString()}/yr)
+                    </div>
+                  )}
+
+                  <ul className="mt-6 flex-1 space-y-2.5 text-sm">
+                    {features.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                        <span className="text-foreground/90">{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Button
+                    asChild
+                    variant={isPopular ? "default" : "outline"}
+                    className="mt-6 w-full"
+                  >
+                    <Link to="/auth">{ctaText}</Link>
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

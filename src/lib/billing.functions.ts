@@ -6,11 +6,11 @@ const PLAN_CODES = ["trial", "starter", "professional", "business", "enterprise"
 
 const workspaceIdInput = z.object({ workspaceId: z.string().uuid() });
 
-/** List all publicly available plans (catalog). */
+/** List all publicly available plans (catalog). Publicly accessible without auth. */
 export const listPlans = createServerFn({ method: "GET" })
-  .middleware([requireOrbitAuth])
-  .handler(async ({ context }) => {
-    const { data, error } = await context.orbit
+  .handler(async () => {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { data, error } = await orbitAdmin
       .from("plans")
       .select("*")
       .eq("is_public", true)
