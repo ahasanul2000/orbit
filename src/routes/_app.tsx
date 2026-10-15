@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useOrbit } from "@/lib/orbit-context";
 import { usePlatformRole } from "@/hooks/use-admin";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
+import { AnnouncementBanner } from "@/components/orbit/announcement-banner";
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
@@ -228,6 +229,7 @@ function AppLayout() {
         {isAdmin ? <AdminSidebar /> : <AppSidebar />}
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           {isAdmin ? <AdminTopbar /> : <AppTopbar />}
+          <AnnouncementBanner />
           <main className="flex-1">
             <Outlet />
           </main>

@@ -44,6 +44,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useAdminAnnouncements, useAdminAuditLogs, useAdminCoupons, useAdminInvoices,
@@ -2413,10 +2414,54 @@ function HealthTab() {
 
 function AuditTab() {
   const { data = [], isLoading } = useAdminAuditLogs();
+  const [search, setSearch] = useState("");
+  const allLogs = data as Array<{
+    id: string;
+    created_at: string;
+    actor_email: string | null;
+    workspace_name: string | null;
+    action: string;
+    target: string | null;
+    metadata: Record<string, unknown> | null;
+  }>;
+
+  const filteredLogs = useMemo(() => {
+    if (!search.trim()) return allLogs;
+    const q = search.toLowerCase();
+    return allLogs.filter((a) =>
+      (a.actor_email && a.actor_email.toLowerCase().includes(q)) ||
+      (a.workspace_name && a.workspace_name.toLowerCase().includes(q)) ||
+      (a.action && a.action.toLowerCase().includes(q)) ||
+      (a.target && a.target.toLowerCase().includes(q))
+    );
+  }, [allLogs, search]);
+
   if (isLoading) return <Spinner />;
   return (
     <Card>
-      <div className="border-b p-3 text-sm font-medium">Recent activity · {(data as unknown[]).length}</div>
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-sm font-medium">
+          Recent activity · {filteredLogs.length} of {allLogs.length} events
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search actor, action, workspace…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-8 pl-8 pr-7 text-xs"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="max-h-[600px] overflow-y-auto">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-secondary/40 text-xs uppercase text-muted-foreground">
@@ -2425,23 +2470,41 @@ function AuditTab() {
               <th className="p-3 text-left font-medium">Actor</th>
               <th className="p-3 text-left font-medium">Workspace</th>
               <th className="p-3 text-left font-medium">Action</th>
-              <th className="p-3 text-left font-medium">Target</th>
+              <th className="p-3 text-left font-medium">Target / Detail</th>
             </tr>
           </thead>
           <tbody>
-            {(data as Array<{ id: string; created_at: string; actor_email: string | null; workspace_name: string | null; action: string; target: string | null; }>).map((a) => (
-              <tr key={a.id} className="border-t">
+            {filteredLogs.map((a) => (
+              <tr key={a.id} className="border-t hover:bg-muted/20">
                 <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
-                  {formatDistanceToNowStrict(new Date(a.created_at), { addSuffix: true })}
+                  <div className="font-medium text-foreground">
+                    {format(new Date(a.created_at), "dd MMM yyyy")}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {format(new Date(a.created_at), "HH:mm:ss")}
+                  </div>
                 </td>
-                <td className="p-3 text-xs">{a.actor_email ?? "—"}</td>
+                <td className="p-3 text-xs font-medium">{a.actor_email ?? "—"}</td>
                 <td className="p-3 text-xs">{a.workspace_name ?? "—"}</td>
-                <td className="p-3"><Badge variant="outline" className="text-xs">{a.action}</Badge></td>
-                <td className="p-3 text-xs text-muted-foreground">{a.target ?? "—"}</td>
+                <td className="p-3">
+                  <Badge variant="outline" className="text-xs font-mono font-medium">
+                    {a.action}
+                  </Badge>
+                </td>
+                <td className="p-3 text-xs text-muted-foreground">
+                  <div className="font-medium text-foreground">{a.target ?? "—"}</div>
+                  {a.metadata && Object.keys(a.metadata).length > 0 && (
+                    <div className="mt-0.5 max-w-xs truncate font-mono text-[10px] text-muted-foreground/80" title={JSON.stringify(a.metadata)}>
+                      {JSON.stringify(a.metadata)}
+                    </div>
+                  )}
+                </td>
               </tr>
             ))}
-            {(data as unknown[]).length === 0 && (
-              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">No audit events yet.</td></tr>
+            {filteredLogs.length === 0 && (
+              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">
+                {search ? "No matching audit events found." : "No audit events yet."}
+              </td></tr>
             )}
           </tbody>
         </table>
@@ -3787,7 +3850,34 @@ function EmailSendersTab() {
   return (
     <Card className="p-0">
       <div className="border-b p-4">
-        <div className="text-sm font-semibold">Recent verified senders</div>
+        <div className="flex items-center gap-2">
+          <div className="text-sm font-semibold">Recent verified senders</div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary hover:bg-primary/25 transition-colors cursor-pointer"
+                title="Click to learn about Verified Senders"
+              >
+                !
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-4 text-xs shadow-lg space-y-2">
+              <div className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                What is Verified Senders?
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                Verified Senders are custom email addresses and sender identities that have completed domain authentication (DKIM, SPF, or verification codes).
+              </p>
+              <div className="space-y-1 pt-1.5 border-t border-border/50 text-[11px] text-muted-foreground">
+                <div>• <strong className="text-foreground">Why it matters:</strong> Prevents marketing and transactional emails from being flagged as spam or rejected by inbox providers (Gmail, Outlook).</div>
+                <div>• <strong className="text-foreground">Security:</strong> Ensures workspaces can only send emails from domains they legitimately own.</div>
+                <div>• <strong className="text-foreground">Admin view:</strong> Displays verified sender records across all workspaces to monitor deliverability compliance.</div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
           Latest 10 sender identities across all workspaces.
         </div>
@@ -3834,7 +3924,34 @@ function EmailSuppressionsTab() {
   return (
     <Card className="p-0">
       <div className="border-b p-4">
-        <div className="text-sm font-semibold">Recent suppressions</div>
+        <div className="flex items-center gap-2">
+          <div className="text-sm font-semibold">Recent suppressions</div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary hover:bg-primary/25 transition-colors cursor-pointer"
+                title="Click to learn about Suppressions"
+              >
+                !
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-4 text-xs shadow-lg space-y-2">
+              <div className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                <Shield className="h-4 w-4 text-primary" />
+                What is Suppressions?
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                The Suppression list is an automated safety barrier containing recipient email addresses that must not receive any future emails.
+              </p>
+              <div className="space-y-1 pt-1.5 border-t border-border/50 text-[11px] text-muted-foreground">
+                <div>• <strong className="text-foreground">Reasons:</strong> Hard bounces (invalid mailboxes), user unsubscribes (CAN-SPAM & GDPR compliance), and spam complaints.</div>
+                <div>• <strong className="text-foreground">Protection:</strong> Prevents sending to bad addresses, protecting your domain and server IP reputation from getting blacklisted.</div>
+                <div>• <strong className="text-foreground">Admin view:</strong> Displays the latest suppressed emails across all workspaces and why they were blocked.</div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
           Bounces, complaints and unsubscribes — latest 10 across all workspaces.
         </div>

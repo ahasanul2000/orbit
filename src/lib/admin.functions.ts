@@ -225,6 +225,27 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
 
 /* ─── new: plans / audit / workspace controls ─── */
 
+export async function logAuditEvent(params: {
+  actorId?: string | null;
+  workspaceId?: string | null;
+  action: string;
+  target?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  try {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    await orbitAdmin.from("audit_logs").insert({
+      actor_id: params.actorId || null,
+      workspace_id: params.workspaceId || null,
+      action: params.action,
+      target: params.target || null,
+      metadata: params.metadata || {},
+    });
+  } catch (err) {
+    console.warn("[audit_log] failed to record audit event:", err);
+  }
+}
+
 export const listAdminAuditLogs = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
@@ -234,11 +255,27 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_audit_logs", {
-      _limit: data.limit, _offset: data.offset,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const query = `
+      SELECT 
+        a.id, 
+        a.workspace_id, 
+        w.name AS workspace_name, 
+        a.actor_id, 
+        u.email AS actor_email, 
+        a.action, 
+        a.target, 
+        a.metadata, 
+        a.created_at
+      FROM public.audit_logs a
+      LEFT JOIN public.workspaces w ON w.id = a.workspace_id
+      LEFT JOIN auth.users u ON u.id = a.actor_id
+      ORDER BY a.created_at DESC
+      LIMIT $1 OFFSET $2;
+    `;
+    const res = await sql(query, [data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const listAdminPlans = createServerFn({ method: "GET" })
@@ -440,6 +477,14 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       });
     }
 
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: "workspace.plan_changed",
+      target: data.planCode,
+      metadata: { plan: data.planCode, interval: data.interval, status: data.status },
+    });
+
     return { ok: true };
   });
 
@@ -533,6 +578,14 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
       });
     }
 
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: `workspace.status_${data.status}`,
+      target: ws?.name || data.workspaceId,
+      metadata: { status: data.status, plan: planCode },
+    });
+
     return { ok: true, status: data.status };
   });
 
@@ -546,6 +599,14 @@ export const deleteWorkspace = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: "workspace.deleted",
+      target: data.workspaceId,
+    });
+
     return { ok: true };
   });
 
@@ -1013,6 +1074,14 @@ export const upsertAnnouncement = createServerFn({ method: "POST" })
       _ends_at: data.ends_at ?? null,
     } as never);
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      action: data.id ? "announcement.updated" : "announcement.created",
+      target: data.title,
+      metadata: { level: data.level, published: data.published },
+    });
+
     return row;
   });
 
@@ -1022,7 +1091,33 @@ export const deleteAnnouncement = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { error } = await context.orbit.rpc("admin_delete_announcement", { _id: data.id });
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      action: "announcement.deleted",
+      target: data.id,
+    });
+
     return { ok: true };
+  });
+
+export const getActiveAnnouncements = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async () => {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const nowIso = new Date().toISOString();
+    const { data, error } = await orbitAdmin
+      .from("platform_announcements")
+      .select("id, title, body, level, dismissible, ends_at, created_at")
+      .eq("published", true)
+      .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) {
+      console.warn("[getActiveAnnouncements] error:", error.message);
+      return [];
+    }
+    return data ?? [];
   });
 
 /* ─── feature flags per workspace ─── */
