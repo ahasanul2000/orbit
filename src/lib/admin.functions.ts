@@ -286,6 +286,38 @@ export const listAdminPlans = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
+export const getGlobalTrialDays = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { data } = await context.orbit
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "global_trial_days")
+      .maybeSingle();
+    const raw = (data?.value as any)?.value ?? (data?.value as any) ?? "14";
+    const num = parseInt(String(raw), 10);
+    return isNaN(num) ? 14 : num;
+  });
+
+export const updateGlobalTrialDays = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      trial_days: z.number().int().min(0).max(365),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { error } = await context.orbit.rpc("admin_set_platform_setting", {
+      _key: "global_trial_days",
+      _value: { value: String(data.trial_days) } as never,
+      _is_secret: false,
+    } as never);
+    if (error) throw new Error(error.message);
+    return { success: true, trial_days: data.trial_days };
+  });
+
 const numOrNull = z.number().int().nullable().optional();
 export const updateAdminPlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -293,45 +325,58 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
     z.object({
       id: z.string().uuid(),
       name: z.string().trim().min(1).max(120).optional(),
-      description: z.string().trim().max(500).optional(),
+      description: z.string().trim().max(500).optional().nullable(),
       is_public: z.boolean().optional(),
       price_monthly_cents: numOrNull,
       price_yearly_cents: numOrNull,
-      trial_days: numOrNull,
-      limit_team_members: numOrNull,
-      limit_ai_tokens: numOrNull,
       limit_monthly_messages: numOrNull,
+      limit_ai_tokens: numOrNull,
+      limit_automations: numOrNull,
+      limit_campaigns: numOrNull,
+      limit_inventory_items: numOrNull,
+      // Optional fallback fields
+      limit_team_members: numOrNull,
       limit_contacts: numOrNull,
       limit_storage_mb: numOrNull,
       limit_kb_mb: numOrNull,
-      limit_automations: numOrNull,
-      limit_campaigns: numOrNull,
       limit_channels: numOrNull,
+      trial_days: numOrNull,
       sort_order: numOrNull,
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.orbit.rpc("admin_update_plan", {
-      _id: data.id,
-      _name: data.name,
-      _description: data.description,
-      _is_public: data.is_public,
-      _price_monthly_cents: data.price_monthly_cents,
-      _price_yearly_cents: data.price_yearly_cents,
-      _trial_days: data.trial_days,
-      _limit_team_members: data.limit_team_members,
-      _limit_ai_tokens: data.limit_ai_tokens,
-      _limit_monthly_messages: data.limit_monthly_messages,
-      _limit_contacts: data.limit_contacts,
-      _limit_storage_mb: data.limit_storage_mb,
-      _limit_kb_mb: data.limit_kb_mb,
-      _limit_automations: data.limit_automations,
-      _limit_campaigns: data.limit_campaigns,
-      _limit_channels: data.limit_channels,
-      _sort_order: data.sort_order,
-    } as never);
-    if (error) throw new Error(error.message);
-    return row;
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(
+      `UPDATE public.plans SET
+        name = COALESCE($2, name),
+        description = CASE WHEN $3 IS NOT NULL THEN $3 ELSE description END,
+        is_public = COALESCE($4, is_public),
+        price_monthly_cents = COALESCE($5, price_monthly_cents),
+        price_yearly_cents = COALESCE($6, price_yearly_cents),
+        limit_monthly_messages = COALESCE($7, limit_monthly_messages),
+        limit_ai_tokens = COALESCE($8, limit_ai_tokens),
+        limit_automations = COALESCE($9, limit_automations),
+        limit_campaigns = COALESCE($10, limit_campaigns),
+        limit_inventory_items = COALESCE($11, limit_inventory_items),
+        updated_at = NOW()
+      WHERE id = $1
+      RETURNING *`,
+      [
+        data.id,
+        data.name,
+        data.description !== undefined ? data.description : null,
+        data.is_public,
+        data.price_monthly_cents,
+        data.price_yearly_cents,
+        data.limit_monthly_messages,
+        data.limit_ai_tokens,
+        data.limit_automations,
+        data.limit_campaigns,
+        data.limit_inventory_items,
+      ]
+    );
+    return res.rows[0];
   });
 
 export const createAdminPlan = createServerFn({ method: "POST" })
@@ -344,17 +389,11 @@ export const createAdminPlan = createServerFn({ method: "POST" })
       is_public: z.boolean().default(true),
       price_monthly_cents: z.number().int().min(0).default(0),
       price_yearly_cents: z.number().int().min(0).default(0),
-      trial_days: z.number().int().min(0).default(0),
-      limit_team_members: z.number().int().min(0).default(3),
-      limit_ai_tokens: z.number().int().min(0).default(10000),
       limit_monthly_messages: z.number().int().min(0).default(500),
-      limit_contacts: z.number().int().min(0).default(500),
-      limit_storage_mb: z.number().int().min(0).default(100),
-      limit_kb_mb: z.number().int().min(0).default(20),
+      limit_ai_tokens: z.number().int().min(0).default(10000),
       limit_automations: z.number().int().min(0).default(1),
       limit_campaigns: z.number().int().min(0).default(1),
-      limit_channels: z.number().int().min(0).default(1),
-      sort_order: z.number().int().default(0),
+      limit_inventory_items: z.number().int().default(50),
       currency: z.string().default("BDT"),
     }).parse(input),
   )
@@ -373,18 +412,20 @@ export const createAdminPlan = createServerFn({ method: "POST" })
     const res = await sql(
       `INSERT INTO public.plans (
         code, name, description, is_public,
-        price_monthly_cents, price_yearly_cents, trial_days,
-        limit_team_members, limit_ai_tokens, limit_monthly_messages,
-        limit_contacts, limit_storage_mb, limit_kb_mb,
-        limit_automations, limit_campaigns, limit_channels,
-        sort_order, currency, features
+        price_monthly_cents, price_yearly_cents,
+        limit_monthly_messages, limit_ai_tokens,
+        limit_automations, limit_campaigns,
+        limit_inventory_items,
+        limit_team_members, limit_contacts, limit_channels, limit_storage_mb, limit_kb_mb,
+        currency, features
       ) VALUES (
         $1, $2, $3, $4,
-        $5, $6, $7,
-        $8, $9, $10,
-        $11, $12, $13,
-        $14, $15, $16,
-        $17, $18, $19
+        $5, $6,
+        $7, $8,
+        $9, $10,
+        $11,
+        -1, -1, -1, -1, -1,
+        $12, '[]'::jsonb
       ) RETURNING *`,
       [
         cleanCode,
@@ -393,19 +434,12 @@ export const createAdminPlan = createServerFn({ method: "POST" })
         data.is_public,
         data.price_monthly_cents,
         data.price_yearly_cents,
-        data.trial_days,
-        data.limit_team_members,
-        data.limit_ai_tokens,
         data.limit_monthly_messages,
-        data.limit_contacts,
-        data.limit_storage_mb,
-        data.limit_kb_mb,
+        data.limit_ai_tokens,
         data.limit_automations,
         data.limit_campaigns,
-        data.limit_channels,
-        data.sort_order,
+        data.limit_inventory_items,
         data.currency || "BDT",
-        JSON.stringify([]),
       ]
     );
 

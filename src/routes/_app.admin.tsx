@@ -9,7 +9,7 @@ import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
-  Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
+  Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Save, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, Radio,
   Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, X, type LucideIcon,
 } from "lucide-react";
@@ -54,6 +54,7 @@ import {
   useGrowthDaily, usePlatformAdmins, usePlatformRole, useRefundInvoice,
   useRevenueTrend, useRevokePlatformAdmin, useSetWorkspaceFlag, useSetWorkspacePlan,
   useSystemHealth, useUpdateAdminPlan, useCreateAdminPlan, useDeleteAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
+  useGlobalTrialDays, useUpdateGlobalTrialDays,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
@@ -1079,10 +1080,17 @@ function SubscriptionsTab() {
 type PlanRow = {
   id: string; code: string; name: string; description: string | null;
   is_public: boolean; price_monthly_cents: number; price_yearly_cents: number;
-  trial_days: number;
-  limit_team_members: number; limit_ai_tokens: number; limit_monthly_messages: number;
-  limit_contacts: number; limit_storage_mb: number; limit_kb_mb: number;
-  limit_automations: number; limit_campaigns: number; limit_channels: number;
+  trial_days?: number;
+  limit_monthly_messages: number;
+  limit_ai_tokens: number;
+  limit_automations: number;
+  limit_campaigns: number;
+  limit_inventory_items?: number | null;
+  limit_team_members?: number;
+  limit_contacts?: number;
+  limit_storage_mb?: number;
+  limit_kb_mb?: number;
+  limit_channels?: number;
   sort_order: number | null;
 };
 
@@ -1094,61 +1102,51 @@ const PLAN_PRESETS = [
     description: "Great for individuals and small businesses starting out.",
     monthly: 1500,
     yearly: 15000,
-    trial: 7,
-    seats: 3,
-    contacts: 500,
     messages: 1000,
     tokens: 25000,
-    storage: 100,
-    kb: 10,
     automations: 2,
     campaigns: 2,
-    channels: 2,
+    inventoryLimit: 50,
   },
   {
     label: "Growth",
     name: "Growth Pro",
     code: "growth",
-    description: "For expanding businesses needing higher AI quota and multichannel.",
+    description: "For expanding businesses needing higher AI quota and automations.",
     monthly: 3500,
     yearly: 35000,
-    trial: 14,
-    seats: 10,
-    contacts: 2500,
     messages: 5000,
     tokens: 100000,
-    storage: 500,
-    kb: 50,
     automations: 10,
     campaigns: 10,
-    channels: 5,
+    inventoryLimit: 200,
   },
   {
     label: "Enterprise",
     name: "Enterprise Custom",
     code: "enterprise",
-    description: "Full-scale corporate package with high volume automation & seats.",
+    description: "Full-scale corporate package with high volume automation & inventory.",
     monthly: 8500,
     yearly: 85000,
-    trial: 0,
-    seats: 30,
-    contacts: 10000,
     messages: 25000,
     tokens: 500000,
-    storage: 2000,
-    kb: 200,
     automations: 50,
     campaigns: 50,
-    channels: 15,
+    inventoryLimit: 1000,
   },
 ];
 
 function PlansTab() {
   const { data = [], isLoading } = useAdminPlans();
+  const { data: globalTrialDays = 14 } = useGlobalTrialDays();
+  const updateTrial = useUpdateGlobalTrialDays();
+  const [trialDaysInput, setTrialDaysInput] = useState<number | null>(null);
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
   const deletePlan = useDeleteAdminPlan();
+
+  const currentTrialDays = trialDaysInput !== null ? trialDaysInput : globalTrialDays;
 
   if (isLoading) return <Spinner />;
 
@@ -1158,12 +1156,52 @@ function PlansTab() {
 
   return (
     <div className="space-y-4">
+      {/* Global Free Trial Configuration Card */}
+      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between shadow-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-primary" />
+            <span className="text-sm font-semibold">Global Free Trial Duration</span>
+            <Badge variant="secondary" className="text-xs">One-Time Per Workspace</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Configure the platform-wide trial period (in days). Every workspace gets this trial once upon claiming.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Input
+              type="number"
+              min={0}
+              max={365}
+              className="w-24 h-9 text-sm font-semibold"
+              value={currentTrialDays}
+              onChange={(e) => setTrialDaysInput(e.target.value === "" ? 0 : Number(e.target.value))}
+            />
+            <span className="text-xs font-medium text-muted-foreground">Days</span>
+          </div>
+          <Button
+            size="sm"
+            disabled={updateTrial.isPending || currentTrialDays === globalTrialDays}
+            onClick={() => {
+              updateTrial.mutate(currentTrialDays, {
+                onSuccess: () => setTrialDaysInput(null),
+              });
+            }}
+            className="gap-1.5 h-9"
+          >
+            {updateTrial.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            Save Duration
+          </Button>
+        </div>
+      </div>
+
       {/* Action Header */}
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-sm font-semibold tracking-tight">Subscription Plans & Packages</div>
           <div className="text-xs text-muted-foreground">
-            Configure subscription packages, prices in Taka, resource limits, and trial access.
+            Configure subscription packages, prices in Taka, resource limits, and visibility.
           </div>
           <div className="mt-2 flex items-center gap-2">
             <Badge variant="outline" className="text-xs">
@@ -1212,7 +1250,7 @@ function PlansTab() {
                 <span className="text-xs font-normal text-muted-foreground"> /month</span>
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">
-                {fmtMoney(p.price_yearly_cents)} /year · {p.trial_days > 0 ? `${p.trial_days}d trial` : "No trial"}
+                {fmtMoney(p.price_yearly_cents)} /year
               </div>
             </div>
 
@@ -1221,15 +1259,11 @@ function PlansTab() {
                 Resource Quotas & Limits
               </div>
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-                <div><span className="text-foreground font-medium">Seats:</span> {p.limit_team_members}</div>
-                <div><span className="text-foreground font-medium">Contacts:</span> {p.limit_contacts?.toLocaleString()}</div>
-                <div><span className="text-foreground font-medium">Msgs:</span> {p.limit_monthly_messages?.toLocaleString()}/mo</div>
+                <div><span className="text-foreground font-medium">Monthly Messages:</span> {p.limit_monthly_messages?.toLocaleString()}/mo</div>
                 <div><span className="text-foreground font-medium">AI Tokens:</span> {p.limit_ai_tokens?.toLocaleString()}</div>
-                <div><span className="text-foreground font-medium">Channels:</span> {p.limit_channels}</div>
                 <div><span className="text-foreground font-medium">Automations:</span> {p.limit_automations}</div>
                 <div><span className="text-foreground font-medium">Campaigns:</span> {p.limit_campaigns}</div>
-                <div><span className="text-foreground font-medium">Storage:</span> {p.limit_storage_mb} MB</div>
-                <div><span className="text-foreground font-medium">KB:</span> {p.limit_kb_mb} MB</div>
+                <div><span className="text-foreground font-medium">Inventory Limit:</span> {p.limit_inventory_items != null ? p.limit_inventory_items : 50}</div>
               </div>
             </div>
 
@@ -1296,18 +1330,12 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
   const [isPublic, setIsPublic] = useState(true);
   const [monthlyPrice, setMonthlyPrice] = useState(1500);
   const [yearlyPrice, setYearlyPrice] = useState(15000);
-  const [trialDays, setTrialDays] = useState(7);
 
-  const [teamSeats, setTeamSeats] = useState(3);
-  const [contacts, setContacts] = useState(500);
   const [messages, setMessages] = useState(1000);
   const [aiTokens, setAiTokens] = useState(25000);
-  const [storageMb, setStorageMb] = useState(100);
-  const [kbMb, setKbMb] = useState(10);
   const [automations, setAutomations] = useState(2);
   const [campaigns, setCampaigns] = useState(2);
-  const [channels, setChannels] = useState(2);
-  const [sortOrder, setSortOrder] = useState(1);
+  const [inventoryLimit, setInventoryLimit] = useState(50);
 
   const handleNameChange = (val: string) => {
     setName(val);
@@ -1323,16 +1351,11 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
     setDescription(preset.description);
     setMonthlyPrice(preset.monthly);
     setYearlyPrice(preset.yearly);
-    setTrialDays(preset.trial);
-    setTeamSeats(preset.seats);
-    setContacts(preset.contacts);
     setMessages(preset.messages);
     setAiTokens(preset.tokens);
-    setStorageMb(preset.storage);
-    setKbMb(preset.kb);
     setAutomations(preset.automations);
     setCampaigns(preset.campaigns);
-    setChannels(preset.channels);
+    setInventoryLimit(preset.inventoryLimit);
   };
 
   const handleCreate = () => {
@@ -1347,17 +1370,11 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
         is_public: isPublic,
         price_monthly_cents: monthlyPrice,
         price_yearly_cents: yearlyPrice,
-        trial_days: trialDays,
-        limit_team_members: teamSeats,
-        limit_contacts: contacts,
         limit_monthly_messages: messages,
         limit_ai_tokens: aiTokens,
-        limit_storage_mb: storageMb,
-        limit_kb_mb: kbMb,
         limit_automations: automations,
         limit_campaigns: campaigns,
-        limit_channels: channels,
-        sort_order: sortOrder,
+        limit_inventory_items: inventoryLimit,
         currency: "BDT",
       },
       {
@@ -1452,12 +1469,11 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
           {/* Pricing */}
           <div className="rounded-md border p-3">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Pricing & Trial
+              Pricing
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-3">
+            <div className="mt-2.5 grid grid-cols-2 gap-3">
               <NumField label="Monthly (৳ Taka)" value={monthlyPrice} onChange={setMonthlyPrice} />
               <NumField label="Yearly (৳ Taka)" value={yearlyPrice} onChange={setYearlyPrice} />
-              <NumField label="Trial Days" value={trialDays} onChange={setTrialDays} />
             </div>
           </div>
 
@@ -1467,16 +1483,11 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
               Resource Quotas & Subscriber Limits
             </div>
             <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <NumField label="Team Seats" value={teamSeats} onChange={setTeamSeats} />
-              <NumField label="Contacts Limit" value={contacts} onChange={setContacts} />
               <NumField label="Monthly Messages" value={messages} onChange={setMessages} />
               <NumField label="AI Tokens" value={aiTokens} onChange={setAiTokens} />
-              <NumField label="Channels (Pages/IG)" value={channels} onChange={setChannels} />
               <NumField label="Automations" value={automations} onChange={setAutomations} />
               <NumField label="Campaigns" value={campaigns} onChange={setCampaigns} />
-              <NumField label="File Storage (MB)" value={storageMb} onChange={setStorageMb} />
-              <NumField label="Knowledge Base (MB)" value={kbMb} onChange={setKbMb} />
-              <NumField label="Display Sort Order" value={sortOrder} onChange={setSortOrder} />
+              <NumField label="Inventory Limit" value={inventoryLimit} onChange={setInventoryLimit} />
             </div>
           </div>
 
@@ -1520,37 +1531,33 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
               <Switch checked={form.is_public} onCheckedChange={(v) => setField("is_public", v)} id="pub" />
               <Label htmlFor="pub" className="text-sm">Publicly listed</Label>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <NumField label="Monthly (Taka)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
-              <NumField label="Yearly (Taka)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
-              <NumField label="Trial days" value={form.trial_days} onChange={(v) => setField("trial_days", v)} />
-            </div>
-            <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Limits</div>
             <div className="grid grid-cols-2 gap-3">
-              <NumField label="Team seats" value={form.limit_team_members} onChange={(v) => setField("limit_team_members", v)} />
-              <NumField label="Contacts" value={form.limit_contacts} onChange={(v) => setField("limit_contacts", v)} />
-              <NumField label="Monthly messages" value={form.limit_monthly_messages} onChange={(v) => setField("limit_monthly_messages", v)} />
-              <NumField label="AI tokens" value={form.limit_ai_tokens} onChange={(v) => setField("limit_ai_tokens", v)} />
-              <NumField label="Storage (MB)" value={form.limit_storage_mb} onChange={(v) => setField("limit_storage_mb", v)} />
-              <NumField label="KB (MB)" value={form.limit_kb_mb} onChange={(v) => setField("limit_kb_mb", v)} />
+              <NumField label="Monthly (৳ Taka)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
+              <NumField label="Yearly (৳ Taka)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
+            </div>
+            <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Resource Quotas & Subscriber Limits</div>
+            <div className="grid grid-cols-2 gap-3">
+              <NumField label="Monthly Messages" value={form.limit_monthly_messages} onChange={(v) => setField("limit_monthly_messages", v)} />
+              <NumField label="AI Tokens" value={form.limit_ai_tokens} onChange={(v) => setField("limit_ai_tokens", v)} />
               <NumField label="Automations" value={form.limit_automations} onChange={(v) => setField("limit_automations", v)} />
               <NumField label="Campaigns" value={form.limit_campaigns} onChange={(v) => setField("limit_campaigns", v)} />
-              <NumField label="Channels" value={form.limit_channels} onChange={(v) => setField("limit_channels", v)} />
-              <NumField label="Sort order" value={form.sort_order ?? 0} onChange={(v) => setField("sort_order", v)} />
+              <NumField label="Inventory Limit" value={form.limit_inventory_items != null ? form.limit_inventory_items : 50} onChange={(v) => setField("limit_inventory_items", v)} />
             </div>
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
               <Button disabled={update.isPending}
                 onClick={() => update.mutate({
-                  id: form.id, name: form.name, description: form.description ?? undefined,
+                  id: form.id,
+                  name: form.name,
+                  description: form.description ?? undefined,
                   is_public: form.is_public,
-                  price_monthly_cents: form.price_monthly_cents, price_yearly_cents: form.price_yearly_cents,
-                  trial_days: form.trial_days, limit_team_members: form.limit_team_members,
-                  limit_ai_tokens: form.limit_ai_tokens, limit_monthly_messages: form.limit_monthly_messages,
-                  limit_contacts: form.limit_contacts, limit_storage_mb: form.limit_storage_mb,
-                  limit_kb_mb: form.limit_kb_mb, limit_automations: form.limit_automations,
-                  limit_campaigns: form.limit_campaigns, limit_channels: form.limit_channels,
-                  sort_order: form.sort_order ?? 0,
+                  price_monthly_cents: form.price_monthly_cents,
+                  price_yearly_cents: form.price_yearly_cents,
+                  limit_monthly_messages: form.limit_monthly_messages,
+                  limit_ai_tokens: form.limit_ai_tokens,
+                  limit_automations: form.limit_automations,
+                  limit_campaigns: form.limit_campaigns,
+                  limit_inventory_items: form.limit_inventory_items != null ? form.limit_inventory_items : 50,
                 }, { onSuccess: onClose })}>
                 {update.isPending ? "Saving…" : "Save changes"}
               </Button>

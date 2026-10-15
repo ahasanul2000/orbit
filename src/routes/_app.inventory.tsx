@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Package,
   Wrench,
@@ -28,6 +29,7 @@ import {
   useCatalogCategories,
   useCatalogItems,
 } from "@/hooks/use-inventory";
+import { usePlanSnapshot } from "@/hooks/use-billing";
 import type { CatalogItem } from "@/lib/inventory.types";
 import { InventoryItemCard } from "@/components/orbit/inventory/inventory-item-card";
 import { InventoryItemDialog } from "@/components/orbit/inventory/inventory-item-dialog";
@@ -50,6 +52,7 @@ function InventoryPage() {
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
 
   const { data: categories = [] } = useCatalogCategories();
+  const { data: snapshot } = usePlanSnapshot();
 
   const { data: items = [], isLoading } = useCatalogItems({
     type: typeFilter,
@@ -57,6 +60,9 @@ function InventoryPage() {
     categoryId: categoryFilter === "all" ? undefined : categoryFilter,
     search: search.trim() || undefined,
   });
+
+  const inventoryLimit = (snapshot?.limits as any)?.inventory_items ?? -1;
+  const isLimitReached = inventoryLimit > 0 && items.length >= inventoryLimit;
 
   // Calculate Metrics
   const metrics = useMemo(() => {
@@ -71,6 +77,10 @@ function InventoryPage() {
   }, [items]);
 
   function handleOpenCreate() {
+    if (isLimitReached) {
+      toast.error(`Inventory limit reached (${items.length}/${inventoryLimit} items). Please upgrade your plan.`);
+      return;
+    }
     setEditingItem(null);
     setDialogOpen(true);
   }
@@ -100,12 +110,32 @@ function InventoryPage() {
         </div>
       }
     >
+      {/* Plan Inventory Limit Banner */}
+      {isLimitReached && (
+        <div className="mb-6 flex flex-col gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3.5 text-sm text-amber-800 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              You have reached your plan limit of <strong>{inventoryLimit}</strong> inventory items ({metrics.total}/{inventoryLimit}). Upgrade your plan to add more products or services.
+            </span>
+          </div>
+          <Button size="sm" variant="outline" asChild className="h-7 text-xs border-amber-500/30 bg-background/50 hover:bg-background">
+            <Link to="/billing">Upgrade Plan</Link>
+          </Button>
+        </div>
+      )}
+
       {/* KPI Stats Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <Card className="p-4 flex items-center justify-between border-border/60">
           <div>
             <div className="text-xs font-medium text-muted-foreground">Total Catalog Items</div>
-            <div className="text-2xl font-bold mt-1 tracking-tight">{metrics.total}</div>
+            <div className="text-2xl font-bold mt-1 tracking-tight">
+              {metrics.total}
+              {inventoryLimit > 0 && (
+                <span className="text-sm font-normal text-muted-foreground"> / {inventoryLimit}</span>
+              )}
+            </div>
           </div>
           <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
             <Boxes className="h-5 w-5" />

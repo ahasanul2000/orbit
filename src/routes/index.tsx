@@ -798,21 +798,8 @@ function getPlanFeatures(plan: any): string[] {
   }
 
   const items: string[] = [];
-  if (plan.limit_channels > 0) {
-    items.push(
-      plan.limit_channels >= 999
-        ? "Unlimited connected channels"
-        : `${plan.limit_channels} connected channel${plan.limit_channels > 1 ? "s" : ""}`
-    );
-  }
   if (plan.limit_monthly_messages > 0) {
     items.push(`${plan.limit_monthly_messages.toLocaleString()} messages / month`);
-  }
-  if (plan.limit_team_members > 0) {
-    items.push(`${plan.limit_team_members} team seat${plan.limit_team_members > 1 ? "s" : ""}`);
-  }
-  if (plan.limit_contacts > 0) {
-    items.push(`${plan.limit_contacts.toLocaleString()} contacts`);
   }
   if (plan.limit_ai_tokens > 0) {
     items.push(`${(plan.limit_ai_tokens / 1000).toLocaleString()}k AI tokens`);
@@ -824,6 +811,16 @@ function getPlanFeatures(plan: any): string[] {
   if (plan.limit_automations > 0) {
     items.push(
       `${plan.limit_automations} automated workflow${plan.limit_automations > 1 ? "s" : ""}`
+    );
+  }
+  if (plan.limit_campaigns > 0) {
+    items.push(
+      `${plan.limit_campaigns} active campaign${plan.limit_campaigns > 1 ? "s" : ""}`
+    );
+  }
+  if (plan.limit_inventory_items > 0) {
+    items.push(
+      `${plan.limit_inventory_items.toLocaleString()} catalog inventory items`
     );
   }
   if (items.length === 0) {

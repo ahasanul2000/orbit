@@ -99,6 +99,14 @@ export const getUsage = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const counters: Record<string, number> = {};
     for (const r of rows ?? []) counters[r.metric] = Number(r.value);
+
+    // Live catalog items count for inventory_items metric
+    const { count: catalogCount } = await context.orbit
+      .from("catalog_items")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", data.workspaceId);
+    counters["inventory_items"] = catalogCount ?? 0;
+
     return counters;
   });
 

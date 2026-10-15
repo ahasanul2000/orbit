@@ -6,28 +6,31 @@ import { getPlanSnapshot, getUsage, listPlans } from "@/lib/billing.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 
 export const USAGE_METRICS = [
-  "team_members",
-  "ai_tokens",
   "monthly_messages",
-  "contacts",
-  "storage_mb",
-  "kb_mb",
+  "ai_tokens",
   "automations",
   "campaigns",
-  "channels",
+  "inventory_items",
 ] as const;
-export type UsageMetric = (typeof USAGE_METRICS)[number];
+export type UsageMetric =
+  | (typeof USAGE_METRICS)[number]
+  | "team_members"
+  | "contacts"
+  | "storage_mb"
+  | "kb_mb"
+  | "channels";
 
 export const METRIC_LABELS: Record<UsageMetric, string> = {
-  team_members: "Team members",
-  ai_tokens: "AI tokens",
-  monthly_messages: "Messages / month",
-  contacts: "Contacts",
-  storage_mb: "Storage",
-  kb_mb: "Knowledge base",
+  monthly_messages: "Monthly Messages",
+  ai_tokens: "AI Tokens",
   automations: "Automations",
   campaigns: "Campaigns",
-  channels: "Connected channels",
+  inventory_items: "Inventory Items",
+  team_members: "Team Seats",
+  contacts: "Contacts",
+  storage_mb: "File Storage",
+  kb_mb: "Knowledge Base",
+  channels: "Connected Channels",
 };
 
 export function usePlans() {
