@@ -85,6 +85,20 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
       position: data.position,
     };
 
+    // Check if existing webchat integration is suspended
+    const { data: existingWebchat } = await context.orbit
+      .from("integrations")
+      .select("id, status, metadata")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", WEBCHAT_PROVIDER)
+      .maybeSingle();
+
+    if (existingWebchat && (existingWebchat.status === "suspended" || (existingWebchat.metadata as any)?.suspended_by_admin)) {
+      throw new Error(
+        "This web chat widget has been paused/suspended by platform administration. Modifying it is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
     const { data: row, error } = await context.orbit
       .from("integrations")
       .upsert(
@@ -111,6 +125,20 @@ export const disconnectWebChatIntegration = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ workspace_id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     await assertWorkspaceAdmin(context.orbit, data.workspace_id, context.userId);
+
+    const { data: existingWebchat } = await context.orbit
+      .from("integrations")
+      .select("id, status, metadata")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", WEBCHAT_PROVIDER)
+      .maybeSingle();
+
+    if (existingWebchat && (existingWebchat.status === "suspended" || (existingWebchat.metadata as any)?.suspended_by_admin)) {
+      throw new Error(
+        "This web chat widget has been paused/suspended by platform administration. Disconnecting it is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
     const { error } = await context.orbit
       .from("integrations")
       .update({

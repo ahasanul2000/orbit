@@ -4,6 +4,7 @@ export const ADMIN_SECTION_VALUES = [
   "health",
   "workspaces",
   "users",
+  "connected-channels",
   "subscriptions",
   "plans",
   "billing",

@@ -32,6 +32,8 @@ import {
   setWorkspaceFlag,
   setWorkspacePlan,
   setWorkspaceStatus,
+  createAdminPlan,
+  deleteAdminPlan,
   updateAdminPlan,
   upsertAnnouncement,
   upsertCoupon,
@@ -160,6 +162,34 @@ export function useUpdateAdminPlan() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "plans"] });
       toast.success("Plan updated");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useCreateAdminPlan() {
+  const qc = useQueryClient();
+  const fn = useServerFn(createAdminPlan);
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) =>
+      fn({ data: input as never }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "plans"] });
+      toast.success("Plan created successfully");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useDeleteAdminPlan() {
+  const qc = useQueryClient();
+  const fn = useServerFn(deleteAdminPlan);
+  return useMutation({
+    mutationFn: (input: { id: string }) =>
+      fn({ data: input as never }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "plans"] });
+      toast.success("Plan deleted successfully");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -534,5 +564,57 @@ export function useAdminBroadcasts(params?: { limit?: number; offset?: number })
     queryFn: () => fn({ data: { limit: params?.limit ?? 30, offset: params?.offset ?? 0 } }),
   });
 }
+
+import {
+  listAdminConnectedChannels,
+  toggleChannelSuspension,
+  type AdminConnectedChannelRow,
+} from "@/lib/admin.functions";
+
+export type { AdminConnectedChannelRow };
+
+export function useAdminConnectedChannels(params?: {
+  search?: string;
+  provider?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const fn = useServerFn(listAdminConnectedChannels);
+  return useQuery({
+    queryKey: ["admin", "connected-channels", params],
+    queryFn: () =>
+      fn({
+        data: {
+          search: params?.search,
+          provider: params?.provider,
+          status: params?.status,
+          limit: params?.limit ?? 200,
+          offset: params?.offset ?? 0,
+        },
+      }),
+  });
+}
+
+export function useToggleChannelSuspension() {
+  const qc = useQueryClient();
+  const fn = useServerFn(toggleChannelSuspension);
+  return useMutation({
+    mutationFn: (input: { integrationId: string; suspend: boolean; reason?: string }) =>
+      fn({ data: input }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["admin", "connected-channels"] });
+      qc.invalidateQueries({ queryKey: ["admin", "social-overview"] });
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+      toast.success(
+        vars.suspend
+          ? "Channel has been paused. Activity is halted and disconnect button is locked."
+          : "Channel suspension lifted. Activity and settings restored.",
+      );
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
 
 

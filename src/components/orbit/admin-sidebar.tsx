@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
-  Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users,
+  Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users, Radio,
   FileText, LogOut, Search, X, type LucideIcon,
 } from "lucide-react";
 
@@ -35,9 +35,10 @@ type AdminNavItem = {
 const ADMIN_NAV: AdminNavItem[] = [
   { value: "overview", label: "Overview", icon: LayoutDashboard, group: "Insights" },
   { value: "revenue", label: "Revenue", icon: TrendingUp, group: "Insights" },
-  { value: "health", label: "System health", icon: Activity, group: "Insights" },
+  // { value: "health", label: "System health", icon: Activity, group: "Insights" }, // Temporarily hidden
 
   { value: "users", label: "Users", icon: Users, group: "Customers" },
+  { value: "connected-channels", label: "Connected Channels", icon: Radio, group: "Customers" },
   { value: "subscriptions", label: "Subscriptions", icon: RefreshCw, group: "Customers" },
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing" },

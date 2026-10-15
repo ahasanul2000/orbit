@@ -188,6 +188,21 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
       credentials.ig_business_id = page.instagram_business_account.id;
     }
 
+    // Verify whether this page is suspended
+    const { data: existingPage } = await context.orbit
+      .from("integrations")
+      .select("id, status, metadata")
+      .eq("workspace_id", data.workspace_id)
+      .eq("provider", data.provider)
+      .eq("external_account_id", externalId)
+      .maybeSingle();
+
+    if (existingPage && (existingPage.status === "suspended" || (existingPage.metadata as any)?.suspended_by_admin === true)) {
+      throw new Error(
+        "This channel is currently suspended by platform administration. Reconnecting is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
     // Upsert the specific page into integrations
     const { data: row, error } = await context.orbit
       .from("integrations")
@@ -249,6 +264,19 @@ export const disconnectFacebookUserAccount = createServerFn({ method: "POST" })
     z.object({ workspace_id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    // Check if any connected page or profile in this workspace is suspended
+    const { data: suspendedRows } = await context.orbit
+      .from("integrations")
+      .select("id")
+      .eq("workspace_id", data.workspace_id)
+      .eq("status", "suspended");
+
+    if (suspendedRows && suspendedRows.length > 0) {
+      throw new Error(
+        "One or more channels connected to this workspace are paused/suspended by platform administration. Disconnecting the Facebook account is locked. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
     const { error } = await context.orbit
       .from("integrations")
       .delete()

@@ -75,7 +75,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
     // Check if account already exists in this workspace
     let existingQuery = context.orbit
       .from("integrations")
-      .select("id")
+      .select("id, status, metadata")
       .eq("workspace_id", data.workspace_id)
       .eq("provider", data.provider);
 
@@ -85,6 +85,12 @@ export const connectIntegration = createServerFn({ method: "POST" })
 
     const { data: existingList } = await existingQuery;
     const existing = existingList?.[0];
+
+    if (existing && (existing.status === "suspended" || (existing.metadata as any)?.suspended_by_admin === true)) {
+      throw new Error(
+        "This channel has been paused/suspended by platform administration. Reconnecting is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
 
     if (existing) {
       const { data: row, error } = await context.orbit
@@ -135,6 +141,27 @@ export const disconnectIntegration = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
+    let checkQuery = context.orbit
+      .from("integrations")
+      .select("id, status, metadata")
+      .eq("workspace_id", data.workspace_id);
+
+    if (data.integration_id) {
+      checkQuery = checkQuery.eq("id", data.integration_id);
+    } else {
+      checkQuery = checkQuery.eq("provider", data.provider);
+    }
+
+    const { data: checkRows } = await checkQuery;
+    const isSuspended = (checkRows ?? []).some(
+      (r: any) => r.status === "suspended" || r.metadata?.suspended_by_admin === true,
+    );
+    if (isSuspended) {
+      throw new Error(
+        "This channel has been paused/suspended by platform administration. Disconnecting is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
     if (data.integration_id) {
       const { error } = await context.orbit
         .from("integrations")
@@ -174,11 +201,13 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
     if (conv.integration_id && (conv.channel === "whatsapp" || conv.channel === "messenger" || conv.channel === "instagram" || conv.channel === "tiktok")) {
       const { data: integ, error: iErr } = await context.orbit
         .from("integrations")
-        .select("credentials, external_account_id, provider, status")
+        .select("credentials, external_account_id, provider, status, metadata")
         .eq("id", conv.integration_id)
         .single();
       if (iErr || !integ) throw new Error("Integration not found");
-      if (integ.status !== "connected") throw new Error("Integration is not connected");
+      if (integ.status !== "connected" || (integ.metadata as any)?.suspended_by_admin) {
+        throw new Error("This channel is paused/suspended by platform administration and cannot send messages.");
+      }
 
       const recipient =
         conv.external_thread_id ??

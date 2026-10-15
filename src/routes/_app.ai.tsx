@@ -4,10 +4,7 @@ import {
   BookOpen,
   Bot,
   Check,
-  Clock,
-  CheckSquare,
   CreditCard,
-  Globe,
   Headphones,
   Loader2,
   MoreHorizontal,
@@ -17,11 +14,7 @@ import {
   Send,
   Sparkles,
   StopCircle,
-  Thermometer,
   Trash2,
-  UserRound,
-  Users,
-  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -33,7 +26,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -83,7 +75,6 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 import { useAgentSources, useKnowledgeSources, useSetAgentSources } from "@/hooks/use-knowledge";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AGENT_TOOLS } from "@/lib/agent-tools";
 import { modelLabel } from "@/lib/ai-models"; // [MODEL-BRANDS · Ahasanul]
 import {
   useChannelIntegrations,
@@ -96,16 +87,6 @@ import {
   type DeploymentInput,
   type WebChatChatAgentKey,
 } from "@/hooks/use-agent-deployments";
-import { AssignmentRulesPanel } from "@/components/orbit/assignment-rules-panel";
-
-const TOOL_ICONS: Record<string, typeof Bot> = {
-  BookOpen,
-  Clock,
-  Users,
-  CheckSquare,
-  Globe,
-  UserRound,
-};
 
 export const Route = createFileRoute("/_app/ai")({
   head: () => ({ meta: [{ title: "AI Agents — Orbit Chatbot" }] }),
@@ -323,17 +304,16 @@ function ConfigPanel({
 }) {
   const agentModels = useAvailableModels();
   const updateMut = useUpdateAgent();
-  const initialTools = Array.isArray(agent.tools) ? (agent.tools as string[]) : [];
   const [form, setForm] = useState<AgentInput>({
     name: agent.name,
     role: agent.role,
     description: agent.description,
     model: normalizeAgentModel(agent.model),
-    temperature: Number(agent.temperature),
+    temperature: Number(agent.temperature ?? 0.7),
     system_prompt: agent.system_prompt,
     memory_enabled: agent.memory_enabled,
     is_active: agent.is_active,
-    tools: initialTools,
+    tools: [],
   });
 
   const dirty = useMemo(
@@ -344,13 +324,13 @@ function ConfigPanel({
         role: agent.role,
         description: agent.description,
         model: normalizeAgentModel(agent.model),
-        temperature: Number(agent.temperature),
+        temperature: Number(agent.temperature ?? 0.7),
         system_prompt: agent.system_prompt,
         memory_enabled: agent.memory_enabled,
         is_active: agent.is_active,
-        tools: initialTools,
+        tools: [],
       }),
-    [form, agent, initialTools],
+    [form, agent],
   );
 
   async function save() {
@@ -424,24 +404,7 @@ function ConfigPanel({
           )}
         </div>
 
-        <div>
-          <div className="flex items-center justify-between">
-            <Label className="flex items-center gap-1.5">
-              <Thermometer className="h-3.5 w-3.5" /> Temperature
-            </Label>
-            <span className="text-xs font-medium">{form.temperature.toFixed(2)}</span>
-          </div>
-          <Slider
-            value={[form.temperature]}
-            onValueChange={(v) => setForm((f) => ({ ...f, temperature: v[0] }))}
-            max={2}
-            step={0.05}
-            className="mt-2"
-          />
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Lower = focused &amp; deterministic. Higher = creative.
-          </p>
-        </div>
+
 
         <div>
           <Label>System prompt</Label>
@@ -467,11 +430,7 @@ function ConfigPanel({
 
         <KnowledgePicker agentId={agent.id} />
 
-        <ToolPicker value={form.tools} onChange={(tools) => setForm((f) => ({ ...f, tools }))} />
-
         <DeploymentPicker agentId={agent.id} />
-
-        <AssignmentRulesPanel />
 
         <div className="flex gap-2">
           <Button className="gap-1.5" onClick={save} disabled={!dirty || updateMut.isPending}>
@@ -491,11 +450,11 @@ function ConfigPanel({
                 role: agent.role,
                 description: agent.description,
                 model: normalizeAgentModel(agent.model),
-                temperature: Number(agent.temperature),
+                temperature: Number(agent.temperature ?? 0.7),
                 system_prompt: agent.system_prompt,
                 memory_enabled: agent.memory_enabled,
                 is_active: agent.is_active,
-                tools: initialTools,
+                tools: [],
               })
             }
           >
@@ -882,59 +841,7 @@ function KnowledgePicker({ agentId }: { agentId: string }) {
   );
 }
 
-function ToolPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const set = new Set(value);
-  function toggle(id: string) {
-    const next = new Set(set);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange([...next]);
-  }
-  return (
-    <div className="rounded-lg border p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-        <Wrench className="h-3.5 w-3.5" /> Tools
-        <Badge variant="secondary" className="ml-1 text-[10px]">
-          {set.size}
-        </Badge>
-        <span className="ml-auto text-[11px] font-normal text-muted-foreground">
-          Functions the agent can call
-        </span>
-      </div>
-      <div className="space-y-1">
-        {AGENT_TOOLS.map((t) => {
-          const on = set.has(t.id);
-          const Icon = TOOL_ICONS[t.icon] ?? Wrench;
-          return (
-            <button
-              type="button"
-              key={t.id}
-              onClick={() => toggle(t.id)}
-              className={cn(
-                "flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition",
-                on ? "border-primary bg-primary/5" : "hover:bg-secondary/40",
-              )}
-            >
-              <div
-                className={cn(
-                  "mt-0.5 grid h-4 w-4 flex-shrink-0 place-items-center rounded border",
-                  on && "border-primary bg-primary text-primary-foreground",
-                )}
-              >
-                {on && <Check className="h-3 w-3" />}
-              </div>
-              <Icon className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{t.label}</div>
-                <div className="text-[10px] text-muted-foreground">{t.description}</div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+
 
 function DeploymentPicker({ agentId }: { agentId: string }) {
   const { data: integrations = [] } = useChannelIntegrations();
@@ -947,7 +854,7 @@ function DeploymentPicker({ agentId }: { agentId: string }) {
   return (
     <div className="rounded-lg border p-3">
       <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-        <Plug className="h-3.5 w-3.5" /> Channel deployment
+        <Plug className="h-3.5 w-3.5" /> Channel configuration
         <span className="ml-auto text-[11px] font-normal text-muted-foreground">
           Auto-reply on connected channels
         </span>

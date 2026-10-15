@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Trash2,
   Unlink,
+  AlertTriangle,
 } from "lucide-react";
 import {
   isMetaOAuthConfigured,
@@ -26,6 +27,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -187,8 +189,14 @@ export function MetaIntegrationCard({
   });
 
   const connectedRows = (query.data ?? []).filter(
-    (r: any) => r.provider === provider && r.status === "connected",
+    (r: any) => r.provider === provider && (r.status === "connected" || r.status === "suspended"),
   );
+  const activeCount = connectedRows.filter(
+    (r: any) => r.status === "connected" && !r.metadata?.suspended_by_admin,
+  ).length;
+  const suspendedCount = connectedRows.filter(
+    (r: any) => r.status === "suspended" || !!r.metadata?.suspended_by_admin,
+  ).length;
   const count = connectedRows.length;
   const isConnected = count > 0;
 
@@ -271,6 +279,11 @@ export function MetaIntegrationCard({
   });
 
   const disconnectAccount = async (id: string, name?: string) => {
+    const target = connectedRows.find((r: any) => r.id === id);
+    if (target?.status === "suspended" || (target?.metadata as any)?.suspended_by_admin) {
+      toast.error("This channel is suspended by platform administration and cannot be disconnected. Please contact support.");
+      return;
+    }
     setDisconnectingId(id);
     try {
       await disconnectFn({ data: { workspace_id: wid!, provider, integration_id: id } });
@@ -565,11 +578,18 @@ export function MetaIntegrationCard({
                 <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Connected Accounts ({count})
                 </div>
-                {count > 0 && (
-                  <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30 bg-emerald-500/10">
-                    {count} Active
-                  </Badge>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {activeCount > 0 && (
+                    <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-500/30 bg-emerald-500/10">
+                      {activeCount} Active
+                    </Badge>
+                  )}
+                  {suspendedCount > 0 && (
+                    <Badge variant="outline" className="text-[10px] text-red-600 border-red-500/30 bg-red-500/10">
+                      {suspendedCount} Paused by Admin
+                    </Badge>
+                  )}
+                </div>
               </div>
 
               {count === 0 ? (
@@ -584,47 +604,89 @@ export function MetaIntegrationCard({
                       (provider === "whatsapp" ? "WhatsApp Number" : "Facebook Page");
                     const extId = acct.external_account_id;
                     const isDeleting = disconnectingId === acct.id;
+                    const isSuspended = acct.status === "suspended" || !!(acct.metadata as any)?.suspended_by_admin;
+                    const suspendReason = (acct.metadata as any)?.suspend_reason;
 
                     return (
                       <div
                         key={acct.id}
-                        className="flex items-center justify-between gap-3 p-3 transition hover:bg-muted/30"
+                        className={cn(
+                          "p-3 transition",
+                          isSuspended ? "bg-amber-500/[0.04] border-l-2 border-l-amber-500" : "hover:bg-muted/30",
+                        )}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={
-                              "grid h-8 w-8 shrink-0 place-items-center rounded-md text-white " +
-                              meta.color
-                            }
-                          >
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-semibold text-foreground">
-                              {acctName}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className={
+                                "grid h-8 w-8 shrink-0 place-items-center rounded-md text-white " +
+                                meta.color
+                              }
+                            >
+                              <Icon className="h-4 w-4" />
                             </div>
-                            {extId && (
-                              <div className="truncate font-mono text-[10px] text-muted-foreground">
-                                ID: {extId}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate text-xs font-semibold text-foreground">
+                                  {acctName}
+                                </span>
+                                {isSuspended ? (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-red-500/40 text-red-600 bg-red-500/10 font-medium">
+                                    Paused by Admin
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-emerald-500/40 text-emerald-600 bg-emerald-500/10 font-medium">
+                                    Active
+                                  </Badge>
+                                )}
                               </div>
-                            )}
+                              {extId && (
+                                <div className="truncate font-mono text-[10px] text-muted-foreground">
+                                  ID: {extId}
+                                </div>
+                              )}
+                            </div>
                           </div>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className={cn(
+                              "h-8 shrink-0",
+                              isSuspended
+                                ? "text-muted-foreground/50 cursor-not-allowed opacity-60"
+                                : "text-destructive hover:bg-destructive/10 hover:text-destructive",
+                            )}
+                            disabled={isDeleting || isSuspended}
+                            title={isSuspended ? "Disconnect is disabled because this channel is paused by platform administrators." : undefined}
+                            onClick={() => disconnectAccount(acct.id, acctName)}
+                          >
+                            {isDeleting ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                            )}
+                            Disconnect
+                          </Button>
                         </div>
 
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          disabled={isDeleting}
-                          onClick={() => disconnectAccount(acct.id, acctName)}
-                        >
-                          {isDeleting ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                          )}
-                          Disconnect
-                        </Button>
+                        {isSuspended && (
+                          <div className="mt-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
+                            <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-100">
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                              Channel Paused by Platform Administration
+                            </div>
+                            <p className="mt-1 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                              This channel connection has been paused by the platform administrator for policy or security compliance{suspendReason ? `: "${suspendReason}"` : "."} All activity (inbox messages, comments, automation) is paused, and disconnecting this account is locked. If you need assistance or wish to appeal, please contact our support team at{" "}
+                              <a
+                                href="mailto:support@orbitchatbot.com"
+                                className="font-semibold underline hover:text-foreground"
+                              >
+                                support@orbitchatbot.com
+                              </a>.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

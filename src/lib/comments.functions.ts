@@ -75,6 +75,8 @@ export const listSocialPosts = createServerFn({ method: "POST" })
       FROM public.social_posts p
       JOIN public.integrations i ON i.id = p.integration_id
       WHERE p.workspace_id = $1
+        AND i.status = 'connected'
+        AND (i.metadata->>'suspended_by_admin' IS NULL OR i.metadata->>'suspended_by_admin' != 'true')
     `;
 
     if (data.integrationId) {

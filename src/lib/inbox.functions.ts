@@ -82,9 +82,29 @@ export const listInboxThreads = createServerFn({ method: "POST" })
       .limit(100);
     if (cErr) throw new Error(cErr.message);
 
-    const rows = [...(convs ?? [])].sort(
+    const { data: suspendedRows } = await context.orbit
+      .from("integrations")
+      .select("id, external_account_id")
+      .eq("workspace_id", data.workspaceId)
+      .eq("status", "suspended");
+
+    const suspendedIntegrationIds = new Set((suspendedRows ?? []).map((r: any) => r.id));
+    const suspendedAccountIds = new Set(
+      (suspendedRows ?? []).map((r: any) => r.external_account_id).filter((id: any): id is string => Boolean(id)),
+    );
+
+    const rawRows = [...(convs ?? [])].sort(
       (a: any, b: any) => dateMs(b.last_message_at) - dateMs(a.last_message_at),
     );
+
+    const rows = rawRows.filter((c: any) => {
+      if (c.integration_id && suspendedIntegrationIds.has(c.integration_id)) return false;
+      const contactFields = (c.contact?.custom_fields as any) ?? {};
+      const pageId = contactFields.page_id || contactFields.meta_account_id;
+      if (pageId && suspendedAccountIds.has(pageId)) return false;
+      return true;
+    });
+
     const convIds = rows.map((c) => c.id);
 
     const { data: msgs, error: mErr } = convIds.length
@@ -267,9 +287,13 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       try {
         const { data: integ } = await orbitAdmin
           .from("integrations")
-          .select("provider, credentials")
+          .select("provider, credentials, status, metadata")
           .eq("id", conv.integration_id)
           .maybeSingle();
+
+        if (integ && (integ.status === "suspended" || (integ.metadata as any)?.suspended_by_admin)) {
+          throw new Error("This channel has been paused/suspended by platform administration. Sending replies is disabled.");
+        }
         const provider = integ?.provider as "whatsapp" | "messenger" | "instagram" | undefined;
         if (integ && provider && ["whatsapp", "messenger", "instagram"].includes(provider)) {
           const { sendProviderMessage } = await import("@/lib/meta.server");

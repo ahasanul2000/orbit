@@ -10,7 +10,8 @@ import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
-  Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, type LucideIcon,
+  Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, Radio,
+  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, type LucideIcon,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -47,13 +48,14 @@ import {
   useDeleteCoupon, useDeleteWorkspace, useDeleteWorkspaceFlag, useGrantPlatformAdmin, useCreatePlatformAdmin,
   useGrowthDaily, usePlatformAdmins, usePlatformRole, useRefundInvoice,
   useRevenueTrend, useRevokePlatformAdmin, useSetWorkspaceFlag, useSetWorkspacePlan,
-  useSystemHealth, useUpdateAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
+  useSystemHealth, useUpdateAdminPlan, useCreateAdminPlan, useDeleteAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
   useSetWorkspaceStatus, useAdminWebChatWidgets,
   useAdminEmailDeliveryLogs, useToggleWorkspaceEmailMarketing,
   usePreviewAdminBroadcastAudience, useSendAdminBroadcast, useAdminBroadcasts,
+  useAdminConnectedChannels, useToggleChannelSuspension, type AdminConnectedChannelRow,
 } from "@/hooks/use-admin";
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
@@ -133,10 +135,11 @@ type AdminSection = {
 const ADMIN_SECTIONS: AdminSection[] = [
   { value: "overview", label: "Overview", icon: LayoutDashboard, group: "Insights", render: () => <OverviewTab /> },
   { value: "revenue", label: "Revenue", icon: TrendingUp, group: "Insights", render: () => <RevenueTab /> },
-  { value: "health", label: "System health", icon: Activity, group: "Insights", render: () => <HealthTab /> },
+  // { value: "health", label: "System health", icon: Activity, group: "Insights", render: () => <HealthTab /> },
 
   { value: "users", label: "Users", icon: Users, group: "Customers", render: () => <UsersTab /> },
   { value: "workspaces", label: "Users", icon: Users, group: "Customers", render: () => <UsersTab /> },
+  { value: "connected-channels", label: "Connected Channels", icon: Radio, group: "Customers", render: () => <ConnectedChannelsTab /> },
   { value: "subscriptions", label: "Subscriptions", icon: RefreshCw, group: "Customers", render: () => <SubscriptionsTab /> },
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing", render: () => <PlansTab /> },
@@ -172,28 +175,9 @@ const ADMIN_SECTIONS: AdminSection[] = [
 function AdminShell() {
   const { section: active } = Route.useSearch();
   const current = ADMIN_SECTIONS.find((s) => s.value === active) ?? ADMIN_SECTIONS[0];
-  const { data: stats } = useAdminStats();
-  const { data: health } = useSystemHealth();
-
-  const healthy = !health || (health.webhooks_24h.failed + health.automation_runs_24h.failed) < 10;
 
   return (
     <div className="space-y-5">
-      {/* KPI strip */}
-      {/* [ACCOUNTING · Ahasanul] Hidden on Accounting, which has its own totals. */}
-      {current.value !== "accounting" && (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <MiniStat label="MRR" value={stats ? fmtMoney(stats.mrr_cents) : "—"} icon={TrendingUp} />
-        <MiniStat label="Workspaces" value={stats ? stats.workspaces_total.toLocaleString() : "—"} icon={Building2} />
-        <MiniStat label="Users" value={stats ? stats.users_total.toLocaleString() : "—"} icon={Users} />
-        <MiniStat
-          label={healthy ? "Systems normal" : "Failures 24h"}
-          value={healthy ? "OK" : String((health?.webhooks_24h.failed ?? 0) + (health?.automation_runs_24h.failed ?? 0))}
-          icon={Activity}
-          tone={healthy ? "ok" : "bad"}
-        />
-      </div>
-      )}
 
       {/* Active section header + body */}
       <div className="flex items-center gap-3">
@@ -1003,38 +987,416 @@ type PlanRow = {
   sort_order: number | null;
 };
 
+const PLAN_PRESETS = [
+  {
+    label: "Starter",
+    name: "Starter Package",
+    code: "starter",
+    description: "Great for individuals and small businesses starting out.",
+    monthly: 1500,
+    yearly: 15000,
+    trial: 7,
+    seats: 3,
+    contacts: 500,
+    messages: 1000,
+    tokens: 25000,
+    storage: 100,
+    kb: 10,
+    automations: 2,
+    campaigns: 2,
+    channels: 2,
+  },
+  {
+    label: "Growth",
+    name: "Growth Pro",
+    code: "growth",
+    description: "For expanding businesses needing higher AI quota and multichannel.",
+    monthly: 3500,
+    yearly: 35000,
+    trial: 14,
+    seats: 10,
+    contacts: 2500,
+    messages: 5000,
+    tokens: 100000,
+    storage: 500,
+    kb: 50,
+    automations: 10,
+    campaigns: 10,
+    channels: 5,
+  },
+  {
+    label: "Enterprise",
+    name: "Enterprise Custom",
+    code: "enterprise",
+    description: "Full-scale corporate package with high volume automation & seats.",
+    monthly: 8500,
+    yearly: 85000,
+    trial: 0,
+    seats: 30,
+    contacts: 10000,
+    messages: 25000,
+    tokens: 500000,
+    storage: 2000,
+    kb: 200,
+    automations: 50,
+    campaigns: 50,
+    channels: 15,
+  },
+];
+
 function PlansTab() {
   const { data = [], isLoading } = useAdminPlans();
   const [editing, setEditing] = useState<PlanRow | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
+  const deletePlan = useDeleteAdminPlan();
+
   if (isLoading) return <Spinner />;
+
+  const plans = data as PlanRow[];
+  const publicCount = plans.filter((p) => p.is_public).length;
+  const privateCount = plans.length - publicCount;
+
   return (
-    <>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {(data as PlanRow[]).map((p) => (
-          <Card key={p.id} className="p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-sm font-semibold">{p.name}</div>
-                <div className="text-xs text-muted-foreground">{p.code}</div>
+    <div className="space-y-4">
+      {/* Action Header */}
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-semibold tracking-tight">Subscription Plans & Packages</div>
+          <div className="text-xs text-muted-foreground">
+            Configure subscription packages, prices in Taka, resource limits, and trial access.
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <Badge variant="outline" className="text-xs">
+              {plans.length} Total Plans
+            </Badge>
+            <Badge variant="secondary" className="text-xs">
+              {publicCount} Public
+            </Badge>
+            {privateCount > 0 && (
+              <Badge variant="secondary" className="text-xs">
+                {privateCount} Private
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <Button onClick={() => setCreating(true)} className="gap-1.5 self-start sm:self-auto">
+          <Plus className="h-4 w-4" />
+          Create Plan
+        </Button>
+      </div>
+
+      {/* Plan Cards Grid */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {plans.map((p) => (
+          <Card key={p.id} className="relative flex flex-col p-5 transition-shadow hover:shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold">{p.name}</div>
+                <div className="font-mono text-xs text-muted-foreground">{p.code}</div>
               </div>
-              <Badge variant={p.is_public ? "default" : "secondary"}>{p.is_public ? "Public" : "Private"}</Badge>
+              <Badge variant={p.is_public ? "default" : "secondary"} className="shrink-0">
+                {p.is_public ? "Public" : "Private"}
+              </Badge>
             </div>
-            <div className="mt-3 text-2xl font-semibold">{fmtMoney(p.price_monthly_cents)}<span className="text-xs text-muted-foreground"> /mo</span></div>
-            <div className="text-xs text-muted-foreground">{fmtMoney(p.price_yearly_cents)} /yr · {p.trial_days}d trial</div>
-            <div className="mt-3 grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-              <div>Seats: {p.limit_team_members}</div>
-              <div>Contacts: {p.limit_contacts}</div>
-              <div>Msgs: {p.limit_monthly_messages}</div>
-              <div>Tokens: {p.limit_ai_tokens}</div>
-              <div>Channels: {p.limit_channels}</div>
-              <div>Automations: {p.limit_automations}</div>
+
+            {p.description && (
+              <p className="mt-2 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                {p.description}
+              </p>
+            )}
+
+            <div className="mt-4 rounded-md border bg-muted/30 p-3">
+              <div className="text-2xl font-bold tracking-tight">
+                {fmtMoney(p.price_monthly_cents)}
+                <span className="text-xs font-normal text-muted-foreground"> /month</span>
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {fmtMoney(p.price_yearly_cents)} /year · {p.trial_days > 0 ? `${p.trial_days}d trial` : "No trial"}
+              </div>
             </div>
-            <Button size="sm" variant="outline" className="mt-4 w-full" onClick={() => setEditing(p)}>Edit</Button>
+
+            <div className="mt-4 flex-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Resource Quotas & Limits
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                <div><span className="text-foreground font-medium">Seats:</span> {p.limit_team_members}</div>
+                <div><span className="text-foreground font-medium">Contacts:</span> {p.limit_contacts?.toLocaleString()}</div>
+                <div><span className="text-foreground font-medium">Msgs:</span> {p.limit_monthly_messages?.toLocaleString()}/mo</div>
+                <div><span className="text-foreground font-medium">AI Tokens:</span> {p.limit_ai_tokens?.toLocaleString()}</div>
+                <div><span className="text-foreground font-medium">Channels:</span> {p.limit_channels}</div>
+                <div><span className="text-foreground font-medium">Automations:</span> {p.limit_automations}</div>
+                <div><span className="text-foreground font-medium">Campaigns:</span> {p.limit_campaigns}</div>
+                <div><span className="text-foreground font-medium">Storage:</span> {p.limit_storage_mb} MB</div>
+                <div><span className="text-foreground font-medium">KB:</span> {p.limit_kb_mb} MB</div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center gap-2 border-t pt-3">
+              <Button size="sm" variant="outline" className="flex-1" onClick={() => setEditing(p)}>
+                Edit
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10"
+                onClick={() => setDeleteTarget(p)}
+                title="Delete Plan"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
           </Card>
         ))}
       </div>
+
+      {/* Create Plan Sheet */}
+      <CreatePlanSheet open={creating} onClose={() => setCreating(false)} />
+
+      {/* Edit Plan Sheet */}
       <PlanEditor plan={editing} onClose={() => setEditing(null)} />
-    </>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Plan · {deleteTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this plan? If any active workspaces or subscriptions are using the code <code className="font-mono font-semibold">{deleteTarget?.code}</code>, deletion will be blocked safely to preserve subscriber accounts.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletePlan.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deletePlan.isPending}
+              onClick={() => {
+                if (!deleteTarget) return;
+                deletePlan.mutate({ id: deleteTarget.id }, {
+                  onSuccess: () => setDeleteTarget(null),
+                });
+              }}
+            >
+              {deletePlan.isPending ? "Deleting…" : "Confirm Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const create = useCreateAdminPlan();
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
+  const [description, setDescription] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
+  const [monthlyPrice, setMonthlyPrice] = useState(1500);
+  const [yearlyPrice, setYearlyPrice] = useState(15000);
+  const [trialDays, setTrialDays] = useState(7);
+
+  const [teamSeats, setTeamSeats] = useState(3);
+  const [contacts, setContacts] = useState(500);
+  const [messages, setMessages] = useState(1000);
+  const [aiTokens, setAiTokens] = useState(25000);
+  const [storageMb, setStorageMb] = useState(100);
+  const [kbMb, setKbMb] = useState(10);
+  const [automations, setAutomations] = useState(2);
+  const [campaigns, setCampaigns] = useState(2);
+  const [channels, setChannels] = useState(2);
+  const [sortOrder, setSortOrder] = useState(1);
+
+  const handleNameChange = (val: string) => {
+    setName(val);
+    if (!codeManuallyEdited) {
+      setCode(val.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
+    }
+  };
+
+  const applyPreset = (preset: typeof PLAN_PRESETS[number]) => {
+    setName(preset.name);
+    setCode(preset.code);
+    setCodeManuallyEdited(true);
+    setDescription(preset.description);
+    setMonthlyPrice(preset.monthly);
+    setYearlyPrice(preset.yearly);
+    setTrialDays(preset.trial);
+    setTeamSeats(preset.seats);
+    setContacts(preset.contacts);
+    setMessages(preset.messages);
+    setAiTokens(preset.tokens);
+    setStorageMb(preset.storage);
+    setKbMb(preset.kb);
+    setAutomations(preset.automations);
+    setCampaigns(preset.campaigns);
+    setChannels(preset.channels);
+  };
+
+  const handleCreate = () => {
+    if (!name.trim()) return;
+    const finalCode = (code.trim() || name.toLowerCase()).replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-");
+
+    create.mutate(
+      {
+        name: name.trim(),
+        code: finalCode,
+        description: description.trim() || undefined,
+        is_public: isPublic,
+        price_monthly_cents: monthlyPrice,
+        price_yearly_cents: yearlyPrice,
+        trial_days: trialDays,
+        limit_team_members: teamSeats,
+        limit_contacts: contacts,
+        limit_monthly_messages: messages,
+        limit_ai_tokens: aiTokens,
+        limit_storage_mb: storageMb,
+        limit_kb_mb: kbMb,
+        limit_automations: automations,
+        limit_campaigns: campaigns,
+        limit_channels: channels,
+        sort_order: sortOrder,
+        currency: "BDT",
+      },
+      {
+        onSuccess: () => {
+          onClose();
+          // Reset form
+          setName("");
+          setCode("");
+          setCodeManuallyEdited(false);
+          setDescription("");
+        },
+      }
+    );
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <Plus className="h-5 w-5 text-primary" />
+            Create New Plan
+          </SheetTitle>
+          <SheetDescription>
+            Create a custom subscription tier with tailored pricing in Taka and resource quotas.
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="mt-4 space-y-4">
+          {/* Quick Preset Buttons */}
+          <div>
+            <Label className="text-xs text-muted-foreground">Quick Fill Presets:</Label>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {PLAN_PRESETS.map((p) => (
+                <Button
+                  key={p.code}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={() => applyPreset(p)}
+                >
+                  <Sparkles className="mr-1 h-3 w-3 text-primary" />
+                  {p.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label className="text-xs">Plan Name *</Label>
+              <Input
+                placeholder="e.g. Agency Pro"
+                value={name}
+                onChange={(e) => handleNameChange(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Plan Code / Slug *</Label>
+              <Input
+                placeholder="e.g. agency-pro"
+                value={code}
+                onChange={(e) => {
+                  setCodeManuallyEdited(true);
+                  setCode(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "-"));
+                }}
+              />
+              <span className="text-[10px] text-muted-foreground">Lowercase letters, numbers, hyphens only</span>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-xs">Description</Label>
+            <Input
+              placeholder="Short description of this package..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center gap-2 rounded-md border p-3">
+            <Switch checked={isPublic} onCheckedChange={setIsPublic} id="create-pub" />
+            <div>
+              <Label htmlFor="create-pub" className="text-sm font-medium">Publicly Listed</Label>
+              <p className="text-xs text-muted-foreground">
+                If enabled, workspaces can see and select this plan on the upgrade/billing page.
+              </p>
+            </div>
+          </div>
+
+          {/* Pricing */}
+          <div className="rounded-md border p-3">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Pricing & Trial
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-3">
+              <NumField label="Monthly (৳ Taka)" value={monthlyPrice} onChange={setMonthlyPrice} />
+              <NumField label="Yearly (৳ Taka)" value={yearlyPrice} onChange={setYearlyPrice} />
+              <NumField label="Trial Days" value={trialDays} onChange={setTrialDays} />
+            </div>
+          </div>
+
+          {/* Limits */}
+          <div className="rounded-md border p-3">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Resource Quotas & Subscriber Limits
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <NumField label="Team Seats" value={teamSeats} onChange={setTeamSeats} />
+              <NumField label="Contacts Limit" value={contacts} onChange={setContacts} />
+              <NumField label="Monthly Messages" value={messages} onChange={setMessages} />
+              <NumField label="AI Tokens" value={aiTokens} onChange={setAiTokens} />
+              <NumField label="Channels (Pages/IG)" value={channels} onChange={setChannels} />
+              <NumField label="Automations" value={automations} onChange={setAutomations} />
+              <NumField label="Campaigns" value={campaigns} onChange={setCampaigns} />
+              <NumField label="File Storage (MB)" value={storageMb} onChange={setStorageMb} />
+              <NumField label="Knowledge Base (MB)" value={kbMb} onChange={setKbMb} />
+              <NumField label="Display Sort Order" value={sortOrder} onChange={setSortOrder} />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button variant="outline" onClick={onClose} disabled={create.isPending}>
+              Cancel
+            </Button>
+            <Button
+              disabled={create.isPending || !name.trim()}
+              onClick={handleCreate}
+              className="gap-1.5"
+            >
+              {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {create.isPending ? "Creating…" : "Create Plan"}
+            </Button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -1467,110 +1829,416 @@ function AnnouncementEditor({ open, announcement, onClose }: { open: boolean; an
 
 /* =============== SYSTEM HEALTH =============== */
 
+function fmtUptime(seconds?: number) {
+  if (!seconds || seconds <= 0) return "Just started";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m ${Math.floor(seconds % 60)}s`;
+}
+
 function HealthTab() {
-  const { data, isLoading } = useSystemHealth();
+  const { data, isLoading, refetch, isFetching } = useSystemHealth();
   if (isLoading || !data) return <Spinner />;
 
-  const hasWebhooks = data.webhooks_24h.total > 0;
-  const webhookRate = hasWebhooks
+  const hasWebhooks = (data.webhooks_24h?.total ?? 0) > 0;
+  const webhookRate = data.webhooks_telemetry_24h?.success_rate ?? (hasWebhooks
     ? 100 - (data.webhooks_24h.failed / data.webhooks_24h.total) * 100
-    : 0;
+    : 100);
 
-  const hasAutomations = data.automation_runs_24h.total > 0;
+  const hasAutomations = (data.automation_runs_24h?.total ?? 0) > 0;
   const autoRate = hasAutomations
     ? 100 - (data.automation_runs_24h.failed / data.automation_runs_24h.total) * 100
-    : 0;
+    : 100;
 
-  const tables = Object.entries(data.table_sizes).sort((a, b) => Number(b[1]) - Number(a[1]));
-  const maxTableSize = Math.max(...tables.map(([, s]) => Number(s)), 1);
+  const totalDbBytes = data.database?.size_bytes || data.db_size_bytes || 1;
+  const tableDetails = data.table_details || [];
+  const maxTableBytes = tableDetails.length > 0
+    ? Math.max(...tableDetails.map((t) => t.total_bytes), 1)
+    : Math.max(...Object.values(data.table_sizes || {}), 1);
+
+  const heapUsed = data.server?.memory_heap_used ?? 0;
+  const heapTotal = data.server?.memory_heap_total ?? 1;
+  const heapPct = Math.min(100, Math.round((heapUsed / heapTotal) * 100));
+
+  const totalMessages24h = data.activity_24h?.messages_total ?? data.messages_24h ?? 0;
+  const activeUsers24h = data.activity_24h?.active_users ?? data.active_users_24h ?? 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground font-medium">Database</span>
-            <Database className="h-4 w-4 text-muted-foreground" />
+    <div className="space-y-6">
+      {/* Top Header / Actions Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border bg-card p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <Activity className="h-5 w-5" />
           </div>
-          <div className="mt-2 text-2xl font-semibold">{fmtBytes(data.db_size_bytes)}</div>
-          <div className="mt-1 text-xs text-muted-foreground">total database storage</div>
+          <div>
+            <h2 className="text-base font-semibold leading-tight flex items-center gap-2">
+              System Infrastructure & Health
+              <Badge variant="outline" className="text-emerald-600 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium">
+                Operational
+              </Badge>
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Live telemetry across PostgreSQL 18, Node.js runtime process, channel webhooks, and data storage.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-8 gap-1.5 text-xs font-medium"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+            {isFetching ? "Refreshing..." : "Refresh Status"}
+          </Button>
+        </div>
+      </div>
+
+      {/* Primary Infrastructure Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Database Metric Card */}
+        <Card className="p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+                <Database className="h-3.5 w-3.5 text-primary" />
+                PostgreSQL DB
+              </span>
+              <Badge variant="outline" className="text-emerald-600 border-emerald-500/30 bg-emerald-500/10 text-[10px]">
+                {data.database?.ping_ms ?? 0} ms ping
+              </Badge>
+            </div>
+            <div className="mt-3 text-2xl font-bold tracking-tight">
+              {fmtBytes(totalDbBytes)}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              {data.database?.version || "PostgreSQL 18.0"}
+            </div>
+          </div>
+          <div className="mt-4 pt-3 border-t text-[11px] text-muted-foreground flex items-center justify-between">
+            <span>Cache Hit: <strong className="text-foreground">{data.database?.cache_hit_ratio ?? 99.9}%</strong></span>
+            <span>Pool Clients: <strong className="text-foreground">{data.database?.active_connections ?? 1}</strong></span>
+          </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground font-medium">Active users 24h</span>
-            <Activity className="h-4 w-4 text-muted-foreground" />
+        {/* Node.js Runtime Card */}
+        <Card className="p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+                <Server className="h-3.5 w-3.5 text-primary" />
+                Server Runtime
+              </span>
+              <Badge variant="outline" className="text-[10px]">
+                {data.server?.node_version || "Node.js"}
+              </Badge>
+            </div>
+            <div className="mt-3 text-2xl font-bold tracking-tight">
+              {fmtUptime(data.server?.uptime_seconds)}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Process Uptime
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-semibold">{data.active_users_24h}</div>
-          <div className="mt-1 text-xs text-muted-foreground">{data.signups_24h} new signup{data.signups_24h === 1 ? "" : "s"} today</div>
+          <div className="mt-4 pt-3 border-t">
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5">
+              <span>Heap: {fmtBytes(heapUsed)} / {fmtBytes(heapTotal)}</span>
+              <span>RSS: {fmtBytes(data.server?.memory_rss ?? 0)}</span>
+            </div>
+            <Progress value={heapPct} className="h-1.5" />
+          </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground font-medium">Webhook success 24h</span>
-            {hasWebhooks ? (
-              <Badge variant={webhookRate > 95 ? "default" : webhookRate > 80 ? "secondary" : "destructive"}>
-                {webhookRate.toFixed(1)}%
+        {/* Webhooks & Channel Telemetry */}
+        <Card className="p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+                <Zap className="h-3.5 w-3.5 text-primary" />
+                Webhooks (24h)
+              </span>
+              <Badge variant={webhookRate >= 98 ? "default" : "destructive"} className="text-[10px]">
+                {webhookRate.toFixed(1)}% success
               </Badge>
-            ) : (
-              <Badge variant="outline" className="text-muted-foreground text-[11px]">
-                No events
-              </Badge>
-            )}
+            </div>
+            <div className="mt-3 text-2xl font-bold tracking-tight">
+              {(data.webhooks_24h?.total ?? 0).toLocaleString()}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Total inbound webhook events
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-semibold">{data.webhooks_24h.total}</div>
-          <Progress value={hasWebhooks ? webhookRate : 0} className="mt-2 h-1.5" />
-          <div className="mt-1 text-xs text-muted-foreground">
-            {hasWebhooks ? `${data.webhooks_24h.failed} failed` : "No webhook traffic in 24h"}
+          <div className="mt-4 pt-3 border-t">
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5">
+              <span>{data.webhooks_telemetry_24h?.channel_inbound ?? data.webhooks_24h.total} channels</span>
+              <span className="text-destructive font-medium">{data.webhooks_24h.failed} failed</span>
+            </div>
+            <Progress value={webhookRate} className="h-1.5" />
           </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-muted-foreground font-medium">Automations 24h</span>
-            {hasAutomations ? (
-              <Badge variant={autoRate > 95 ? "default" : autoRate > 80 ? "secondary" : "destructive"}>
-                {autoRate.toFixed(1)}%
+        {/* Messages Volume Card */}
+        <Card className="p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+                <MessageCircle className="h-3.5 w-3.5 text-primary" />
+                Messages (24h)
+              </span>
+              <Badge variant="secondary" className="text-[10px]">
+                {data.activity_24h?.active_conversations ?? 0} active chats
               </Badge>
-            ) : (
-              <Badge variant="outline" className="text-muted-foreground text-[11px]">
-                No runs
-              </Badge>
-            )}
+            </div>
+            <div className="mt-3 text-2xl font-bold tracking-tight">
+              {totalMessages24h.toLocaleString()}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Inbound & outbound platform throughput
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-semibold">{data.automation_runs_24h.total}</div>
-          <Progress value={hasAutomations ? autoRate : 0} className="mt-2 h-1.5" />
-          <div className="mt-1 text-xs text-muted-foreground">
-            {hasAutomations ? `${data.automation_runs_24h.failed} failed` : "No automations triggered"}
+          <div className="mt-4 pt-3 border-t text-[11px] text-muted-foreground flex items-center justify-between">
+            <span className="flex items-center gap-1">
+              <ArrowDownLeft className="h-3 w-3 text-emerald-500" />
+              {data.activity_24h?.messages_inbound ?? 0} in
+            </span>
+            <span className="flex items-center gap-1">
+              <ArrowUpRight className="h-3 w-3 text-blue-500" />
+              {data.activity_24h?.messages_outbound ?? 0} out
+            </span>
+            <span className="flex items-center gap-1">
+              <Bot className="h-3 w-3 text-purple-500" />
+              {data.activity_24h?.messages_ai ?? 0} AI
+            </span>
           </div>
         </Card>
       </div>
 
-      <Card className="p-5">
-        <div className="mb-1 text-sm font-semibold">Largest tables</div>
-        <div className="mb-3 text-xs text-muted-foreground">Top PostgreSQL storage consumers in the public schema</div>
-        <div className="space-y-3">
-          {tables.map(([name, size]) => {
-            const numSize = Number(size);
-            const relativePct = (numSize / maxTableSize) * 100;
-            const dbPct = ((numSize / data.db_size_bytes) * 100).toFixed(1);
-            return (
-              <div key={name}>
-                <div className="flex items-center justify-between text-xs">
-                  <code className="font-semibold text-foreground">{name}</code>
-                  <span className="text-muted-foreground">{fmtBytes(numSize)} · {dbPct}% of DB</span>
-                </div>
-                <Progress value={relativePct} className="mt-1.5 h-1.5" />
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      {/* Secondary Row: Users, AI Engine, and Automations */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card className="p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-primary" />
+              Users & Activity (24h)
+            </span>
+            <Badge variant="secondary" className="text-[10px]">
+              {data.signups_24h} new signup{data.signups_24h === 1 ? "" : "s"}
+            </Badge>
+          </div>
+          <div className="mt-3 text-2xl font-bold">{activeUsers24h}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Active users interacting with the platform today
+          </div>
+          <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground">
+            Total base: <strong className="text-foreground">{data.activity_24h?.total_users ?? 0}</strong> registered users across <strong className="text-foreground">{data.activity_24h?.total_workspaces ?? 0}</strong> workspaces.
+          </div>
+        </Card>
 
+        <Card className="p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+              AI Intelligence (24h)
+            </span>
+            <Badge variant="outline" className="text-[10px] text-purple-600 border-purple-500/30 bg-purple-500/10">
+              {data.activity_24h?.messages_ai ?? 0} AI Replies
+            </Badge>
+          </div>
+          <div className="mt-3 text-2xl font-bold">
+            {(data.activity_24h?.ai_tokens ?? 0).toLocaleString()}
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Tokens processed in last 24 hours
+          </div>
+          <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground flex items-center justify-between">
+            <span>Estimated Cost: <strong className="text-foreground">${(data.activity_24h?.ai_cost_usd ?? 0).toFixed(4)} USD</strong></span>
+            <span>Avg: <strong className="text-foreground">{data.activity_24h?.messages_ai ? Math.round((data.activity_24h.ai_tokens || 0) / data.activity_24h.messages_ai) : 0} tok/msg</strong></span>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs uppercase text-muted-foreground font-medium flex items-center gap-1.5">
+              <Bot className="h-3.5 w-3.5 text-blue-500" />
+              Automations & Jobs (24h)
+            </span>
+            {hasAutomations ? (
+              <Badge variant={autoRate >= 95 ? "default" : "destructive"} className="text-[10px]">
+                {autoRate.toFixed(1)}% success
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-muted-foreground text-[10px]">
+                No jobs queued
+              </Badge>
+            )}
+          </div>
+          <div className="mt-3 text-2xl font-bold">{data.automation_runs_24h.total}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Automation rule executions in last 24 hours
+          </div>
+          <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground">
+            {data.automation_runs_24h.failed > 0 ? (
+              <span className="text-destructive font-medium">{data.automation_runs_24h.failed} execution failures detected</span>
+            ) : (
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3 inline" /> Automation pipeline clean & ready
+              </span>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* Connected Channel Integrations Overview */}
+      {data.channels_summary && data.channels_summary.length > 0 && (
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-semibold flex items-center gap-2">
+                <Plug className="h-4 w-4 text-primary" />
+                Connected Messaging Channels
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Active customer communication gateways handling live incoming webhooks and dispatching replies.
+              </p>
+            </div>
+            <Badge variant="secondary" className="text-xs">
+              {data.channels_summary.reduce((acc, c) => acc + c.connected, 0)} Connected Gateways
+            </Badge>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {data.channels_summary.map((ch) => {
+              const displayName = ch.provider === "messenger"
+                ? "Facebook Messenger"
+                : ch.provider === "facebook_account"
+                ? "Facebook Pages / Accounts"
+                : ch.provider === "webchat"
+                ? "Website Live Chat"
+                : ch.provider === "whatsapp"
+                ? "WhatsApp Business"
+                : ch.provider === "tiktok"
+                ? "TikTok Direct"
+                : ch.provider;
+
+              return (
+                <div key={ch.provider} className="rounded-lg border p-3 bg-card/60 hover:bg-card transition-colors">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold capitalize truncate">{displayName}</span>
+                    <Badge variant={ch.suspended > 0 ? "secondary" : "outline"} className="text-[10px]">
+                      {ch.total} Total
+                    </Badge>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between text-xs">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                      <CheckCircle2 className="h-3 w-3" /> {ch.connected} Active
+                    </span>
+                    {ch.suspended > 0 && (
+                      <span className="text-amber-600 dark:text-amber-400 font-medium">
+                        {ch.suspended} Suspended
+                      </span>
+                    )}
+                    {ch.error > 0 && (
+                      <span className="text-destructive font-medium">
+                        {ch.error} Error
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* Database Tables & Storage Registry */}
       <Card className="p-5">
-        <div className="mb-1 text-sm font-semibold">Message volume 24h</div>
-        <div className="text-2xl font-semibold">{data.messages_24h.toLocaleString()}</div>
-        <div className="mt-1 text-xs text-muted-foreground">Customer and agent messages received/sent across all channels in the last 24 hours</div>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-4">
+          <div>
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <Database className="h-4 w-4 text-primary" />
+              PostgreSQL Table Storage & Live Row Count Registry
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Live statistics from PostgreSQL catalog (`pg_stat_user_tables`) including table tuples, heap storage, and index footprint.
+            </p>
+          </div>
+          <Badge variant="outline" className="text-xs font-mono self-start sm:self-auto">
+            {fmtBytes(totalDbBytes)} Database Total
+          </Badge>
+        </div>
+
+        {tableDetails.length > 0 ? (
+          <div className="rounded-md border overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground border-b">
+                <tr>
+                  <th className="p-3 text-left font-medium">Table Name</th>
+                  <th className="p-3 text-right font-medium">Live Rows</th>
+                  <th className="p-3 text-right font-medium">Table Data</th>
+                  <th className="p-3 text-right font-medium">Indexes</th>
+                  <th className="p-3 text-right font-medium">Total Size</th>
+                  <th className="p-3 text-left font-medium w-40">Share of Database</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {tableDetails.map((t) => {
+                  const dbPct = ((t.total_bytes / totalDbBytes) * 100).toFixed(1);
+                  const relativePct = (t.total_bytes / maxTableBytes) * 100;
+                  return (
+                    <tr key={t.table_name} className="hover:bg-muted/40 transition-colors">
+                      <td className="p-3 font-mono font-medium text-foreground">
+                        {t.table_name}
+                      </td>
+                      <td className="p-3 text-right font-mono font-semibold">
+                        {t.row_count.toLocaleString()}
+                      </td>
+                      <td className="p-3 text-right font-mono text-muted-foreground">
+                        {fmtBytes(t.table_bytes)}
+                      </td>
+                      <td className="p-3 text-right font-mono text-muted-foreground">
+                        {fmtBytes(t.index_bytes)}
+                      </td>
+                      <td className="p-3 text-right font-mono font-bold text-foreground">
+                        {fmtBytes(t.total_bytes)}
+                      </td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <Progress value={relativePct} className="h-1.5 flex-1" />
+                          <span className="text-[11px] font-mono text-muted-foreground w-11 text-right">
+                            {dbPct}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {Object.entries(data.table_sizes || {}).map(([name, size]) => {
+              const numSize = Number(size);
+              const relativePct = (numSize / maxTableBytes) * 100;
+              const dbPct = ((numSize / totalDbBytes) * 100).toFixed(1);
+              return (
+                <div key={name}>
+                  <div className="flex items-center justify-between text-xs">
+                    <code className="font-semibold text-foreground">{name}</code>
+                    <span className="text-muted-foreground">{fmtBytes(numSize)} · {dbPct}% of DB</span>
+                  </div>
+                  <Progress value={relativePct} className="mt-1.5 h-1.5" />
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -1932,6 +2600,584 @@ function SocialOverviewTab() {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/* ─── Connected Channels Tab (Super Admin Moderation & Security) ─── */
+
+function ConnectedChannelsTab() {
+  const { data, isLoading, refetch, isFetching } = useAdminConnectedChannels();
+  const toggleSuspension = useToggleChannelSuspension();
+
+  const [search, setSearch] = useState("");
+  const [providerFilter, setProviderFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const [pauseTarget, setPauseTarget] = useState<AdminConnectedChannelRow | null>(null);
+  const [pauseReason, setPauseReason] = useState("");
+  const [detailTarget, setDetailTarget] = useState<AdminConnectedChannelRow | null>(null);
+
+  const allChannels: AdminConnectedChannelRow[] = data?.rows ?? [];
+
+  const filteredChannels = useMemo(() => {
+    return allChannels.filter((c) => {
+      if (providerFilter !== "all" && c.provider !== providerFilter) return false;
+      if (statusFilter === "connected" && (c.status !== "connected" || c.is_suspended)) return false;
+      if (statusFilter === "suspended" && !c.is_suspended) return false;
+      if (statusFilter === "disconnected" && c.status !== "disconnected") return false;
+
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchesName = c.display_name.toLowerCase().includes(q);
+        const matchesExtId = c.external_account_id?.toLowerCase().includes(q) ?? false;
+        const matchesWsName = c.workspace_name.toLowerCase().includes(q);
+        const matchesWsSlug = c.workspace_slug.toLowerCase().includes(q);
+        const matchesOwner = c.owner_email?.toLowerCase().includes(q) ?? false;
+        if (!matchesName && !matchesExtId && !matchesWsName && !matchesWsSlug && !matchesOwner) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [allChannels, providerFilter, statusFilter, search]);
+
+  const totalCount = allChannels.length;
+  const activeCount = allChannels.filter((c) => c.status === "connected" && !c.is_suspended).length;
+  const suspendedCount = allChannels.filter((c) => c.is_suspended).length;
+  const uniqueProviders = Array.from(new Set(allChannels.map((c) => c.provider))).length;
+
+  const handleResume = async (channel: AdminConnectedChannelRow) => {
+    if (!confirm(`Are you sure you want to lift the suspension for "${channel.display_name}"? This will resume all channel activities.`)) {
+      return;
+    }
+    await toggleSuspension.mutateAsync({
+      integrationId: channel.id,
+      suspend: false,
+    });
+  };
+
+  const handleConfirmPause = async () => {
+    if (!pauseTarget) return;
+    await toggleSuspension.mutateAsync({
+      integrationId: pauseTarget.id,
+      suspend: true,
+      reason: pauseReason.trim() || undefined,
+    });
+    setPauseTarget(null);
+    setPauseReason("");
+  };
+
+  const copy = (val: string, label = "Copied") => {
+    navigator.clipboard.writeText(val);
+    toast.success(label);
+  };
+
+  const QUICK_REASONS = [
+    "Policy violation: Abusive or spam content",
+    "Misleading or fraudulent representation",
+    "Suspected unauthorized account compromise",
+    "Violation of Meta Platform Terms",
+    "Platform administrator security review",
+  ];
+
+  if (isLoading) return <Spinner />;
+
+  return (
+    <div className="space-y-5">
+      {/* KPI stats strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MiniStat
+          label="Total Channels"
+          value={String(totalCount)}
+          icon={Radio}
+        />
+        <MiniStat
+          label="Active Channels"
+          value={String(activeCount)}
+          icon={CheckCircle2}
+          tone="ok"
+        />
+        <MiniStat
+          label="Paused by Admin"
+          value={String(suspendedCount)}
+          icon={AlertTriangle}
+          tone={suspendedCount > 0 ? "warn" : "default"}
+        />
+        <MiniStat
+          label="Channel Types"
+          value={`${uniqueProviders} Providers`}
+          icon={Globe}
+        />
+      </div>
+
+      {/* Main card */}
+      <Card className="p-0">
+        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-sm font-semibold">Workspace Connected Channels</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              Monitor, audit, and pause all external social accounts, pages, and web chat widgets across all user workspaces.
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-8 gap-1.5 self-start sm:self-auto"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+            Refresh
+          </Button>
+        </div>
+
+        {/* Filter bar */}
+        <div className="flex flex-col gap-3 border-b bg-muted/20 p-4 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search by channel name, page ID, workspace, or owner email…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 text-xs"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={providerFilter} onValueChange={setProviderFilter}>
+              <SelectTrigger className="h-8 w-[150px] text-xs">
+                <SelectValue placeholder="All Channels" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Channels</SelectItem>
+                <SelectItem value="messenger">Facebook Pages</SelectItem>
+                <SelectItem value="instagram">Instagram</SelectItem>
+                <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                <SelectItem value="webchat">Web Chat</SelectItem>
+                <SelectItem value="tiktok">TikTok</SelectItem>
+                <SelectItem value="facebook_account">Facebook Profile</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="h-8 w-[150px] text-xs">
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="connected">Active Only</SelectItem>
+                <SelectItem value="suspended">Paused by Admin</SelectItem>
+                <SelectItem value="disconnected">Disconnected</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Channels list table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="p-3 font-medium">Channel / Provider</th>
+                <th className="p-3 font-medium">Account / Page Details</th>
+                <th className="p-3 font-medium">Workspace & Owner</th>
+                <th className="p-3 font-medium">Status & Governance</th>
+                <th className="p-3 font-medium">Connected</th>
+                <th className="p-3 text-right font-medium">Super Admin Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredChannels.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-xs text-muted-foreground">
+                    {search || providerFilter !== "all" || statusFilter !== "all"
+                      ? "No channels matched the filter criteria."
+                      : "No connected channels found."}
+                  </td>
+                </tr>
+              )}
+              {filteredChannels.map((c) => {
+                const prov = c.provider;
+                const isMessenger = prov === "messenger";
+                const isInstagram = prov === "instagram";
+                const isWhatsApp = prov === "whatsapp";
+                const isWebChat = prov === "webchat";
+                const isTikTok = prov === "tiktok";
+                const isFbUser = prov === "facebook_account";
+
+                const providerLabel = isMessenger
+                  ? "Facebook Page"
+                  : isInstagram
+                    ? "Instagram"
+                    : isWhatsApp
+                      ? "WhatsApp"
+                      : isWebChat
+                        ? "Web Chat"
+                        : isTikTok
+                          ? "TikTok"
+                          : isFbUser
+                            ? "Facebook Profile"
+                            : prov;
+
+                const badgeClass = isMessenger
+                  ? "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                  : isInstagram
+                    ? "border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-400"
+                    : isWhatsApp
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      : isWebChat
+                        ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                        : isTikTok
+                          ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
+                          : "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400";
+
+                return (
+                  <tr
+                    key={c.id}
+                    className={cn(
+                      "border-t transition",
+                      c.is_suspended && "bg-red-500/[0.03]",
+                    )}
+                  >
+                    {/* Provider */}
+                    <td className="p-3">
+                      <Badge variant="outline" className={cn("text-[11px] font-medium capitalize", badgeClass)}>
+                        {providerLabel}
+                      </Badge>
+                    </td>
+
+                    {/* Account Name & ID */}
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{c.display_name}</div>
+                      {c.external_account_id && (
+                        <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                          <span className="truncate max-w-[200px]" title={c.external_account_id}>
+                            ID: {c.external_account_id}
+                          </span>
+                          <button
+                            onClick={() => copy(c.external_account_id!, "ID copied")}
+                            className="text-muted-foreground hover:text-foreground"
+                            title="Copy ID"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Workspace & Owner */}
+                    <td className="p-3">
+                      <div className="font-medium text-foreground">{c.workspace_name}</div>
+                      {c.owner_email ? (
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {c.owner_email}
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                          ws: {c.workspace_id.slice(0, 8)}…
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Status & Compliance */}
+                    <td className="p-3">
+                      {c.is_suspended ? (
+                        <div>
+                          <Badge variant="outline" className="border-red-500/40 bg-red-500/10 text-red-600 text-[11px] font-medium gap-1">
+                            <AlertTriangle className="h-3 w-3" />
+                            Paused by Admin
+                          </Badge>
+                          {c.suspend_reason && (
+                            <div
+                              className="mt-1 text-[11px] text-red-600/90 dark:text-red-400/90 max-w-[220px] truncate"
+                              title={c.suspend_reason}
+                            >
+                              Reason: {c.suspend_reason}
+                            </div>
+                          )}
+                          {c.suspended_at && (
+                            <div className="text-[10px] text-muted-foreground">
+                              {formatDistanceToNowStrict(new Date(c.suspended_at))} ago
+                            </div>
+                          )}
+                        </div>
+                      ) : c.status === "connected" ? (
+                        <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-600 text-[11px] font-medium">
+                          Active
+                        </Badge>
+                      ) : (
+                        <div>
+                          <Badge variant="secondary" className="text-[11px] font-medium">
+                            {c.status}
+                          </Badge>
+                          {c.last_error && (
+                            <div className="mt-1 text-[10px] text-red-500 max-w-[180px] truncate" title={c.last_error}>
+                              {c.last_error}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Connected time */}
+                    <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
+                      {c.connected_at
+                        ? `${formatDistanceToNowStrict(new Date(c.connected_at))} ago`
+                        : c.created_at
+                          ? `${formatDistanceToNowStrict(new Date(c.created_at))} ago`
+                          : "—"}
+                    </td>
+
+                    {/* Actions */}
+                    <td className="p-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {c.is_suspended ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 gap-1"
+                            onClick={() => handleResume(c)}
+                            disabled={toggleSuspension.isPending}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Resume Channel
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-amber-500/30 text-amber-600 hover:bg-amber-500/10 hover:text-amber-700 dark:text-amber-400 gap-1"
+                            onClick={() => {
+                              setPauseTarget(c);
+                              setPauseReason("");
+                            }}
+                            disabled={toggleSuspension.isPending}
+                          >
+                            <AlertTriangle className="h-3 w-3" />
+                            Pause Channel
+                          </Button>
+                        )}
+
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          title="View channel details"
+                          onClick={() => setDetailTarget(c)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Pause Confirmation Dialog */}
+      <Dialog open={!!pauseTarget} onOpenChange={(open) => !open && setPauseTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Pause & Suspend Channel
+            </DialogTitle>
+            <DialogDescription>
+              Pausing this channel halts all messaging activity, hides incoming conversations/posts from the user's workspace, and locks the Disconnect button in their settings.
+            </DialogDescription>
+          </DialogHeader>
+
+          {pauseTarget && (
+            <div className="space-y-4 py-2">
+              <div className="rounded-md border bg-muted/40 p-3 text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Account Name:</span>
+                  <span className="font-semibold text-foreground">{pauseTarget.display_name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Provider:</span>
+                  <span className="font-medium capitalize">{pauseTarget.provider}</span>
+                </div>
+                {pauseTarget.external_account_id && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Account / Page ID:</span>
+                    <span className="font-mono text-muted-foreground">{pauseTarget.external_account_id}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Workspace:</span>
+                  <span className="font-medium text-foreground">{pauseTarget.workspace_name}</span>
+                </div>
+                {pauseTarget.owner_email && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Owner:</span>
+                    <span>{pauseTarget.owner_email}</span>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <Label className="text-xs font-semibold">Select or Enter Reason for Suspension:</Label>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {QUICK_REASONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setPauseReason(r)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-0.5 text-[11px] transition",
+                        pauseReason === r
+                          ? "border-primary bg-primary text-primary-foreground font-medium"
+                          : "border-border hover:bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                <Textarea
+                  placeholder="Explain why this channel is being paused (e.g. policy violations, abusive spam, security investigation)..."
+                  value={pauseReason}
+                  onChange={(e) => setPauseReason(e.target.value)}
+                  className="mt-2 text-xs min-h-[70px]"
+                  maxLength={500}
+                />
+              </div>
+
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
+                <div className="font-semibold flex items-center gap-1">
+                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  What the workspace owner will see:
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  Their account settings will display an alert badge with your note advising them that the channel has been suspended by administration and instructing them to contact <strong>support@orbitchatbot.com</strong>. The Disconnect button will be disabled to keep the record secure.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPauseTarget(null)}
+              disabled={toggleSuspension.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmPause}
+              disabled={toggleSuspension.isPending}
+              className="gap-1.5"
+            >
+              {toggleSuspension.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Confirm Pause Channel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Details Dialog */}
+      <Dialog open={!!detailTarget} onOpenChange={(open) => !open && setDetailTarget(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Globe className="h-5 w-5 text-primary" />
+              Channel Details
+            </DialogTitle>
+            <DialogDescription>
+              Complete metadata and connection diagnostics.
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailTarget && (
+            <div className="space-y-3 py-2 text-xs">
+              <div className="grid grid-cols-2 gap-2 rounded-md border p-3">
+                <div>
+                  <span className="text-muted-foreground">ID:</span>
+                  <div className="font-mono text-[11px] truncate">{detailTarget.id}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Provider:</span>
+                  <div className="font-medium capitalize">{detailTarget.provider}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Account Name:</span>
+                  <div className="font-medium truncate">{detailTarget.display_name}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">External ID:</span>
+                  <div className="font-mono text-[11px] truncate">{detailTarget.external_account_id ?? "—"}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Workspace:</span>
+                  <div className="font-medium truncate">{detailTarget.workspace_name}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Owner Email:</span>
+                  <div className="font-medium truncate">{detailTarget.owner_email ?? "—"}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Status:</span>
+                  <div>
+                    <Badge variant="outline" className={detailTarget.is_suspended ? "text-red-600 border-red-500/30" : "text-emerald-600 border-emerald-500/30"}>
+                      {detailTarget.is_suspended ? "Paused by Admin" : detailTarget.status}
+                    </Badge>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Connected:</span>
+                  <div className="text-[11px]">
+                    {detailTarget.connected_at ? format(new Date(detailTarget.connected_at), "yyyy-MM-dd HH:mm") : "—"}
+                  </div>
+                </div>
+              </div>
+
+              {detailTarget.is_suspended && (
+                <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3">
+                  <div className="font-semibold text-red-700 dark:text-red-300">Suspension Details</div>
+                  <div className="mt-1 text-red-600 dark:text-red-400">
+                    Reason: {detailTarget.suspend_reason ?? "None specified"}
+                  </div>
+                  {detailTarget.suspended_at && (
+                    <div className="mt-0.5 text-[10px] text-muted-foreground">
+                      Paused on: {format(new Date(detailTarget.suspended_at), "yyyy-MM-dd HH:mm:ss")}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <span className="font-semibold text-muted-foreground">Raw Metadata</span>
+                <pre className="mt-1 max-h-40 overflow-auto rounded-md border bg-muted/40 p-2.5 font-mono text-[11px]">
+                  {JSON.stringify(detailTarget.metadata, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setDetailTarget(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

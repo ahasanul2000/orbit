@@ -297,6 +297,108 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
     return row;
   });
 
+export const createAdminPlan = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      code: z.string().trim().min(1).max(64),
+      name: z.string().trim().min(1).max(120),
+      description: z.string().trim().max(500).optional().nullable(),
+      is_public: z.boolean().default(true),
+      price_monthly_cents: z.number().int().min(0).default(0),
+      price_yearly_cents: z.number().int().min(0).default(0),
+      trial_days: z.number().int().min(0).default(0),
+      limit_team_members: z.number().int().min(0).default(3),
+      limit_ai_tokens: z.number().int().min(0).default(10000),
+      limit_monthly_messages: z.number().int().min(0).default(500),
+      limit_contacts: z.number().int().min(0).default(500),
+      limit_storage_mb: z.number().int().min(0).default(100),
+      limit_kb_mb: z.number().int().min(0).default(20),
+      limit_automations: z.number().int().min(0).default(1),
+      limit_campaigns: z.number().int().min(0).default(1),
+      limit_channels: z.number().int().min(0).default(1),
+      sort_order: z.number().int().default(0),
+      currency: z.string().default("BDT"),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    const cleanCode = data.code.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-");
+    if (!cleanCode) throw new Error("Plan code must contain at least one valid character.");
+
+    const existing = await sql(`SELECT id FROM public.plans WHERE code = $1 LIMIT 1`, [cleanCode]);
+    if (existing.rows.length > 0) {
+      throw new Error(`A plan with code "${cleanCode}" already exists. Please pick a different unique code.`);
+    }
+
+    const res = await sql(
+      `INSERT INTO public.plans (
+        code, name, description, is_public,
+        price_monthly_cents, price_yearly_cents, trial_days,
+        limit_team_members, limit_ai_tokens, limit_monthly_messages,
+        limit_contacts, limit_storage_mb, limit_kb_mb,
+        limit_automations, limit_campaigns, limit_channels,
+        sort_order, currency, features
+      ) VALUES (
+        $1, $2, $3, $4,
+        $5, $6, $7,
+        $8, $9, $10,
+        $11, $12, $13,
+        $14, $15, $16,
+        $17, $18, $19
+      ) RETURNING *`,
+      [
+        cleanCode,
+        data.name,
+        data.description || null,
+        data.is_public,
+        data.price_monthly_cents,
+        data.price_yearly_cents,
+        data.trial_days,
+        data.limit_team_members,
+        data.limit_ai_tokens,
+        data.limit_monthly_messages,
+        data.limit_contacts,
+        data.limit_storage_mb,
+        data.limit_kb_mb,
+        data.limit_automations,
+        data.limit_campaigns,
+        data.limit_channels,
+        data.sort_order,
+        data.currency || "BDT",
+        JSON.stringify([]),
+      ]
+    );
+
+    return res.rows[0];
+  });
+
+export const deleteAdminPlan = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const planRes = await sql(`SELECT id, code, name FROM public.plans WHERE id = $1 LIMIT 1`, [data.id]);
+    if (planRes.rows.length === 0) throw new Error("Plan not found");
+    const plan = planRes.rows[0];
+
+    const subsRes = await sql(`SELECT id FROM public.subscriptions WHERE plan_code = $1 LIMIT 1`, [plan.code]);
+    if (subsRes.rows.length > 0) {
+      throw new Error(`Cannot delete plan "${plan.name}" because active subscriptions are using it. You can set it to Private instead.`);
+    }
+
+    const wsRes = await sql(`SELECT id FROM public.workspaces WHERE plan_code = $1 LIMIT 1`, [plan.code]);
+    if (wsRes.rows.length > 0) {
+      throw new Error(`Cannot delete plan "${plan.name}" because workspaces are assigned to it. You can set it to Private instead.`);
+    }
+
+    await sql(`DELETE FROM public.plans WHERE id = $1`, [data.id]);
+    return { ok: true };
+  });
+
 export const setWorkspacePlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
@@ -447,19 +549,270 @@ export const getAiCostLeaderboard = createServerFn({ method: "GET" })
 
 /* ─── system health ─── */
 
+export interface SystemHealthDTO {
+  db_size_bytes: number;
+  table_sizes: Record<string, number>;
+  webhooks_24h: { total: number; failed: number };
+  automation_runs_24h: { total: number; failed: number };
+  messages_24h: number;
+  signups_24h: number;
+  active_users_24h: number;
+  database: {
+    status: "healthy" | "degraded" | "down";
+    version: string;
+    size_bytes: number;
+    active_connections: number;
+    cache_hit_ratio: number;
+    ping_ms: number;
+  };
+  server: {
+    status: "healthy";
+    uptime_seconds: number;
+    node_version: string;
+    memory_heap_used: number;
+    memory_heap_total: number;
+    memory_rss: number;
+  };
+  activity_24h: {
+    messages_total: number;
+    messages_inbound: number;
+    messages_outbound: number;
+    messages_ai: number;
+    active_conversations: number;
+    active_users: number;
+    signups: number;
+    total_users: number;
+    total_workspaces: number;
+    ai_tokens: number;
+    ai_cost_usd: number;
+  };
+  webhooks_telemetry_24h: {
+    channel_inbound: number;
+    custom_webhooks: number;
+    failed: number;
+    total: number;
+    success_rate: number;
+  };
+  channels_summary: Array<{
+    provider: string;
+    total: number;
+    connected: number;
+    suspended: number;
+    error: number;
+  }>;
+  table_details: Array<{
+    table_name: string;
+    row_count: number;
+    total_bytes: number;
+    table_bytes: number;
+    index_bytes: number;
+  }>;
+}
+
 export const getSystemHealth = createServerFn({ method: "GET" })
   .middleware([requireOrbitAuth])
-  .handler(async ({ context }) => {
-    const { data, error } = await context.orbit.rpc("admin_system_health");
-    if (error) throw new Error(error.message);
-    return data as {
-      db_size_bytes: number;
-      table_sizes: Record<string, number>;
-      webhooks_24h: { total: number; failed: number };
-      automation_runs_24h: { total: number; failed: number };
-      messages_24h: number;
-      signups_24h: number;
-      active_users_24h: number;
+  .handler(async ({ context }): Promise<SystemHealthDTO> => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    const t0 = Date.now();
+    await sql("SELECT 1");
+    const pingMs = Date.now() - t0;
+
+    // Database metadata
+    const [verRes, sizeRes, connRes, cacheRes] = await Promise.all([
+      sql("SELECT version()"),
+      sql("SELECT pg_database_size(current_database()) as sz"),
+      sql("SELECT count(*) as count FROM pg_stat_activity WHERE datname = current_database()"),
+      sql(`
+        SELECT round(sum(heap_blks_hit) / nullif(sum(heap_blks_hit) + sum(heap_blks_read), 0) * 100, 2) as ratio
+        FROM pg_statio_user_tables
+      `),
+    ]);
+
+    const rawVer = (verRes.rows[0]?.version as string) || "";
+    const dbVersion = rawVer.split(" on ")[0] || "PostgreSQL 18";
+    const dbSizeBytes = parseInt((sizeRes.rows[0]?.sz as string) || "0", 10);
+    const activeConnections = parseInt((connRes.rows[0]?.count as string) || "1", 10);
+    const cacheHitRatio = parseFloat((cacheRes.rows[0]?.ratio as string) || "99.99");
+
+    // 24h Activity queries in parallel
+    const [msgRes, convRes, userRes, wsRes, whRes, autoRes, aiRes, integRes, tablesRes] = await Promise.all([
+      sql(`
+        SELECT
+          count(*) as total_24h,
+          count(*) FILTER (WHERE direction = 'inbound') as inbound_24h,
+          count(*) FILTER (WHERE direction = 'outbound') as outbound_24h,
+          count(*) FILTER (WHERE is_ai = true) as ai_24h
+        FROM messages
+        WHERE created_at > now() - interval '24 hours'
+      `),
+      sql(`
+        SELECT count(DISTINCT conversation_id) as active_convs
+        FROM messages
+        WHERE created_at > now() - interval '24 hours'
+      `),
+      sql(`
+        SELECT
+          count(*) as total,
+          count(*) FILTER (WHERE created_at > now() - interval '24 hours') as signups_24h,
+          count(*) FILTER (WHERE last_sign_in_at > now() - interval '24 hours' OR created_at > now() - interval '24 hours') as active_24h
+        FROM auth.users
+      `),
+      sql("SELECT count(*) as total FROM workspaces"),
+      sql(`
+        SELECT
+          count(*) as total,
+          count(*) FILTER (WHERE status = 'failed') as failed
+        FROM webhook_deliveries
+        WHERE created_at > now() - interval '24 hours'
+      `),
+      sql(`
+        SELECT
+          count(*) as total,
+          count(*) FILTER (WHERE status = 'failed') as failed
+        FROM automation_runs
+        WHERE (started_at > now() - interval '24 hours' OR created_at > now() - interval '24 hours')
+      `),
+      sql(`
+        SELECT
+          COALESCE(sum(input_tokens + output_tokens), 0) as tokens_24h,
+          COALESCE(sum(cost_usd), 0) as cost_24h
+        FROM ai_usage
+        WHERE created_at > now() - interval '24 hours'
+      `),
+      sql(`
+        SELECT
+          provider,
+          count(*) as total,
+          count(*) FILTER (WHERE status = 'connected') as connected,
+          count(*) FILTER (WHERE status = 'suspended') as suspended,
+          count(*) FILTER (WHERE status = 'error') as error
+        FROM integrations
+        GROUP BY provider
+        ORDER BY count(*) DESC
+      `),
+      sql(`
+        SELECT
+          st.relname as table_name,
+          st.n_live_tup as row_count,
+          pg_total_relation_size(c.oid) as total_bytes,
+          pg_relation_size(c.oid) as table_bytes,
+          pg_indexes_size(c.oid) as index_bytes
+        FROM pg_stat_user_tables st
+        JOIN pg_class c ON c.relname = st.relname
+        WHERE st.schemaname = 'public'
+        ORDER BY pg_total_relation_size(c.oid) DESC
+        LIMIT 15
+      `),
+    ]);
+
+    const msgRow = msgRes.rows[0] || {};
+    const messagesTotal24h = parseInt((msgRow.total_24h as string) || "0", 10);
+    const messagesInbound24h = parseInt((msgRow.inbound_24h as string) || "0", 10);
+    const messagesOutbound24h = parseInt((msgRow.outbound_24h as string) || "0", 10);
+    const messagesAi24h = parseInt((msgRow.ai_24h as string) || "0", 10);
+
+    const activeConversations24h = parseInt((convRes.rows[0]?.active_convs as string) || "0", 10);
+
+    const userRow = userRes.rows[0] || {};
+    const totalUsers = parseInt((userRow.total as string) || "0", 10);
+    const signups24h = parseInt((userRow.signups_24h as string) || "0", 10);
+    const activeUsers24h = parseInt((userRow.active_24h as string) || "0", 10);
+
+    const totalWorkspaces = parseInt((wsRes.rows[0]?.total as string) || "0", 10);
+
+    const whRow = whRes.rows[0] || {};
+    const customWebhooks24h = parseInt((whRow.total as string) || "0", 10);
+    const failedWebhooks24h = parseInt((whRow.failed as string) || "0", 10);
+    const totalWebhooks24h = messagesInbound24h + customWebhooks24h;
+    const webhookSuccessRate = totalWebhooks24h > 0
+      ? Math.max(0, 100 - (failedWebhooks24h / totalWebhooks24h) * 100)
+      : 100;
+
+    const autoRow = autoRes.rows[0] || {};
+    const autoTotal24h = parseInt((autoRow.total as string) || "0", 10);
+    const autoFailed24h = parseInt((autoRow.failed as string) || "0", 10);
+
+    const aiRow = aiRes.rows[0] || {};
+    const aiTokens24h = parseInt((aiRow.tokens_24h as string) || "0", 10);
+    const aiCostUsd24h = parseFloat((aiRow.cost_24h as string) || "0");
+
+    const channelsSummary = (integRes.rows || []).map((r: any) => ({
+      provider: String(r.provider),
+      total: parseInt(String(r.total || "0"), 10),
+      connected: parseInt(String(r.connected || "0"), 10),
+      suspended: parseInt(String(r.suspended || "0"), 10),
+      error: parseInt(String(r.error || "0"), 10),
+    }));
+
+    const tableDetails = (tablesRes.rows || []).map((r: any) => ({
+      table_name: String(r.table_name),
+      row_count: parseInt(String(r.row_count || "0"), 10),
+      total_bytes: parseInt(String(r.total_bytes || "0"), 10),
+      table_bytes: parseInt(String(r.table_bytes || "0"), 10),
+      index_bytes: parseInt(String(r.index_bytes || "0"), 10),
+    }));
+
+    const tableSizesMap: Record<string, number> = {};
+    for (const t of tableDetails) {
+      tableSizesMap[t.table_name] = t.total_bytes;
+    }
+
+    const mem = process.memoryUsage();
+
+    return {
+      db_size_bytes: dbSizeBytes,
+      table_sizes: tableSizesMap,
+      webhooks_24h: {
+        total: totalWebhooks24h,
+        failed: failedWebhooks24h,
+      },
+      automation_runs_24h: {
+        total: autoTotal24h,
+        failed: autoFailed24h,
+      },
+      messages_24h: messagesTotal24h,
+      signups_24h: signups24h,
+      active_users_24h: activeUsers24h,
+      database: {
+        status: pingMs < 2500 ? "healthy" : "degraded",
+        version: dbVersion,
+        size_bytes: dbSizeBytes,
+        active_connections: activeConnections,
+        cache_hit_ratio: cacheHitRatio,
+        ping_ms: pingMs,
+      },
+      server: {
+        status: "healthy",
+        uptime_seconds: Math.floor(process.uptime()),
+        node_version: process.version,
+        memory_heap_used: mem.heapUsed,
+        memory_heap_total: mem.heapTotal,
+        memory_rss: mem.rss,
+      },
+      activity_24h: {
+        messages_total: messagesTotal24h,
+        messages_inbound: messagesInbound24h,
+        messages_outbound: messagesOutbound24h,
+        messages_ai: messagesAi24h,
+        active_conversations: activeConversations24h,
+        active_users: activeUsers24h,
+        signups: signups24h,
+        total_users: totalUsers,
+        total_workspaces: totalWorkspaces,
+        ai_tokens: aiTokens24h,
+        ai_cost_usd: aiCostUsd24h,
+      },
+      webhooks_telemetry_24h: {
+        channel_inbound: messagesInbound24h,
+        custom_webhooks: customWebhooks24h,
+        failed: failedWebhooks24h,
+        total: totalWebhooks24h,
+        success_rate: webhookSuccessRate,
+      },
+      channels_summary: channelsSummary,
+      table_details: tableDetails,
     };
   });
 
@@ -1916,5 +2269,160 @@ export const listAdminBroadcasts = createServerFn({ method: "POST" })
       offset: data.offset,
     };
   });
+
+export type AdminConnectedChannelRow = {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  owner_email: string | null;
+  provider: string;
+  status: string;
+  is_suspended: boolean;
+  suspend_reason: string | null;
+  suspended_at: string | null;
+  suspended_by_user_id: string | null;
+  external_account_id: string | null;
+  display_name: string;
+  created_at: string;
+  connected_at: string | null;
+  updated_at: string | null;
+  last_error: string | null;
+  metadata: Record<string, any>;
+};
+
+export const listAdminConnectedChannels = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        search: z.string().optional(),
+        provider: z.string().optional(),
+        status: z.string().optional(),
+        limit: z.number().int().min(1).max(500).default(200),
+        offset: z.number().int().min(0).default(0),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+
+    const query = `
+      SELECT 
+        i.id,
+        i.workspace_id,
+        w.name AS workspace_name,
+        w.slug AS workspace_slug,
+        u.email AS owner_email,
+        i.provider,
+        i.status,
+        i.external_account_id,
+        i.metadata,
+        i.last_error,
+        i.connected_at,
+        i.created_at,
+        i.updated_at
+      FROM integrations i
+      LEFT JOIN workspaces w ON w.id = i.workspace_id
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      ORDER BY i.created_at DESC
+      LIMIT $1 OFFSET $2
+    `;
+
+    const res = await sql(query, [data.limit, data.offset]);
+    const countRes = await sql<{ count: string }>("SELECT COUNT(*)::text AS count FROM integrations");
+    const total = parseInt(countRes.rows[0]?.count ?? "0", 10);
+
+    const rows: AdminConnectedChannelRow[] = res.rows.map((r: any) => {
+      const meta = (r.metadata as Record<string, any>) || {};
+      const isSuspended = r.status === "suspended" || meta.suspended_by_admin === true;
+      const displayName =
+        meta.display_name ||
+        meta.user_name ||
+        meta.website_url ||
+        meta.name ||
+        r.external_account_id ||
+        "Unnamed Channel";
+
+      return {
+        id: r.id,
+        workspace_id: r.workspace_id,
+        workspace_name: r.workspace_name ?? "Unknown Workspace",
+        workspace_slug: r.workspace_slug ?? "",
+        owner_email: r.owner_email ?? null,
+        provider: r.provider,
+        status: r.status,
+        is_suspended: isSuspended,
+        suspend_reason: meta.suspend_reason ?? null,
+        suspended_at: meta.suspended_at ?? null,
+        suspended_by_user_id: meta.suspended_by_user_id ?? null,
+        external_account_id: r.external_account_id ?? null,
+        display_name: displayName,
+        created_at: r.created_at,
+        connected_at: r.connected_at ?? null,
+        updated_at: r.updated_at ?? null,
+        last_error: r.last_error ?? null,
+        metadata: meta,
+      };
+    });
+
+    return {
+      total,
+      rows,
+      limit: data.limit,
+      offset: data.offset,
+    };
+  });
+
+export const toggleChannelSuspension = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        integrationId: z.string().uuid(),
+        suspend: z.boolean(),
+        reason: z.string().max(500).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+
+    const { data: existing, error: fetchErr } = await orbitAdmin
+      .from("integrations")
+      .select("id, workspace_id, provider, status, external_account_id, metadata")
+      .eq("id", data.integrationId)
+      .single();
+
+    if (fetchErr || !existing) throw new Error("Integration not found");
+
+    const currentMeta = (existing.metadata as Record<string, any>) || {};
+    const updatedMeta = {
+      ...currentMeta,
+      suspended_by_admin: data.suspend,
+      suspend_reason: data.suspend ? (data.reason?.trim() || "Policy or security compliance violation") : null,
+      suspended_at: data.suspend ? new Date().toISOString() : null,
+      suspended_by_user_id: data.suspend ? context.userId : null,
+      resumed_at: !data.suspend ? new Date().toISOString() : null,
+    };
+
+    const newStatus = data.suspend ? "suspended" : "connected";
+
+    const { error: updateErr } = await orbitAdmin
+      .from("integrations")
+      .update({
+        status: newStatus,
+        metadata: updatedMeta,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.integrationId);
+
+    if (updateErr) throw new Error(updateErr.message);
+
+    return { ok: true, status: newStatus };
+  });
+
 
 

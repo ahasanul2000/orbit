@@ -11,6 +11,7 @@ import {
   Plug,
   Settings2,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -109,7 +110,9 @@ export function WebChatIntegrationCard() {
     enabled: !!workspaceId,
   });
   const row = (query.data ?? []).find((integration) => integration.provider === "webchat");
-  const connected = row?.status === "connected";
+  const connected = row?.status === "connected" || row?.status === "suspended";
+  const isSuspended = row?.status === "suspended" || !!(row?.metadata as any)?.suspended_by_admin;
+  const suspendReason = (row?.metadata as any)?.suspend_reason;
   const config = readWebChatConfig(row?.metadata);
 
   useEffect(() => {
@@ -172,7 +175,9 @@ export function WebChatIntegrationCard() {
         <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
           <Globe2 className="h-4 w-4" />
         </div>
-        {connected ? (
+        {isSuspended ? (
+          <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10">Paused by Admin</Badge>
+        ) : connected ? (
           <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>
         ) : (
           <Badge variant="secondary">Not connected</Badge>
@@ -204,6 +209,25 @@ export function WebChatIntegrationCard() {
               Orbit Inbox.
             </SheetDescription>
           </SheetHeader>
+
+          {isSuspended && (
+            <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-100">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                Widget Paused by Platform Administration
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                This web chat widget has been paused by the platform administrator for policy or security review{suspendReason ? `: "${suspendReason}"` : "."} The widget will not display on your website and disconnecting is disabled. Please contact our support team at{" "}
+                <a
+                  href="mailto:support@orbitchatbot.com"
+                  className="font-semibold underline hover:text-foreground"
+                >
+                  support@orbitchatbot.com
+                </a>{" "}
+                to appeal.
+              </p>
+            </div>
+          )}
 
           <div className="mt-6 space-y-6 pb-2">
             <section className="space-y-4">
@@ -416,7 +440,8 @@ export function WebChatIntegrationCard() {
                 size="sm"
                 className="text-destructive"
                 onClick={() => disconnect.mutate()}
-                disabled={disconnect.isPending || save.isPending}
+                disabled={disconnect.isPending || save.isPending || isSuspended}
+                title={isSuspended ? "Disconnect is disabled because this widget is paused by platform administrators." : undefined}
               >
                 {disconnect.isPending ? (
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -430,7 +455,8 @@ export function WebChatIntegrationCard() {
             )}
             <Button
               onClick={() => save.mutate()}
-              disabled={save.isPending || disconnect.isPending || !form.website_url.trim()}
+              disabled={save.isPending || disconnect.isPending || isSuspended || !form.website_url.trim()}
+              title={isSuspended ? "Modifying is disabled because this widget is paused by platform administrators." : undefined}
             >
               {save.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
               {connected ? "Save changes" : "Save & connect"}

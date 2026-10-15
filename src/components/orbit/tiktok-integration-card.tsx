@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, Plug, ShieldAlert, Trash2, Video } from "lucide-react";
+import { Check, Copy, Loader2, Plug, ShieldAlert, Trash2, Video, AlertTriangle } from "lucide-react";
 import { startTikTokOAuth } from "@/lib/tiktok-oauth.functions";
 
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +77,9 @@ export function TikTokIntegrationCard() {
   });
 
   const row = (query.data ?? []).find((integration) => integration.provider === "tiktok");
-  const status = row?.status ?? "disconnected";
+  const isSuspended = row?.status === "suspended" || !!(row?.metadata as any)?.suspended_by_admin;
+  const suspendReason = (row?.metadata as any)?.suspend_reason;
+  const status = isSuspended ? "suspended" : (row?.status ?? "disconnected");
 
   const [open, setOpen] = useState(false);
   const [accessToken, setAccessToken] = useState("");
@@ -151,6 +153,7 @@ export function TikTokIntegrationCard() {
         <div className="grid h-9 w-9 place-items-center rounded-lg bg-black text-white shadow-sm ring-1 ring-white/10">
           <Video className="h-4 w-4 text-cyan-400" />
         </div>
+        {status === "suspended" && <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10">Paused by Admin</Badge>}
         {status === "connected" && <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>}
         {status === "error" && <Badge variant="destructive">Error</Badge>}
         {status === "disconnected" && <Badge variant="secondary">Not connected</Badge>}
@@ -158,11 +161,13 @@ export function TikTokIntegrationCard() {
 
       <div className="mt-3 text-sm font-semibold">TikTok DM</div>
       <div className="text-xs text-muted-foreground">
-        {status === "connected"
-          ? getDisplayName(row?.metadata) ?? row?.external_account_id ?? "Live"
-          : status === "error"
-            ? row?.last_error ?? "Reconnect required"
-            : "TikTok Business Account direct messages"}
+        {status === "suspended"
+          ? "Paused by platform administration"
+          : status === "connected"
+            ? getDisplayName(row?.metadata) ?? row?.external_account_id ?? "Live"
+            : status === "error"
+              ? row?.last_error ?? "Reconnect required"
+              : "TikTok Business Account direct messages"}
       </div>
 
       <Sheet
@@ -175,7 +180,7 @@ export function TikTokIntegrationCard() {
         <SheetTrigger asChild>
           <Button variant={status === "connected" ? "outline" : "default"} size="sm" className="mt-3 w-full">
             <Plug className="mr-2 h-3.5 w-3.5" />
-            {status === "connected" ? "Manage" : "Connect"}
+            {status === "connected" || status === "suspended" ? "Manage" : "Connect"}
           </Button>
         </SheetTrigger>
 
@@ -189,6 +194,25 @@ export function TikTokIntegrationCard() {
               Connect your TikTok Business Account for automated direct messaging.
             </SheetDescription>
           </SheetHeader>
+
+          {isSuspended && (
+            <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-100">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                Channel Paused by Platform Administration
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                This TikTok account has been paused by the platform administrator for policy or security review{suspendReason ? `: "${suspendReason}"` : "."} All messaging activity is paused and disconnecting is disabled. Please contact our support team at{" "}
+                <a
+                  href="mailto:support@orbitchatbot.com"
+                  className="font-semibold underline hover:text-foreground"
+                >
+                  support@orbitchatbot.com
+                </a>{" "}
+                to appeal.
+              </p>
+            </div>
+          )}
 
           <div className="mt-6 space-y-6">
             {/* 1-Click Direct OAuth Button */}
@@ -302,11 +326,12 @@ export function TikTokIntegrationCard() {
           </div>
 
           <SheetFooter className="mt-6 flex-col gap-2 sm:flex-row">
-            {status === "connected" && (
+            {(status === "connected" || isSuspended) && (
               <Button
                 variant="outline"
                 className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
-                disabled={disconnectMutation.isPending}
+                disabled={disconnectMutation.isPending || isSuspended}
+                title={isSuspended ? "Disconnect is disabled because this account is paused by platform administrators." : undefined}
                 onClick={() => {
                   if (confirm("Are you sure you want to disconnect TikTok DM?")) {
                     disconnectMutation.mutate();
@@ -323,7 +348,8 @@ export function TikTokIntegrationCard() {
             )}
             <Button
               variant="default"
-              disabled={saveMutation.isPending}
+              disabled={saveMutation.isPending || isSuspended}
+              title={isSuspended ? "Modifying credentials is disabled because this channel is paused by administration." : undefined}
               onClick={() => saveMutation.mutate()}
               className="w-full"
             >
