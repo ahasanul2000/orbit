@@ -237,6 +237,20 @@ export async function runAgentTurn(params: {
     }
   }
 
+  // Dynamic Inventory & Services Context Injection
+  try {
+    const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
+    const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText);
+    if (catalogContext) {
+      convo.unshift({
+        role: "system",
+        content: catalogContext,
+      });
+    }
+  } catch (err) {
+    console.warn("[agent-runtime] catalog context injection skipped:", err);
+  }
+
   for (let step = 0; step < 4; step++) {
     const body: Record<string, unknown> = {
       model: params.model,

@@ -260,6 +260,21 @@ async function handle(request: Request) {
     }
   }
 
+  // Dynamic Catalog Context (Products & Services)
+  if (workspaceId) {
+    try {
+      const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
+      const lastUser = [...messages].reverse().find((m) => m.role === "user");
+      const catalogCtx = await getCatalogContextForAi(
+        workspaceId,
+        lastUser?.content ? String(lastUser.content) : undefined,
+      );
+      if (catalogCtx) messages.unshift({ role: "system", content: catalogCtx });
+    } catch {
+      /* ignore */
+    }
+  }
+
   const model = body.model || "google/gemini-2.5-flash";
   const temperature = typeof body.temperature === "number" ? body.temperature : 0.7;
 

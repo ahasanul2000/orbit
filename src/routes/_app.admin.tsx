@@ -235,7 +235,7 @@ function OverviewTab() {
   const { data: growth = [] } = useGrowthDaily(30);
   if (isLoading || !data) return <Spinner />;
   const stats = [
-    { label: "MRR", value: fmtMoney(data.mrr_cents), icon: TrendingUp, sub: `${fmtMoney(data.mrr_cents * 12)} ARR` },
+    { label: "BDT", value: fmtMoney(data.mrr_cents), icon: TrendingUp, sub: `${fmtMoney(data.mrr_cents * 12)} Annual` },
     { label: "Workspaces", value: data.workspaces_total, icon: Building2, sub: `+${data.workspaces_new_30d} last 30d` },
     { label: "Users", value: data.users_total, icon: Users, sub: `+${data.users_new_30d} last 30d` },
     { label: "Active subs", value: data.subs_active, icon: CreditCard, sub: `${data.subs_trialing} trialing · ${data.subs_past_due} past due` },
@@ -306,8 +306,8 @@ function RevenueTab() {
       <Card className="p-5">
         <div className="mb-1 flex items-center justify-between">
           <div>
-            <div className="text-sm font-semibold">MRR trend · 12 months</div>
-            <div className="text-xs text-muted-foreground">Monthly recurring revenue snapshot at each month-end</div>
+            <div className="text-sm font-semibold">BDT trend · 12 months</div>
+            <div className="text-xs text-muted-foreground">BDT revenue snapshot at each month-end</div>
           </div>
         </div>
         <div className="mt-4 h-72">
@@ -323,7 +323,7 @@ function RevenueTab() {
               <XAxis dataKey="month" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `৳${v}`} />
               <Tooltip formatter={(v: number) => `৳${v.toLocaleString()}`} />
-              <Area type="monotone" dataKey="mrr" name="MRR" stroke="hsl(var(--primary))" fill="url(#mrr)" />
+              <Area type="monotone" dataKey="mrr" name="BDT" stroke="hsl(var(--primary))" fill="url(#mrr)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -941,7 +941,7 @@ function SubscriptionsTab() {
   return (
     <Card>
       <div className="flex items-center justify-between border-b p-3">
-        <div className="text-sm font-medium">{(data as unknown[]).length} subscriptions · {fmtMoney(total)} MRR</div>
+        <div className="text-sm font-medium">{(data as unknown[]).length} subscriptions · {fmtMoney(total)} BDT</div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -951,7 +951,7 @@ function SubscriptionsTab() {
               <th className="p-3 text-left font-medium">Plan</th>
               <th className="p-3 text-left font-medium">Status</th>
               <th className="p-3 text-left font-medium">Interval</th>
-              <th className="p-3 text-left font-medium">MRR</th>
+              <th className="p-3 text-left font-medium">BDT</th>
               <th className="p-3 text-left font-medium">Renews</th>
             </tr>
           </thead>
@@ -2897,7 +2897,7 @@ function ConnectedChannelsTab() {
                     <td className="p-3">
                       {c.is_suspended ? (
                         <div>
-                          <Badge variant="outline" className="border-red-500/40 bg-red-500/10 text-red-600 text-[11px] font-medium gap-1">
+                          <Badge variant="outline" className="border-red-500/40 bg-red-500/10 text-red-600 text-[11px] font-medium gap-1 whitespace-nowrap">
                             <AlertTriangle className="h-3 w-3" />
                             Paused by Admin
                           </Badge>

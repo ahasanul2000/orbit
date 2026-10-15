@@ -1,0 +1,143 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useWorkspaceId } from "@/lib/orbit-context";
+import {
+  adjustStock,
+  createCatalogCategory,
+  createCatalogItem,
+  deleteCatalogCategory,
+  deleteCatalogItem,
+  getCatalogItem,
+  listCatalogCategories,
+  listCatalogItems,
+  updateCatalogItem,
+} from "@/lib/inventory.functions";
+import type { CatalogCategoryInput, CatalogItemInput } from "@/lib/inventory.types";
+
+export function useCatalogItems(filters: {
+  type?: "all" | "product" | "service";
+  status?: string;
+  categoryId?: string;
+  search?: string;
+} = {}) {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(listCatalogItems);
+
+  return useQuery({
+    queryKey: ["catalog-items", workspaceId, filters],
+    queryFn: () =>
+      fn({
+        data: {
+          workspaceId: workspaceId!,
+          type: filters.type || "all",
+          status: filters.status,
+          categoryId: filters.categoryId,
+          search: filters.search,
+        },
+      }),
+    enabled: !!workspaceId,
+  });
+}
+
+export function useCatalogItem(id?: string) {
+  const fn = useServerFn(getCatalogItem);
+  return useQuery({
+    queryKey: ["catalog-item", id],
+    queryFn: () => fn({ data: { id: id! } }),
+    enabled: !!id,
+  });
+}
+
+export function useCreateCatalogItem() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(createCatalogItem);
+
+  return useMutation({
+    mutationFn: (item: CatalogItemInput) =>
+      fn({ data: { workspaceId: workspaceId!, item } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+    },
+  });
+}
+
+export function useUpdateCatalogItem() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(updateCatalogItem);
+
+  return useMutation({
+    mutationFn: (payload: { id: string; item: Partial<CatalogItemInput> }) =>
+      fn({ data: payload }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["catalog-item"] });
+    },
+  });
+}
+
+export function useDeleteCatalogItem() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(deleteCatalogItem);
+
+  return useMutation({
+    mutationFn: (id: string) => fn({ data: { id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+    },
+  });
+}
+
+export function useAdjustStock() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(adjustStock);
+
+  return useMutation({
+    mutationFn: (payload: { id: string; quantity: number }) => fn({ data: payload }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+    },
+  });
+}
+
+// Category hooks
+export function useCatalogCategories() {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(listCatalogCategories);
+
+  return useQuery({
+    queryKey: ["catalog-categories", workspaceId],
+    queryFn: () => fn({ data: { workspaceId: workspaceId! } }),
+    enabled: !!workspaceId,
+  });
+}
+
+export function useCreateCatalogCategory() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(createCatalogCategory);
+
+  return useMutation({
+    mutationFn: (category: CatalogCategoryInput) =>
+      fn({ data: { workspaceId: workspaceId!, category } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-categories", workspaceId] });
+    },
+  });
+}
+
+export function useDeleteCatalogCategory() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(deleteCatalogCategory);
+
+  return useMutation({
+    mutationFn: (id: string) => fn({ data: { id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-categories", workspaceId] });
+    },
+  });
+}

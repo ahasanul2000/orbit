@@ -153,7 +153,7 @@ export function TikTokIntegrationCard() {
         <div className="grid h-9 w-9 place-items-center rounded-lg bg-black text-white shadow-sm ring-1 ring-white/10">
           <Video className="h-4 w-4 text-cyan-400" />
         </div>
-        {status === "suspended" && <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10">Paused by Admin</Badge>}
+        {status === "suspended" && <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10 whitespace-nowrap">Paused</Badge>}
         {status === "connected" && <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>}
         {status === "error" && <Badge variant="destructive">Error</Badge>}
         {status === "disconnected" && <Badge variant="secondary">Not connected</Badge>}

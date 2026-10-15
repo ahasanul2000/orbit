@@ -25,6 +25,7 @@ import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
 import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
 import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
+import { Route as AppInventoryRouteImport } from './routes/_app.inventory'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppHelpRouteImport } from './routes/_app.help'
 import { Route as AppEmailsRouteImport } from './routes/_app.emails'
@@ -148,6 +149,11 @@ const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
 const AppJourneysRoute = AppJourneysRouteImport.update({
   id: '/journeys',
   path: '/journeys',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInventoryRoute = AppInventoryRouteImport.update({
+  id: '/inventory',
+  path: '/inventory',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -411,6 +417,7 @@ export interface FileRoutesByFullPath {
   '/emails': typeof AppEmailsRoute
   '/help': typeof AppHelpRoute
   '/inbox': typeof AppInboxRoute
+  '/inventory': typeof AppInventoryRoute
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
@@ -473,6 +480,7 @@ export interface FileRoutesByTo {
   '/emails': typeof AppEmailsRoute
   '/help': typeof AppHelpRoute
   '/inbox': typeof AppInboxRoute
+  '/inventory': typeof AppInventoryRoute
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
   '/marketing': typeof AppMarketingRoute
@@ -537,6 +545,7 @@ export interface FileRoutesById {
   '/_app/emails': typeof AppEmailsRoute
   '/_app/help': typeof AppHelpRoute
   '/_app/inbox': typeof AppInboxRoute
+  '/_app/inventory': typeof AppInventoryRoute
   '/_app/journeys': typeof AppJourneysRoute
   '/_app/knowledge': typeof AppKnowledgeRoute
   '/_app/marketing': typeof AppMarketingRoute
@@ -601,6 +610,7 @@ export interface FileRouteTypes {
     | '/emails'
     | '/help'
     | '/inbox'
+    | '/inventory'
     | '/journeys'
     | '/knowledge'
     | '/marketing'
@@ -663,6 +673,7 @@ export interface FileRouteTypes {
     | '/emails'
     | '/help'
     | '/inbox'
+    | '/inventory'
     | '/journeys'
     | '/knowledge'
     | '/marketing'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/_app/emails'
     | '/_app/help'
     | '/_app/inbox'
+    | '/_app/inventory'
     | '/_app/journeys'
     | '/_app/knowledge'
     | '/_app/marketing'
@@ -927,6 +939,13 @@ declare module '@tanstack/react-router' {
       path: '/journeys'
       fullPath: '/journeys'
       preLoaderRoute: typeof AppJourneysRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory': {
+      id: '/_app/inventory'
+      path: '/inventory'
+      fullPath: '/inventory'
+      preLoaderRoute: typeof AppInventoryRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
@@ -1259,6 +1278,7 @@ interface AppRouteChildren {
   AppEmailsRoute: typeof AppEmailsRoute
   AppHelpRoute: typeof AppHelpRoute
   AppInboxRoute: typeof AppInboxRoute
+  AppInventoryRoute: typeof AppInventoryRoute
   AppJourneysRoute: typeof AppJourneysRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppMarketingRoute: typeof AppMarketingRoute
@@ -1280,6 +1300,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppEmailsRoute: AppEmailsRoute,
   AppHelpRoute: AppHelpRoute,
   AppInboxRoute: AppInboxRoute,
+  AppInventoryRoute: AppInventoryRoute,
   AppJourneysRoute: AppJourneysRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppMarketingRoute: AppMarketingRoute,

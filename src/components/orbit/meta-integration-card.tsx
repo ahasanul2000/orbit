@@ -585,8 +585,8 @@ export function MetaIntegrationCard({
                     </Badge>
                   )}
                   {suspendedCount > 0 && (
-                    <Badge variant="outline" className="text-[10px] text-red-600 border-red-500/30 bg-red-500/10">
-                      {suspendedCount} Paused by Admin
+                    <Badge variant="outline" className="text-[10px] text-red-600 border-red-500/30 bg-red-500/10 whitespace-nowrap">
+                      {suspendedCount} Paused
                     </Badge>
                   )}
                 </div>
@@ -631,11 +631,11 @@ export function MetaIntegrationCard({
                                   {acctName}
                                 </span>
                                 {isSuspended ? (
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-red-500/40 text-red-600 bg-red-500/10 font-medium">
-                                    Paused by Admin
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-red-500/40 text-red-600 bg-red-500/10 font-medium whitespace-nowrap shrink-0">
+                                    Paused
                                   </Badge>
                                 ) : (
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-emerald-500/40 text-emerald-600 bg-emerald-500/10 font-medium">
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-emerald-500/40 text-emerald-600 bg-emerald-500/10 font-medium whitespace-nowrap shrink-0">
                                     Active
                                   </Badge>
                                 )}

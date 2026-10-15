@@ -76,13 +76,17 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
     const totalConvs = workspaceConvs?.length ?? 0;
     const aiResolutionPct = totalConvs > 0 ? Math.round((resolvedConvs.length / totalConvs) * 100) : 100;
 
-    // 4. MRR / Active Subscriptions / Plan Value
-    const { data: wsData } = await context.orbit
-      .from("workspaces")
-      .select("plan")
-      .eq("id", workspaceId)
-      .maybeSingle();
+    // 4. BDT / Active Subscriptions / Plan Value
+    // Real BDT revenue only counts if there is a paid gateway invoice (not admin_manual)
+    const { data: paidGatewayInvoices } = await context.orbit
+      .from("invoices")
+      .select("amount_cents")
+      .eq("workspace_id", workspaceId)
+      .eq("status", "paid")
+      .neq("gateway", "admin_manual")
+      .limit(1);
 
+    const hasPaidRealGateway = Boolean(paidGatewayInvoices && paidGatewayInvoices.length > 0);
     const planPrices: Record<string, number> = {
       free: 0,
       starter: 0,
@@ -91,13 +95,13 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
       scale: 9999,
       enterprise: 9999,
     };
-    const baseMrr = planPrices[wsData?.plan || "free"] || 0;
+    const bdtAmount = hasPaidRealGateway ? (planPrices[wsData?.plan || "free"] || 0) : 0;
 
     return {
       mrr: {
-        label: "MRR",
-        value: `৳${baseMrr.toLocaleString()}`,
-        delta: baseMrr > 0 ? "+100%" : "0%",
+        label: "BDT",
+        value: `৳${bdtAmount.toLocaleString()}`,
+        delta: bdtAmount > 0 ? "+100%" : "0%",
         hint: `plan: ${wsData?.plan || "free"}`,
       },
       newLeads: {

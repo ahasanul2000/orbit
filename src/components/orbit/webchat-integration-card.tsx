@@ -176,7 +176,7 @@ export function WebChatIntegrationCard() {
           <Globe2 className="h-4 w-4" />
         </div>
         {isSuspended ? (
-          <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10">Paused by Admin</Badge>
+          <Badge variant="outline" className="border-red-500/40 text-red-600 bg-red-500/10 whitespace-nowrap">Paused</Badge>
         ) : connected ? (
           <Badge className="bg-emerald-500/15 text-emerald-600">Connected</Badge>
         ) : (

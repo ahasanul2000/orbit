@@ -10,6 +10,7 @@ import {
   Mail,
   BarChart3,
   BookOpen,
+  Package,
   UserRound,
   Settings,
   CreditCard,
@@ -36,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },
+  { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
   { title: "Automation", to: "/automation", icon: Workflow, section: "workspace" },
 
   { title: "Marketing", to: "/marketing", icon: Megaphone, section: "growth", hidden: true },

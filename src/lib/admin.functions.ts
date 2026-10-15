@@ -417,6 +417,29 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       _status: data.status,
     });
     if (error) throw new Error(error.message);
+
+    // If active, generate a 0 BDT invoice so accounting stays balanced
+    if (data.status === "active") {
+      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+      const invNumber = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: invNumber,
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: data.planCode,
+        billing_interval: data.interval,
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_activation",
+          note: "Plan activated by super admin (0 BDT)",
+        },
+      });
+    }
+
     return { ok: true };
   });
 
@@ -442,7 +465,22 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
       })
       .eq("id", data.workspaceId);
 
-    // 2. Update status on subscriptions table
+    // 2. Fetch workspace plan
+    const { data: ws } = await (orbitAdmin as any)
+      .from("workspaces")
+      .select("plan")
+      .eq("id", data.workspaceId)
+      .single();
+    const planCode = ws?.plan || "free";
+
+    // 3. Find plan_id from plans table
+    const { data: planRow } = await (orbitAdmin as any)
+      .from("plans")
+      .select("id")
+      .eq("code", planCode)
+      .maybeSingle();
+
+    // 4. Update status on subscriptions table
     const { data: sub } = await orbitAdmin
       .from("subscriptions")
       .select("id")
@@ -450,32 +488,49 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (sub) {
-      const { error } = await orbitAdmin
+      const { error } = await (orbitAdmin as any)
         .from("subscriptions")
         .update({
           status: data.status,
+          provider: "admin",
           updated_at: new Date().toISOString(),
         })
         .eq("workspace_id", data.workspaceId);
       if (error) throw new Error(error.message);
-    } else {
-      const { data: ws } = await orbitAdmin
-        .from("workspaces")
-        .select("plan")
-        .eq("id", data.workspaceId)
-        .single();
-      const planCode = ws?.plan || "free";
-      const { error } = await orbitAdmin
+    } else if (planRow?.id) {
+      const { error } = await (orbitAdmin as any)
         .from("subscriptions")
         .insert({
           workspace_id: data.workspaceId,
           plan: planCode,
-          plan_id: planCode,
+          plan_id: planRow.id,
           status: data.status,
           billing_interval: "monthly",
+          provider: "admin",
           updated_at: new Date().toISOString(),
-        } as any);
+        });
       if (error) throw new Error(error.message);
+    }
+
+    // 5. If activating, create a 0 BDT invoice so accounting is balanced
+    if (data.status === "active") {
+      const invNumber = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: invNumber,
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: planCode,
+        billing_interval: "monthly",
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_activation",
+          note: "Workspace activated by super admin (0 BDT)",
+        },
+      });
     }
 
     return { ok: true, status: data.status };

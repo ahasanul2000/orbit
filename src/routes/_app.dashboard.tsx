@@ -65,7 +65,7 @@ function DashboardPage() {
 
   const stats = [
     {
-      label: overview?.mrr.label ?? "Monthly Revenue",
+      label: overview?.mrr.label ?? "BDT",
       value: overview?.mrr.value ?? "৳0",
       delta: overview?.mrr.delta ?? "+12.5%",
       icon: TakaSign,
