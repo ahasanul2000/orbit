@@ -11,7 +11,7 @@ import {
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, Radio,
-  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, type LucideIcon,
+  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, X, type LucideIcon,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -934,14 +934,84 @@ function UsersTab() {
 
 function SubscriptionsTab() {
   const { data = [], isLoading } = useAdminSubscriptions();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const allSubscriptions = data as Array<{
+    workspace_id: string;
+    workspace_name: string;
+    plan_code: string;
+    plan_name: string;
+    status: string;
+    billing_interval: string | null;
+    current_period_end: string | null;
+    mrr_cents: number;
+  }>;
+
+  const filteredSubscriptions = useMemo(() => {
+    return allSubscriptions.filter((s) => {
+      if (statusFilter !== "all" && s.status !== statusFilter) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        s.workspace_name?.toLowerCase().includes(q) ||
+        s.plan_name?.toLowerCase().includes(q) ||
+        s.plan_code?.toLowerCase().includes(q) ||
+        s.workspace_id?.toLowerCase().includes(q) ||
+        s.status?.toLowerCase().includes(q) ||
+        (s.billing_interval && s.billing_interval.toLowerCase().includes(q))
+      );
+    });
+  }, [allSubscriptions, search, statusFilter]);
+
   const total = useMemo(
-    () => (data as { mrr_cents: number }[]).reduce((s, r) => s + (Number(r.mrr_cents) || 0), 0),
-    [data],
+    () => allSubscriptions.reduce((s, r) => s + (Number(r.mrr_cents) || 0), 0),
+    [allSubscriptions],
   );
+
   return (
     <Card>
-      <div className="flex items-center justify-between border-b p-3">
-        <div className="text-sm font-medium">{(data as unknown[]).length} subscriptions · {fmtMoney(total)} BDT</div>
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search workspace or plan…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-8 w-32 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="trialing">Trialing</SelectItem>
+              <SelectItem value="past_due">Past due</SelectItem>
+              <SelectItem value="canceled">Canceled</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Badge variant="outline" className="font-normal">
+            {filteredSubscriptions.length} of {allSubscriptions.length} subscriptions
+          </Badge>
+          <Badge variant="secondary" className="font-medium">
+            Total MRR: {fmtMoney(total)} BDT
+          </Badge>
+        </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -956,15 +1026,25 @@ function SubscriptionsTab() {
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-            {(data as Array<{ workspace_id: string; workspace_name: string; plan_code: string; plan_name: string; status: string; billing_interval: string | null; current_period_end: string | null; mrr_cents: number; }>).map((s) => (
-              <tr key={s.workspace_id} className="border-t">
+            {isLoading && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center">
+                  <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+                </td>
+              </tr>
+            )}
+            {!isLoading && filteredSubscriptions.map((s) => (
+              <tr key={s.workspace_id} className="border-t hover:bg-muted/20">
                 <td className="p-3 font-medium">{s.workspace_name}</td>
                 <td className="p-3">
                   <div>{s.plan_name}</div>
                   <div className="text-xs text-muted-foreground">{s.plan_code}</div>
                 </td>
-                <td className="p-3"><Badge variant={s.status === "active" ? "default" : "secondary"}>{s.status}</Badge></td>
+                <td className="p-3">
+                  <Badge variant={s.status === "active" ? "default" : "secondary"}>
+                    {s.status}
+                  </Badge>
+                </td>
                 <td className="p-3 capitalize text-muted-foreground">{s.billing_interval ?? "—"}</td>
                 <td className="p-3 font-medium">{fmtMoney(Number(s.mrr_cents) || 0)}</td>
                 <td className="p-3 text-xs text-muted-foreground">
@@ -972,6 +1052,13 @@ function SubscriptionsTab() {
                 </td>
               </tr>
             ))}
+            {!isLoading && filteredSubscriptions.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">
+                  {search || statusFilter !== "all" ? "No matching subscriptions found." : "No subscriptions found."}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -1486,28 +1573,70 @@ type InvoiceRow = {
 
 function InvoicesTab() {
   const [status, setStatus] = useState<string>("all");
+  const [search, setSearch] = useState("");
   const { data = [], isLoading } = useAdminInvoices(status === "all" ? undefined : status);
   const refund = useRefundInvoice();
   const [refundTarget, setRefundTarget] = useState<InvoiceRow | null>(null);
   const [reason, setReason] = useState("");
 
-  const totalPaid = (data as InvoiceRow[]).filter((i) => i.status === "paid").reduce((s, i) => s + i.amount_cents, 0);
-  const totalRefunded = (data as InvoiceRow[]).filter((i) => i.status === "refunded").reduce((s, i) => s + i.amount_cents, 0);
+  const allInvoices = data as InvoiceRow[];
+
+  const filteredInvoices = useMemo(() => {
+    return allInvoices.filter((i) => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        (i.number && i.number.toLowerCase().includes(q)) ||
+        (i.workspace_name && i.workspace_name.toLowerCase().includes(q)) ||
+        i.id.toLowerCase().includes(q) ||
+        (i.status && i.status.toLowerCase().includes(q)) ||
+        (i.currency && i.currency.toLowerCase().includes(q)) ||
+        (i.amount_cents != null && i.amount_cents.toString().includes(q))
+      );
+    });
+  }, [allInvoices, search]);
+
+  const totalPaid = allInvoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount_cents, 0);
+  const totalRefunded = allInvoices.filter((i) => i.status === "refunded").reduce((s, i) => s + i.amount_cents, 0);
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center gap-3 border-b p-3">
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="failed">Failed</SelectItem>
-            <SelectItem value="refunded">Refunded</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="ml-auto flex gap-2 text-xs">
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search by invoice #, workspace, amount…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="refunded">Refunded</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="outline" className="font-normal">
+            {filteredInvoices.length} of {allInvoices.length} Invoices
+          </Badge>
           <Badge variant="outline">Collected: {fmtMoney(totalPaid)}</Badge>
           <Badge variant="outline">Refunded: {fmtMoney(totalRefunded)}</Badge>
         </div>
@@ -1526,10 +1655,10 @@ function InvoicesTab() {
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-            {(data as InvoiceRow[]).map((i) => (
-              <tr key={i.id} className="border-t">
+            {!isLoading && filteredInvoices.map((i) => (
+              <tr key={i.id} className="border-t hover:bg-muted/20">
                 <td className="p-3 font-mono text-xs">{i.number ?? i.id.slice(0, 8)}</td>
-                <td className="p-3">{i.workspace_name ?? "—"}</td>
+                <td className="p-3 font-medium">{i.workspace_name ?? "—"}</td>
                 <td className="p-3 font-medium">{fmtMoney(i.amount_cents)} <span className="text-xs text-muted-foreground">{i.currency}</span></td>
                 <td className="p-3">
                   <Badge variant={i.status === "paid" ? "default" : i.status === "refunded" ? "secondary" : "outline"} className="capitalize">
@@ -1546,8 +1675,8 @@ function InvoicesTab() {
                 </td>
               </tr>
             ))}
-            {(data as unknown[]).length === 0 && !isLoading && (
-              <tr><td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">No invoices.</td></tr>
+            {!isLoading && filteredInvoices.length === 0 && (
+              <tr><td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">{search || status !== "all" ? "No matching invoices found." : "No invoices."}</td></tr>
             )}
           </tbody>
         </table>
