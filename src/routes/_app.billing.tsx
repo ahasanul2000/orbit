@@ -140,13 +140,13 @@ function BillingPage() {
   const openCheckout = (code: string) => {
     if (code === "trial" && hasUsedTrial) {
       toast.error(
-        "আপনি ইতিমধ্যে এই অ্যাকাউন্টে ১৪ দিনের ফ্রি ট্রায়াল ব্যবহার করেছেন। পুনরায় ফ্রি ট্রায়াল গ্রহণ করা সম্ভব নয়।"
+        "You have already used the 14-day free trial on this workspace. Reclaiming the free trial is not permitted."
       );
       return;
     }
     if ((code === "free" || code === "trial") && hasActivePaidPlan) {
       toast.error(
-        `আপনার বর্তমান ${snap.data?.plan_name ?? activeCode} প্ল্যানের মেয়াদ ${periodEnd} পর্যন্ত সক্রিয়। মেয়াদ শেষ হলে এটি স্বয়ংক্রিয়ভাবে ফ্রি প্যাকেজে ডাউনগ্রেড হবে।`
+        `Your ${snap.data?.plan_name ?? activeCode} plan is active until ${periodEnd}. Manual downgrade is disabled while active; it will automatically downgrade upon expiry.`
       );
       return;
     }

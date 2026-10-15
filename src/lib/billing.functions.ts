@@ -130,7 +130,7 @@ export const changePlan = createServerFn({ method: "POST" })
       const sub = trialCheck.rows[0];
       if (sub && (sub.has_used_trial || sub.trial_ends_at || sub.plan === "trial")) {
         throw new Error(
-          "আপনি ইতিমধ্যে এই অ্যাকাউন্টে ১৪ দিনের ফ্রি ট্রায়াল ব্যবহার করেছেন। পুনরায় ফ্রি ট্রায়াল গ্রহণ করা সম্ভব নয়।"
+          "You have already used the 14-day free trial on this workspace. Reclaiming the free trial is not permitted."
         );
       }
     }
@@ -155,7 +155,7 @@ export const changePlan = createServerFn({ method: "POST" })
             year: "numeric", month: "short", day: "numeric"
           });
           throw new Error(
-            `আপনার বর্তমান ${currentSub.plan_name || currentSub.plan} প্ল্যানটির মেয়াদ ${endDateStr} পর্যন্ত সক্রিয় রয়েছে। মেয়াদ থাকা অবস্থায় ফ্রি প্ল্যানে ডাউনগ্রেড করা যাবে না। মেয়াদ শেষ হলে এটি স্বয়ংক্রিয়ভাবে ফ্রি প্যাকেজে ডাউনগ্রেড হয়ে যাবে।`
+            `Your current ${currentSub.plan_name || currentSub.plan} plan is active until ${endDateStr}. Downgrading while active is not permitted. It will automatically downgrade to Free upon expiry.`
           );
         }
       }

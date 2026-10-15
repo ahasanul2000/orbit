@@ -168,10 +168,10 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
 
     if (!listErr && owners) {
       if (owners.length <= 1) {
-        throw new Error("কমপক্ষে একজন প্ল্যাটফর্ম মালিক থাকা আবশ্যক। এটি রিমুভ করা যাবে না।");
+        throw new Error("At least one platform owner is required. This account cannot be removed.");
       }
       if (owners[0]?.user_id === data.userId) {
-        throw new Error("মূল সুপার এডমিনকে রিমুভ করা যাবে না।");
+        throw new Error("The primary super admin cannot be removed.");
       }
     }
 
