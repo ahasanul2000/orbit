@@ -15,6 +15,7 @@ import {
   Sparkles,
   StopCircle,
   Trash2,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 
