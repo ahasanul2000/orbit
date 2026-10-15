@@ -60,7 +60,27 @@ export const getPlanSnapshot = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
-    return rows?.[0] ?? null;
+    const snap = rows?.[0] ?? null;
+    if (!snap) return null;
+
+    const { rows: subRows } = await sql(`
+      SELECT has_used_trial, trial_ends_at
+      FROM public.subscriptions
+      WHERE workspace_id = $1
+      LIMIT 1;
+    `, [data.workspaceId]);
+
+    const hasUsedTrial = Boolean(
+      subRows[0]?.has_used_trial ||
+      subRows[0]?.trial_ends_at ||
+      snap.trial_ends_at ||
+      snap.plan_code === "trial"
+    );
+
+    return {
+      ...snap,
+      has_used_trial: hasUsedTrial,
+    };
   });
 
 /** Fetch current-period usage counters for a workspace. */
@@ -82,7 +102,7 @@ export const getUsage = createServerFn({ method: "POST" })
     return counters;
   });
 
-/** Change a workspace's plan (owner/admin only). Blocks premature downgrade to free while paid plan is active. */
+/** Change a workspace's plan (owner/admin only). Blocks premature downgrade to free while paid plan is active, and prevents reusing trial. */
 export const changePlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
@@ -97,7 +117,25 @@ export const changePlan = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { sql } = await import("@/lib/db.server");
 
-    // If attempting to switch to free or trial, verify whether the workspace has an active paid plan
+    // 1. One-time Free Trial enforcement:
+    // If attempting to switch to trial, check if the workspace has already used the trial
+    if (data.planCode === "trial") {
+      const trialCheck = await sql(`
+        SELECT s.has_used_trial, s.trial_ends_at, s.plan
+        FROM public.subscriptions s
+        WHERE s.workspace_id = $1
+        LIMIT 1;
+      `, [data.workspaceId]);
+
+      const sub = trialCheck.rows[0];
+      if (sub && (sub.has_used_trial || sub.trial_ends_at || sub.plan === "trial")) {
+        throw new Error(
+          "আপনি ইতিমধ্যে এই অ্যাকাউন্টে ১৪ দিনের ফ্রি ট্রায়াল ব্যবহার করেছেন। পুনরায় ফ্রি ট্রায়াল গ্রহণ করা সম্ভব নয়।"
+        );
+      }
+    }
+
+    // 2. If attempting to switch to free or trial, verify whether the workspace has an active paid plan
     if (data.planCode === "free" || data.planCode === "trial") {
       const subRes = await sql(`
         SELECT s.plan, s.status, s.current_period_end, p.name AS plan_name, p.price_monthly_cents

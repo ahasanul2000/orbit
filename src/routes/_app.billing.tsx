@@ -135,8 +135,15 @@ function BillingPage() {
     ? new Date(snap.data.current_period_end).getTime() > Date.now()
     : false;
   const hasActivePaidPlan = isPaidPlan && status === "active" && isPeriodActive;
+  const hasUsedTrial = Boolean((snap.data as any)?.has_used_trial || snap.data?.trial_ends_at || activeCode === "trial");
 
   const openCheckout = (code: string) => {
+    if (code === "trial" && hasUsedTrial) {
+      toast.error(
+        "আপনি ইতিমধ্যে এই অ্যাকাউন্টে ১৪ দিনের ফ্রি ট্রায়াল ব্যবহার করেছেন। পুনরায় ফ্রি ট্রায়াল গ্রহণ করা সম্ভব নয়।"
+      );
+      return;
+    }
     if ((code === "free" || code === "trial") && hasActivePaidPlan) {
       toast.error(
         `আপনার বর্তমান ${snap.data?.plan_name ?? activeCode} প্ল্যানের মেয়াদ ${periodEnd} পর্যন্ত সক্রিয়। মেয়াদ শেষ হলে এটি স্বয়ংক্রিয়ভাবে ফ্রি প্যাকেজে ডাউনগ্রেড হবে।`
@@ -202,10 +209,17 @@ function BillingPage() {
           const isPaid = !isEnterprise && priceCents > 0;
           const isFreeOrTrial = p.code === "free" || p.code === "trial" || priceCents === 0;
           const isDowngradeBlocked = isFreeOrTrial && hasActivePaidPlan;
+          const isTrial = p.code === "trial";
+          const isTrialUsed = isTrial && hasUsedTrial;
 
           return (
             <Card key={p.id} className={"relative flex flex-col p-5 " + (popular ? "border-primary shadow-elevated" : "")}>
               {popular && <Badge className="absolute -top-2 right-4">Popular</Badge>}
+              {isTrialUsed && !isCurrent && (
+                <Badge variant="secondary" className="absolute -top-2 right-4 text-[10px] bg-muted text-muted-foreground border">
+                  Trial Used
+                </Badge>
+              )}
               <div className="text-xs uppercase text-muted-foreground">{p.description}</div>
               <div className="mt-1 text-lg font-semibold">{p.name}</div>
               <div className="mt-3">
@@ -234,7 +248,7 @@ function BillingPage() {
                 variant={isCurrent ? "outline" : popular ? "default" : "outline"}
                 className="mt-5 w-full gap-1.5"
                 size="sm"
-                disabled={isCurrent || !canManage || isEnterprise || isDowngradeBlocked}
+                disabled={isCurrent || !canManage || isEnterprise || isDowngradeBlocked || isTrialUsed}
                 onClick={() => openCheckout(p.code)}
               >
                 {isCurrent ? (
@@ -243,6 +257,8 @@ function BillingPage() {
                   "Contact sales"
                 ) : isDowngradeBlocked ? (
                   "Active until expiry"
+                ) : isTrialUsed ? (
+                  "Trial already used"
                 ) : isPaid ? (
                   <><CreditCard className="h-3.5 w-3.5" /> Pay with SSLCommerz</>
                 ) : (
@@ -252,6 +268,11 @@ function BillingPage() {
               {isDowngradeBlocked && (
                 <p className="mt-2 text-center text-[11px] leading-tight text-muted-foreground">
                   Auto-downgrades on {periodEnd}
+                </p>
+              )}
+              {isTrialUsed && !isDowngradeBlocked && !isCurrent && (
+                <p className="mt-2 text-center text-[11px] leading-tight text-muted-foreground">
+                  14-day trial already claimed
                 </p>
               )}
             </Card>
