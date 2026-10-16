@@ -116,11 +116,35 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_subscriptions", {
-      _limit: data.limit, _offset: data.offset,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(
+      `SELECT 
+        w.id AS workspace_id,
+        w.name AS workspace_name,
+        COALESCE(pr.email, u.email) AS owner_email,
+        COALESCE(p.code, w.plan::text, 'free') AS plan_code,
+        COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free'))) AS plan_name,
+        COALESCE(s.status::text, w.status::text, 'active') AS status,
+        COALESCE(s.billing_interval, 'monthly') AS billing_interval,
+        s.current_period_end,
+        s.trial_ends_at,
+        (CASE 
+           WHEN s.provider IS NULL OR s.provider = 'admin' OR s.provider = 'manual' THEN 0
+           WHEN s.billing_interval = 'yearly' THEN (p.price_yearly_cents / 12)
+           ELSE COALESCE(p.price_monthly_cents, 0)
+         END)::int AS mrr_cents
+      FROM public.workspaces w
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
+      LEFT JOIN public.plans p ON (p.id = s.plan_id OR p.code = w.plan::text)
+      WHERE w.status != 'deleted'
+      ORDER BY COALESCE(s.updated_at, w.updated_at) DESC
+      LIMIT $1 OFFSET $2`,
+      [data.limit, data.offset]
+    );
+    return res.rows ?? [];
   });
 
 export const listPlatformAdmins = createServerFn({ method: "GET" })
@@ -989,7 +1013,7 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
         i.id,
         i.workspace_id,
         w.name AS workspace_name,
-        u.email AS user_email,
+        COALESCE(u.email, pr.email) AS user_email,
         i.number,
         i.status,
         i.amount_cents,
@@ -1001,6 +1025,7 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
       FROM public.invoices i
       LEFT JOIN public.workspaces w ON w.id = i.workspace_id
       LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
       LEFT JOIN public.subscriptions s ON s.workspace_id = i.workspace_id
       LEFT JOIN public.plans p ON p.code = COALESCE(i.plan_code, s.plan::text)
       WHERE ($1::text IS NULL OR i.status = $1)

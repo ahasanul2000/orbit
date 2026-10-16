@@ -949,6 +949,7 @@ function SubscriptionsTab() {
   const allSubscriptions = data as Array<{
     workspace_id: string;
     workspace_name: string;
+    owner_email?: string | null;
     plan_code: string;
     plan_name: string;
     status: string;
@@ -964,6 +965,7 @@ function SubscriptionsTab() {
       const q = search.toLowerCase();
       return (
         s.workspace_name?.toLowerCase().includes(q) ||
+        (s.owner_email && s.owner_email.toLowerCase().includes(q)) ||
         s.plan_name?.toLowerCase().includes(q) ||
         s.plan_code?.toLowerCase().includes(q) ||
         s.workspace_id?.toLowerCase().includes(q) ||
@@ -985,7 +987,7 @@ function SubscriptionsTab() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search workspace or plan…"
+              placeholder="Search workspace, email, or plan…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-8 pl-8 pr-7 text-xs"
@@ -1026,7 +1028,7 @@ function SubscriptionsTab() {
         <table className="w-full text-sm">
           <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-3 text-left font-medium">Workspace</th>
+              <th className="p-3 text-left font-medium">Workspace & Owner</th>
               <th className="p-3 text-left font-medium">Plan</th>
               <th className="p-3 text-left font-medium">Status</th>
               <th className="p-3 text-left font-medium">Interval</th>
@@ -1044,7 +1046,10 @@ function SubscriptionsTab() {
             )}
             {!isLoading && filteredSubscriptions.map((s) => (
               <tr key={s.workspace_id} className="border-t hover:bg-muted/20">
-                <td className="p-3 font-medium">{s.workspace_name}</td>
+                <td className="p-3">
+                  <div className="font-medium text-foreground">{s.workspace_name}</div>
+                  <div className="text-xs text-muted-foreground">{s.owner_email || "—"}</div>
+                </td>
                 <td className="p-3">
                   <div>{s.plan_name}</div>
                   <div className="text-xs text-muted-foreground">{s.plan_code}</div>
@@ -1643,7 +1648,7 @@ function InvoicesTab() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by invoice #, user email, plan, amount…"
+              placeholder="Search workspace, email, invoice #, plan…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-8 pl-8 pr-7 text-xs"
@@ -1684,7 +1689,7 @@ function InvoicesTab() {
             <tr>
               <th className="p-3 text-left font-medium">Date</th>
               <th className="p-3 text-left font-medium">Invoice</th>
-              <th className="p-3 text-left font-medium">User Email</th>
+              <th className="p-3 text-left font-medium">Workspace & Customer</th>
               <th className="p-3 text-left font-medium">Plan</th>
               <th className="p-3 text-right font-medium">Amount</th>
               <th className="p-3 text-right font-medium">Action</th>
@@ -1707,7 +1712,10 @@ function InvoicesTab() {
                   ) : "—"}
                 </td>
                 <td className="p-3 font-mono text-xs">{i.number ?? i.id.slice(0, 8)}</td>
-                <td className="p-3 text-xs font-medium text-foreground">{i.user_email ?? "—"}</td>
+                <td className="p-3">
+                  <div className="font-medium text-foreground">{i.workspace_name || "Personal Workspace"}</div>
+                  <div className="text-xs text-muted-foreground">{i.user_email || "—"}</div>
+                </td>
                 <td className="p-3">
                   <Badge variant="secondary" className="font-medium">
                     {i.plan_name ?? i.plan_code ?? "—"}
