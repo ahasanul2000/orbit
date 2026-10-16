@@ -359,6 +359,7 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
         limit_automations = COALESCE($9, limit_automations),
         limit_campaigns = COALESCE($10, limit_campaigns),
         limit_inventory_items = COALESCE($11, limit_inventory_items),
+        limit_storage_mb = COALESCE($12, limit_storage_mb),
         updated_at = NOW()
       WHERE id = $1
       RETURNING *`,
@@ -374,6 +375,7 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
         data.limit_automations,
         data.limit_campaigns,
         data.limit_inventory_items,
+        data.limit_storage_mb,
       ]
     );
     return res.rows[0];
@@ -394,6 +396,7 @@ export const createAdminPlan = createServerFn({ method: "POST" })
       limit_automations: z.number().int().min(0).default(1),
       limit_campaigns: z.number().int().min(0).default(1),
       limit_inventory_items: z.number().int().default(50),
+      limit_storage_mb: z.number().int().default(100),
       currency: z.string().default("BDT"),
     }).parse(input),
   )
@@ -415,17 +418,17 @@ export const createAdminPlan = createServerFn({ method: "POST" })
         price_monthly_cents, price_yearly_cents,
         limit_monthly_messages, limit_ai_tokens,
         limit_automations, limit_campaigns,
-        limit_inventory_items,
-        limit_team_members, limit_contacts, limit_channels, limit_storage_mb, limit_kb_mb,
+        limit_inventory_items, limit_storage_mb,
+        limit_team_members, limit_contacts, limit_channels, limit_kb_mb,
         currency, features
       ) VALUES (
         $1, $2, $3, $4,
         $5, $6,
         $7, $8,
         $9, $10,
-        $11,
-        -1, -1, -1, -1, -1,
-        $12, '[]'::jsonb
+        $11, $12,
+        -1, -1, -1, -1,
+        $13, '[]'::jsonb
       ) RETURNING *`,
       [
         cleanCode,
@@ -439,6 +442,7 @@ export const createAdminPlan = createServerFn({ method: "POST" })
         data.limit_automations,
         data.limit_campaigns,
         data.limit_inventory_items,
+        data.limit_storage_mb,
         data.currency || "BDT",
       ]
     );

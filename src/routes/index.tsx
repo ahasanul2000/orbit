@@ -823,6 +823,11 @@ function getPlanFeatures(plan: any): string[] {
       `${plan.limit_inventory_items.toLocaleString()} catalog inventory items`
     );
   }
+  if (plan.limit_storage_mb > 0) {
+    items.push(
+      `${plan.limit_storage_mb >= 1024 ? `${(plan.limit_storage_mb / 1024).toFixed(0)} GB` : `${plan.limit_storage_mb} MB`} file storage`
+    );
+  }
   if (items.length === 0) {
     items.push("Full platform access", "Email support");
   }

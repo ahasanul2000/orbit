@@ -11,12 +11,12 @@ export const USAGE_METRICS = [
   "automations",
   "campaigns",
   "inventory_items",
+  "storage_mb",
 ] as const;
 export type UsageMetric =
   | (typeof USAGE_METRICS)[number]
   | "team_members"
   | "contacts"
-  | "storage_mb"
   | "kb_mb"
   | "channels";
 
@@ -26,9 +26,9 @@ export const METRIC_LABELS: Record<UsageMetric, string> = {
   automations: "Automations",
   campaigns: "Campaigns",
   inventory_items: "Inventory Items",
+  storage_mb: "Storage (MB)",
   team_members: "Team Seats",
   contacts: "Contacts",
-  storage_mb: "File Storage",
   kb_mb: "Knowledge Base",
   channels: "Connected Channels",
 };

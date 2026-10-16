@@ -1107,6 +1107,7 @@ const PLAN_PRESETS = [
     automations: 2,
     campaigns: 2,
     inventoryLimit: 50,
+    storage: 100,
   },
   {
     label: "Growth",
@@ -1120,6 +1121,7 @@ const PLAN_PRESETS = [
     automations: 10,
     campaigns: 10,
     inventoryLimit: 200,
+    storage: 500,
   },
   {
     label: "Enterprise",
@@ -1133,6 +1135,7 @@ const PLAN_PRESETS = [
     automations: 50,
     campaigns: 50,
     inventoryLimit: 1000,
+    storage: 2000,
   },
 ];
 
@@ -1264,6 +1267,7 @@ function PlansTab() {
                 <div><span className="text-foreground font-medium">Automations:</span> {p.limit_automations}</div>
                 <div><span className="text-foreground font-medium">Campaigns:</span> {p.limit_campaigns}</div>
                 <div><span className="text-foreground font-medium">Inventory Limit:</span> {p.limit_inventory_items != null ? p.limit_inventory_items : 50}</div>
+                <div><span className="text-foreground font-medium">Storage (MB):</span> {p.limit_storage_mb === -1 ? "Unlimited" : `${p.limit_storage_mb ?? 100} MB`}</div>
               </div>
             </div>
 
@@ -1336,6 +1340,7 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
   const [automations, setAutomations] = useState(2);
   const [campaigns, setCampaigns] = useState(2);
   const [inventoryLimit, setInventoryLimit] = useState(50);
+  const [storageMb, setStorageMb] = useState(100);
 
   const handleNameChange = (val: string) => {
     setName(val);
@@ -1356,6 +1361,7 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
     setAutomations(preset.automations);
     setCampaigns(preset.campaigns);
     setInventoryLimit(preset.inventoryLimit);
+    setStorageMb(preset.storage);
   };
 
   const handleCreate = () => {
@@ -1375,6 +1381,7 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
         limit_automations: automations,
         limit_campaigns: campaigns,
         limit_inventory_items: inventoryLimit,
+        limit_storage_mb: storageMb,
         currency: "BDT",
       },
       {
@@ -1488,6 +1495,7 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
               <NumField label="Automations" value={automations} onChange={setAutomations} />
               <NumField label="Campaigns" value={campaigns} onChange={setCampaigns} />
               <NumField label="Inventory Limit" value={inventoryLimit} onChange={setInventoryLimit} />
+              <NumField label="Storage (MB)" value={storageMb} onChange={setStorageMb} />
             </div>
           </div>
 
@@ -1542,6 +1550,7 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
               <NumField label="Automations" value={form.limit_automations} onChange={(v) => setField("limit_automations", v)} />
               <NumField label="Campaigns" value={form.limit_campaigns} onChange={(v) => setField("limit_campaigns", v)} />
               <NumField label="Inventory Limit" value={form.limit_inventory_items != null ? form.limit_inventory_items : 50} onChange={(v) => setField("limit_inventory_items", v)} />
+              <NumField label="Storage (MB)" value={form.limit_storage_mb != null ? form.limit_storage_mb : 100} onChange={(v) => setField("limit_storage_mb", v)} />
             </div>
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -1558,6 +1567,7 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
                   limit_automations: form.limit_automations,
                   limit_campaigns: form.limit_campaigns,
                   limit_inventory_items: form.limit_inventory_items != null ? form.limit_inventory_items : 50,
+                  limit_storage_mb: form.limit_storage_mb != null ? form.limit_storage_mb : 100,
                 }, { onSuccess: onClose })}>
                 {update.isPending ? "Saving…" : "Save changes"}
               </Button>
