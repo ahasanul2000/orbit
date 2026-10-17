@@ -17,6 +17,7 @@ import {
   LifeBuoy,
   Filter,
   Sparkles, // [AI-POSTS · Ahasanul] icon for the AI Posts menu item
+  MessageSquareReply, // [COMMON-REPLIES · Ahasanul] icon for the Common replies menu item
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -34,6 +35,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Comments", to: "/comments", icon: MessageSquare, section: "workspace" },
   { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
+  // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
+  { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },

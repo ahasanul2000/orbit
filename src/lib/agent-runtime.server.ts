@@ -190,6 +190,16 @@ export async function runAgentTurn(params: {
   /** [ACCOUNTING · Ahasanul] Who the reply is billed to (its Page or channel). */
   usage?: AiUsageContext;
 }): Promise<AgentRunResult> {
+  // [COMMON-REPLIES · Ahasanul] A common question with a fixed answer goes out
+  // at once, without the AI. Any problem here returns null and the AI answers.
+  const { findCommonReply } = await import("@/features/common-replies/common-replies.server");
+  const common = await findCommonReply({
+    agentId: params.agentId,
+    workspaceId: params.workspaceId,
+    text: params.userText,
+  });
+  if (common) return { content: common, escalate: false, escalate_reason: null, toolsUsed: [] };
+
   const resolvedModel = await resolveAiModel(params.model);
   const apiKey = resolvedModel.apiKey ?? "";
 
