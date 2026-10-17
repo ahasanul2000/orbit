@@ -1,8 +1,14 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
-import { getPlanSnapshot, getUsage, listPlans } from "@/lib/billing.functions";
+import {
+  getPlanSnapshot,
+  getUsage,
+  listPlans,
+  getSubscriptionSystemPublicInfo,
+  toggleWorkspaceBillingMode,
+} from "@/lib/billing.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 
 export const USAGE_METRICS = [
@@ -103,3 +109,25 @@ export function useLimit(metric: UsageMetric): LimitState | undefined {
   const { data } = useLimits();
   return data.find((l) => l.metric === metric);
 }
+
+export function useSubscriptionSystemPublicInfo() {
+  const fn = useServerFn(getSubscriptionSystemPublicInfo);
+  return useQuery({
+    queryKey: ["billing", "subscription-system-public-info"],
+    queryFn: () => fn(),
+    staleTime: 60_000,
+  });
+}
+
+export function useToggleWorkspaceBillingMode() {
+  const qc = useQueryClient();
+  const fn = useServerFn(toggleWorkspaceBillingMode);
+  return useMutation({
+    mutationFn: (data: { workspaceId: string; mode: "plan" | "subscription" }) => fn({ data }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["billing"] });
+      qc.invalidateQueries({ queryKey: ["workspaces"] });
+    },
+  });
+}
+

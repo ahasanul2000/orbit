@@ -37,6 +37,8 @@ import {
   updateAdminPlan,
   getGlobalTrialDays,
   updateGlobalTrialDays,
+  getSubscriptionSystemAdminSettings,
+  updateSubscriptionSystemAdminSettings,
   upsertAnnouncement,
   upsertCoupon,
 } from "@/lib/admin.functions";
@@ -168,6 +170,31 @@ export function useUpdateGlobalTrialDays() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "global-trial-days"] });
       toast.success("Global free trial duration updated successfully");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useSubscriptionSystemAdminSettings() {
+  const fn = useServerFn(getSubscriptionSystemAdminSettings);
+  return useQuery({ queryKey: ["admin", "subscription-system-settings"], queryFn: () => fn() });
+}
+
+export function useUpdateSubscriptionSystemAdminSettings() {
+  const qc = useQueryClient();
+  const fn = useServerFn(updateSubscriptionSystemAdminSettings);
+  return useMutation({
+    mutationFn: (data: {
+      enabled: boolean;
+      name: string;
+      description?: string;
+      onetime_fee: number;
+      monthly_fee: number;
+    }) => fn({ data }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "subscription-system-settings"] });
+      qc.invalidateQueries({ queryKey: ["admin", "plans"] });
+      toast.success("Subscription system settings saved successfully");
     },
     onError: (e: Error) => toast.error(e.message),
   });

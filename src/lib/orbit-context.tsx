@@ -37,6 +37,9 @@ export type Workspace = {
   logo_url: string | null;
   owner_id: string;
   status?: string;
+  has_purchased_sub_system?: boolean;
+  active_billing_mode?: "plan" | "subscription" | string;
+  sub_system_valid_until?: string | null;
 };
 
 export type Profile = {

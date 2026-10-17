@@ -55,6 +55,7 @@ import {
   useRevenueTrend, useRevokePlatformAdmin, useSetWorkspaceFlag, useSetWorkspacePlan,
   useSystemHealth, useUpdateAdminPlan, useCreateAdminPlan, useDeleteAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
   useGlobalTrialDays, useUpdateGlobalTrialDays,
+  useSubscriptionSystemAdminSettings, useUpdateSubscriptionSystemAdminSettings,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
@@ -385,9 +386,10 @@ type WorkspaceRow = {
   id: string; name: string; slug: string; plan: string;
   owner_email: string | null; member_count: number; created_at: string;
   subscription_status: string | null;
+  has_purchased_sub_system?: boolean;
+  active_billing_mode?: string;
+  sub_system_valid_until?: string | null;
 };
-
-
 
 function ChangePlanDialog({
   target, plans, onClose, onSubmit, pending,
@@ -395,18 +397,52 @@ function ChangePlanDialog({
   target: WorkspaceRow | null;
   plans: Array<{ code: string; name: string }>;
   onClose: () => void;
-  onSubmit: (planCode: string, interval: "monthly" | "yearly", status: "active" | "trialing" | "past_due" | "canceled" | "incomplete") => void;
+  onSubmit: (
+    planCode: string,
+    interval: "monthly" | "yearly",
+    status: "active" | "trialing" | "past_due" | "canceled" | "incomplete",
+    subSystemEnabled?: boolean,
+    activeBillingMode?: "plan" | "subscription",
+    subSystemValidUntil?: string | null,
+  ) => void;
   pending: boolean;
 }) {
   const [planCode, setPlanCode] = useState<string>("");
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [status, setStatus] = useState<"active" | "trialing" | "past_due" | "canceled" | "incomplete">("active");
+  const [subSystemEnabled, setSubSystemEnabled] = useState<boolean>(false);
+  const [activeBillingMode, setActiveBillingMode] = useState<"plan" | "subscription">("plan");
+  const [validUntil, setValidUntil] = useState<string>("");
+
+  useEffect(() => {
+    if (target) {
+      setPlanCode(target.plan || "free");
+      setSubSystemEnabled(Boolean(target.has_purchased_sub_system));
+      setActiveBillingMode((target.active_billing_mode || "plan") as "plan" | "subscription");
+      if (target.sub_system_valid_until) {
+        setValidUntil(new Date(target.sub_system_valid_until).toISOString().slice(0, 10));
+      } else {
+        const d = new Date();
+        d.setMonth(d.getMonth() + 1);
+        setValidUntil(d.toISOString().slice(0, 10));
+      }
+    }
+  }, [target]);
+
+  const addMonths = (n: number) => {
+    const base = validUntil ? new Date(validUntil) : new Date();
+    const curr = isNaN(base.getTime()) ? new Date() : base;
+    const targetDate = curr.getTime() < Date.now() ? new Date() : curr;
+    targetDate.setMonth(targetDate.getMonth() + n);
+    setValidUntil(targetDate.toISOString().slice(0, 10));
+  };
+
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Change plan · {target?.name}</DialogTitle>
-          <DialogDescription>Override this workspace's subscription immediately.</DialogDescription>
+          <DialogDescription>Override this workspace's subscription and license immediately.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div>
@@ -445,10 +481,82 @@ function ChangePlanDialog({
               </Select>
             </div>
           </div>
+
+          {/* Dual-Track Subscription System Controls */}
+          <div className="mt-4 rounded-lg border bg-muted/30 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  Special Subscription System License
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Grants lifetime access license & unlocks switch toggle in billing.
+                </div>
+              </div>
+              <Switch
+                checked={subSystemEnabled}
+                onCheckedChange={setSubSystemEnabled}
+              />
+            </div>
+
+            {subSystemEnabled && (
+              <div className="pt-2 border-t space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Active Mode</Label>
+                    <Select value={activeBillingMode} onValueChange={(v) => setActiveBillingMode(v as any)}>
+                      <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="plan">Standard Plan Mode</SelectItem>
+                        <SelectItem value="subscription">Subscription Mode</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Subscription Validity</Label>
+                    <Input
+                      type="date"
+                      className="h-8 text-xs font-medium"
+                      value={validUntil}
+                      onChange={(e) => setValidUntil(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-muted-foreground mr-1">Extend:</span>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(1)}>
+                    +1 Month
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(3)}>
+                    +3 Months
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(12)}>
+                    +1 Year
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!planCode || pending} onClick={() => onSubmit(planCode, interval, status)}>
+          <Button
+            disabled={!planCode || pending}
+            onClick={() => {
+              const parsedDate = validUntil ? new Date(validUntil) : null;
+              const isoDate = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+              onSubmit(
+                planCode,
+                interval,
+                status,
+                subSystemEnabled,
+                activeBillingMode,
+                isoDate
+              );
+            }}
+          >
             {pending ? "Saving…" : "Apply"}
           </Button>
         </DialogFooter>
@@ -900,10 +1008,18 @@ function UsersTab() {
         target={planTarget}
         plans={plans as Array<{ code: string; name: string }>}
         onClose={() => setPlanTarget(null)}
-        onSubmit={(planCode, interval, status) => {
+        onSubmit={(planCode, interval, status, subSystemEnabled, activeBillingMode, subSystemValidUntil) => {
           if (!planTarget) return;
           setPlan.mutate(
-            { workspaceId: planTarget.id, planCode, interval, status },
+            {
+              workspaceId: planTarget.id,
+              planCode,
+              interval,
+              status,
+              subSystemEnabled,
+              activeBillingMode,
+              subSystemValidUntil,
+            },
             { onSuccess: () => setPlanTarget(null) },
           );
         }}
@@ -1149,6 +1265,39 @@ function PlansTab() {
   const { data: globalTrialDays = 14 } = useGlobalTrialDays();
   const updateTrial = useUpdateGlobalTrialDays();
   const [trialDaysInput, setTrialDaysInput] = useState<number | null>(null);
+
+  const { data: subSysData, isLoading: isSubSysLoading } = useSubscriptionSystemAdminSettings();
+  const updateSubSys = useUpdateSubscriptionSystemAdminSettings();
+  const [subSysEnabled, setSubSysEnabled] = useState<boolean>(false);
+  const [subSysOnetime, setSubSysOnetime] = useState<number>(5000);
+  const [subSysMonthly, setSubSysMonthly] = useState<number>(1000);
+  const [subSysInitialized, setSubSysInitialized] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (subSysData && !subSysInitialized) {
+      setSubSysEnabled(subSysData.enabled);
+      setSubSysOnetime(subSysData.onetime_fee);
+      setSubSysMonthly(subSysData.monthly_fee);
+      setSubSysInitialized(true);
+    }
+  }, [subSysData, subSysInitialized]);
+
+  const hasSubSysChanges = subSysData && (
+    subSysEnabled !== subSysData.enabled ||
+    subSysOnetime !== subSysData.onetime_fee ||
+    subSysMonthly !== subSysData.monthly_fee
+  );
+
+  const handleSaveSubSys = () => {
+    updateSubSys.mutate({
+      enabled: subSysEnabled,
+      name: subSysData?.name || "Special System License",
+      description: subSysData?.description || "Lifetime access license with first month subscription free.",
+      onetime_fee: subSysOnetime,
+      monthly_fee: subSysMonthly,
+    });
+  };
+
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
@@ -1156,7 +1305,7 @@ function PlansTab() {
 
   const currentTrialDays = trialDaysInput !== null ? trialDaysInput : globalTrialDays;
 
-  if (isLoading) return <Spinner />;
+  if (isLoading || isSubSysLoading) return <Spinner />;
 
   const plans = data as PlanRow[];
   const publicCount = plans.filter((p) => p.is_public).length;
@@ -1164,6 +1313,74 @@ function PlansTab() {
 
   return (
     <div className="space-y-4">
+      {/* Special Subscription System (Dual-Track Model) Setup Card */}
+      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 lg:flex-row lg:items-center lg:justify-between shadow-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="text-sm font-semibold">Special Subscription System (Dual-Track Setup)</span>
+            <Badge variant={subSysEnabled ? "default" : "secondary"} className="text-xs">
+              {subSysEnabled ? "Publicly Listed (Visible)" : "Hidden (Unlisted)"}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Configure the one-time access fee (1st month free) and recurring monthly fee. When publicly listed, it appears on the Landing Page and in User Billing.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="sub-onetime-fee" className="text-xs text-muted-foreground font-medium">1. One-time Fee:</Label>
+            <div className="relative">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">৳</span>
+              <Input
+                id="sub-onetime-fee"
+                type="number"
+                min={0}
+                className="w-28 h-9 pl-6 text-sm font-semibold"
+                value={subSysOnetime}
+                onChange={(e) => setSubSysOnetime(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="sub-monthly-fee" className="text-xs text-muted-foreground font-medium">2. Monthly Fee:</Label>
+            <div className="relative">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">৳</span>
+              <Input
+                id="sub-monthly-fee"
+                type="number"
+                min={0}
+                className="w-28 h-9 pl-6 text-sm font-semibold"
+                value={subSysMonthly}
+                onChange={(e) => setSubSysMonthly(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 border-l pl-3">
+            <Switch
+              id="sub-public-toggle"
+              checked={subSysEnabled}
+              onCheckedChange={setSubSysEnabled}
+            />
+            <Label htmlFor="sub-public-toggle" className="text-xs cursor-pointer font-medium">
+              Publicly Listed
+            </Label>
+          </div>
+
+          <Button
+            size="sm"
+            disabled={updateSubSys.isPending || !hasSubSysChanges}
+            onClick={handleSaveSubSys}
+            className="gap-1.5 h-9"
+          >
+            {updateSubSys.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            Save System
+          </Button>
+        </div>
+      </div>
       {/* Global Free Trial Configuration Card */}
       <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between shadow-sm">
         <div className="space-y-1">

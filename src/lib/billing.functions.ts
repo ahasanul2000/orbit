@@ -77,10 +77,115 @@ export const getPlanSnapshot = createServerFn({ method: "POST" })
       snap.plan_code === "trial"
     );
 
+    const { rows: wsRows } = await sql(`
+      SELECT has_purchased_sub_system, active_billing_mode, sub_system_valid_until
+      FROM public.workspaces
+      WHERE id = $1
+      LIMIT 1;
+    `, [data.workspaceId]);
+
+    const ws = wsRows[0];
+    const hasPurchasedSubSystem = Boolean(ws?.has_purchased_sub_system);
+    const activeBillingMode = (ws?.active_billing_mode ?? "plan") as "plan" | "subscription";
+    const subSystemValidUntil = ws?.sub_system_valid_until ?? null;
+    const isSubSystemValid = subSystemValidUntil ? new Date(subSystemValidUntil).getTime() >= Date.now() : false;
+    const subSystemStatus = !hasPurchasedSubSystem ? "inactive" : isSubSystemValid ? "active" : "overdue";
+
+    const { rows: setRows } = await sql(`
+      SELECT key, value FROM public.platform_settings 
+      WHERE key IN (
+        'sub_system_enabled',
+        'sub_system_name',
+        'sub_system_description',
+        'sub_system_onetime_fee',
+        'sub_system_monthly_fee'
+      );
+    `);
+    const setMap: Record<string, any> = {};
+    for (const r of setRows) {
+      setMap[r.key] = (r.value as any)?.value ?? (r.value as any);
+    }
+    const subSystemConfig = {
+      enabled: String(setMap["sub_system_enabled"]) === "true",
+      name: String(setMap["sub_system_name"] || "Special System License"),
+      description: String(setMap["sub_system_description"] || "Lifetime access license with first month subscription free."),
+      onetime_fee: parseInt(String(setMap["sub_system_onetime_fee"] || "5000"), 10) || 5000,
+      monthly_fee: parseInt(String(setMap["sub_system_monthly_fee"] || "1000"), 10) || 1000,
+    };
+
     return {
       ...snap,
       has_used_trial: hasUsedTrial,
+      has_purchased_sub_system: hasPurchasedSubSystem,
+      active_billing_mode: activeBillingMode,
+      sub_system_valid_until: subSystemValidUntil,
+      sub_system_status: subSystemStatus,
+      sub_system_config: subSystemConfig,
     };
+  });
+
+/** Public details about the subscription system for landing page and unauthenticated views. */
+export const getSubscriptionSystemPublicInfo = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(`
+      SELECT key, value FROM public.platform_settings 
+      WHERE key IN (
+        'sub_system_enabled',
+        'sub_system_name',
+        'sub_system_description',
+        'sub_system_onetime_fee',
+        'sub_system_monthly_fee'
+      );
+    `);
+    const map: Record<string, any> = {};
+    for (const r of res.rows) {
+      map[r.key] = (r.value as any)?.value ?? (r.value as any);
+    }
+    return {
+      enabled: String(map["sub_system_enabled"]) === "true",
+      name: String(map["sub_system_name"] || "Special System License"),
+      description: String(map["sub_system_description"] || "Lifetime access license with first month subscription free."),
+      onetime_fee: parseInt(String(map["sub_system_onetime_fee"] || "5000"), 10) || 5000,
+      monthly_fee: parseInt(String(map["sub_system_monthly_fee"] || "1000"), 10) || 1000,
+    };
+  });
+
+/** Toggle a workspace's active billing mode between 'plan' and 'subscription'. Only allowed if workspace purchased sub system. */
+export const toggleWorkspaceBillingMode = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      workspaceId: z.string().uuid(),
+      mode: z.enum(["plan", "subscription"]),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { sql } = await import("@/lib/db.server");
+    const { data: mem } = await context.orbit
+      .from("workspace_members")
+      .select("role")
+      .eq("workspace_id", data.workspaceId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!mem || !["owner", "admin"].includes(mem.role)) {
+      throw new Error("Only workspace owners or admins can switch the active billing mode.");
+    }
+
+    const wsRes = await sql(`
+      SELECT has_purchased_sub_system FROM public.workspaces WHERE id = $1 LIMIT 1;
+    `, [data.workspaceId]);
+    if (!wsRes.rows[0]?.has_purchased_sub_system) {
+      throw new Error("You must purchase the subscription package before switching to subscription mode.");
+    }
+
+    await sql(`
+      UPDATE public.workspaces 
+      SET active_billing_mode = $1, updated_at = NOW() 
+      WHERE id = $2;
+    `, [data.mode, data.workspaceId]);
+
+    return { ok: true, mode: data.mode };
   });
 
 /** Fetch current-period usage counters for a workspace. */

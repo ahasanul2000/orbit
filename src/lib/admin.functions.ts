@@ -83,11 +83,23 @@ export const listAdminWorkspaces = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_workspaces", {
-      _limit: data.limit, _offset: data.offset, _search: data.search,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(`
+      SELECT w.id, w.name, w.slug, w.plan::text, w.owner_id,
+             COALESCE(pr.email, u.email) AS owner_email,
+             (SELECT count(*) FROM public.workspace_members m WHERE m.workspace_id = w.id) AS member_count,
+             w.created_at, COALESCE(w.status, s.status::text, 'active') AS subscription_status,
+             w.has_purchased_sub_system, w.active_billing_mode, w.sub_system_valid_until
+      FROM public.workspaces w
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
+      WHERE $1::text IS NULL OR w.name ILIKE '%'||$1||'%' OR pr.email ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
+      ORDER BY w.created_at DESC
+      LIMIT $2 OFFSET $3;
+    `, [data.search || null, data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const listAdminUsers = createServerFn({ method: "POST" })
@@ -123,13 +135,43 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
         w.id AS workspace_id,
         w.name AS workspace_name,
         COALESCE(pr.email, u.email) AS owner_email,
-        COALESCE(p.code, w.plan::text, 'free') AS plan_code,
-        COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free'))) AS plan_name,
-        COALESCE(s.status::text, w.status::text, 'active') AS status,
-        COALESCE(s.billing_interval, 'monthly') AS billing_interval,
-        s.current_period_end,
+        w.has_purchased_sub_system,
+        w.active_billing_mode,
+        w.sub_system_valid_until,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN 'special_sub'
+           ELSE COALESCE(p.code, w.plan::text, 'free')
+         END) AS plan_code,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             SELECT COALESCE(value->>'value', 'Special System License')
+             FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+           )
+           ELSE COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free')))
+         END) AS plan_name,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             CASE
+               WHEN w.sub_system_valid_until IS NULL OR w.sub_system_valid_until < NOW() THEN 'past_due'
+               ELSE 'active'
+             END
+           )
+           ELSE COALESCE(s.status::text, w.status::text, 'active')
+         END) AS status,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN 'monthly'
+           ELSE COALESCE(s.billing_interval, 'monthly')
+         END) AS billing_interval,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN w.sub_system_valid_until
+           ELSE s.current_period_end
+         END) AS current_period_end,
         s.trial_ends_at,
         (CASE 
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             SELECT COALESCE((value->>'value')::int, 1000)
+             FROM public.platform_settings WHERE key = 'sub_system_monthly_fee' LIMIT 1
+           )
            WHEN s.provider IS NULL OR s.provider = 'admin' OR s.provider = 'manual' THEN 0
            WHEN s.billing_interval = 'yearly' THEN (p.price_yearly_cents / 12)
            ELSE COALESCE(p.price_monthly_cents, 0)
@@ -138,7 +180,7 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
       LEFT JOIN auth.users u ON u.id = w.owner_id
       LEFT JOIN public.profiles pr ON pr.id = w.owner_id
       LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
-      LEFT JOIN public.plans p ON (p.id = s.plan_id OR p.code = w.plan::text)
+      LEFT JOIN public.plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM public.plans WHERE code = w.plan::text LIMIT 1))
       WHERE w.status != 'deleted'
       ORDER BY COALESCE(s.updated_at, w.updated_at) DESC
       LIMIT $1 OFFSET $2`,
@@ -342,6 +384,67 @@ export const updateGlobalTrialDays = createServerFn({ method: "POST" })
     return { success: true, trial_days: data.trial_days };
   });
 
+export const getSubscriptionSystemAdminSettings = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(`
+      SELECT key, value FROM public.platform_settings 
+      WHERE key IN (
+        'sub_system_enabled',
+        'sub_system_name',
+        'sub_system_description',
+        'sub_system_onetime_fee',
+        'sub_system_monthly_fee'
+      );
+    `);
+    const map: Record<string, any> = {};
+    for (const r of res.rows) {
+      const val = (r.value as any)?.value ?? (r.value as any);
+      map[r.key] = val;
+    }
+    return {
+      enabled: String(map['sub_system_enabled']) === 'true',
+      name: String(map['sub_system_name'] || 'Special System License'),
+      description: String(map['sub_system_description'] || 'Lifetime access license with first month subscription free.'),
+      onetime_fee: parseInt(String(map['sub_system_onetime_fee'] || '5000'), 10) || 5000,
+      monthly_fee: parseInt(String(map['sub_system_monthly_fee'] || '1000'), 10) || 1000,
+    };
+  });
+
+export const updateSubscriptionSystemAdminSettings = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      enabled: z.boolean(),
+      name: z.string().trim().min(1).max(120),
+      description: z.string().trim().max(500).optional(),
+      onetime_fee: z.number().int().min(0),
+      monthly_fee: z.number().int().min(0),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const settings = [
+      { key: 'sub_system_enabled', val: String(data.enabled) },
+      { key: 'sub_system_name', val: data.name },
+      { key: 'sub_system_description', val: data.description || '' },
+      { key: 'sub_system_onetime_fee', val: String(data.onetime_fee) },
+      { key: 'sub_system_monthly_fee', val: String(data.monthly_fee) },
+    ];
+    for (const s of settings) {
+      await sql(`
+        INSERT INTO public.platform_settings (key, value, is_secret, updated_at)
+        VALUES ($1, $2, false, NOW())
+        ON CONFLICT (key) DO UPDATE 
+        SET value = $2, updated_at = NOW();
+      `, [s.key, JSON.stringify({ value: s.val })]);
+    }
+    return { success: true, settings: data };
+  });
+
 const numOrNull = z.number().int().nullable().optional();
 export const updateAdminPlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -506,6 +609,9 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       planCode: z.string().min(1),
       interval: z.enum(["monthly", "yearly"]).default("monthly"),
       status: z.enum(["active", "trialing", "past_due", "canceled", "incomplete"]).default("active"),
+      subSystemEnabled: z.boolean().optional(),
+      activeBillingMode: z.enum(["plan", "subscription"]).optional(),
+      subSystemValidUntil: z.string().nullable().optional(),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -516,6 +622,26 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       _status: data.status,
     });
     if (error) throw new Error(error.message);
+
+    if (data.subSystemEnabled !== undefined || data.activeBillingMode !== undefined || data.subSystemValidUntil !== undefined) {
+      const { sql } = await import("@/lib/db.server");
+      await sql(`
+        UPDATE public.workspaces
+        SET has_purchased_sub_system = COALESCE($1, has_purchased_sub_system),
+            active_billing_mode = COALESCE($2, active_billing_mode),
+            sub_system_valid_until = CASE 
+              WHEN $3::text IS NOT NULL AND $3::text != '' THEN $3::timestamptz 
+              ELSE sub_system_valid_until 
+            END,
+            updated_at = NOW()
+        WHERE id = $4;
+      `, [
+        data.subSystemEnabled !== undefined ? data.subSystemEnabled : null,
+        data.activeBillingMode || null,
+        data.subSystemValidUntil || null,
+        data.workspaceId,
+      ]);
+    }
 
     // If active, generate a 0 BDT invoice so accounting stays balanced
     if (data.status === "active") {
@@ -1019,9 +1145,15 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
         i.amount_cents,
         i.currency,
         i.created_at,
-        i.paid_at,
         COALESCE(i.plan_code, s.plan::text, 'free') AS plan_code,
-        COALESCE(p.name, initcap(COALESCE(i.plan_code, s.plan::text, 'free'))) AS plan_name
+        (CASE
+           WHEN i.plan_code = 'S. Bills' OR i.plan_code = 'special_sub_monthly' THEN 'S. Bills'
+           WHEN i.plan_code = 'special_sub_onetime' THEN (
+             SELECT COALESCE(value->>'value', 'Special System License')
+             FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+           )
+           ELSE COALESCE(p.name, initcap(COALESCE(i.plan_code, s.plan::text, 'free')))
+         END) AS plan_name
       FROM public.invoices i
       LEFT JOIN public.workspaces w ON w.id = i.workspace_id
       LEFT JOIN auth.users u ON u.id = w.owner_id
@@ -1042,6 +1174,7 @@ export const refundInvoice = createServerFn({ method: "POST" })
     z.object({ invoiceId: z.string().uuid(), reason: z.string().max(500).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context, "super_admin");
     const { error } = await context.orbit.rpc("admin_refund_invoice", {
       _invoice_id: data.invoiceId, _reason: data.reason ?? null,
     } as never);

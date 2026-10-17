@@ -30,7 +30,7 @@ import {
 
 import { useOrbit } from "@/lib/orbit-context";
 import { usePlatformRole } from "@/hooks/use-admin";
-import { usePlans } from "@/hooks/use-billing";
+import { usePlans, useSubscriptionSystemPublicInfo } from "@/hooks/use-billing";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { OrbitLogo } from "@/components/orbit/logo";
@@ -84,9 +84,22 @@ function HomePage() {
 
 function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2">
+    <a
+      href="/"
+      onClick={(e) => {
+        if (typeof window !== "undefined" && window.location.pathname === "/") {
+          e.preventDefault();
+          if (window.location.hash) {
+            window.history.pushState(null, "", "/");
+          }
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }}
+      className="flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-90"
+      title="Orbit Chatbot Home"
+    >
       <OrbitLogo size="md" />
-    </Link>
+    </a>
   );
 }
 
@@ -837,6 +850,7 @@ function getPlanFeatures(plan: any): string[] {
 function Pricing() {
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const { data: plansData = [], isLoading } = usePlans();
+  const { data: subSys } = useSubscriptionSystemPublicInfo();
 
   const publicPlans = useMemo(() => {
     return (plansData || []).filter((p) => p.is_public !== false);
@@ -903,6 +917,75 @@ function Pricing() {
           )}
         </div>
 
+        {/* Featured Special Subscription Package (When Publicly Listed) */}
+        {!isLoading && subSys?.enabled && (
+          <div className="mx-auto mt-12 max-w-4xl">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-primary/50 bg-gradient-to-b from-primary/10 via-card to-card p-6 sm:p-8 shadow-elevated">
+              <div className="absolute right-0 top-0 h-40 w-40 bg-primary/10 blur-3xl -z-10" />
+              <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="bg-primary text-primary-foreground font-semibold px-2.5 py-0.5 text-xs">
+                      <Sparkles className="mr-1 h-3.5 w-3.5" />
+                      Special Subscription License
+                    </Badge>
+                    <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-medium">
+                      1st Month Included Free
+                    </Badge>
+                  </div>
+                  <h3 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                    {subSys.name || "Special System License"}
+                  </h3>
+                  <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+                    {subSys.description || "Get lifetime access to the specialized AI platform system. Pay the one-time access fee today which includes your full first month free, followed by an affordable monthly subscription renewal."}
+                  </p>
+                  <ul className="grid gap-2 text-xs sm:grid-cols-2 pt-1">
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>One-time setup fee: <strong>৳{subSys.onetimeFee.toLocaleString()} BDT</strong></span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>Subsequent renewal: <strong>৳{subSys.monthlyFee.toLocaleString()} BDT / month</strong></span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>Unlocks dedicated parallel subscription mode</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>Lifetime switch between standard and special modes</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="flex flex-col items-center md:items-end justify-center shrink-0 border-t md:border-t-0 md:border-l border-border/80 pt-4 md:pt-0 md:pl-8">
+                  <div className="text-center md:text-right">
+                    <div className="text-xs uppercase font-medium text-muted-foreground">One-time setup</div>
+                    <div className="mt-1 flex items-baseline justify-center md:justify-end gap-1">
+                      <span className="text-3xl sm:text-4xl font-extrabold text-foreground">৳{subSys.onetimeFee.toLocaleString()}</span>
+                      <span className="text-xs text-muted-foreground font-medium">BDT</span>
+                    </div>
+                    <div className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                      Includes 1st Month Free
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Then ৳{subSys.monthlyFee.toLocaleString()} / mo thereafter
+                    </div>
+                  </div>
+                  <div className="mt-4 w-full md:w-auto">
+                    <Button asChild size="lg" className="w-full gap-2 shadow-md font-semibold">
+                      <Link to="/billing">
+                        <Zap className="h-4 w-4" /> Get Special License
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Loading Skeletons */}
         {isLoading && (
           <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -926,7 +1009,7 @@ function Pricing() {
         )}
 
         {/* Empty State: No Publicly Listed Plans */}
-        {!isLoading && publicPlans.length === 0 && (
+        {!isLoading && publicPlans.length === 0 && !subSys?.enabled && (
           <div className="mt-12 rounded-2xl border border-dashed border-border bg-card/40 p-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
               <CreditCard className="h-6 w-6 text-muted-foreground" />
@@ -1011,20 +1094,29 @@ function Pricing() {
                         </span>
                         <span className="text-sm text-muted-foreground">forever</span>
                       </>
+                    ) : interval === "yearly" ? (
+                      <>
+                        <span className="text-4xl font-semibold tracking-tight text-foreground">
+                          ৳{priceYearly.toLocaleString()}
+                        </span>
+                        <span className="text-sm text-muted-foreground">/year</span>
+                      </>
                     ) : (
                       <>
                         <span className="text-4xl font-semibold tracking-tight text-foreground">
-                          ৳{displayMonthly.toLocaleString()}
+                          ৳{priceMonthly.toLocaleString()}
                         </span>
                         <span className="text-sm text-muted-foreground">/month</span>
                       </>
                     )}
                   </div>
 
-                  {interval === "yearly" && !isEnterprise && !isTrial && !isFree && (
-                    <div className="mt-1 text-[11px] text-muted-foreground">
-                      Billed annually (৳{priceYearly.toLocaleString()}/yr)
+                  {interval === "yearly" && !isEnterprise && !isTrial && !isFree ? (
+                    <div className="mt-1.5 text-[13px] sm:text-sm font-medium text-muted-foreground">
+                      ৳{displayMonthly.toLocaleString()} /month (billed annually)
                     </div>
+                  ) : (
+                    <div className="mt-1.5 h-5" aria-hidden="true" />
                   )}
 
                   <ul className="mt-6 flex-1 space-y-2.5 text-sm">
