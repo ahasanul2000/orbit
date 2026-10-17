@@ -90,11 +90,19 @@ export const listAdminWorkspaces = createServerFn({ method: "POST" })
              COALESCE(pr.email, u.email) AS owner_email,
              (SELECT count(*) FROM public.workspace_members m WHERE m.workspace_id = w.id) AS member_count,
              w.created_at, COALESCE(w.status, s.status::text, 'active') AS subscription_status,
-             w.has_purchased_sub_system, w.active_billing_mode, w.sub_system_valid_until
+             w.has_purchased_sub_system, w.active_billing_mode, w.sub_system_valid_until,
+             (CASE
+                WHEN w.active_billing_mode = 'subscription' THEN (
+                  SELECT COALESCE(value->>'value', 'Special System License')
+                  FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+                )
+                ELSE COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free')))
+              END) AS plan_name
       FROM public.workspaces w
       LEFT JOIN auth.users u ON u.id = w.owner_id
       LEFT JOIN public.profiles pr ON pr.id = w.owner_id
       LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
+      LEFT JOIN public.plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM public.plans WHERE code = w.plan::text LIMIT 1))
       WHERE $1::text IS NULL OR w.name ILIKE '%'||$1||'%' OR pr.email ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
       ORDER BY w.created_at DESC
       LIMIT $2 OFFSET $3;
@@ -169,8 +177,20 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
         s.trial_ends_at,
         (CASE 
            WHEN w.active_billing_mode = 'subscription' THEN (
-             SELECT COALESCE((value->>'value')::int, 1000)
-             FROM public.platform_settings WHERE key = 'sub_system_monthly_fee' LIMIT 1
+             CASE 
+               WHEN EXISTS (
+                 SELECT 1 FROM public.invoices inv 
+                 WHERE inv.workspace_id = w.id 
+                   AND inv.gateway = 'sslcommerz' 
+                   AND inv.status = 'paid'
+                   AND inv.amount_cents > 0
+                   AND inv.created_at >= NOW() - INTERVAL '35 days'
+               ) THEN (
+                 SELECT COALESCE((value->>'value')::int, 1000)
+                 FROM public.platform_settings WHERE key = 'sub_system_monthly_fee' LIMIT 1
+               )
+               ELSE 0
+             END
            )
            WHEN s.provider IS NULL OR s.provider = 'admin' OR s.provider = 'manual' THEN 0
            WHEN s.billing_interval = 'yearly' THEN (p.price_yearly_cents / 12)
@@ -615,6 +635,26 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    const { sql } = await import("@/lib/db.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+
+    // Fetch existing workspace state prior to updates
+    const prevWsRes = await sql(`
+      SELECT id, plan, status, has_purchased_sub_system, active_billing_mode, sub_system_valid_until
+      FROM public.workspaces
+      WHERE id = $1
+    `, [data.workspaceId]);
+    const prevWs = prevWsRes.rows[0];
+
+    // Fetch current subscription system package name
+    const subNameRes = await sql(`
+      SELECT COALESCE(value->>'value', 'Special System License') AS name
+      FROM public.platform_settings 
+      WHERE key = 'sub_system_name' 
+      LIMIT 1;
+    `);
+    const subSystemName = subNameRes.rows[0]?.name || "Special System License";
+
     const { error } = await context.orbit.rpc("admin_set_workspace_plan", {
       _workspace_id: data.workspaceId,
       _plan_code: data.planCode,
@@ -624,7 +664,6 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     if (data.subSystemEnabled !== undefined || data.activeBillingMode !== undefined || data.subSystemValidUntil !== undefined) {
-      const { sql } = await import("@/lib/db.server");
       await sql(`
         UPDATE public.workspaces
         SET has_purchased_sub_system = COALESCE($1, has_purchased_sub_system),
@@ -643,13 +682,66 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       ]);
     }
 
-    // If active, generate a 0 BDT invoice so accounting stays balanced
-    if (data.status === "active") {
-      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
-      const invNumber = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const wasSubPurchased = Boolean(prevWs?.has_purchased_sub_system);
+    const isNowSubPurchased = Boolean(data.subSystemEnabled !== undefined ? data.subSystemEnabled : prevWs?.has_purchased_sub_system);
+    const isSubActiveMode = (data.activeBillingMode || prevWs?.active_billing_mode) === "subscription";
+
+    const prevDateMs = prevWs?.sub_system_valid_until ? new Date(prevWs.sub_system_valid_until).getTime() : 0;
+    const newDateMs = data.subSystemValidUntil ? new Date(data.subSystemValidUntil).getTime() : 0;
+
+    // Check if subscription was enabled/purchased for the first time by admin
+    const isFirstTimeSubActivation = !wasSubPurchased && isNowSubPurchased;
+
+    // Check if validity was extended: was already purchased/enabled and new validity date is extended
+    const isSubTimeExtended = (wasSubPurchased || isNowSubPurchased) &&
+      newDateMs > 0 &&
+      (!prevDateMs || newDateMs > prevDateMs + 60000);
+
+    const makeInvNumber = () =>
+      `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+    if (isFirstTimeSubActivation) {
+      // 1st time subscription activation by super admin: 0 BDT invoice showing the Plan name
       await (orbitAdmin as any).from("invoices").insert({
         workspace_id: data.workspaceId,
-        number: invNumber,
+        number: makeInvNumber(),
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: subSystemName,
+        billing_interval: "one_time",
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_sub_license",
+          note: `${subSystemName} activated by super admin (0 BDT)`,
+        },
+      });
+    } else if (isSubTimeExtended) {
+      // 2nd / subsequent time: admin extended subscription time -> generate 0 BDT invoice for tracking with plan_code 'S. Bills'
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: makeInvNumber(),
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: "S. Bills",
+        billing_interval: "extension",
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_sub_extension",
+          note: "Subscription validity extended by super admin (0 BDT)",
+          valid_until: data.subSystemValidUntil,
+        },
+      });
+    } else if (data.status === "active" && !isSubActiveMode && (prevWs?.plan !== data.planCode || prevWs?.status !== "active")) {
+      // Standard plan activation / upgrade
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: makeInvNumber(),
         gateway: "admin_manual",
         amount_cents: 0,
         currency: "BDT",
@@ -1148,7 +1240,9 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
         COALESCE(i.plan_code, s.plan::text, 'free') AS plan_code,
         (CASE
            WHEN i.plan_code = 'S. Bills' OR i.plan_code = 'special_sub_monthly' THEN 'S. Bills'
-           WHEN i.plan_code = 'special_sub_onetime' THEN (
+           WHEN i.plan_code = 'special_sub_onetime' 
+             OR i.plan_code = 'special_sub'
+             OR i.plan_code = (SELECT value->>'value' FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1) THEN (
              SELECT COALESCE(value->>'value', 'Special System License')
              FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
            )

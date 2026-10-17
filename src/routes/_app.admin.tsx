@@ -389,6 +389,7 @@ type WorkspaceRow = {
   has_purchased_sub_system?: boolean;
   active_billing_mode?: string;
   sub_system_valid_until?: string | null;
+  plan_name?: string;
 };
 
 function ChangePlanDialog({
@@ -748,7 +749,11 @@ function UsersTab() {
           );
       if (ws) seenWorkspaces.add(ws.id);
 
-      const plan = u.is_platform_admin ? "Owner" : (ws?.plan || "free");
+      const plan = u.is_platform_admin
+        ? "Owner"
+        : ws?.active_billing_mode === "subscription"
+          ? (ws?.plan_name || "Special System License")
+          : (ws?.plan_name || ws?.plan || "free");
       const status = u.is_platform_admin ? "active" : (ws?.subscription_status || "active");
       const name = u.full_name || ws?.name || u.email.split("@")[0];
 
@@ -771,7 +776,9 @@ function UsersTab() {
           id: ws.owner_id || ws.id,
           name: ws.name,
           email: ws.owner_email,
-          plan: ws.plan || "free",
+          plan: ws.active_billing_mode === "subscription"
+            ? (ws.plan_name || "Special System License")
+            : (ws.plan_name || ws.plan || "free"),
           createdAt: ws.created_at,
           status: ws.subscription_status || "active",
           isPlatformAdmin: false,
@@ -871,6 +878,8 @@ function UsersTab() {
                           variant="outline"
                           className={cn(
                             "capitalize font-medium text-xs",
+                            (row.plan.toLowerCase().includes("special") || row.plan.toLowerCase().includes("license") || row.plan.toLowerCase().includes("subscription")) &&
+                              "bg-primary/10 text-primary border-primary/30",
                             row.plan.toLowerCase() === "enterprise" &&
                               "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
                             row.plan.toLowerCase() === "pro" &&
