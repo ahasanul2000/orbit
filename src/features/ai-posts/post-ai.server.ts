@@ -522,7 +522,7 @@ export async function generateImage(
     }
     if (!own.gemini) {
       throw new ImageGenerationError(
-        "Images need a Gemini or OpenRouter key. Add one under AI keys, or switch to Orbit AI.",
+        "Images need a Gemini or OpenRouter key. Add one under My API keys, or switch to Orbit AI.",
       );
     }
     ownKey = true;

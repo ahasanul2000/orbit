@@ -678,7 +678,7 @@ export async function aiChat(
         route = own;
         ownKey = !("local" in own);
       } else if (!access.orbit_available) {
-        return aiOffResponse("None of your API keys could answer. Check them under AI keys.");
+        return aiOffResponse("None of your API keys could answer. Check them under My API keys.");
       }
     } else if (access.effective === "off") {
       return aiOffResponse(access.off_reason);

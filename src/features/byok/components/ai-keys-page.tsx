@@ -36,16 +36,16 @@ export function AiKeysPage() {
   const { data, isLoading, error } = useAiKeysPage();
 
   return (
-    <PageShell title="AI keys" className="py-4 lg:py-5">
+    <PageShell title="My API keys" className="py-4 lg:py-5">
       {isLoading ? (
         <Card className="p-5 text-sm text-muted-foreground">Loading…</Card>
       ) : error || !data ? (
         <p className="text-sm text-destructive">
-          {errorText(error, "Couldn't load your AI keys.")}
+          {errorText(error, "Couldn't load your API keys.")}
         </p>
       ) : !data.can_manage ? (
         <Card className="flex items-center gap-3 p-5 text-sm text-muted-foreground">
-          <Lock className="h-5 w-5" /> Only workspace owners and admins can manage AI keys.
+          <Lock className="h-5 w-5" /> Only workspace owners and admins can manage API keys.
         </Card>
       ) : !data.access.subscription_valid ? (
         <Card className="flex flex-col items-center gap-3 p-10 text-center">

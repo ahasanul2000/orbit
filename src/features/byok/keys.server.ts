@@ -25,7 +25,7 @@ export async function workspaceRole(userId: string, workspaceId: string): Promis
 export async function requireKeyManager(userId: string, workspaceId: string): Promise<void> {
   const role = await workspaceRole(userId, workspaceId);
   if (role !== "owner" && role !== "admin") {
-    throw new Error("Only workspace owners and admins can manage AI keys.");
+    throw new Error("Only workspace owners and admins can manage API keys.");
   }
 }
 

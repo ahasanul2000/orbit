@@ -5,6 +5,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AiKeysPage } from "@/features/byok/components/ai-keys-page";
 
 export const Route = createFileRoute("/_app/ai-keys")({
-  head: () => ({ meta: [{ title: "AI keys — Orbit Chatbot" }] }),
+  head: () => ({ meta: [{ title: "My API keys — Orbit Chatbot" }] }),
   component: AiKeysPage,
 });
