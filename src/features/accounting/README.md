@@ -14,6 +14,17 @@ Built by Ahasanul. Every change outside this folder is marked
 grep -rn "ACCOUNTING · Ahasanul" src migrations
 ```
 
+## Workspace page (for every user)
+
+Sidebar → **Accounting** (`/accounting`), next to Billing. Each user sees their
+own AI cost in this workspace, in taka only: totals, by feature, by Page or
+channel, by day, and every reply (paged), with an Excel file and an invoice.
+Workspace **owners and admins** also get a **Team** tab: every member's total,
+search, Excel, and a click into any member's details. The server decides from
+the login who may see what (`user-report.server.ts`); members can't see the
+team or anyone else. "Who pays" is the same rule as the platform report
+(`BILLED_ROWS`), so both always agree.
+
 ## Who pays
 
 | Reply                                                                                   | Billed to                                       |

@@ -17,6 +17,7 @@ import {
   LifeBuoy,
   Filter,
   Sparkles, // [AI-POSTS · Ahasanul] icon for the AI Posts menu item
+  Calculator, // [ACCOUNTING · Ahasanul] icon for the Accounting menu item
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -48,5 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   { title: "Settings", to: "/settings", icon: Settings, section: "system" },
   { title: "Billing", to: "/billing", icon: CreditCard, section: "system" },
+  // [ACCOUNTING · Ahasanul] Each user's own AI cost; owners and admins see the team (src/features/accounting)
+  { title: "Accounting", to: "/accounting", icon: Calculator, section: "system" },
   { title: "Help", to: "/help", icon: LifeBuoy, section: "system" },
 ];

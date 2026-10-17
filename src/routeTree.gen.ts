@@ -37,6 +37,7 @@ import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppAccountingRouteImport } from './routes/_app.accounting'
 import { Route as AuthV1CallbackRouteImport } from './routes/auth.v1.callback'
 import { Route as ApiDbQueryRouteImport } from './routes/api/db/query'
 import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
@@ -209,6 +210,11 @@ const AppAiRoute = AppAiRouteImport.update({
 const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountingRoute = AppAccountingRouteImport.update({
+  id: '/accounting',
+  path: '/accounting',
   getParentRoute: () => AppRoute,
 } as any)
 const AuthV1CallbackRoute = AuthV1CallbackRouteImport.update({
@@ -406,6 +412,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/accounting': typeof AppAccountingRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
   '/analytics': typeof AppAnalyticsRoute
@@ -469,6 +476,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/accounting': typeof AppAccountingRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
   '/analytics': typeof AppAnalyticsRoute
@@ -534,6 +542,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
+  '/_app/accounting': typeof AppAccountingRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/ai': typeof AppAiRoute
   '/_app/analytics': typeof AppAnalyticsRoute
@@ -599,6 +608,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/accounting'
     | '/admin'
     | '/ai'
     | '/analytics'
@@ -662,6 +672,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/accounting'
     | '/admin'
     | '/ai'
     | '/analytics'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/terms'
+    | '/_app/accounting'
     | '/_app/admin'
     | '/_app/ai'
     | '/_app/analytics'
@@ -1025,6 +1037,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/accounting': {
+      id: '/_app/accounting'
+      path: '/accounting'
+      fullPath: '/accounting'
+      preLoaderRoute: typeof AppAccountingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/auth/v1/callback': {
       id: '/auth/v1/callback'
       path: '/v1/callback'
@@ -1267,6 +1286,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAccountingRoute: typeof AppAccountingRoute
   AppAdminRoute: typeof AppAdminRoute
   AppAiRoute: typeof AppAiRoute
   AppAnalyticsRoute: typeof AppAnalyticsRoute
@@ -1289,6 +1309,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountingRoute: AppAccountingRoute,
   AppAdminRoute: AppAdminRoute,
   AppAiRoute: AppAiRoute,
   AppAnalyticsRoute: AppAnalyticsRoute,

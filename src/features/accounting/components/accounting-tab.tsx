@@ -41,10 +41,7 @@ import {
 
 import { getAiUsageReport, setAiUsageOwner, setAiUsageRate } from "../accounting.functions";
 import {
-  PRESET_LABELS,
-  RANGE_PRESETS,
   excelRows,
-  dayOf,
   periodLabel,
   presetRange,
   toTaka,
@@ -52,7 +49,9 @@ import {
   type UserUsage,
 } from "../types";
 import { invoiceHtml } from "../invoice";
-import { XLSX_MIME, buildXlsx } from "../xlsx";
+import { DateRangeControls, isValidRange } from "./date-range";
+import { buildXlsx } from "../xlsx";
+import { downloadXlsx, printHtml } from "../browser-files";
 import {
   USER_PAGE_SIZES,
   nextSort,
@@ -75,12 +74,7 @@ function errorText(e: unknown, fallback: string) {
 export function AccountingTab() {
   const [range, setRange] = useState(() => presetRange("this_month", new Date()));
   const qc = useQueryClient();
-  const today = dayOf(new Date());
-  const rangeValid = Boolean(range.from && range.to && range.from <= range.to);
-  const activePreset = RANGE_PRESETS.find((p) => {
-    const r = presetRange(p, new Date());
-    return r.from === range.from && r.to === range.to;
-  });
+  const rangeValid = isValidRange(range);
 
   const fetchReport = useServerFn(getAiUsageReport);
   const { data, isLoading, error } = useQuery({
@@ -140,39 +134,13 @@ export function AccountingTab() {
       widths: [12, 12, 28, 32, 10, 14, 14, 14],
       boldRows: [0, data.users.length + 1],
     });
-    const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `orbit-accounting-${data.from}_${data.to}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(bytes, `orbit-accounting-${data.from}_${data.to}.xlsx`);
   }
 
   /** Opens the user's invoice in the print dialog, where "Save as PDF" keeps it. */
   function printInvoice(user: UserUsage) {
     if (!data) return;
-    const frame = document.createElement("iframe");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    document.body.appendChild(frame);
-    const doc = frame.contentDocument;
-    const win = frame.contentWindow;
-    if (!doc || !win) {
-      frame.remove();
-      toast.error("Couldn't open the invoice.");
-      return;
-    }
-    doc.open();
-    doc.write(invoiceHtml(user, data, new Date()));
-    doc.close();
-    // The print dialog names the PDF after the parent page's title.
-    const title = document.title;
-    document.title = doc.title;
-    setTimeout(() => {
-      win.focus();
-      win.print();
-      document.title = title;
-      setTimeout(() => frame.remove(), 1000);
-    }, 250);
+    if (!printHtml(invoiceHtml(user, data, new Date()))) toast.error("Couldn't open the invoice.");
   }
 
   const r = data?.usd_to_bdt ?? 0;
@@ -186,44 +154,7 @@ export function AccountingTab() {
       </div>
 
       {/* Dates, rate, download */}
-      <div className="flex flex-wrap gap-1">
-        {RANGE_PRESETS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setRange(presetRange(p, new Date()))}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              activePreset === p
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            {PRESET_LABELS[p]}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="space-y-1 text-xs font-medium text-muted-foreground">
-          From
-          <Input
-            type="date"
-            value={range.from}
-            max={range.to || today}
-            onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
-            className="h-9 w-40"
-          />
-        </label>
-        <label className="space-y-1 text-xs font-medium text-muted-foreground">
-          To
-          <Input
-            type="date"
-            value={range.to}
-            min={range.from}
-            max={today}
-            onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
-            className="h-9 w-40"
-          />
-        </label>
+      <DateRangeControls range={range} onChange={setRange}>
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -259,7 +190,7 @@ export function AccountingTab() {
         >
           <Download className="h-4 w-4" /> Download Excel
         </Button>
-      </div>
+      </DateRangeControls>
 
       {!rangeValid && <Notice>Pick a start date on or before the end date.</Notice>}
       {error && <Notice>{errorText(error, "Couldn't load accounting.")}</Notice>}

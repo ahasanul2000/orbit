@@ -93,7 +93,7 @@ type Grouped = {
 
 // Who pays for each row: the person who ran it, else the owner set for its
 // connection, else whoever connected the Page.
-const BILLED_ROWS = `
+export const BILLED_ROWS = `
   select a.*,
     coalesce(
       a.user_id,
@@ -106,9 +106,9 @@ const BILLED_ROWS = `
   left join public.integrations i on i.id = a.integration_id
   where a.created_at >= $1 and a.created_at < $2`;
 
-type Person = { id: string; email: string | null; name: string | null };
+export type Person = { id: string; email: string | null; name: string | null };
 
-async function people(ids: string[]): Promise<Map<string, Person>> {
+export async function people(ids: string[]): Promise<Map<string, Person>> {
   if (ids.length === 0) return new Map();
   const { rows } = await sql<Person>(
     `select id, email,
