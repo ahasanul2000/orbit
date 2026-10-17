@@ -42,7 +42,13 @@ import { invoiceHtml } from "../invoice";
 import { FEATURE_LABELS, periodLabel, presetRange, type UsageFeature } from "../types";
 import { getMyAccounting, getTeamAccounting } from "../user-accounting.functions";
 import { invoiceInputs, lineTime, myExcelRows, teamExcelRows } from "../user-export";
-import { LINE_PAGE_SIZE, LINE_PAGE_SIZES, type MyUsage, type TeamUsage } from "../user-types";
+import {
+  LINE_PAGE_SIZE,
+  LINE_PAGE_SIZES,
+  SOURCE_LABELS,
+  type MyUsage,
+  type TeamUsage,
+} from "../user-types";
 import { buildXlsx } from "../xlsx";
 import { DateRangeControls, isValidRange, type DateRange } from "./date-range";
 import { FilterSelect } from "./filter-select";
@@ -348,6 +354,17 @@ function UsageDetails({ range, userId }: { range: DateRange; userId: string | nu
                       </TableCell>
                       <TableCell className="text-sm">
                         {FEATURE_LABELS[l.feature] ?? l.feature}
+                        {l.source !== "orbit" && (
+                          <span
+                            className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              l.source === "own_key"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            }`}
+                          >
+                            {SOURCE_LABELS[l.source]}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {l.connection ?? "Own use"}
@@ -399,6 +416,8 @@ function UsageDetails({ range, userId }: { range: DateRange; userId: string | nu
         </Card>
 
         <div className="space-y-3">
+          {data.plan_tokens && <PlanMeter tokens={data.plan_tokens} />}
+          <SourceCard sources={data.by_source} />
           <Breakdown
             title="By feature"
             rows={data.by_feature.map((f) => ({
@@ -710,6 +729,64 @@ function Pager({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** [BYOK · Ahasanul] This month's plan tokens (Orbit AI + free model). */
+function PlanMeter({ tokens }: { tokens: { used: number; limit: number; enforced: boolean } }) {
+  const unlimited = tokens.limit === -1;
+  const pct = unlimited
+    ? 0
+    : tokens.limit === 0
+      ? 100
+      : Math.min(100, (tokens.used / tokens.limit) * 100);
+  return (
+    <Card className="p-3">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold">Plan AI tokens</p>
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {int.format(tokens.used)} / {unlimited ? "∞" : int.format(tokens.limit)}
+        </p>
+      </div>
+      <div className="h-2 rounded-full bg-muted">
+        <div
+          className={`h-2 rounded-full ${pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-warning" : "bg-primary"}`}
+          style={{ width: `${unlimited ? 0 : Math.max(2, pct)}%` }}
+        />
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">
+        This month, Orbit AI and the free model. Your own API keys don't count.
+        {tokens.enforced && pct >= 100 && " AI replies are off until you upgrade."}
+      </p>
+    </Card>
+  );
+}
+
+/** [BYOK · Ahasanul] Orbit AI, free model and own key, apart. */
+function SourceCard({ sources }: { sources: MyUsage["by_source"] }) {
+  if (sources.length === 0) return null;
+  return (
+    <Card className="p-3">
+      <p className="mb-2 text-sm font-semibold">By AI source</p>
+      <div className="space-y-1.5">
+        {sources.map((src) => (
+          <div key={src.source} className="flex items-baseline justify-between gap-3 text-xs">
+            <span>
+              {SOURCE_LABELS[src.source]}
+              <span className="ml-1.5 text-muted-foreground">{int.format(src.tokens)} tokens</span>
+            </span>
+            <span className="text-right tabular-nums">
+              {bdt(src.cost_bdt)}
+              {src.source === "own_key" && src.provider_estimate_bdt > 0 && (
+                <span className="block text-[10px] text-muted-foreground">
+                  your provider ≈ {bdt(src.provider_estimate_bdt)}
+                </span>
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

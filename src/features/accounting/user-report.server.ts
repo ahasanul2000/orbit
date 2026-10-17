@@ -7,9 +7,21 @@
 
 import { sql } from "@/lib/db.server";
 
+import { getAiAccess } from "@/features/byok/access.server";
+
 import { BILLED_ROWS, people, rangeBounds, usdToBdt } from "./report.server";
 import type { UsageFeature } from "./types";
-import { roundTaka, type MyUsage, type TeamUsage, type UsageLine } from "./user-types";
+import {
+  roundTaka,
+  type MyUsage,
+  type TeamUsage,
+  type UsageLine,
+  type UsageSource,
+} from "./user-types";
+
+/** SQL for where a reply's AI came from. */
+const SOURCE_SQL = `case when b.cost_source = 'own_key' then 'own_key'
+  when b.route = 'local' then 'free' else 'orbit' end`;
 
 const TEAM_ROLES = new Set(["owner", "admin"]);
 
@@ -93,78 +105,98 @@ export async function myUsage(params: {
   const offset = (Math.max(1, params.page) - 1) * params.pageSize;
   const where = lineConditions(params.filter, 5);
   const limitAt = 5 + where.params.length;
-  const [totals, features, connections, days, lines, lineSums, names] = await Promise.all([
-    sql<Sums & { unpriced: string }>(
-      inWorkspace(
-        `select count(*) as calls, coalesce(sum(input_tokens),0) as input_tokens,
+  const [totals, features, connections, days, lines, lineSums, names, sources, access] =
+    await Promise.all([
+      sql<Sums & { unpriced: string }>(
+        inWorkspace(
+          `select count(*) as calls, coalesce(sum(input_tokens),0) as input_tokens,
            coalesce(sum(output_tokens),0) as output_tokens, coalesce(sum(cost_usd),0) as cost_usd,
            count(*) filter (where cost_usd is null) as unpriced
          from billed_rows where billed = $4`,
+        ),
+        args,
       ),
-      args,
-    ),
-    sql<{ feature: UsageFeature; calls: string; cost_usd: string }>(
-      inWorkspace(
-        `select feature, count(*) as calls, coalesce(sum(cost_usd),0) as cost_usd
+      sql<{ feature: UsageFeature; calls: string; cost_usd: string }>(
+        inWorkspace(
+          `select feature, count(*) as calls, coalesce(sum(cost_usd),0) as cost_usd
          from billed_rows where billed = $4 group by feature order by 3 desc`,
+        ),
+        args,
       ),
-      args,
-    ),
-    sql<{
-      integration_id: string | null;
-      name: string | null;
-      provider: string | null;
-      calls: string;
-      cost_usd: string;
-    }>(
-      inWorkspace(
-        `select b.integration_id,
+      sql<{
+        integration_id: string | null;
+        name: string | null;
+        provider: string | null;
+        calls: string;
+        cost_usd: string;
+      }>(
+        inWorkspace(
+          `select b.integration_id,
            coalesce(i.metadata->>'display_name', i.external_account_id) as name,
            i.provider::text as provider,
            count(*) as calls, coalesce(sum(b.cost_usd),0) as cost_usd
          from billed_rows b left join public.integrations i on i.id = b.integration_id
          where b.billed = $4 group by 1, 2, 3 order by 5 desc`,
+        ),
+        args,
       ),
-      args,
-    ),
-    sql<{ day: string; calls: string; cost_usd: string }>(
-      inWorkspace(
-        `select to_char(created_at at time zone 'Asia/Dhaka', 'YYYY-MM-DD') as day,
+      sql<{ day: string; calls: string; cost_usd: string }>(
+        inWorkspace(
+          `select to_char(created_at at time zone 'Asia/Dhaka', 'YYYY-MM-DD') as day,
            count(*) as calls, coalesce(sum(cost_usd),0) as cost_usd
          from billed_rows where billed = $4 group by 1 order by 1`,
+        ),
+        args,
       ),
-      args,
-    ),
-    sql<{
-      id: string;
-      created_at: Date;
-      feature: UsageFeature;
-      connection: string | null;
-      provider: string | null;
-      input_tokens: number;
-      output_tokens: number;
-      cost_usd: string | null;
-    }>(
-      inWorkspace(
-        `select b.id, b.created_at, b.feature,
+      sql<{
+        id: string;
+        created_at: Date;
+        feature: UsageFeature;
+        connection: string | null;
+        provider: string | null;
+        input_tokens: number;
+        output_tokens: number;
+        cost_usd: string | null;
+        source: UsageSource;
+      }>(
+        inWorkspace(
+          `select b.id, b.created_at, b.feature,
            coalesce(i.metadata->>'display_name', i.external_account_id) as connection,
-           i.provider::text as provider, b.input_tokens, b.output_tokens, b.cost_usd
+           i.provider::text as provider, b.input_tokens, b.output_tokens, b.cost_usd,
+           ${SOURCE_SQL} as source
          from billed_rows b left join public.integrations i on i.id = b.integration_id
          where b.billed = $4${where.sql}
          order by b.created_at desc limit $${limitAt} offset $${limitAt + 1}`,
+        ),
+        [...args, ...where.params, params.pageSize, offset],
       ),
-      [...args, ...where.params, params.pageSize, offset],
-    ),
-    sql<Sums>(
-      inWorkspace(
-        `select count(*) as calls, coalesce(sum(b.input_tokens),0) as input_tokens,
+      sql<Sums>(
+        inWorkspace(
+          `select count(*) as calls, coalesce(sum(b.input_tokens),0) as input_tokens,
            coalesce(sum(b.output_tokens),0) as output_tokens, coalesce(sum(b.cost_usd),0) as cost_usd
          from billed_rows b where b.billed = $4${where.sql}`,
+        ),
+        [...args, ...where.params],
       ),
-      [...args, ...where.params],
-    ),
-    people([target]),
-  ]);
+      people([target]),
+      sql<{
+        source: UsageSource;
+        calls: string;
+        tokens: string;
+        cost_usd: string;
+        raw_cost_usd: string;
+      }>(
+        inWorkspace(
+          `select ${SOURCE_SQL} as source, count(*) as calls,
+           coalesce(sum(b.input_tokens + b.output_tokens),0) as tokens,
+           coalesce(sum(b.cost_usd),0) as cost_usd, coalesce(sum(b.raw_cost_usd),0) as raw_cost_usd
+         from billed_rows b where b.billed = $4 group by 1 order by 2 desc`,
+        ),
+        args,
+      ),
+      // The plan meter is the workspace's, shown on the viewer's own page.
+      target === params.viewerId ? getAiAccess(params.workspaceId) : Promise.resolve(null),
+    ]);
 
   const t = totals.rows[0];
   const person = names.get(target);
@@ -185,6 +217,16 @@ export async function myUsage(params: {
       calls: Number(r.calls),
       cost_bdt: taka(r.cost_usd),
     })),
+    by_source: sources.rows.map((r) => ({
+      source: r.source,
+      calls: Number(r.calls),
+      tokens: Number(r.tokens),
+      cost_bdt: taka(r.cost_usd),
+      provider_estimate_bdt: r.source === "own_key" ? taka(r.raw_cost_usd) : 0,
+    })),
+    plan_tokens: access
+      ? { used: access.tokens_used, limit: access.tokens_limit, enforced: access.enforced }
+      : null,
     by_connection: connections.rows.map((r) => ({
       integration_id: r.integration_id,
       name: r.name,
@@ -206,6 +248,7 @@ export async function myUsage(params: {
       input_tokens: Number(r.input_tokens),
       output_tokens: Number(r.output_tokens),
       cost_bdt: r.cost_usd === null ? null : taka(r.cost_usd),
+      source: r.source,
     })),
     lines_total: Number(lineSums.rows[0]?.calls ?? 0),
     lines_sum: {

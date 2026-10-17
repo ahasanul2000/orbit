@@ -250,6 +250,7 @@ describe("report", () => {
       from: "2026-10-01",
       to: "2026-10-12",
       usd_to_bdt: 120,
+      enforce_token_limits: false,
       unowned: [],
       total: { calls: 1, cost_usd: 0.5 },
       users: [
@@ -262,6 +263,8 @@ describe("report", () => {
           output_tokens: 2,
           cost_usd: 0.5,
           unpriced_calls: 0,
+          free_tokens: 0,
+          own_key_tokens: 0,
           models: [
             {
               model: "openai/gpt-5.6-sol",
@@ -284,6 +287,8 @@ describe("report", () => {
       "Replies",
       "Input tokens",
       "Output tokens",
+      "Free model tokens",
+      "Own key tokens",
       "Cost (BDT)",
     ]);
     expect(rows[1]).toEqual([
@@ -294,9 +299,11 @@ describe("report", () => {
       1,
       10,
       2,
+      0,
+      0,
       60,
     ]);
-    expect(rows[2]).toEqual(["Total", "", "", "", 1, 10, 2, 60]);
+    expect(rows[2]).toEqual(["Total", "", "", "", 1, 10, 2, 0, 0, 60]);
     expect(JSON.stringify(rows)).not.toMatch(/USD|openai/);
   });
 });
@@ -306,6 +313,7 @@ describe("invoice", () => {
     from: "2026-10-01",
     to: "2026-10-12",
     usd_to_bdt: 120,
+    enforce_token_limits: false,
     unowned: [],
     total: { calls: 3, cost_usd: 0.5 },
     users: [],
@@ -319,6 +327,8 @@ describe("invoice", () => {
     output_tokens: 300,
     cost_usd: 0.5,
     unpriced_calls: 1,
+    free_tokens: 0,
+    own_key_tokens: 0,
     models: [
       {
         model: "openai/gpt-5.6-sol",

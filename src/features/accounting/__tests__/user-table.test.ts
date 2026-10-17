@@ -18,6 +18,8 @@ const user = (
   output_tokens: 0,
   cost_usd: 0,
   unpriced_calls: 0,
+  free_tokens: 0,
+  own_key_tokens: 0,
   models: [],
   features: [],
   ...over,

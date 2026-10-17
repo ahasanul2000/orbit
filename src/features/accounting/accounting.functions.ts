@@ -33,6 +33,18 @@ export const setAiUsageOwner = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** [BYOK · Ahasanul] Whether running out of plan tokens turns AI replies off.
+ *  Off by default, so no workspace loses replies until an admin decides. */
+export const setAiTokenEnforcement = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ enabled: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const report = await import("./report.server");
+    await report.requirePlatformAdmin(context.userId);
+    await report.setTokenEnforcement(data.enabled, context.userId);
+    return { ok: true };
+  });
+
 export const setAiUsageRate = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ rate: z.number().positive().max(10_000) }).parse(i))

@@ -14,11 +14,15 @@ import {
   aiProviderStatus,
   openRouterGateway,
   openRouterModelId,
+  ownBrands,
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 
 import { observeUsage, recordUsage, usageFromJson } from "@/features/accounting/record.server";
 import type { AiUsageContext } from "@/features/accounting/types";
+// [BYOK · Ahasanul] A workspace on its own keys writes and draws with them.
+import { getAiAccess } from "@/features/byok/access.server";
+import { ownCredentials, type OwnCredentials } from "@/features/byok/keys.server";
 
 import { draftForHistory, parseModelAnswer, type ModelAnswer } from "./parse";
 import { saveImage } from "./storage.server";
@@ -220,6 +224,23 @@ function messageText(content: unknown): string {
   return "";
 }
 
+/** [BYOK · Ahasanul] Text models for a workspace on its own keys: its brands,
+ *  in the usual order. aiChat() picks the model inside each brand. */
+const BRAND_PROVIDER: Record<string, string> = {
+  chatgpt: "openai",
+  claude: "anthropic",
+  gemini: "gemini",
+  deepseek: "deepseek",
+  qwen: "qwen",
+  openrouter: "gemini",
+};
+function ownTextCandidates(brands: string[]): TextModel[] {
+  return brands.slice(0, MAX_TEXT_ATTEMPTS).map((b) => ({
+    id: `brand/${b}`,
+    provider: BRAND_PROVIDER[b] ?? "gemini",
+  }));
+}
+
 export async function writePost(params: {
   workspaceId: string;
   history: ChatMessage[];
@@ -232,11 +253,20 @@ export async function writePost(params: {
   /** Who the AI's cost is billed to. */
   userId?: string | null;
 }): Promise<ModelAnswer> {
-  const [candidates, context, gateway] = await Promise.all([
+  const [orbitCandidates, context, orbitGateway, access] = await Promise.all([
     textModelCandidates(),
     businessContext(params.workspaceId),
     openRouterGateway(),
+    getAiAccess(params.workspaceId),
   ]);
+  // [BYOK · Ahasanul] On its own keys, the workspace's brands answer through
+  // aiChat() (which routes to those keys); Orbit's gateway isn't used.
+  if (access.effective === "off") throw new Error(access.off_reason ?? "AI replies are off.");
+  const own = access.effective === "own";
+  const gateway = own ? null : orbitGateway;
+  const candidates = own
+    ? ownTextCandidates(ownBrands(await ownCredentials(params.workspaceId).catch(() => ({}))))
+    : orbitCandidates;
   const now = new Date();
   const text = params.message.trim() || "Create a post from this photo.";
   const system = systemPrompt(context, now, params.timeZone);
@@ -382,6 +412,8 @@ async function generateImageViaOpenRouter(
   prompt: string,
   gateway: { apiKey: string; baseUrl: string },
   userId: string | null,
+  /** [BYOK · Ahasanul] Drawn on the workspace's own OpenRouter key. */
+  ownKey = false,
 ): Promise<string> {
   const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
   const preferred = override ? (override.includes("/") ? override : `google/${override}`) : null;
@@ -422,7 +454,7 @@ async function generateImageViaOpenRouter(
     // [ACCOUNTING · Ahasanul] A drawing is billed whether or not it came back usable.
     if (res.ok) {
       void recordUsage(
-        { workspaceId, userId, feature: "ai_post_image", model, route: "openrouter" },
+        { workspaceId, userId, feature: "ai_post_image", model, route: "openrouter", ownKey },
         usageFromJson(json as Parameters<typeof usageFromJson>[0]),
       );
     }
@@ -469,10 +501,39 @@ export async function generateImage(
   /** Who the drawing is billed to. */
   userId: string | null = null,
 ): Promise<string> {
-  const gateway = await openRouterGateway();
+  // [BYOK · Ahasanul] On its own keys: its OpenRouter key, else its Gemini key.
+  const access = await getAiAccess(workspaceId);
+  if (access.effective === "off") throw new ImageGenerationError(access.off_reason ?? "AI is off.");
+  let ownKey = false;
+  let own: OwnCredentials = {};
+  if (access.effective === "own") {
+    own = await ownCredentials(workspaceId).catch(() => ({}));
+    if (own.openrouter) {
+      return generateImageViaOpenRouter(
+        workspaceId,
+        prompt,
+        {
+          apiKey: own.openrouter.apiKey,
+          baseUrl: own.openrouter.baseUrl ?? "https://openrouter.ai/api/v1",
+        },
+        userId,
+        true,
+      );
+    }
+    if (!own.gemini) {
+      throw new ImageGenerationError(
+        "Images need a Gemini or OpenRouter key. Add one under AI keys, or switch to Orbit AI.",
+      );
+    }
+    ownKey = true;
+  }
+
+  const gateway = ownKey ? null : await openRouterGateway();
   if (gateway) return generateImageViaOpenRouter(workspaceId, prompt, gateway, userId);
 
-  const { apiKey, base } = await geminiCredentials();
+  const { apiKey, base } = ownKey
+    ? { apiKey: own.gemini!.apiKey, base: GEMINI_NATIVE_BASE }
+    : await geminiCredentials();
   const override = process.env.AI_POSTS_IMAGE_MODEL?.trim();
   const models = override
     ? [override, ...IMAGE_MODELS.filter((m) => m !== override)]
@@ -497,7 +558,14 @@ export async function generateImage(
     // [ACCOUNTING · Ahasanul] Gemini reports tokens; the price comes from the price list.
     if (res.ok) {
       void recordUsage(
-        { workspaceId, userId, feature: "ai_post_image", model: `google/${model}`, route: "direct" },
+        {
+          workspaceId,
+          userId,
+          feature: "ai_post_image",
+          model: `google/${model}`,
+          route: "direct",
+          ownKey,
+        },
         {
           input: json.usageMetadata?.promptTokenCount ?? 0,
           output: json.usageMetadata?.candidatesTokenCount ?? 0,

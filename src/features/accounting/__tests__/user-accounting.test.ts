@@ -92,6 +92,8 @@ describe("files", () => {
     lines: [],
     lines_total: 3,
     lines_sum: { calls: 3, input_tokens: 40, output_tokens: 20, cost_bdt: 12.5 },
+    by_source: [],
+    plan_tokens: null,
     page: 1,
     page_size: 25,
   };

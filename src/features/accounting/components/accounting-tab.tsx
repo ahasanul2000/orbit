@@ -39,7 +39,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { getAiUsageReport, setAiUsageOwner, setAiUsageRate } from "../accounting.functions";
+import {
+  getAiUsageReport,
+  setAiTokenEnforcement,
+  setAiUsageOwner,
+  setAiUsageRate,
+} from "../accounting.functions";
+import { Switch } from "@/components/ui/switch";
 import {
   excelRows,
   periodLabel,
@@ -115,6 +121,21 @@ export function AccountingTab() {
     onError: (e) => toast.error(errorText(e, "Couldn't save the owner")),
   });
 
+  // [BYOK · Ahasanul] Whether running out of plan tokens turns AI replies off.
+  const saveEnforce = useServerFn(setAiTokenEnforcement);
+  const enforce = useMutation({
+    mutationFn: (enabled: boolean) => saveEnforce({ data: { enabled } }),
+    onSuccess: (_d, enabled) => {
+      toast.success(
+        enabled
+          ? "AI replies now stop when a plan's tokens run out"
+          : "Plan token limits are no longer enforced",
+      );
+      refresh();
+    },
+    onError: (e) => toast.error(errorText(e, "Couldn't change it")),
+  });
+
   const saveRate = useServerFn(setAiUsageRate);
   const [rateDraft, setRateDraft] = useState("");
   const rate = useMutation({
@@ -131,7 +152,7 @@ export function AccountingTab() {
     if (!data) return;
     const bytes = buildXlsx(excelRows(data), {
       sheetName: "AI cost",
-      widths: [12, 12, 28, 32, 10, 14, 14, 14],
+      widths: [12, 12, 28, 32, 10, 14, 14, 16, 14, 14],
       boldRows: [0, data.users.length + 1],
     });
     downloadXlsx(bytes, `orbit-accounting-${data.from}_${data.to}.xlsx`);
@@ -192,6 +213,18 @@ export function AccountingTab() {
         </Button>
       </DateRangeControls>
 
+      {data && (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Switch
+            checked={data.enforce_token_limits}
+            disabled={enforce.isPending}
+            onCheckedChange={(on) => enforce.mutate(on)}
+            aria-label="Enforce AI token limits"
+          />
+          Stop AI replies when a workspace's plan tokens run out (Orbit AI and free model; own API
+          keys never count)
+        </label>
+      )}
       {!rangeValid && <Notice>Pick a start date on or before the end date.</Notice>}
       {error && <Notice>{errorText(error, "Couldn't load accounting.")}</Notice>}
       {data && (
@@ -334,6 +367,8 @@ export function AccountingTab() {
                     onSort={sortBy}
                     right
                   />
+                  {/* [BYOK · Ahasanul] Both cost us ৳0, shown apart. */}
+                  <TableHead className="text-right">Free / own key</TableHead>
                   <SortHead label="Cost (৳)" column="cost_usd" sort={sort} onSort={sortBy} right />
                   <TableHead className="pr-4 text-right">Invoice</TableHead>
                 </TableRow>
@@ -350,6 +385,9 @@ export function AccountingTab() {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {int.format(u.output_tokens)}
+                    </TableCell>
+                    <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
+                      {int.format(u.free_tokens)} / {int.format(u.own_key_tokens)}
                     </TableCell>
                     <TableCell className="text-right font-semibold tabular-nums">
                       {bdt(toTaka(u.cost_usd, r))}

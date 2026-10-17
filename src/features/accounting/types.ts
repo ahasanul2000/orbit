@@ -43,6 +43,10 @@ export type UserUsage = {
   cost_usd: number;
   /** Calls whose price couldn't be worked out, so the total is a floor. */
   unpriced_calls: number;
+  /** [BYOK · Ahasanul] Tokens on the free model and on the user's own key;
+   *  both cost us ৳0, shown apart. */
+  free_tokens: number;
+  own_key_tokens: number;
   models: Array<{
     model: string;
     calls: number;
@@ -74,6 +78,8 @@ export type UsageReport = {
   unowned: UnownedConnection[];
   /** Taka per US dollar, set by a platform admin. */
   usd_to_bdt: number;
+  /** [BYOK · Ahasanul] Running out of plan tokens turns AI replies off. */
+  enforce_token_limits: boolean;
   total: { calls: number; cost_usd: number };
 };
 
@@ -142,7 +148,18 @@ export function toTaka(usd: number, rate: number): number {
 export function excelRows(report: UsageReport): Array<Array<string | number>> {
   const taka = (usd: number) => Math.round(toTaka(usd, report.usd_to_bdt) * 100) / 100;
   const rows: Array<Array<string | number>> = [
-    ["From", "To", "User", "Email", "Replies", "Input tokens", "Output tokens", "Cost (BDT)"],
+    [
+      "From",
+      "To",
+      "User",
+      "Email",
+      "Replies",
+      "Input tokens",
+      "Output tokens",
+      "Free model tokens",
+      "Own key tokens",
+      "Cost (BDT)",
+    ],
   ];
   for (const u of report.users) {
     rows.push([
@@ -153,6 +170,8 @@ export function excelRows(report: UsageReport): Array<Array<string | number>> {
       u.calls,
       u.input_tokens,
       u.output_tokens,
+      u.free_tokens,
+      u.own_key_tokens,
       taka(u.cost_usd),
     ]);
   }
@@ -165,6 +184,8 @@ export function excelRows(report: UsageReport): Array<Array<string | number>> {
     sum((u) => u.calls),
     sum((u) => u.input_tokens),
     sum((u) => u.output_tokens),
+    sum((u) => u.free_tokens),
+    sum((u) => u.own_key_tokens),
     taka(sum((u) => u.cost_usd)),
   ]);
   return rows;

@@ -98,6 +98,8 @@ export function invoiceInputs(m: MyUsage): { user: UserUsage; report: UsageRepor
     output_tokens: m.total.output_tokens,
     cost_usd: m.total.cost_bdt,
     unpriced_calls: m.total.unpriced_calls,
+    free_tokens: m.by_source.find((x) => x.source === "free")?.tokens ?? 0,
+    own_key_tokens: m.by_source.find((x) => x.source === "own_key")?.tokens ?? 0,
     models: [],
     features: m.by_feature.map((f) => ({
       feature: f.feature,
@@ -111,6 +113,7 @@ export function invoiceInputs(m: MyUsage): { user: UserUsage; report: UsageRepor
     users: [user],
     unowned: [],
     usd_to_bdt: 1,
+    enforce_token_limits: false,
     total: { calls: m.total.calls, cost_usd: m.total.cost_bdt },
   };
   return { user, report };

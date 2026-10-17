@@ -14,10 +14,19 @@ export type UsageTotals = {
   unpriced_calls: number;
 };
 
+/** [BYOK · Ahasanul] Where a reply's AI came from. */
+export type UsageSource = "orbit" | "free" | "own_key";
+export const SOURCE_LABELS: Record<UsageSource, string> = {
+  orbit: "Orbit AI",
+  free: "Free model",
+  own_key: "Own API key",
+};
+
 export type UsageLine = {
   id: string;
   created_at: string;
   feature: UsageFeature;
+  source: UsageSource;
   /** The Page or channel it answered on; null for the person's own use. */
   connection: string | null;
   provider: string | null;
@@ -34,6 +43,18 @@ export type MyUsage = {
   can_see_team: boolean;
   total: UsageTotals;
   by_feature: Array<{ feature: UsageFeature; calls: number; cost_bdt: number }>;
+  /** [BYOK · Ahasanul] Orbit AI, free model and own key, apart. Own-key cost
+   *  is ৳0 to us; `provider_estimate_bdt` is what their provider may charge. */
+  by_source: Array<{
+    source: UsageSource;
+    calls: number;
+    tokens: number;
+    cost_bdt: number;
+    provider_estimate_bdt: number;
+  }>;
+  /** This month's plan tokens (Orbit AI + free model) for the workspace; null
+   *  when looking at another member. -1 limit means no limit. */
+  plan_tokens: { used: number; limit: number; enforced: boolean } | null;
   by_connection: Array<{
     integration_id: string | null;
     name: string | null;

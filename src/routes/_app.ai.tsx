@@ -77,6 +77,7 @@ import { useAgentSources, useKnowledgeSources, useSetAgentSources } from "@/hook
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { modelLabel } from "@/lib/ai-models"; // [MODEL-BRANDS · Ahasanul]
+import { AiSourceSwitch } from "@/features/byok/components/ai-source-switch"; // [BYOK · Ahasanul]
 import {
   useChannelIntegrations,
   useDeployments,
@@ -380,6 +381,8 @@ function ConfigPanel({
 
         <div>
           <Label>Model</Label>
+          {/* [BYOK · Ahasanul] Own API keys or Orbit AI; the list below follows it. */}
+          <AiSourceSwitch className="my-1.5" />
           <Select value={form.model} onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}>
             <SelectTrigger>
               <SelectValue />
@@ -702,6 +705,8 @@ function CreateAgentDialog({
 
           <div>
             <Label>Model</Label>
+            {/* [BYOK · Ahasanul] Own API keys or Orbit AI; the list below follows it. */}
+            <AiSourceSwitch className="my-1.5" />
             <Select value={form.model} onValueChange={(v) => setForm((f) => ({ ...f, model: v }))}>
               <SelectTrigger>
                 <SelectValue />

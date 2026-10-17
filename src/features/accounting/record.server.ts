@@ -19,6 +19,9 @@ export type ObservedCall = AiUsageContext & {
   /** The model asked, named the OpenRouter way (vendor/model) or ollama/<name>. */
   model: string;
   route: Route;
+  /** [BYOK · Ahasanul] Answered on the workspace's own key: the provider bills
+   *  them, so the cost is recorded as an estimate and never billed by us. */
+  ownKey?: boolean;
 };
 
 export type Usage = {
@@ -89,6 +92,13 @@ export async function recordUsage(call: ObservedCall, usage: Usage | null): Prom
     if (call.route === "local") {
       cost = 0;
       source = "free";
+    } else if (call.ownKey) {
+      cost = usage?.cost ?? null;
+      if (cost === null && usage) {
+        const price = await priceOf(model);
+        if (price) cost = input * price.input + output * price.output;
+      }
+      source = "own_key";
     } else if (usage?.cost !== null && usage?.cost !== undefined) {
       cost = usage.cost;
       source = "openrouter";

@@ -2,6 +2,9 @@ import { ollamaChat, resolveOllamaModel } from "@/lib/ollama.server";
 // [ACCOUNTING · Ahasanul] Every reply is recorded for per-user billing.
 import { observeUsage } from "@/features/accounting/record.server";
 import type { AiUsageContext } from "@/features/accounting/types";
+// [BYOK · Ahasanul] A workspace on the Subscription mode may answer with its own keys.
+import { getAiAccess } from "@/features/byok/access.server";
+import { ownCredentials, type OwnCredentials } from "@/features/byok/keys.server";
 
 export const MODEL_NOT_AVAILABLE_MESSAGE = "This Model is not available";
 
@@ -519,6 +522,95 @@ async function routeFor(
   return { attempts };
 }
 
+/* ------------------------------------------------------------------ */
+/*  [BYOK · Ahasanul] Answering with a workspace's own keys            */
+/* ------------------------------------------------------------------ */
+
+/** The same attempts as attemptsFor(), on the workspace's keys instead of
+ *  Orbit's: the provider's own key first, then the workspace's OpenRouter key.
+ *  Platform settings ("Check models" failures) don't apply to their keys. */
+export function ownAttemptsFor(modelIds: string[], creds: OwnCredentials): Attempt[] {
+  const attempts: Attempt[] = [];
+  for (const id of [...new Set(modelIds)]) {
+    const config = REMOTE_MODELS[id];
+    if (!config) continue;
+    const native = creds[config.provider];
+    const nativeBase = native?.baseUrl ?? PROVIDER_DEFS[config.provider].defaultBaseUrl;
+    if (native && nativeBase && !config.openrouterOnly) {
+      attempts.push({
+        provider: config.provider,
+        model: config.upstreamModel,
+        apiKey: native.apiKey,
+        endpoint: chatCompletionsUrl(nativeBase),
+      });
+    }
+    if (creds.openrouter) {
+      attempts.push({
+        provider: config.provider,
+        model: openRouterModelId(id)!,
+        apiKey: creds.openrouter.apiKey,
+        endpoint: chatCompletionsUrl(creds.openrouter.baseUrl ?? PROVIDER_DEFS.openrouter.defaultBaseUrl!),
+        via: "openrouter",
+      });
+    }
+  }
+  return attempts;
+}
+
+function ownBrandAttempts(brand: Brand, creds: OwnCredentials): Attempt[] {
+  if (brand === "openrouter") {
+    if (!creds.openrouter) return [];
+    return [
+      {
+        provider: "gemini",
+        model: OPENROUTER_AUTO,
+        apiKey: creds.openrouter.apiKey,
+        endpoint: chatCompletionsUrl(creds.openrouter.baseUrl ?? PROVIDER_DEFS.openrouter.defaultBaseUrl!),
+        via: "openrouter",
+      },
+    ];
+  }
+  return ownAttemptsFor(BRAND_CHAINS[brand].models, creds);
+}
+
+const OWN_FALLBACK_BRANDS: Brand[] = ["chatgpt", "claude", "gemini", "deepseek", "qwen", "openrouter"];
+
+/** How a request is answered on the workspace's own keys. A brand their keys
+ *  don't cover falls back to the first brand they do. Null when no key can
+ *  answer at all. */
+export function ownRouteFor(
+  modelId: string,
+  creds: OwnCredentials,
+): { local: string } | { attempts: Attempt[] } | null {
+  if (isLocalModelId(modelId)) return { local: resolveOllamaModel(modelId) };
+  const brand = brandOf(modelId);
+  let attempts: Attempt[] = [];
+  if (modelId.startsWith(BRAND_PREFIX)) {
+    if (brand) attempts = ownBrandAttempts(brand, creds);
+  } else if (REMOTE_MODELS[modelId]) {
+    const chain = brand && brand !== "openrouter" ? BRAND_CHAINS[brand].models : [];
+    attempts = ownAttemptsFor([...chain, modelId], creds);
+  }
+  for (const fallback of OWN_FALLBACK_BRANDS) {
+    if (attempts.length > 0) break;
+    attempts = ownBrandAttempts(fallback, creds);
+  }
+  return attempts.length ? { attempts } : null;
+}
+
+/** The brands a workspace's own keys can answer, for the agent model list. */
+export function ownBrands(creds: OwnCredentials): Brand[] {
+  return OWN_FALLBACK_BRANDS.filter((b) => ownBrandAttempts(b, creds).length > 0);
+}
+
+/** Replies are off for this workspace (plan ended or tokens used up). */
+function aiOffResponse(reason: string | null) {
+  return new Response(reason ?? "AI replies are off for this workspace.", {
+    status: 402,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
 /** Which brands can answer right now, for the agent model list. A provider's
  *  own switch still hides its brand from customers. */
 export async function availableBrands(): Promise<Brand[]> {
@@ -573,12 +665,32 @@ export async function aiChat(
   body: Record<string, unknown>,
   usage: AiUsageContext = {},
 ): Promise<Response> {
-  let route: Awaited<ReturnType<typeof routeFor>>;
-  try {
-    route = await routeFor(String(body.model ?? "").trim(), { brandFirst: true });
-  } catch (error) {
-    if (error instanceof AiModelUnavailableError) return unavailableResponse();
-    throw error;
+  let route: Awaited<ReturnType<typeof routeFor>> | null = null;
+  // [BYOK · Ahasanul] Own keys, Orbit AI or nothing, per the workspace's
+  // billing. Without a workspace, or on any error here, Orbit AI as before.
+  let ownKey = false;
+  if (usage.workspaceId) {
+    const access = await getAiAccess(usage.workspaceId);
+    if (access.effective === "own") {
+      const creds = await ownCredentials(usage.workspaceId).catch(() => ({}));
+      const own = ownRouteFor(String(body.model ?? "").trim(), creds);
+      if (own) {
+        route = own;
+        ownKey = !("local" in own);
+      } else if (!access.orbit_available) {
+        return aiOffResponse("None of your API keys could answer. Check them under AI keys.");
+      }
+    } else if (access.effective === "off") {
+      return aiOffResponse(access.off_reason);
+    }
+  }
+  if (!route) {
+    try {
+      route = await routeFor(String(body.model ?? "").trim(), { brandFirst: true });
+    } catch (error) {
+      if (error instanceof AiModelUnavailableError) return unavailableResponse();
+      throw error;
+    }
   }
 
   if ("local" in route) {
@@ -616,6 +728,7 @@ export async function aiChat(
           ...usage,
           model: usageModelName(attempt),
           route: attempt.via === "openrouter" ? "openrouter" : "direct",
+          ownKey, // [BYOK · Ahasanul] billed by the provider to the workspace, not by us
         });
       }
       console.error(

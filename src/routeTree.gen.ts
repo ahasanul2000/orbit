@@ -36,6 +36,7 @@ import { Route as AppCommentsRouteImport } from './routes/_app.comments'
 import { Route as AppBillingRouteImport } from './routes/_app.billing'
 import { Route as AppAutomationRouteImport } from './routes/_app.automation'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
+import { Route as AppAiKeysRouteImport } from './routes/_app.ai-keys'
 import { Route as AppAiRouteImport } from './routes/_app.ai'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppAccountingRouteImport } from './routes/_app.accounting'
@@ -206,6 +207,11 @@ const AppAutomationRoute = AppAutomationRouteImport.update({
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAiKeysRoute = AppAiKeysRouteImport.update({
+  id: '/ai-keys',
+  path: '/ai-keys',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAiRoute = AppAiRouteImport.update({
@@ -421,6 +427,7 @@ export interface FileRoutesByFullPath {
   '/accounting': typeof AppAccountingRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
+  '/ai-keys': typeof AppAiKeysRoute
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
@@ -486,6 +493,7 @@ export interface FileRoutesByTo {
   '/accounting': typeof AppAccountingRoute
   '/admin': typeof AppAdminRoute
   '/ai': typeof AppAiRoute
+  '/ai-keys': typeof AppAiKeysRoute
   '/analytics': typeof AppAnalyticsRoute
   '/automation': typeof AppAutomationRoute
   '/billing': typeof AppBillingRoute
@@ -553,6 +561,7 @@ export interface FileRoutesById {
   '/_app/accounting': typeof AppAccountingRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/ai': typeof AppAiRoute
+  '/_app/ai-keys': typeof AppAiKeysRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/automation': typeof AppAutomationRoute
   '/_app/billing': typeof AppBillingRoute
@@ -620,6 +629,7 @@ export interface FileRouteTypes {
     | '/accounting'
     | '/admin'
     | '/ai'
+    | '/ai-keys'
     | '/analytics'
     | '/automation'
     | '/billing'
@@ -685,6 +695,7 @@ export interface FileRouteTypes {
     | '/accounting'
     | '/admin'
     | '/ai'
+    | '/ai-keys'
     | '/analytics'
     | '/automation'
     | '/billing'
@@ -751,6 +762,7 @@ export interface FileRouteTypes {
     | '/_app/accounting'
     | '/_app/admin'
     | '/_app/ai'
+    | '/_app/ai-keys'
     | '/_app/analytics'
     | '/_app/automation'
     | '/_app/billing'
@@ -1042,6 +1054,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ai-keys': {
+      id: '/_app/ai-keys'
+      path: '/ai-keys'
+      fullPath: '/ai-keys'
+      preLoaderRoute: typeof AppAiKeysRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/ai': {
       id: '/_app/ai'
       path: '/ai'
@@ -1308,6 +1327,7 @@ interface AppRouteChildren {
   AppAccountingRoute: typeof AppAccountingRoute
   AppAdminRoute: typeof AppAdminRoute
   AppAiRoute: typeof AppAiRoute
+  AppAiKeysRoute: typeof AppAiKeysRoute
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAutomationRoute: typeof AppAutomationRoute
   AppBillingRoute: typeof AppBillingRoute
@@ -1332,6 +1352,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountingRoute: AppAccountingRoute,
   AppAdminRoute: AppAdminRoute,
   AppAiRoute: AppAiRoute,
+  AppAiKeysRoute: AppAiKeysRoute,
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAutomationRoute: AppAutomationRoute,
   AppBillingRoute: AppBillingRoute,

@@ -62,6 +62,27 @@ export async function setUsdToBdt(rate: number, userId: string): Promise<void> {
   );
 }
 
+// [BYOK · Ahasanul] The admin switch read by byok/access.server.ts.
+const ENFORCE_KEY = "ai_enforce_token_limits";
+
+export async function tokenEnforcement(): Promise<boolean> {
+  const { rows } = await sql<{ value: { value?: unknown } | null }>(
+    `select value from public.platform_settings where key = $1 limit 1`,
+    [ENFORCE_KEY],
+  );
+  return String(rows[0]?.value?.value ?? "false") === "true";
+}
+
+export async function setTokenEnforcement(enabled: boolean, userId: string): Promise<void> {
+  await sql(
+    `insert into public.platform_settings (key, value, is_secret, updated_by, updated_at)
+     values ($1, $2, false, $3, now())
+     on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by,
+       updated_at = now()`,
+    [ENFORCE_KEY, JSON.stringify({ value: String(enabled) }), userId],
+  );
+}
+
 export async function setConnectionOwner(integrationId: string, userId: string): Promise<void> {
   // Only someone in the connection's own workspace can be its owner.
   const { rows } = await sql<{ ok: number }>(
@@ -89,12 +110,20 @@ type Grouped = {
   output_tokens: string;
   cost_usd: string;
   unpriced: string;
+  free_tokens: string;
+  own_key_tokens: string;
 };
 
 // Who pays for each row: the person who ran it, else the owner set for its
 // connection, else whoever connected the Page.
+// Columns are listed so cost_usd can be what we bill: [BYOK · Ahasanul]
+// replies on a workspace's own key cost us nothing (raw_cost_usd keeps the
+// provider's estimate for the workspace to see).
 export const BILLED_ROWS = `
-  select a.*,
+  select a.id, a.created_at, a.workspace_id, a.user_id, a.integration_id, a.feature,
+    a.model, a.route, a.input_tokens, a.output_tokens, a.cost_source,
+    case when a.cost_source = 'own_key' then 0 else a.cost_usd end as cost_usd,
+    a.cost_usd as raw_cost_usd,
     coalesce(
       a.user_id,
       o.user_id,
@@ -138,6 +167,8 @@ export function foldUsers(rows: Grouped[], names: Map<string, Person>): UserUsag
         output_tokens: 0,
         cost_usd: 0,
         unpriced_calls: 0,
+        free_tokens: 0,
+        own_key_tokens: 0,
         models: [],
         features: [],
       } satisfies UserUsage);
@@ -150,6 +181,8 @@ export function foldUsers(rows: Grouped[], names: Map<string, Person>): UserUsag
     u.output_tokens += output;
     u.cost_usd += cost;
     u.unpriced_calls += Number(r.unpriced);
+    u.free_tokens += Number(r.free_tokens ?? 0);
+    u.own_key_tokens += Number(r.own_key_tokens ?? 0);
 
     const m = u.models.find((x) => x.model === r.model);
     if (m) {
@@ -253,16 +286,20 @@ export async function usageReport(from: string, to: string): Promise<UsageReport
        coalesce(sum(input_tokens), 0) as input_tokens,
        coalesce(sum(output_tokens), 0) as output_tokens,
        coalesce(sum(cost_usd), 0) as cost_usd,
-       count(*) filter (where cost_usd is null) as unpriced
+       count(*) filter (where cost_usd is null) as unpriced,
+       coalesce(sum(input_tokens + output_tokens) filter (where route = 'local'), 0) as free_tokens,
+       coalesce(sum(input_tokens + output_tokens) filter (where cost_source = 'own_key'), 0)
+         as own_key_tokens
      from billed_rows
      group by 1, 2, model, feature`,
     [start, end],
   );
   const billedIds = [...new Set(rows.map((r) => r.billed).filter(Boolean))] as string[];
-  const [names, unowned, rate] = await Promise.all([
+  const [names, unowned, rate, enforced] = await Promise.all([
     people(billedIds),
     unownedConnections(rows),
     usdToBdt(),
+    tokenEnforcement(),
   ]);
   const users = foldUsers(rows, names);
   return {
@@ -271,6 +308,7 @@ export async function usageReport(from: string, to: string): Promise<UsageReport
     users,
     unowned,
     usd_to_bdt: rate,
+    enforce_token_limits: enforced,
     total: {
       calls: rows.reduce((n, r) => n + Number(r.calls), 0),
       cost_usd: rows.reduce((n, r) => n + Number(r.cost_usd), 0),

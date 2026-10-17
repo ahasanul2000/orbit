@@ -72,9 +72,12 @@ export const AGENT_MODELS = FALLBACK_MODEL_OPTIONS;
 
 export function useAvailableModels() {
   const fn = useServerFn(listAvailableModels);
+  // [BYOK · Ahasanul] Per workspace: its own keys or Orbit AI decide the list.
+  const workspaceId = useWorkspaceId();
   const query = useQuery({
-    queryKey: ["available-models"],
-    queryFn: () => fn({}) as Promise<ModelOption[]>,
+    queryKey: ["available-models", workspaceId],
+    queryFn: () =>
+      fn({ data: workspaceId ? { workspaceId } : undefined }) as Promise<ModelOption[]>,
     staleTime: 60_000,
   });
   return query.data?.length ? query.data : FALLBACK_MODEL_OPTIONS;

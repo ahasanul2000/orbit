@@ -69,10 +69,24 @@ export const deleteAgent = createServerFn({ method: "POST" })
  *  switched off in Settings is not offered. */
 export const listAvailableModels = createServerFn({ method: "GET" })
   .middleware([requireOrbitAuth])
-  .handler(async () => {
-    const { availableBrands, BRAND_PREFIX } = await import("@/lib/ai-provider.server");
+  // [BYOK · Ahasanul] With a workspace, the list follows its AI source: on its
+  // own keys, only the brands those keys cover.
+  .inputValidator((i) =>
+    z.object({ workspaceId: z.string().uuid().optional() }).optional().parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { availableBrands, ownBrands, BRAND_PREFIX } = await import("@/lib/ai-provider.server");
     const { LOCAL_MODEL_OPTION, BRAND_OPTIONS } = await import("@/lib/ai-models");
 
-    const brands = new Set((await availableBrands()).map((b) => `${BRAND_PREFIX}${b}`));
+    let brandList = await availableBrands();
+    if (data?.workspaceId) {
+      const { getAiAccess } = await import("@/features/byok/access.server");
+      const access = await getAiAccess(data.workspaceId);
+      if (access.effective === "own") {
+        const { ownCredentials } = await import("@/features/byok/keys.server");
+        brandList = ownBrands(await ownCredentials(data.workspaceId).catch(() => ({})));
+      }
+    }
+    const brands = new Set(brandList.map((b) => `${BRAND_PREFIX}${b}`));
     return [LOCAL_MODEL_OPTION, ...BRAND_OPTIONS.filter((o) => brands.has(o.value))];
   });
