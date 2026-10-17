@@ -35,6 +35,10 @@ import {
   createAdminPlan,
   deleteAdminPlan,
   updateAdminPlan,
+  getGlobalTrialDays,
+  updateGlobalTrialDays,
+  getSubscriptionSystemAdminSettings,
+  updateSubscriptionSystemAdminSettings,
   upsertAnnouncement,
   upsertCoupon,
 } from "@/lib/admin.functions";
@@ -151,6 +155,49 @@ export function useAdminAuditLogs() {
 export function useAdminPlans() {
   const fn = useServerFn(listAdminPlans);
   return useQuery({ queryKey: ["admin", "plans"], queryFn: () => fn() });
+}
+
+export function useGlobalTrialDays() {
+  const fn = useServerFn(getGlobalTrialDays);
+  return useQuery({ queryKey: ["admin", "global-trial-days"], queryFn: () => fn() });
+}
+
+export function useUpdateGlobalTrialDays() {
+  const qc = useQueryClient();
+  const fn = useServerFn(updateGlobalTrialDays);
+  return useMutation({
+    mutationFn: (trial_days: number) => fn({ data: { trial_days } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "global-trial-days"] });
+      toast.success("Global free trial duration updated successfully");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useSubscriptionSystemAdminSettings() {
+  const fn = useServerFn(getSubscriptionSystemAdminSettings);
+  return useQuery({ queryKey: ["admin", "subscription-system-settings"], queryFn: () => fn() });
+}
+
+export function useUpdateSubscriptionSystemAdminSettings() {
+  const qc = useQueryClient();
+  const fn = useServerFn(updateSubscriptionSystemAdminSettings);
+  return useMutation({
+    mutationFn: (data: {
+      enabled: boolean;
+      name: string;
+      description?: string;
+      onetime_fee: number;
+      monthly_fee: number;
+    }) => fn({ data }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "subscription-system-settings"] });
+      qc.invalidateQueries({ queryKey: ["admin", "plans"] });
+      toast.success("Subscription system settings saved successfully");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 }
 
 export function useUpdateAdminPlan() {

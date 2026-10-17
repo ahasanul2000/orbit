@@ -1,5 +1,5 @@
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
-import { ChevronsUpDown, Plus, Search, X } from "lucide-react";
+import { ChevronsUpDown, Lock, Plus, Search, X } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
 
 import {
@@ -30,6 +30,11 @@ export function AppSidebar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const { workspace, profile, user } = useOrbit();
+
+  const isSubMode = workspace?.active_billing_mode === "subscription";
+  const subValidUntil = workspace?.sub_system_valid_until;
+  const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
+  const isSubOverdue = isSubMode && (isNaN(subValidTime) || subValidTime < Date.now());
 
   const t = useT();
 
@@ -79,11 +84,13 @@ export function AppSidebar() {
     >
       <SidebarHeader className="gap-2.5 px-3 pt-3.5 pb-1">
         <div className="flex items-center justify-between text-sidebar-foreground">
-          {!collapsed ? (
-            <OrbitLogo />
-          ) : (
-            <OrbitLogo iconOnly className="mx-auto" />
-          )}
+          <a href="/" className="cursor-pointer transition-opacity hover:opacity-90" title="Orbit Chatbot Home">
+            {!collapsed ? (
+              <OrbitLogo />
+            ) : (
+              <OrbitLogo iconOnly className="mx-auto" />
+            )}
+          </a>
         </div>
 
         {!collapsed && (
@@ -159,6 +166,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                   {filteredItems.map((item) => {
                     const active = pathname === item.to || pathname.startsWith(item.to + "/");
+                    const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments");
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
@@ -170,14 +178,19 @@ export function AppSidebar() {
                             "hover:bg-white/5 hover:text-white",
                             "data-[active=true]:bg-white/10 data-[active=true]:text-white",
                             "data-[active=true]:shadow-[inset_2px_0_0_theme(colors.primary.DEFAULT)]",
+                            isItemLocked && "opacity-75",
                           )}
                         >
                           <Link to={item.to} className="flex items-center gap-2.5">
                             <item.icon className="h-4 w-4 shrink-0" />
                             <span className="truncate text-[13px]">{t("nav." + item.title, item.title)}</span>
-                            <span className="ml-auto text-[9px] uppercase tracking-wider text-sidebar-foreground/40 font-mono">
-                              {t("section." + item.section)}
-                            </span>
+                            {isItemLocked ? (
+                              <Lock className="ml-auto h-3 w-3 text-destructive/80" />
+                            ) : (
+                              <span className="ml-auto text-[9px] uppercase tracking-wider text-sidebar-foreground/40 font-mono">
+                                {t("section." + item.section)}
+                              </span>
+                            )}
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -202,6 +215,7 @@ export function AppSidebar() {
                   <SidebarMenu>
                     {items.map((item) => {
                       const active = pathname === item.to || pathname.startsWith(item.to + "/");
+                      const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments");
                       return (
                         <SidebarMenuItem key={item.to}>
                           <SidebarMenuButton
@@ -213,11 +227,13 @@ export function AppSidebar() {
                               "hover:bg-white/5 hover:text-white",
                               "data-[active=true]:bg-white/10 data-[active=true]:text-white",
                               "data-[active=true]:shadow-[inset_2px_0_0_theme(colors.primary.DEFAULT)]",
+                              isItemLocked && "opacity-75",
                             )}
                           >
                             <Link to={item.to} className="flex items-center gap-2.5">
                               <item.icon className="h-4 w-4 shrink-0" />
                               <span className="truncate text-[13px]">{t("nav." + item.title, item.title)}</span>
+                              {isItemLocked && <Lock className="ml-auto h-3 w-3 text-destructive/80" />}
                             </Link>
                           </SidebarMenuButton>
                         </SidebarMenuItem>

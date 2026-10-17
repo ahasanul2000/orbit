@@ -42,7 +42,7 @@ BEGIN
     (CASE WHEN _plan.code IN ('free','starter','pro','enterprise','trial','professional','business')
           THEN _plan.code::public.workspace_plan ELSE 'free'::public.workspace_plan END),
     _interval,
-    _status::public.subscription_status,
+    _status,
     now() + CASE WHEN _interval='yearly' THEN interval '1 year' ELSE interval '1 month' END,
     false,
     1,
@@ -62,7 +62,7 @@ BEGIN
   UPDATE public.workspaces 
   SET plan = (CASE WHEN _plan.code IN ('free','starter','pro','enterprise','trial','professional','business')
                    THEN _plan.code::public.workspace_plan ELSE plan END),
-      status = (CASE WHEN _status = 'active' THEN 'active'::public.workspace_status ELSE status END),
+      status = (CASE WHEN _status = 'active' THEN 'active' ELSE status END),
       updated_at = now() 
   WHERE id = _workspace_id;
 END $function$;

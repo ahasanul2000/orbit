@@ -84,6 +84,31 @@ export const createCatalogItem = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // 1. Plan Limit Enforcement for Inventory Items
+    const { sql } = await import("@/lib/db.server");
+    const { rows: limitRows } = await sql<{ limit_inventory_items: number | null }>(
+      `SELECT COALESCE(p.limit_inventory_items, 50) as limit_inventory_items
+       FROM public.subscriptions s
+       JOIN public.plans p ON p.id = s.plan_id
+       WHERE s.workspace_id = $1
+       LIMIT 1;`,
+      [data.workspaceId]
+    );
+
+    const limit = limitRows[0]?.limit_inventory_items ?? 50;
+    if (limit !== -1) {
+      const { rows: countRows } = await sql<{ count: string }>(
+        `SELECT COUNT(*) as count FROM public.catalog_items WHERE workspace_id = $1;`,
+        [data.workspaceId]
+      );
+      const currentCount = parseInt(countRows[0]?.count || "0", 10);
+      if (currentCount >= limit) {
+        throw new Error(
+          `Inventory limit reached (${currentCount}/${limit} items). Please upgrade your plan to add more inventory items.`
+        );
+      }
+    }
+
     const payload = {
       ...data.item,
       workspace_id: data.workspaceId,

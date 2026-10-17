@@ -83,11 +83,31 @@ export const listAdminWorkspaces = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_workspaces", {
-      _limit: data.limit, _offset: data.offset, _search: data.search,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(`
+      SELECT w.id, w.name, w.slug, w.plan::text, w.owner_id,
+             COALESCE(pr.email, u.email) AS owner_email,
+             (SELECT count(*) FROM public.workspace_members m WHERE m.workspace_id = w.id) AS member_count,
+             w.created_at, COALESCE(w.status, s.status::text, 'active') AS subscription_status,
+             w.has_purchased_sub_system, w.active_billing_mode, w.sub_system_valid_until,
+             (CASE
+                WHEN w.active_billing_mode = 'subscription' THEN (
+                  SELECT COALESCE(value->>'value', 'Special System License')
+                  FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+                )
+                ELSE COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free')))
+              END) AS plan_name
+      FROM public.workspaces w
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
+      LEFT JOIN public.plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM public.plans WHERE code = w.plan::text LIMIT 1))
+      WHERE $1::text IS NULL OR w.name ILIKE '%'||$1||'%' OR pr.email ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
+      ORDER BY w.created_at DESC
+      LIMIT $2 OFFSET $3;
+    `, [data.search || null, data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const listAdminUsers = createServerFn({ method: "POST" })
@@ -116,11 +136,77 @@ export const listAdminSubscriptions = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_subscriptions", {
-      _limit: data.limit, _offset: data.offset,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(
+      `SELECT 
+        w.id AS workspace_id,
+        w.name AS workspace_name,
+        COALESCE(pr.email, u.email) AS owner_email,
+        w.has_purchased_sub_system,
+        w.active_billing_mode,
+        w.sub_system_valid_until,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN 'special_sub'
+           ELSE COALESCE(p.code, w.plan::text, 'free')
+         END) AS plan_code,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             SELECT COALESCE(value->>'value', 'Special System License')
+             FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+           )
+           ELSE COALESCE(p.name, initcap(COALESCE(p.code, w.plan::text, 'free')))
+         END) AS plan_name,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             CASE
+               WHEN w.sub_system_valid_until IS NULL OR w.sub_system_valid_until < NOW() THEN 'past_due'
+               ELSE 'active'
+             END
+           )
+           ELSE COALESCE(s.status::text, w.status::text, 'active')
+         END) AS status,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN 'monthly'
+           ELSE COALESCE(s.billing_interval, 'monthly')
+         END) AS billing_interval,
+        (CASE
+           WHEN w.active_billing_mode = 'subscription' THEN w.sub_system_valid_until
+           ELSE s.current_period_end
+         END) AS current_period_end,
+        s.trial_ends_at,
+        (CASE 
+           WHEN w.active_billing_mode = 'subscription' THEN (
+             CASE 
+               WHEN EXISTS (
+                 SELECT 1 FROM public.invoices inv 
+                 WHERE inv.workspace_id = w.id 
+                   AND inv.gateway = 'sslcommerz' 
+                   AND inv.status = 'paid'
+                   AND inv.amount_cents > 0
+                   AND inv.created_at >= NOW() - INTERVAL '35 days'
+               ) THEN (
+                 SELECT COALESCE((value->>'value')::int, 1000)
+                 FROM public.platform_settings WHERE key = 'sub_system_monthly_fee' LIMIT 1
+               )
+               ELSE 0
+             END
+           )
+           WHEN s.provider IS NULL OR s.provider = 'admin' OR s.provider = 'manual' THEN 0
+           WHEN s.billing_interval = 'yearly' THEN (p.price_yearly_cents / 12)
+           ELSE COALESCE(p.price_monthly_cents, 0)
+         END)::int AS mrr_cents
+      FROM public.workspaces w
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = w.id
+      LEFT JOIN public.plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM public.plans WHERE code = w.plan::text LIMIT 1))
+      WHERE w.status != 'deleted'
+      ORDER BY COALESCE(s.updated_at, w.updated_at) DESC
+      LIMIT $1 OFFSET $2`,
+      [data.limit, data.offset]
+    );
+    return res.rows ?? [];
   });
 
 export const listPlatformAdmins = createServerFn({ method: "GET" })
@@ -168,10 +254,10 @@ export const revokePlatformAdmin = createServerFn({ method: "POST" })
 
     if (!listErr && owners) {
       if (owners.length <= 1) {
-        throw new Error("কমপক্ষে একজন প্ল্যাটফর্ম মালিক থাকা আবশ্যক। এটি রিমুভ করা যাবে না।");
+        throw new Error("At least one platform owner is required. This account cannot be removed.");
       }
       if (owners[0]?.user_id === data.userId) {
-        throw new Error("মূল সুপার এডমিনকে রিমুভ করা যাবে না।");
+        throw new Error("The primary super admin cannot be removed.");
       }
     }
 
@@ -225,6 +311,27 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
 
 /* ─── new: plans / audit / workspace controls ─── */
 
+export async function logAuditEvent(params: {
+  actorId?: string | null;
+  workspaceId?: string | null;
+  action: string;
+  target?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  try {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    await orbitAdmin.from("audit_logs").insert({
+      actor_id: params.actorId || null,
+      workspace_id: params.workspaceId || null,
+      action: params.action,
+      target: params.target || null,
+      metadata: params.metadata || {},
+    });
+  } catch (err) {
+    console.warn("[audit_log] failed to record audit event:", err);
+  }
+}
+
 export const listAdminAuditLogs = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
@@ -234,11 +341,27 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_audit_logs", {
-      _limit: data.limit, _offset: data.offset,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const query = `
+      SELECT 
+        a.id, 
+        a.workspace_id, 
+        w.name AS workspace_name, 
+        a.actor_id, 
+        u.email AS actor_email, 
+        a.action, 
+        a.target, 
+        a.metadata, 
+        a.created_at
+      FROM public.audit_logs a
+      LEFT JOIN public.workspaces w ON w.id = a.workspace_id
+      LEFT JOIN auth.users u ON u.id = a.actor_id
+      ORDER BY a.created_at DESC
+      LIMIT $1 OFFSET $2;
+    `;
+    const res = await sql(query, [data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const listAdminPlans = createServerFn({ method: "GET" })
@@ -249,6 +372,99 @@ export const listAdminPlans = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
+export const getGlobalTrialDays = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { data } = await context.orbit
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "global_trial_days")
+      .maybeSingle();
+    const raw = (data?.value as any)?.value ?? (data?.value as any) ?? "14";
+    const num = parseInt(String(raw), 10);
+    return isNaN(num) ? 14 : num;
+  });
+
+export const updateGlobalTrialDays = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      trial_days: z.number().int().min(0).max(365),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { error } = await context.orbit.rpc("admin_set_platform_setting", {
+      _key: "global_trial_days",
+      _value: { value: String(data.trial_days) } as never,
+      _is_secret: false,
+    } as never);
+    if (error) throw new Error(error.message);
+    return { success: true, trial_days: data.trial_days };
+  });
+
+export const getSubscriptionSystemAdminSettings = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(`
+      SELECT key, value FROM public.platform_settings 
+      WHERE key IN (
+        'sub_system_enabled',
+        'sub_system_name',
+        'sub_system_description',
+        'sub_system_onetime_fee',
+        'sub_system_monthly_fee'
+      );
+    `);
+    const map: Record<string, any> = {};
+    for (const r of res.rows) {
+      const val = (r.value as any)?.value ?? (r.value as any);
+      map[r.key] = val;
+    }
+    return {
+      enabled: String(map['sub_system_enabled']) === 'true',
+      name: String(map['sub_system_name'] || 'Special System License'),
+      description: String(map['sub_system_description'] || 'Lifetime access license with first month subscription free.'),
+      onetime_fee: parseInt(String(map['sub_system_onetime_fee'] || '5000'), 10) || 5000,
+      monthly_fee: parseInt(String(map['sub_system_monthly_fee'] || '1000'), 10) || 1000,
+    };
+  });
+
+export const updateSubscriptionSystemAdminSettings = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      enabled: z.boolean(),
+      name: z.string().trim().min(1).max(120),
+      description: z.string().trim().max(500).optional(),
+      onetime_fee: z.number().int().min(0),
+      monthly_fee: z.number().int().min(0),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const settings = [
+      { key: 'sub_system_enabled', val: String(data.enabled) },
+      { key: 'sub_system_name', val: data.name },
+      { key: 'sub_system_description', val: data.description || '' },
+      { key: 'sub_system_onetime_fee', val: String(data.onetime_fee) },
+      { key: 'sub_system_monthly_fee', val: String(data.monthly_fee) },
+    ];
+    for (const s of settings) {
+      await sql(`
+        INSERT INTO public.platform_settings (key, value, is_secret, updated_at)
+        VALUES ($1, $2, false, NOW())
+        ON CONFLICT (key) DO UPDATE 
+        SET value = $2, updated_at = NOW();
+      `, [s.key, JSON.stringify({ value: s.val })]);
+    }
+    return { success: true, settings: data };
+  });
+
 const numOrNull = z.number().int().nullable().optional();
 export const updateAdminPlan = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -256,45 +472,60 @@ export const updateAdminPlan = createServerFn({ method: "POST" })
     z.object({
       id: z.string().uuid(),
       name: z.string().trim().min(1).max(120).optional(),
-      description: z.string().trim().max(500).optional(),
+      description: z.string().trim().max(500).optional().nullable(),
       is_public: z.boolean().optional(),
       price_monthly_cents: numOrNull,
       price_yearly_cents: numOrNull,
-      trial_days: numOrNull,
-      limit_team_members: numOrNull,
-      limit_ai_tokens: numOrNull,
       limit_monthly_messages: numOrNull,
+      limit_ai_tokens: numOrNull,
+      limit_automations: numOrNull,
+      limit_campaigns: numOrNull,
+      limit_inventory_items: numOrNull,
+      // Optional fallback fields
+      limit_team_members: numOrNull,
       limit_contacts: numOrNull,
       limit_storage_mb: numOrNull,
       limit_kb_mb: numOrNull,
-      limit_automations: numOrNull,
-      limit_campaigns: numOrNull,
       limit_channels: numOrNull,
+      trial_days: numOrNull,
       sort_order: numOrNull,
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.orbit.rpc("admin_update_plan", {
-      _id: data.id,
-      _name: data.name,
-      _description: data.description,
-      _is_public: data.is_public,
-      _price_monthly_cents: data.price_monthly_cents,
-      _price_yearly_cents: data.price_yearly_cents,
-      _trial_days: data.trial_days,
-      _limit_team_members: data.limit_team_members,
-      _limit_ai_tokens: data.limit_ai_tokens,
-      _limit_monthly_messages: data.limit_monthly_messages,
-      _limit_contacts: data.limit_contacts,
-      _limit_storage_mb: data.limit_storage_mb,
-      _limit_kb_mb: data.limit_kb_mb,
-      _limit_automations: data.limit_automations,
-      _limit_campaigns: data.limit_campaigns,
-      _limit_channels: data.limit_channels,
-      _sort_order: data.sort_order,
-    } as never);
-    if (error) throw new Error(error.message);
-    return row;
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(
+      `UPDATE public.plans SET
+        name = COALESCE($2, name),
+        description = CASE WHEN $3 IS NOT NULL THEN $3 ELSE description END,
+        is_public = COALESCE($4, is_public),
+        price_monthly_cents = COALESCE($5, price_monthly_cents),
+        price_yearly_cents = COALESCE($6, price_yearly_cents),
+        limit_monthly_messages = COALESCE($7, limit_monthly_messages),
+        limit_ai_tokens = COALESCE($8, limit_ai_tokens),
+        limit_automations = COALESCE($9, limit_automations),
+        limit_campaigns = COALESCE($10, limit_campaigns),
+        limit_inventory_items = COALESCE($11, limit_inventory_items),
+        limit_storage_mb = COALESCE($12, limit_storage_mb),
+        updated_at = NOW()
+      WHERE id = $1
+      RETURNING *`,
+      [
+        data.id,
+        data.name,
+        data.description !== undefined ? data.description : null,
+        data.is_public,
+        data.price_monthly_cents,
+        data.price_yearly_cents,
+        data.limit_monthly_messages,
+        data.limit_ai_tokens,
+        data.limit_automations,
+        data.limit_campaigns,
+        data.limit_inventory_items,
+        data.limit_storage_mb,
+      ]
+    );
+    return res.rows[0];
   });
 
 export const createAdminPlan = createServerFn({ method: "POST" })
@@ -307,17 +538,12 @@ export const createAdminPlan = createServerFn({ method: "POST" })
       is_public: z.boolean().default(true),
       price_monthly_cents: z.number().int().min(0).default(0),
       price_yearly_cents: z.number().int().min(0).default(0),
-      trial_days: z.number().int().min(0).default(0),
-      limit_team_members: z.number().int().min(0).default(3),
-      limit_ai_tokens: z.number().int().min(0).default(10000),
       limit_monthly_messages: z.number().int().min(0).default(500),
-      limit_contacts: z.number().int().min(0).default(500),
-      limit_storage_mb: z.number().int().min(0).default(100),
-      limit_kb_mb: z.number().int().min(0).default(20),
+      limit_ai_tokens: z.number().int().min(0).default(10000),
       limit_automations: z.number().int().min(0).default(1),
       limit_campaigns: z.number().int().min(0).default(1),
-      limit_channels: z.number().int().min(0).default(1),
-      sort_order: z.number().int().default(0),
+      limit_inventory_items: z.number().int().default(50),
+      limit_storage_mb: z.number().int().default(100),
       currency: z.string().default("BDT"),
     }).parse(input),
   )
@@ -336,18 +562,20 @@ export const createAdminPlan = createServerFn({ method: "POST" })
     const res = await sql(
       `INSERT INTO public.plans (
         code, name, description, is_public,
-        price_monthly_cents, price_yearly_cents, trial_days,
-        limit_team_members, limit_ai_tokens, limit_monthly_messages,
-        limit_contacts, limit_storage_mb, limit_kb_mb,
-        limit_automations, limit_campaigns, limit_channels,
-        sort_order, currency, features
+        price_monthly_cents, price_yearly_cents,
+        limit_monthly_messages, limit_ai_tokens,
+        limit_automations, limit_campaigns,
+        limit_inventory_items, limit_storage_mb,
+        limit_team_members, limit_contacts, limit_channels, limit_kb_mb,
+        currency, features
       ) VALUES (
         $1, $2, $3, $4,
-        $5, $6, $7,
-        $8, $9, $10,
-        $11, $12, $13,
-        $14, $15, $16,
-        $17, $18, $19
+        $5, $6,
+        $7, $8,
+        $9, $10,
+        $11, $12,
+        -1, -1, -1, -1,
+        $13, '[]'::jsonb
       ) RETURNING *`,
       [
         cleanCode,
@@ -356,19 +584,13 @@ export const createAdminPlan = createServerFn({ method: "POST" })
         data.is_public,
         data.price_monthly_cents,
         data.price_yearly_cents,
-        data.trial_days,
-        data.limit_team_members,
-        data.limit_ai_tokens,
         data.limit_monthly_messages,
-        data.limit_contacts,
-        data.limit_storage_mb,
-        data.limit_kb_mb,
+        data.limit_ai_tokens,
         data.limit_automations,
         data.limit_campaigns,
-        data.limit_channels,
-        data.sort_order,
+        data.limit_inventory_items,
+        data.limit_storage_mb,
         data.currency || "BDT",
-        JSON.stringify([]),
       ]
     );
 
@@ -407,9 +629,32 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
       planCode: z.string().min(1),
       interval: z.enum(["monthly", "yearly"]).default("monthly"),
       status: z.enum(["active", "trialing", "past_due", "canceled", "incomplete"]).default("active"),
+      subSystemEnabled: z.boolean().optional(),
+      activeBillingMode: z.enum(["plan", "subscription"]).optional(),
+      subSystemValidUntil: z.string().nullable().optional(),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    const { sql } = await import("@/lib/db.server");
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+
+    // Fetch existing workspace state prior to updates
+    const prevWsRes = await sql(`
+      SELECT id, plan, status, has_purchased_sub_system, active_billing_mode, sub_system_valid_until
+      FROM public.workspaces
+      WHERE id = $1
+    `, [data.workspaceId]);
+    const prevWs = prevWsRes.rows[0];
+
+    // Fetch current subscription system package name
+    const subNameRes = await sql(`
+      SELECT COALESCE(value->>'value', 'Special System License') AS name
+      FROM public.platform_settings 
+      WHERE key = 'sub_system_name' 
+      LIMIT 1;
+    `);
+    const subSystemName = subNameRes.rows[0]?.name || "Special System License";
+
     const { error } = await context.orbit.rpc("admin_set_workspace_plan", {
       _workspace_id: data.workspaceId,
       _plan_code: data.planCode,
@@ -418,13 +663,85 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
 
-    // If active, generate a 0 BDT invoice so accounting stays balanced
-    if (data.status === "active") {
-      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
-      const invNumber = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    if (data.subSystemEnabled !== undefined || data.activeBillingMode !== undefined || data.subSystemValidUntil !== undefined) {
+      await sql(`
+        UPDATE public.workspaces
+        SET has_purchased_sub_system = COALESCE($1, has_purchased_sub_system),
+            active_billing_mode = COALESCE($2, active_billing_mode),
+            sub_system_valid_until = CASE 
+              WHEN $3::text IS NOT NULL AND $3::text != '' THEN $3::timestamptz 
+              ELSE sub_system_valid_until 
+            END,
+            updated_at = NOW()
+        WHERE id = $4;
+      `, [
+        data.subSystemEnabled !== undefined ? data.subSystemEnabled : null,
+        data.activeBillingMode || null,
+        data.subSystemValidUntil || null,
+        data.workspaceId,
+      ]);
+    }
+
+    const wasSubPurchased = Boolean(prevWs?.has_purchased_sub_system);
+    const isNowSubPurchased = Boolean(data.subSystemEnabled !== undefined ? data.subSystemEnabled : prevWs?.has_purchased_sub_system);
+    const isSubActiveMode = (data.activeBillingMode || prevWs?.active_billing_mode) === "subscription";
+
+    const prevDateMs = prevWs?.sub_system_valid_until ? new Date(prevWs.sub_system_valid_until).getTime() : 0;
+    const newDateMs = data.subSystemValidUntil ? new Date(data.subSystemValidUntil).getTime() : 0;
+
+    // Check if subscription was enabled/purchased for the first time by admin
+    const isFirstTimeSubActivation = !wasSubPurchased && isNowSubPurchased;
+
+    // Check if validity was extended: was already purchased/enabled and new validity date is extended
+    const isSubTimeExtended = (wasSubPurchased || isNowSubPurchased) &&
+      newDateMs > 0 &&
+      (!prevDateMs || newDateMs > prevDateMs + 60000);
+
+    const makeInvNumber = () =>
+      `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-ADM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+    if (isFirstTimeSubActivation) {
+      // 1st time subscription activation by super admin: 0 BDT invoice showing the Plan name
       await (orbitAdmin as any).from("invoices").insert({
         workspace_id: data.workspaceId,
-        number: invNumber,
+        number: makeInvNumber(),
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: subSystemName,
+        billing_interval: "one_time",
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_sub_license",
+          note: `${subSystemName} activated by super admin (0 BDT)`,
+        },
+      });
+    } else if (isSubTimeExtended) {
+      // 2nd / subsequent time: admin extended subscription time -> generate 0 BDT invoice for tracking with plan_code 'S. Bills'
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: makeInvNumber(),
+        gateway: "admin_manual",
+        amount_cents: 0,
+        currency: "BDT",
+        status: "paid",
+        plan_code: "S. Bills",
+        billing_interval: "extension",
+        paid_at: new Date().toISOString(),
+        raw_payload: {
+          activated_by: context.userId,
+          type: "admin_manual_sub_extension",
+          note: "Subscription validity extended by super admin (0 BDT)",
+          valid_until: data.subSystemValidUntil,
+        },
+      });
+    } else if (data.status === "active" && !isSubActiveMode && (prevWs?.plan !== data.planCode || prevWs?.status !== "active")) {
+      // Standard plan activation / upgrade
+      await (orbitAdmin as any).from("invoices").insert({
+        workspace_id: data.workspaceId,
+        number: makeInvNumber(),
         gateway: "admin_manual",
         amount_cents: 0,
         currency: "BDT",
@@ -439,6 +756,14 @@ export const setWorkspacePlan = createServerFn({ method: "POST" })
         },
       });
     }
+
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: "workspace.plan_changed",
+      target: data.planCode,
+      metadata: { plan: data.planCode, interval: data.interval, status: data.status },
+    });
 
     return { ok: true };
   });
@@ -533,6 +858,14 @@ export const setWorkspaceStatus = createServerFn({ method: "POST" })
       });
     }
 
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: `workspace.status_${data.status}`,
+      target: ws?.name || data.workspaceId,
+      metadata: { status: data.status, plan: planCode },
+    });
+
     return { ok: true, status: data.status };
   });
 
@@ -546,6 +879,14 @@ export const deleteWorkspace = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
     });
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      workspaceId: data.workspaceId,
+      action: "workspace.deleted",
+      target: data.workspaceId,
+    });
+
     return { ok: true };
   });
 
@@ -883,11 +1224,42 @@ export const listAdminInvoices = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_invoices", {
-      _limit: data.limit, _offset: data.offset, _status: data.status ?? null,
-    } as never);
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const query = `
+      SELECT 
+        i.id,
+        i.workspace_id,
+        w.name AS workspace_name,
+        COALESCE(u.email, pr.email) AS user_email,
+        i.number,
+        i.status,
+        i.amount_cents,
+        i.currency,
+        i.created_at,
+        COALESCE(i.plan_code, s.plan::text, 'free') AS plan_code,
+        (CASE
+           WHEN i.plan_code = 'S. Bills' OR i.plan_code = 'special_sub_monthly' THEN 'S. Bills'
+           WHEN i.plan_code = 'special_sub_onetime' 
+             OR i.plan_code = 'special_sub'
+             OR i.plan_code = (SELECT value->>'value' FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1) THEN (
+             SELECT COALESCE(value->>'value', 'Special System License')
+             FROM public.platform_settings WHERE key = 'sub_system_name' LIMIT 1
+           )
+           ELSE COALESCE(p.name, initcap(COALESCE(i.plan_code, s.plan::text, 'free')))
+         END) AS plan_name
+      FROM public.invoices i
+      LEFT JOIN public.workspaces w ON w.id = i.workspace_id
+      LEFT JOIN auth.users u ON u.id = w.owner_id
+      LEFT JOIN public.profiles pr ON pr.id = w.owner_id
+      LEFT JOIN public.subscriptions s ON s.workspace_id = i.workspace_id
+      LEFT JOIN public.plans p ON p.code = COALESCE(i.plan_code, s.plan::text)
+      WHERE ($1::text IS NULL OR i.status = $1)
+      ORDER BY i.created_at DESC
+      LIMIT $2 OFFSET $3;
+    `;
+    const res = await sql(query, [data.status || null, data.limit, data.offset]);
+    return res.rows ?? [];
   });
 
 export const refundInvoice = createServerFn({ method: "POST" })
@@ -896,6 +1268,7 @@ export const refundInvoice = createServerFn({ method: "POST" })
     z.object({ invoiceId: z.string().uuid(), reason: z.string().max(500).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context, "super_admin");
     const { error } = await context.orbit.rpc("admin_refund_invoice", {
       _invoice_id: data.invoiceId, _reason: data.reason ?? null,
     } as never);
@@ -991,6 +1364,14 @@ export const upsertAnnouncement = createServerFn({ method: "POST" })
       _ends_at: data.ends_at ?? null,
     } as never);
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      action: data.id ? "announcement.updated" : "announcement.created",
+      target: data.title,
+      metadata: { level: data.level, published: data.published },
+    });
+
     return row;
   });
 
@@ -1000,7 +1381,33 @@ export const deleteAnnouncement = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { error } = await context.orbit.rpc("admin_delete_announcement", { _id: data.id });
     if (error) throw new Error(error.message);
+
+    await logAuditEvent({
+      actorId: context.userId,
+      action: "announcement.deleted",
+      target: data.id,
+    });
+
     return { ok: true };
+  });
+
+export const getActiveAnnouncements = createServerFn({ method: "GET" })
+  .middleware([requireOrbitAuth])
+  .handler(async () => {
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const nowIso = new Date().toISOString();
+    const { data, error } = await orbitAdmin
+      .from("platform_announcements")
+      .select("id, title, body, level, dismissible, ends_at, created_at")
+      .eq("published", true)
+      .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) {
+      console.warn("[getActiveAnnouncements] error:", error.message);
+      return [];
+    }
+    return data ?? [];
   });
 
 /* ─── feature flags per workspace ─── */
@@ -1072,17 +1479,7 @@ export const listPlatformSettings = createServerFn({ method: "GET" })
     await requirePlatformAdmin(context);
     const { data, error } = await context.orbit
       .from("platform_settings")
-      .select("key, value, is_secret, updated_at, updated_by")
-      .in("key", [
-        "meta_app_id", "meta_app_secret", "meta_config_id", "meta_webhook_verify_token",
-        "email_provider", "email_api_key", "email_api_region",
-        "email_default_from_name", "email_default_from_address", "email_reply_to",
-        "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
-        "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
-        "google_oauth_client_id", "google_oauth_client_secret",
-        "webchat_enabled", "webchat_rate_limit", "webchat_allowed_domains",
-        ...AI_PROVIDER_SETTING_KEYS,
-      ]);
+      .select("key, value, is_secret, updated_at, updated_by");
     if (error) throw new Error(error.message);
     const editorIds = Array.from(new Set((data ?? []).map((r: any) => r.updated_by).filter(Boolean))) as string[];
     const editors: Record<string, { email: string | null; full_name: string | null }> = {};
@@ -1151,18 +1548,8 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) =>
     z.object({
-      key: z.enum([
-        "meta_app_id", "meta_app_secret", "meta_config_id", "meta_webhook_verify_token",
-        "email_provider", "email_api_key", "email_api_region",
-        "email_default_from_name", "email_default_from_address", "email_reply_to",
-        "email_webhook_secret", "email_rate_per_second", "email_daily_cap_per_workspace",
-        "email_daily_limit_per_workspace", "email_bounce_pause_threshold",
-        "email_global_emergency_pause",
-        "email_tracking_domain", "email_unsubscribe_footer", "email_test_recipient",
-        "google_oauth_client_id", "google_oauth_client_secret",
-        ...AI_PROVIDER_SETTING_KEYS,
-      ]),
-      value: z.string().trim().max(500),
+      key: z.string().trim().min(1).max(100),
+      value: z.string().trim().max(2000),
       is_secret: z.boolean().default(false),
     }).parse(input),
   )
@@ -1584,13 +1971,30 @@ export const testEmailProvider = createServerFn({ method: "POST" })
           };
         }
         case "smtp": {
-          const missing = ["host", "port", "username", "password"].filter((k) => !cfg[k]);
-          return {
-            ok: false, provider: "smtp", status: missing.length ? "misconfigured" : "unsupported",
-            message: missing.length
-              ? `Missing SMTP fields: ${missing.join(", ")}`
-              : "Raw SMTP test isn't performed in the edge runtime. Credentials are stored and will be used by the SMTP worker.",
-          };
+          const nodemailer = (await import("nodemailer")).default;
+          const host = cfg.host || (process.platform === "linux" ? "127.0.0.1" : (process.env.SMTP_HOST || "66.29.143.196"));
+          const port = Number(cfg.port || (process.platform === "linux" ? 25 : (process.env.SMTP_PORT || 25)));
+          const secure = cfg.secure === "ssl" || port === 465;
+          const auth = (cfg.username && cfg.password) ? { user: cfg.username, pass: cfg.password } : undefined;
+
+          const transporter = nodemailer.createTransport({
+            host,
+            port,
+            secure,
+            ...(auth ? { auth } : {}),
+            tls: { rejectUnauthorized: false },
+          });
+
+          const info = await transporter.sendMail({
+            from: `${fromName} <${fromAddress}>`,
+            to: data.to,
+            subject,
+            text,
+            html,
+            ...(replyTo ? { replyTo } : {}),
+          });
+
+          return ok({ message_id: info.messageId });
         }
       }
     } catch (e: any) {

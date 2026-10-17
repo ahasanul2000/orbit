@@ -2088,6 +2088,7 @@ export type Database = {
           limit_monthly_messages: number
           limit_storage_mb: number
           limit_team_members: number
+          limit_inventory_items: number
           name: string
           price_monthly_cents: number
           price_yearly_cents: number
@@ -2114,6 +2115,7 @@ export type Database = {
           limit_monthly_messages?: number
           limit_storage_mb?: number
           limit_team_members?: number
+          limit_inventory_items?: number
           name: string
           price_monthly_cents?: number
           price_yearly_cents?: number
@@ -2140,6 +2142,7 @@ export type Database = {
           limit_monthly_messages?: number
           limit_storage_mb?: number
           limit_team_members?: number
+          limit_inventory_items?: number
           name?: string
           price_monthly_cents?: number
           price_yearly_cents?: number

@@ -309,8 +309,33 @@ export async function sendEmailViaActiveProvider(
       }
       case "ses":
         return sendViaSes(cfg, payload);
-      case "smtp":
-        return { ok: false, provider, error: "Raw SMTP is not supported in the Worker runtime" };
+      case "smtp": {
+        const nodemailer = (await import("nodemailer")).default;
+        const host = cfg.host || (process.platform === "linux" ? "127.0.0.1" : (process.env.SMTP_HOST || "66.29.143.196"));
+        const port = Number(cfg.port || (process.platform === "linux" ? 25 : (process.env.SMTP_PORT || 25)));
+        const secure = cfg.secure === "ssl" || port === 465;
+        const auth = (cfg.username && cfg.password) ? { user: cfg.username, pass: cfg.password } : undefined;
+
+        const transporter = nodemailer.createTransport({
+          host,
+          port,
+          secure,
+          ...(auth ? { auth } : {}),
+          tls: { rejectUnauthorized: false },
+        });
+
+        const info = await transporter.sendMail({
+          from: fromLine,
+          to: payload.to,
+          subject: payload.subject,
+          text: payload.text,
+          html: payload.html,
+          headers: payload.headers,
+          ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
+        });
+
+        return { ok: true, provider: "smtp", messageId: info.messageId };
+      }
     }
   } catch (e) {
     return { ok: false, provider, error: (e as Error).message };

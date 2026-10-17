@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useOrbit } from "@/lib/orbit-context";
 import { usePlatformRole } from "@/hooks/use-admin";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
+import { AnnouncementBanner } from "@/components/orbit/announcement-banner";
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
@@ -219,6 +220,15 @@ function AppLayout() {
       if (isInactive) {
         return <WorkspaceSuspendedView workspace={activeWorkspace} isSuperAdmin={!!platformRole.data} />;
       }
+
+      // Subscription Mode access guard: If monthly bill is overdue, restrict Inbox, Posts, and Comments
+      const isSubscriptionMode = activeWorkspace.active_billing_mode === "subscription";
+      const subValidUntil = activeWorkspace.sub_system_valid_until;
+      const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
+      const isSubOverdue = isSubscriptionMode && (isNaN(subValidTime) || subValidTime < Date.now());
+      if (isSubOverdue && (pathname.startsWith("/inbox") || pathname.startsWith("/posts") || pathname.startsWith("/comments"))) {
+        return <Navigate to="/billing" search={{ overdue: "1" }} replace />;
+      }
     }
   }
 
@@ -228,6 +238,7 @@ function AppLayout() {
         {isAdmin ? <AdminSidebar /> : <AppSidebar />}
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           {isAdmin ? <AdminTopbar /> : <AppTopbar />}
+          <AnnouncementBanner />
           <main className="flex-1">
             <Outlet />
           </main>

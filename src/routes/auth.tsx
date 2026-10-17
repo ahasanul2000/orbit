@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, Link } from "@tanstack/react-router";
 import { useRef, useState, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -97,7 +97,9 @@ function AuthPage() {
     <div className="grid min-h-screen w-full grid-cols-1 bg-background lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="flex items-center gap-2">
-          <OrbitLogo size="lg" variant="light" />
+          <Link to="/" className="cursor-pointer transition-opacity hover:opacity-90" title="Go to Orbit Home">
+            <OrbitLogo size="lg" variant="light" />
+          </Link>
         </div>
         <div className="max-w-lg space-y-6">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight">
@@ -128,7 +130,9 @@ function AuthPage() {
       <div className="flex flex-col items-center justify-center px-6 py-12 sm:px-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <OrbitLogo size="lg" />
+            <Link to="/" className="cursor-pointer transition-opacity hover:opacity-90" title="Go to Orbit Home">
+              <OrbitLogo size="lg" />
+            </Link>
           </div>
           {mode === "forgot" ? (
             <ForgotForm onBack={() => setMode("signin")} />

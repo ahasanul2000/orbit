@@ -9,9 +9,9 @@ import { formatDistanceToNowStrict, format } from "date-fns";
 import {
   Activity, AlertCircle, AlertTriangle, Bell, Bot, Building2, CheckCircle2, Copy, CreditCard, Database, ExternalLink, Flag, Globe,
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
-  Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Search, Shield, ShieldCheck, Sparkles,
+  Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Save, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, Radio,
-  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, type LucideIcon,
+  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, X, type LucideIcon,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -44,6 +44,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useAdminAnnouncements, useAdminAuditLogs, useAdminCoupons, useAdminInvoices,
@@ -53,6 +54,8 @@ import {
   useGrowthDaily, usePlatformAdmins, usePlatformRole, useRefundInvoice,
   useRevenueTrend, useRevokePlatformAdmin, useSetWorkspaceFlag, useSetWorkspacePlan,
   useSystemHealth, useUpdateAdminPlan, useCreateAdminPlan, useDeleteAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
+  useGlobalTrialDays, useUpdateGlobalTrialDays,
+  useSubscriptionSystemAdminSettings, useUpdateSubscriptionSystemAdminSettings,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
@@ -161,7 +164,6 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
 
-  { value: "social", label: "Social overview", icon: MessageCircle, group: "Social", render: () => <SocialOverviewTab /> },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social", render: () => <SocialAccountsTab /> },
 
@@ -285,6 +287,14 @@ function OverviewTab() {
           </div>
         </Card>
       </div>
+
+      <div className="space-y-3 pt-2">
+        <div className="flex items-center gap-2">
+          <MessageCircle className="h-4 w-4 text-muted-foreground" />
+          <h3 className="text-sm font-semibold tracking-tight">Social Channels Overview</h3>
+        </div>
+        <SocialOverviewTab />
+      </div>
     </div>
   );
 }
@@ -376,9 +386,11 @@ type WorkspaceRow = {
   id: string; name: string; slug: string; plan: string;
   owner_email: string | null; member_count: number; created_at: string;
   subscription_status: string | null;
+  has_purchased_sub_system?: boolean;
+  active_billing_mode?: string;
+  sub_system_valid_until?: string | null;
+  plan_name?: string;
 };
-
-
 
 function ChangePlanDialog({
   target, plans, onClose, onSubmit, pending,
@@ -386,18 +398,52 @@ function ChangePlanDialog({
   target: WorkspaceRow | null;
   plans: Array<{ code: string; name: string }>;
   onClose: () => void;
-  onSubmit: (planCode: string, interval: "monthly" | "yearly", status: "active" | "trialing" | "past_due" | "canceled" | "incomplete") => void;
+  onSubmit: (
+    planCode: string,
+    interval: "monthly" | "yearly",
+    status: "active" | "trialing" | "past_due" | "canceled" | "incomplete",
+    subSystemEnabled?: boolean,
+    activeBillingMode?: "plan" | "subscription",
+    subSystemValidUntil?: string | null,
+  ) => void;
   pending: boolean;
 }) {
   const [planCode, setPlanCode] = useState<string>("");
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [status, setStatus] = useState<"active" | "trialing" | "past_due" | "canceled" | "incomplete">("active");
+  const [subSystemEnabled, setSubSystemEnabled] = useState<boolean>(false);
+  const [activeBillingMode, setActiveBillingMode] = useState<"plan" | "subscription">("plan");
+  const [validUntil, setValidUntil] = useState<string>("");
+
+  useEffect(() => {
+    if (target) {
+      setPlanCode(target.plan || "free");
+      setSubSystemEnabled(Boolean(target.has_purchased_sub_system));
+      setActiveBillingMode((target.active_billing_mode || "plan") as "plan" | "subscription");
+      if (target.sub_system_valid_until) {
+        setValidUntil(new Date(target.sub_system_valid_until).toISOString().slice(0, 10));
+      } else {
+        const d = new Date();
+        d.setMonth(d.getMonth() + 1);
+        setValidUntil(d.toISOString().slice(0, 10));
+      }
+    }
+  }, [target]);
+
+  const addMonths = (n: number) => {
+    const base = validUntil ? new Date(validUntil) : new Date();
+    const curr = isNaN(base.getTime()) ? new Date() : base;
+    const targetDate = curr.getTime() < Date.now() ? new Date() : curr;
+    targetDate.setMonth(targetDate.getMonth() + n);
+    setValidUntil(targetDate.toISOString().slice(0, 10));
+  };
+
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Change plan · {target?.name}</DialogTitle>
-          <DialogDescription>Override this workspace's subscription immediately.</DialogDescription>
+          <DialogDescription>Override this workspace's subscription and license immediately.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div>
@@ -436,10 +482,82 @@ function ChangePlanDialog({
               </Select>
             </div>
           </div>
+
+          {/* Dual-Track Subscription System Controls */}
+          <div className="mt-4 rounded-lg border bg-muted/30 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  Special Subscription System License
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Grants lifetime access license & unlocks switch toggle in billing.
+                </div>
+              </div>
+              <Switch
+                checked={subSystemEnabled}
+                onCheckedChange={setSubSystemEnabled}
+              />
+            </div>
+
+            {subSystemEnabled && (
+              <div className="pt-2 border-t space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Active Mode</Label>
+                    <Select value={activeBillingMode} onValueChange={(v) => setActiveBillingMode(v as any)}>
+                      <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="plan">Standard Plan Mode</SelectItem>
+                        <SelectItem value="subscription">Subscription Mode</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Subscription Validity</Label>
+                    <Input
+                      type="date"
+                      className="h-8 text-xs font-medium"
+                      value={validUntil}
+                      onChange={(e) => setValidUntil(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-muted-foreground mr-1">Extend:</span>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(1)}>
+                    +1 Month
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(3)}>
+                    +3 Months
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => addMonths(12)}>
+                    +1 Year
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!planCode || pending} onClick={() => onSubmit(planCode, interval, status)}>
+          <Button
+            disabled={!planCode || pending}
+            onClick={() => {
+              const parsedDate = validUntil ? new Date(validUntil) : null;
+              const isoDate = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+              onSubmit(
+                planCode,
+                interval,
+                status,
+                subSystemEnabled,
+                activeBillingMode,
+                isoDate
+              );
+            }}
+          >
             {pending ? "Saving…" : "Apply"}
           </Button>
         </DialogFooter>
@@ -631,7 +749,11 @@ function UsersTab() {
           );
       if (ws) seenWorkspaces.add(ws.id);
 
-      const plan = u.is_platform_admin ? "Owner" : (ws?.plan || "free");
+      const plan = u.is_platform_admin
+        ? "Owner"
+        : ws?.active_billing_mode === "subscription"
+          ? (ws?.plan_name || "Special System License")
+          : (ws?.plan_name || ws?.plan || "free");
       const status = u.is_platform_admin ? "active" : (ws?.subscription_status || "active");
       const name = u.full_name || ws?.name || u.email.split("@")[0];
 
@@ -654,7 +776,9 @@ function UsersTab() {
           id: ws.owner_id || ws.id,
           name: ws.name,
           email: ws.owner_email,
-          plan: ws.plan || "free",
+          plan: ws.active_billing_mode === "subscription"
+            ? (ws.plan_name || "Special System License")
+            : (ws.plan_name || ws.plan || "free"),
           createdAt: ws.created_at,
           status: ws.subscription_status || "active",
           isPlatformAdmin: false,
@@ -754,6 +878,8 @@ function UsersTab() {
                           variant="outline"
                           className={cn(
                             "capitalize font-medium text-xs",
+                            (row.plan.toLowerCase().includes("special") || row.plan.toLowerCase().includes("license") || row.plan.toLowerCase().includes("subscription")) &&
+                              "bg-primary/10 text-primary border-primary/30",
                             row.plan.toLowerCase() === "enterprise" &&
                               "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
                             row.plan.toLowerCase() === "pro" &&
@@ -891,10 +1017,18 @@ function UsersTab() {
         target={planTarget}
         plans={plans as Array<{ code: string; name: string }>}
         onClose={() => setPlanTarget(null)}
-        onSubmit={(planCode, interval, status) => {
+        onSubmit={(planCode, interval, status, subSystemEnabled, activeBillingMode, subSystemValidUntil) => {
           if (!planTarget) return;
           setPlan.mutate(
-            { workspaceId: planTarget.id, planCode, interval, status },
+            {
+              workspaceId: planTarget.id,
+              planCode,
+              interval,
+              status,
+              subSystemEnabled,
+              activeBillingMode,
+              subSystemValidUntil,
+            },
             { onSuccess: () => setPlanTarget(null) },
           );
         }}
@@ -934,20 +1068,92 @@ function UsersTab() {
 
 function SubscriptionsTab() {
   const { data = [], isLoading } = useAdminSubscriptions();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const allSubscriptions = data as Array<{
+    workspace_id: string;
+    workspace_name: string;
+    owner_email?: string | null;
+    plan_code: string;
+    plan_name: string;
+    status: string;
+    billing_interval: string | null;
+    current_period_end: string | null;
+    mrr_cents: number;
+  }>;
+
+  const filteredSubscriptions = useMemo(() => {
+    return allSubscriptions.filter((s) => {
+      if (statusFilter !== "all" && s.status !== statusFilter) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        s.workspace_name?.toLowerCase().includes(q) ||
+        (s.owner_email && s.owner_email.toLowerCase().includes(q)) ||
+        s.plan_name?.toLowerCase().includes(q) ||
+        s.plan_code?.toLowerCase().includes(q) ||
+        s.workspace_id?.toLowerCase().includes(q) ||
+        s.status?.toLowerCase().includes(q) ||
+        (s.billing_interval && s.billing_interval.toLowerCase().includes(q))
+      );
+    });
+  }, [allSubscriptions, search, statusFilter]);
+
   const total = useMemo(
-    () => (data as { mrr_cents: number }[]).reduce((s, r) => s + (Number(r.mrr_cents) || 0), 0),
-    [data],
+    () => allSubscriptions.reduce((s, r) => s + (Number(r.mrr_cents) || 0), 0),
+    [allSubscriptions],
   );
+
   return (
     <Card>
-      <div className="flex items-center justify-between border-b p-3">
-        <div className="text-sm font-medium">{(data as unknown[]).length} subscriptions · {fmtMoney(total)} BDT</div>
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search workspace, email, or plan…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-8 w-32 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="trialing">Trialing</SelectItem>
+              <SelectItem value="past_due">Past due</SelectItem>
+              <SelectItem value="canceled">Canceled</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Badge variant="outline" className="font-normal">
+            {filteredSubscriptions.length} of {allSubscriptions.length} subscriptions
+          </Badge>
+          <Badge variant="secondary" className="font-medium">
+            Total MRR: {fmtMoney(total)} BDT
+          </Badge>
+        </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-3 text-left font-medium">Workspace</th>
+              <th className="p-3 text-left font-medium">Workspace & Owner</th>
               <th className="p-3 text-left font-medium">Plan</th>
               <th className="p-3 text-left font-medium">Status</th>
               <th className="p-3 text-left font-medium">Interval</th>
@@ -956,15 +1162,28 @@ function SubscriptionsTab() {
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-            {(data as Array<{ workspace_id: string; workspace_name: string; plan_code: string; plan_name: string; status: string; billing_interval: string | null; current_period_end: string | null; mrr_cents: number; }>).map((s) => (
-              <tr key={s.workspace_id} className="border-t">
-                <td className="p-3 font-medium">{s.workspace_name}</td>
+            {isLoading && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center">
+                  <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+                </td>
+              </tr>
+            )}
+            {!isLoading && filteredSubscriptions.map((s) => (
+              <tr key={s.workspace_id} className="border-t hover:bg-muted/20">
+                <td className="p-3">
+                  <div className="font-medium text-foreground">{s.workspace_name}</div>
+                  <div className="text-xs text-muted-foreground">{s.owner_email || "—"}</div>
+                </td>
                 <td className="p-3">
                   <div>{s.plan_name}</div>
                   <div className="text-xs text-muted-foreground">{s.plan_code}</div>
                 </td>
-                <td className="p-3"><Badge variant={s.status === "active" ? "default" : "secondary"}>{s.status}</Badge></td>
+                <td className="p-3">
+                  <Badge variant={s.status === "active" ? "default" : "secondary"}>
+                    {s.status}
+                  </Badge>
+                </td>
                 <td className="p-3 capitalize text-muted-foreground">{s.billing_interval ?? "—"}</td>
                 <td className="p-3 font-medium">{fmtMoney(Number(s.mrr_cents) || 0)}</td>
                 <td className="p-3 text-xs text-muted-foreground">
@@ -972,6 +1191,13 @@ function SubscriptionsTab() {
                 </td>
               </tr>
             ))}
+            {!isLoading && filteredSubscriptions.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">
+                  {search || statusFilter !== "all" ? "No matching subscriptions found." : "No subscriptions found."}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -984,10 +1210,17 @@ function SubscriptionsTab() {
 type PlanRow = {
   id: string; code: string; name: string; description: string | null;
   is_public: boolean; price_monthly_cents: number; price_yearly_cents: number;
-  trial_days: number;
-  limit_team_members: number; limit_ai_tokens: number; limit_monthly_messages: number;
-  limit_contacts: number; limit_storage_mb: number; limit_kb_mb: number;
-  limit_automations: number; limit_campaigns: number; limit_channels: number;
+  trial_days?: number;
+  limit_monthly_messages: number;
+  limit_ai_tokens: number;
+  limit_automations: number;
+  limit_campaigns: number;
+  limit_inventory_items?: number | null;
+  limit_team_members?: number;
+  limit_contacts?: number;
+  limit_storage_mb?: number;
+  limit_kb_mb?: number;
+  limit_channels?: number;
   sort_order: number | null;
 };
 
@@ -999,63 +1232,89 @@ const PLAN_PRESETS = [
     description: "Great for individuals and small businesses starting out.",
     monthly: 1500,
     yearly: 15000,
-    trial: 7,
-    seats: 3,
-    contacts: 500,
     messages: 1000,
     tokens: 25000,
-    storage: 100,
-    kb: 10,
     automations: 2,
     campaigns: 2,
-    channels: 2,
+    inventoryLimit: 50,
+    storage: 100,
   },
   {
     label: "Growth",
     name: "Growth Pro",
     code: "growth",
-    description: "For expanding businesses needing higher AI quota and multichannel.",
+    description: "For expanding businesses needing higher AI quota and automations.",
     monthly: 3500,
     yearly: 35000,
-    trial: 14,
-    seats: 10,
-    contacts: 2500,
     messages: 5000,
     tokens: 100000,
-    storage: 500,
-    kb: 50,
     automations: 10,
     campaigns: 10,
-    channels: 5,
+    inventoryLimit: 200,
+    storage: 500,
   },
   {
     label: "Enterprise",
     name: "Enterprise Custom",
     code: "enterprise",
-    description: "Full-scale corporate package with high volume automation & seats.",
+    description: "Full-scale corporate package with high volume automation & inventory.",
     monthly: 8500,
     yearly: 85000,
-    trial: 0,
-    seats: 30,
-    contacts: 10000,
     messages: 25000,
     tokens: 500000,
-    storage: 2000,
-    kb: 200,
     automations: 50,
     campaigns: 50,
-    channels: 15,
+    inventoryLimit: 1000,
+    storage: 2000,
   },
 ];
 
 function PlansTab() {
   const { data = [], isLoading } = useAdminPlans();
+  const { data: globalTrialDays = 14 } = useGlobalTrialDays();
+  const updateTrial = useUpdateGlobalTrialDays();
+  const [trialDaysInput, setTrialDaysInput] = useState<number | null>(null);
+
+  const { data: subSysData, isLoading: isSubSysLoading } = useSubscriptionSystemAdminSettings();
+  const updateSubSys = useUpdateSubscriptionSystemAdminSettings();
+  const [subSysEnabled, setSubSysEnabled] = useState<boolean>(false);
+  const [subSysOnetime, setSubSysOnetime] = useState<number>(5000);
+  const [subSysMonthly, setSubSysMonthly] = useState<number>(1000);
+  const [subSysInitialized, setSubSysInitialized] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (subSysData && !subSysInitialized) {
+      setSubSysEnabled(subSysData.enabled);
+      setSubSysOnetime(subSysData.onetime_fee);
+      setSubSysMonthly(subSysData.monthly_fee);
+      setSubSysInitialized(true);
+    }
+  }, [subSysData, subSysInitialized]);
+
+  const hasSubSysChanges = subSysData && (
+    subSysEnabled !== subSysData.enabled ||
+    subSysOnetime !== subSysData.onetime_fee ||
+    subSysMonthly !== subSysData.monthly_fee
+  );
+
+  const handleSaveSubSys = () => {
+    updateSubSys.mutate({
+      enabled: subSysEnabled,
+      name: subSysData?.name || "Special System License",
+      description: subSysData?.description || "Lifetime access license with first month subscription free.",
+      onetime_fee: subSysOnetime,
+      monthly_fee: subSysMonthly,
+    });
+  };
+
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
   const deletePlan = useDeleteAdminPlan();
 
-  if (isLoading) return <Spinner />;
+  const currentTrialDays = trialDaysInput !== null ? trialDaysInput : globalTrialDays;
+
+  if (isLoading || isSubSysLoading) return <Spinner />;
 
   const plans = data as PlanRow[];
   const publicCount = plans.filter((p) => p.is_public).length;
@@ -1063,12 +1322,120 @@ function PlansTab() {
 
   return (
     <div className="space-y-4">
+      {/* Special Subscription System (Dual-Track Model) Setup Card */}
+      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 lg:flex-row lg:items-center lg:justify-between shadow-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="text-sm font-semibold">Special Subscription System (Dual-Track Setup)</span>
+            <Badge variant={subSysEnabled ? "default" : "secondary"} className="text-xs">
+              {subSysEnabled ? "Publicly Listed (Visible)" : "Hidden (Unlisted)"}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Configure the one-time access fee (1st month free) and recurring monthly fee. When publicly listed, it appears on the Landing Page and in User Billing.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="sub-onetime-fee" className="text-xs text-muted-foreground font-medium">1. One-time Fee:</Label>
+            <div className="relative">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">৳</span>
+              <Input
+                id="sub-onetime-fee"
+                type="number"
+                min={0}
+                className="w-28 h-9 pl-6 text-sm font-semibold"
+                value={subSysOnetime}
+                onChange={(e) => setSubSysOnetime(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="sub-monthly-fee" className="text-xs text-muted-foreground font-medium">2. Monthly Fee:</Label>
+            <div className="relative">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">৳</span>
+              <Input
+                id="sub-monthly-fee"
+                type="number"
+                min={0}
+                className="w-28 h-9 pl-6 text-sm font-semibold"
+                value={subSysMonthly}
+                onChange={(e) => setSubSysMonthly(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 border-l pl-3">
+            <Switch
+              id="sub-public-toggle"
+              checked={subSysEnabled}
+              onCheckedChange={setSubSysEnabled}
+            />
+            <Label htmlFor="sub-public-toggle" className="text-xs cursor-pointer font-medium">
+              Publicly Listed
+            </Label>
+          </div>
+
+          <Button
+            size="sm"
+            disabled={updateSubSys.isPending || !hasSubSysChanges}
+            onClick={handleSaveSubSys}
+            className="gap-1.5 h-9"
+          >
+            {updateSubSys.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            Save System
+          </Button>
+        </div>
+      </div>
+      {/* Global Free Trial Configuration Card */}
+      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between shadow-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-primary" />
+            <span className="text-sm font-semibold">Global Free Trial Duration</span>
+            <Badge variant="secondary" className="text-xs">One-Time Per Workspace</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Configure the platform-wide trial period (in days). Every workspace gets this trial once upon claiming.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Input
+              type="number"
+              min={0}
+              max={365}
+              className="w-24 h-9 text-sm font-semibold"
+              value={currentTrialDays}
+              onChange={(e) => setTrialDaysInput(e.target.value === "" ? 0 : Number(e.target.value))}
+            />
+            <span className="text-xs font-medium text-muted-foreground">Days</span>
+          </div>
+          <Button
+            size="sm"
+            disabled={updateTrial.isPending || currentTrialDays === globalTrialDays}
+            onClick={() => {
+              updateTrial.mutate(currentTrialDays, {
+                onSuccess: () => setTrialDaysInput(null),
+              });
+            }}
+            className="gap-1.5 h-9"
+          >
+            {updateTrial.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            Save Duration
+          </Button>
+        </div>
+      </div>
+
       {/* Action Header */}
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-sm font-semibold tracking-tight">Subscription Plans & Packages</div>
           <div className="text-xs text-muted-foreground">
-            Configure subscription packages, prices in Taka, resource limits, and trial access.
+            Configure subscription packages, prices in Taka, resource limits, and visibility.
           </div>
           <div className="mt-2 flex items-center gap-2">
             <Badge variant="outline" className="text-xs">
@@ -1117,7 +1484,7 @@ function PlansTab() {
                 <span className="text-xs font-normal text-muted-foreground"> /month</span>
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">
-                {fmtMoney(p.price_yearly_cents)} /year · {p.trial_days > 0 ? `${p.trial_days}d trial` : "No trial"}
+                {fmtMoney(p.price_yearly_cents)} /year
               </div>
             </div>
 
@@ -1126,15 +1493,12 @@ function PlansTab() {
                 Resource Quotas & Limits
               </div>
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-                <div><span className="text-foreground font-medium">Seats:</span> {p.limit_team_members}</div>
-                <div><span className="text-foreground font-medium">Contacts:</span> {p.limit_contacts?.toLocaleString()}</div>
-                <div><span className="text-foreground font-medium">Msgs:</span> {p.limit_monthly_messages?.toLocaleString()}/mo</div>
+                <div><span className="text-foreground font-medium">Monthly Messages:</span> {p.limit_monthly_messages?.toLocaleString()}/mo</div>
                 <div><span className="text-foreground font-medium">AI Tokens:</span> {p.limit_ai_tokens?.toLocaleString()}</div>
-                <div><span className="text-foreground font-medium">Channels:</span> {p.limit_channels}</div>
                 <div><span className="text-foreground font-medium">Automations:</span> {p.limit_automations}</div>
                 <div><span className="text-foreground font-medium">Campaigns:</span> {p.limit_campaigns}</div>
-                <div><span className="text-foreground font-medium">Storage:</span> {p.limit_storage_mb} MB</div>
-                <div><span className="text-foreground font-medium">KB:</span> {p.limit_kb_mb} MB</div>
+                <div><span className="text-foreground font-medium">Inventory Limit:</span> {p.limit_inventory_items != null ? p.limit_inventory_items : 50}</div>
+                <div><span className="text-foreground font-medium">Storage (MB):</span> {p.limit_storage_mb === -1 ? "Unlimited" : `${p.limit_storage_mb ?? 100} MB`}</div>
               </div>
             </div>
 
@@ -1201,18 +1565,13 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
   const [isPublic, setIsPublic] = useState(true);
   const [monthlyPrice, setMonthlyPrice] = useState(1500);
   const [yearlyPrice, setYearlyPrice] = useState(15000);
-  const [trialDays, setTrialDays] = useState(7);
 
-  const [teamSeats, setTeamSeats] = useState(3);
-  const [contacts, setContacts] = useState(500);
   const [messages, setMessages] = useState(1000);
   const [aiTokens, setAiTokens] = useState(25000);
-  const [storageMb, setStorageMb] = useState(100);
-  const [kbMb, setKbMb] = useState(10);
   const [automations, setAutomations] = useState(2);
   const [campaigns, setCampaigns] = useState(2);
-  const [channels, setChannels] = useState(2);
-  const [sortOrder, setSortOrder] = useState(1);
+  const [inventoryLimit, setInventoryLimit] = useState(50);
+  const [storageMb, setStorageMb] = useState(100);
 
   const handleNameChange = (val: string) => {
     setName(val);
@@ -1228,16 +1587,12 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
     setDescription(preset.description);
     setMonthlyPrice(preset.monthly);
     setYearlyPrice(preset.yearly);
-    setTrialDays(preset.trial);
-    setTeamSeats(preset.seats);
-    setContacts(preset.contacts);
     setMessages(preset.messages);
     setAiTokens(preset.tokens);
-    setStorageMb(preset.storage);
-    setKbMb(preset.kb);
     setAutomations(preset.automations);
     setCampaigns(preset.campaigns);
-    setChannels(preset.channels);
+    setInventoryLimit(preset.inventoryLimit);
+    setStorageMb(preset.storage);
   };
 
   const handleCreate = () => {
@@ -1252,17 +1607,12 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
         is_public: isPublic,
         price_monthly_cents: monthlyPrice,
         price_yearly_cents: yearlyPrice,
-        trial_days: trialDays,
-        limit_team_members: teamSeats,
-        limit_contacts: contacts,
         limit_monthly_messages: messages,
         limit_ai_tokens: aiTokens,
-        limit_storage_mb: storageMb,
-        limit_kb_mb: kbMb,
         limit_automations: automations,
         limit_campaigns: campaigns,
-        limit_channels: channels,
-        sort_order: sortOrder,
+        limit_inventory_items: inventoryLimit,
+        limit_storage_mb: storageMb,
         currency: "BDT",
       },
       {
@@ -1357,12 +1707,11 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
           {/* Pricing */}
           <div className="rounded-md border p-3">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Pricing & Trial
+              Pricing
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-3">
+            <div className="mt-2.5 grid grid-cols-2 gap-3">
               <NumField label="Monthly (৳ Taka)" value={monthlyPrice} onChange={setMonthlyPrice} />
               <NumField label="Yearly (৳ Taka)" value={yearlyPrice} onChange={setYearlyPrice} />
-              <NumField label="Trial Days" value={trialDays} onChange={setTrialDays} />
             </div>
           </div>
 
@@ -1372,16 +1721,12 @@ function CreatePlanSheet({ open, onClose }: { open: boolean; onClose: () => void
               Resource Quotas & Subscriber Limits
             </div>
             <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <NumField label="Team Seats" value={teamSeats} onChange={setTeamSeats} />
-              <NumField label="Contacts Limit" value={contacts} onChange={setContacts} />
               <NumField label="Monthly Messages" value={messages} onChange={setMessages} />
               <NumField label="AI Tokens" value={aiTokens} onChange={setAiTokens} />
-              <NumField label="Channels (Pages/IG)" value={channels} onChange={setChannels} />
               <NumField label="Automations" value={automations} onChange={setAutomations} />
               <NumField label="Campaigns" value={campaigns} onChange={setCampaigns} />
-              <NumField label="File Storage (MB)" value={storageMb} onChange={setStorageMb} />
-              <NumField label="Knowledge Base (MB)" value={kbMb} onChange={setKbMb} />
-              <NumField label="Display Sort Order" value={sortOrder} onChange={setSortOrder} />
+              <NumField label="Inventory Limit" value={inventoryLimit} onChange={setInventoryLimit} />
+              <NumField label="Storage (MB)" value={storageMb} onChange={setStorageMb} />
             </div>
           </div>
 
@@ -1425,37 +1770,35 @@ function PlanEditor({ plan, onClose }: { plan: PlanRow | null; onClose: () => vo
               <Switch checked={form.is_public} onCheckedChange={(v) => setField("is_public", v)} id="pub" />
               <Label htmlFor="pub" className="text-sm">Publicly listed</Label>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <NumField label="Monthly (Taka)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
-              <NumField label="Yearly (Taka)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
-              <NumField label="Trial days" value={form.trial_days} onChange={(v) => setField("trial_days", v)} />
-            </div>
-            <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Limits</div>
             <div className="grid grid-cols-2 gap-3">
-              <NumField label="Team seats" value={form.limit_team_members} onChange={(v) => setField("limit_team_members", v)} />
-              <NumField label="Contacts" value={form.limit_contacts} onChange={(v) => setField("limit_contacts", v)} />
-              <NumField label="Monthly messages" value={form.limit_monthly_messages} onChange={(v) => setField("limit_monthly_messages", v)} />
-              <NumField label="AI tokens" value={form.limit_ai_tokens} onChange={(v) => setField("limit_ai_tokens", v)} />
-              <NumField label="Storage (MB)" value={form.limit_storage_mb} onChange={(v) => setField("limit_storage_mb", v)} />
-              <NumField label="KB (MB)" value={form.limit_kb_mb} onChange={(v) => setField("limit_kb_mb", v)} />
+              <NumField label="Monthly (৳ Taka)" value={form.price_monthly_cents} onChange={(v) => setField("price_monthly_cents", v)} />
+              <NumField label="Yearly (৳ Taka)" value={form.price_yearly_cents} onChange={(v) => setField("price_yearly_cents", v)} />
+            </div>
+            <div className="mt-2 text-xs font-semibold uppercase text-muted-foreground">Resource Quotas & Subscriber Limits</div>
+            <div className="grid grid-cols-2 gap-3">
+              <NumField label="Monthly Messages" value={form.limit_monthly_messages} onChange={(v) => setField("limit_monthly_messages", v)} />
+              <NumField label="AI Tokens" value={form.limit_ai_tokens} onChange={(v) => setField("limit_ai_tokens", v)} />
               <NumField label="Automations" value={form.limit_automations} onChange={(v) => setField("limit_automations", v)} />
               <NumField label="Campaigns" value={form.limit_campaigns} onChange={(v) => setField("limit_campaigns", v)} />
-              <NumField label="Channels" value={form.limit_channels} onChange={(v) => setField("limit_channels", v)} />
-              <NumField label="Sort order" value={form.sort_order ?? 0} onChange={(v) => setField("sort_order", v)} />
+              <NumField label="Inventory Limit" value={form.limit_inventory_items != null ? form.limit_inventory_items : 50} onChange={(v) => setField("limit_inventory_items", v)} />
+              <NumField label="Storage (MB)" value={form.limit_storage_mb != null ? form.limit_storage_mb : 100} onChange={(v) => setField("limit_storage_mb", v)} />
             </div>
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
               <Button disabled={update.isPending}
                 onClick={() => update.mutate({
-                  id: form.id, name: form.name, description: form.description ?? undefined,
+                  id: form.id,
+                  name: form.name,
+                  description: form.description ?? undefined,
                   is_public: form.is_public,
-                  price_monthly_cents: form.price_monthly_cents, price_yearly_cents: form.price_yearly_cents,
-                  trial_days: form.trial_days, limit_team_members: form.limit_team_members,
-                  limit_ai_tokens: form.limit_ai_tokens, limit_monthly_messages: form.limit_monthly_messages,
-                  limit_contacts: form.limit_contacts, limit_storage_mb: form.limit_storage_mb,
-                  limit_kb_mb: form.limit_kb_mb, limit_automations: form.limit_automations,
-                  limit_campaigns: form.limit_campaigns, limit_channels: form.limit_channels,
-                  sort_order: form.sort_order ?? 0,
+                  price_monthly_cents: form.price_monthly_cents,
+                  price_yearly_cents: form.price_yearly_cents,
+                  limit_monthly_messages: form.limit_monthly_messages,
+                  limit_ai_tokens: form.limit_ai_tokens,
+                  limit_automations: form.limit_automations,
+                  limit_campaigns: form.limit_campaigns,
+                  limit_inventory_items: form.limit_inventory_items != null ? form.limit_inventory_items : 50,
+                  limit_storage_mb: form.limit_storage_mb != null ? form.limit_storage_mb : 100,
                 }, { onSuccess: onClose })}>
                 {update.isPending ? "Saving…" : "Save changes"}
               </Button>
@@ -1479,35 +1822,89 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
 /* =============== INVOICES / BILLING OPS =============== */
 
 type InvoiceRow = {
-  id: string; workspace_id: string; workspace_name: string | null;
-  number: string | null; status: string; amount_cents: number; currency: string;
-  created_at: string; paid_at: string | null;
+  id: string;
+  workspace_id: string;
+  workspace_name: string | null;
+  user_email?: string | null;
+  plan_code?: string | null;
+  plan_name?: string | null;
+  number: string | null;
+  status: string;
+  amount_cents: number;
+  currency: string;
+  created_at: string;
+  paid_at: string | null;
 };
 
 function InvoicesTab() {
   const [status, setStatus] = useState<string>("all");
+  const [search, setSearch] = useState("");
   const { data = [], isLoading } = useAdminInvoices(status === "all" ? undefined : status);
   const refund = useRefundInvoice();
   const [refundTarget, setRefundTarget] = useState<InvoiceRow | null>(null);
   const [reason, setReason] = useState("");
 
-  const totalPaid = (data as InvoiceRow[]).filter((i) => i.status === "paid").reduce((s, i) => s + i.amount_cents, 0);
-  const totalRefunded = (data as InvoiceRow[]).filter((i) => i.status === "refunded").reduce((s, i) => s + i.amount_cents, 0);
+  const allInvoices = data as InvoiceRow[];
+
+  const filteredInvoices = useMemo(() => {
+    return allInvoices.filter((i) => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        (i.number && i.number.toLowerCase().includes(q)) ||
+        (i.user_email && i.user_email.toLowerCase().includes(q)) ||
+        (i.plan_name && i.plan_name.toLowerCase().includes(q)) ||
+        (i.plan_code && i.plan_code.toLowerCase().includes(q)) ||
+        (i.workspace_name && i.workspace_name.toLowerCase().includes(q)) ||
+        i.id.toLowerCase().includes(q) ||
+        (i.status && i.status.toLowerCase().includes(q)) ||
+        (i.currency && i.currency.toLowerCase().includes(q)) ||
+        (i.amount_cents != null && i.amount_cents.toString().includes(q))
+      );
+    });
+  }, [allInvoices, search]);
+
+  const totalPaid = allInvoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount_cents, 0);
+  const totalRefunded = allInvoices.filter((i) => i.status === "refunded").reduce((s, i) => s + i.amount_cents, 0);
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center gap-3 border-b p-3">
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="failed">Failed</SelectItem>
-            <SelectItem value="refunded">Refunded</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="ml-auto flex gap-2 text-xs">
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search workspace, email, invoice #, plan…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="refunded">Refunded</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="outline" className="font-normal">
+            {filteredInvoices.length} of {allInvoices.length} Invoices
+          </Badge>
           <Badge variant="outline">Collected: {fmtMoney(totalPaid)}</Badge>
           <Badge variant="outline">Refunded: {fmtMoney(totalRefunded)}</Badge>
         </div>
@@ -1516,38 +1913,54 @@ function InvoicesTab() {
         <table className="w-full text-sm">
           <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-3 text-left font-medium">Invoice</th>
-              <th className="p-3 text-left font-medium">Workspace</th>
-              <th className="p-3 text-left font-medium">Amount</th>
-              <th className="p-3 text-left font-medium">Status</th>
               <th className="p-3 text-left font-medium">Date</th>
-              <th className="p-3" />
+              <th className="p-3 text-left font-medium">Invoice</th>
+              <th className="p-3 text-left font-medium">Workspace & Customer</th>
+              <th className="p-3 text-left font-medium">Plan</th>
+              <th className="p-3 text-right font-medium">Amount</th>
+              <th className="p-3 text-right font-medium">Action</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>}
-            {(data as InvoiceRow[]).map((i) => (
-              <tr key={i.id} className="border-t">
+            {!isLoading && filteredInvoices.map((i) => (
+              <tr key={i.id} className="border-t hover:bg-muted/20">
+                <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
+                  {i.created_at ? (
+                    <div>
+                      <div className="font-medium text-foreground">
+                        {format(new Date(i.created_at), "dd MMM yyyy")}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {format(new Date(i.created_at), "HH:mm")}
+                      </div>
+                    </div>
+                  ) : "—"}
+                </td>
                 <td className="p-3 font-mono text-xs">{i.number ?? i.id.slice(0, 8)}</td>
-                <td className="p-3">{i.workspace_name ?? "—"}</td>
-                <td className="p-3 font-medium">{fmtMoney(i.amount_cents)} <span className="text-xs text-muted-foreground">{i.currency}</span></td>
                 <td className="p-3">
-                  <Badge variant={i.status === "paid" ? "default" : i.status === "refunded" ? "secondary" : "outline"} className="capitalize">
-                    {i.status}
+                  <div className="font-medium text-foreground">{i.workspace_name || "Personal Workspace"}</div>
+                  <div className="text-xs text-muted-foreground">{i.user_email || "—"}</div>
+                </td>
+                <td className="p-3">
+                  <Badge variant="secondary" className="font-medium">
+                    {i.plan_name ?? i.plan_code ?? "—"}
                   </Badge>
                 </td>
-                <td className="p-3 text-xs text-muted-foreground">
-                  {formatDistanceToNowStrict(new Date(i.created_at), { addSuffix: true })}
+                <td className="p-3 text-right font-medium">
+                  {fmtMoney(i.amount_cents)} <span className="text-xs text-muted-foreground">{i.currency}</span>
                 </td>
                 <td className="p-3 text-right">
-                  {i.status === "paid" && (
+                  {i.status === "paid" ? (
                     <Button size="sm" variant="outline" onClick={() => { setRefundTarget(i); setReason(""); }}>Refund</Button>
+                  ) : (
+                    <span className="text-xs capitalize text-muted-foreground">{i.status}</span>
                   )}
                 </td>
               </tr>
             ))}
-            {(data as unknown[]).length === 0 && !isLoading && (
-              <tr><td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">No invoices.</td></tr>
+            {!isLoading && filteredInvoices.length === 0 && (
+              <tr><td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">{search || status !== "all" ? "No matching invoices found." : "No invoices."}</td></tr>
             )}
           </tbody>
         </table>
@@ -2252,10 +2665,54 @@ function HealthTab() {
 
 function AuditTab() {
   const { data = [], isLoading } = useAdminAuditLogs();
+  const [search, setSearch] = useState("");
+  const allLogs = data as Array<{
+    id: string;
+    created_at: string;
+    actor_email: string | null;
+    workspace_name: string | null;
+    action: string;
+    target: string | null;
+    metadata: Record<string, unknown> | null;
+  }>;
+
+  const filteredLogs = useMemo(() => {
+    if (!search.trim()) return allLogs;
+    const q = search.toLowerCase();
+    return allLogs.filter((a) =>
+      (a.actor_email && a.actor_email.toLowerCase().includes(q)) ||
+      (a.workspace_name && a.workspace_name.toLowerCase().includes(q)) ||
+      (a.action && a.action.toLowerCase().includes(q)) ||
+      (a.target && a.target.toLowerCase().includes(q))
+    );
+  }, [allLogs, search]);
+
   if (isLoading) return <Spinner />;
   return (
     <Card>
-      <div className="border-b p-3 text-sm font-medium">Recent activity · {(data as unknown[]).length}</div>
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-sm font-medium">
+          Recent activity · {filteredLogs.length} of {allLogs.length} events
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search actor, action, workspace…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-8 pl-8 pr-7 text-xs"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="max-h-[600px] overflow-y-auto">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-secondary/40 text-xs uppercase text-muted-foreground">
@@ -2264,23 +2721,41 @@ function AuditTab() {
               <th className="p-3 text-left font-medium">Actor</th>
               <th className="p-3 text-left font-medium">Workspace</th>
               <th className="p-3 text-left font-medium">Action</th>
-              <th className="p-3 text-left font-medium">Target</th>
+              <th className="p-3 text-left font-medium">Target / Detail</th>
             </tr>
           </thead>
           <tbody>
-            {(data as Array<{ id: string; created_at: string; actor_email: string | null; workspace_name: string | null; action: string; target: string | null; }>).map((a) => (
-              <tr key={a.id} className="border-t">
+            {filteredLogs.map((a) => (
+              <tr key={a.id} className="border-t hover:bg-muted/20">
                 <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
-                  {formatDistanceToNowStrict(new Date(a.created_at), { addSuffix: true })}
+                  <div className="font-medium text-foreground">
+                    {format(new Date(a.created_at), "dd MMM yyyy")}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {format(new Date(a.created_at), "HH:mm:ss")}
+                  </div>
                 </td>
-                <td className="p-3 text-xs">{a.actor_email ?? "—"}</td>
+                <td className="p-3 text-xs font-medium">{a.actor_email ?? "—"}</td>
                 <td className="p-3 text-xs">{a.workspace_name ?? "—"}</td>
-                <td className="p-3"><Badge variant="outline" className="text-xs">{a.action}</Badge></td>
-                <td className="p-3 text-xs text-muted-foreground">{a.target ?? "—"}</td>
+                <td className="p-3">
+                  <Badge variant="outline" className="text-xs font-mono font-medium">
+                    {a.action}
+                  </Badge>
+                </td>
+                <td className="p-3 text-xs text-muted-foreground">
+                  <div className="font-medium text-foreground">{a.target ?? "—"}</div>
+                  {a.metadata && Object.keys(a.metadata).length > 0 && (
+                    <div className="mt-0.5 max-w-xs truncate font-mono text-[10px] text-muted-foreground/80" title={JSON.stringify(a.metadata)}>
+                      {JSON.stringify(a.metadata)}
+                    </div>
+                  )}
+                </td>
               </tr>
             ))}
-            {(data as unknown[]).length === 0 && (
-              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">No audit events yet.</td></tr>
+            {filteredLogs.length === 0 && (
+              <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">
+                {search ? "No matching audit events found." : "No audit events yet."}
+              </td></tr>
             )}
           </tbody>
         </table>
@@ -3560,7 +4035,8 @@ function EmailProviderTab() {
 function EmailOverviewTab() {
   const { data, isLoading } = useEmailAdminOverview();
   const { data: settings } = usePlatformSettings();
-  const configured = !!settings?.email_api_key?.value && !!settings?.email_default_from_address?.value;
+  const activeProvider = settings?.email_active_provider?.value;
+  const configured = !!activeProvider || (!!settings?.email_smtp_host?.value && !!settings?.email_smtp_from_address?.value);
 
   if (isLoading) return <Spinner />;
   if (!data) return <Card className="p-8 text-sm text-muted-foreground">No email data yet.</Card>;
@@ -3569,7 +4045,12 @@ function EmailOverviewTab() {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MiniStat label="Provider" value={configured ? "Configured" : "Not set"} icon={Plug} tone={configured ? "ok" : "bad"} />
+        <MiniStat
+          label="Provider"
+          value={configured ? (activeProvider ? `${activeProvider.toUpperCase()} Active` : "Configured") : "Not set"}
+          icon={Plug}
+          tone={configured ? "ok" : "bad"}
+        />
         <MiniStat label="Verified senders" value={`${data.senders_verified} / ${data.senders_total}`} icon={ShieldCheck} />
         <MiniStat label="Suppressions" value={data.suppressions_total.toLocaleString()} icon={Shield} />
         <MiniStat label="30d sends" value={data.last_30d.sent.toLocaleString()} icon={Mail} />
@@ -3626,7 +4107,34 @@ function EmailSendersTab() {
   return (
     <Card className="p-0">
       <div className="border-b p-4">
-        <div className="text-sm font-semibold">Recent verified senders</div>
+        <div className="flex items-center gap-2">
+          <div className="text-sm font-semibold">Recent verified senders</div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary hover:bg-primary/25 transition-colors cursor-pointer"
+                title="Click to learn about Verified Senders"
+              >
+                !
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-4 text-xs shadow-lg space-y-2">
+              <div className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                What is Verified Senders?
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                Verified Senders are custom email addresses and sender identities that have completed domain authentication (DKIM, SPF, or verification codes).
+              </p>
+              <div className="space-y-1 pt-1.5 border-t border-border/50 text-[11px] text-muted-foreground">
+                <div>• <strong className="text-foreground">Why it matters:</strong> Prevents marketing and transactional emails from being flagged as spam or rejected by inbox providers (Gmail, Outlook).</div>
+                <div>• <strong className="text-foreground">Security:</strong> Ensures workspaces can only send emails from domains they legitimately own.</div>
+                <div>• <strong className="text-foreground">Admin view:</strong> Displays verified sender records across all workspaces to monitor deliverability compliance.</div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
           Latest 10 sender identities across all workspaces.
         </div>
@@ -3673,7 +4181,34 @@ function EmailSuppressionsTab() {
   return (
     <Card className="p-0">
       <div className="border-b p-4">
-        <div className="text-sm font-semibold">Recent suppressions</div>
+        <div className="flex items-center gap-2">
+          <div className="text-sm font-semibold">Recent suppressions</div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary hover:bg-primary/25 transition-colors cursor-pointer"
+                title="Click to learn about Suppressions"
+              >
+                !
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-4 text-xs shadow-lg space-y-2">
+              <div className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                <Shield className="h-4 w-4 text-primary" />
+                What is Suppressions?
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                The Suppression list is an automated safety barrier containing recipient email addresses that must not receive any future emails.
+              </p>
+              <div className="space-y-1 pt-1.5 border-t border-border/50 text-[11px] text-muted-foreground">
+                <div>• <strong className="text-foreground">Reasons:</strong> Hard bounces (invalid mailboxes), user unsubscribes (CAN-SPAM & GDPR compliance), and spam complaints.</div>
+                <div>• <strong className="text-foreground">Protection:</strong> Prevents sending to bad addresses, protecting your domain and server IP reputation from getting blacklisted.</div>
+                <div>• <strong className="text-foreground">Admin view:</strong> Displays the latest suppressed emails across all workspaces and why they were blocked.</div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
           Bounces, complaints and unsubscribes — latest 10 across all workspaces.
         </div>
@@ -4588,16 +5123,16 @@ const EMAIL_PROVIDERS: ProviderDef[] = [
   },
   {
     id: "smtp",
-    name: "Custom SMTP",
-    description: "Any SMTP server — Gmail Workspace, Zoho, cPanel, self-hosted.",
+    name: "Custom SMTP (aaPanel VPS)",
+    description: "Self-hosted aaPanel Postfix SMTP (127.0.0.1:25) or custom external SMTP relay.",
     fields: [
-      { key: "host", label: "SMTP host", placeholder: "smtp.example.com" },
-      { key: "port", label: "Port", placeholder: "587", type: "number" },
-      { key: "username", label: "Username" },
-      { key: "password", label: "Password", secret: true },
-      { key: "secure", label: "TLS mode", placeholder: "tls | ssl | none" },
-      { key: "from_name", label: "Default from name", placeholder: "Orbit" },
-      { key: "from_address", label: "Default from address", placeholder: "noreply@orbit.app" },
+      { key: "host", label: "SMTP host", placeholder: "127.0.0.1" },
+      { key: "port", label: "Port", placeholder: "25", type: "number" },
+      { key: "username", label: "Username (optional for local)", placeholder: "Leave empty for local VPS relay" },
+      { key: "password", label: "Password (optional for local)", secret: true, placeholder: "Leave empty for local VPS relay" },
+      { key: "secure", label: "TLS mode", placeholder: "none | tls | ssl" },
+      { key: "from_name", label: "Default from name", placeholder: "Orbit Chatbot" },
+      { key: "from_address", label: "Default from address", placeholder: "support@orbitchatbot.com" },
     ],
   },
 ];
@@ -4632,9 +5167,11 @@ function ProviderCard({
     | null
   >(null);
 
-  const configured = provider.fields
-    .filter((f) => f.secret || f.key === "from_address" || f.key === "host" || f.key === "server_token")
-    .every((f) => !!settings[`email_${provider.id}_${f.key}`]?.value);
+  const configured = provider.id === "smtp"
+    ? !!settings[`email_smtp_host`]?.value && !!settings[`email_smtp_from_address`]?.value
+    : provider.fields
+        .filter((f) => f.secret || f.key === "from_address" || f.key === "host" || f.key === "server_token")
+        .every((f) => !!settings[`email_${provider.id}_${f.key}`]?.value);
 
   return (
     <Card className="p-5">
@@ -4846,7 +5383,8 @@ function EmailProviderCard() {
     { key: "email_unsubscribe_footer", label: "Unsubscribe footer HTML", textarea: true, hint: "Auto-appended to every bulk email (CAN-SPAM)." },
   ];
 
-  const enabledCount = EMAIL_PROVIDERS.filter((p) => settings[`email_${p.id}_enabled`]?.value === "true").length;
+  const activeProviders = EMAIL_PROVIDERS.filter((p) => p.id === "smtp");
+  const enabledCount = activeProviders.filter((p) => settings[`email_${p.id}_enabled`]?.value === "true").length;
   const primary = settings.email_active_provider?.value ?? null;
 
   async function handleToggle(id: string, enabled: boolean) {
@@ -4881,26 +5419,25 @@ function EmailProviderCard() {
       <Card className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-base font-semibold">Email providers</div>
+            <div className="text-base font-semibold">Email provider configuration</div>
             <div className="mt-1 text-xs text-muted-foreground">
-              Configure multiple providers and toggle them on/off. Only the <span className="font-medium">primary</span> provider is used to send; others stay as warm fallbacks.
+              Self-hosted SMTP server on aaPanel VPS. Handles marketing broadcasts, automations, and transactional emails.
             </div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-muted-foreground">Enabled</div>
-            <div className="text-lg font-semibold">
-              {enabledCount}
-              <span className="text-sm text-muted-foreground"> / {EMAIL_PROVIDERS.length}</span>
+            <div className="text-xs text-muted-foreground">Status</div>
+            <div className="text-lg font-semibold text-emerald-600">
+              {primary ? "Active" : "Inactive"}
             </div>
             <div className="mt-1 text-[11px] text-muted-foreground">
-              Primary: <span className="font-mono">{primary || "—"}</span>
+              Primary: <span className="font-mono font-medium">{primary ? "Custom SMTP (aaPanel)" : "—"}</span>
             </div>
           </div>
         </div>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        {EMAIL_PROVIDERS.map((p) => (
+      <div className="grid gap-4 xl:grid-cols-1">
+        {activeProviders.map((p) => (
           <ProviderCard
             key={p.id}
             provider={p}
