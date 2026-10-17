@@ -219,6 +219,19 @@ async function handle(request: Request) {
   const agentId = body.agentId ?? null;
   const canTrack = !!bearer && !!workspaceId && bearer.split(".").length === 3;
 
+  // [COMMON-REPLIES · Ahasanul] The playground answers like the live agent: a
+  // common question with a fixed answer comes back at once, without the AI.
+  if (agentId) {
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    const { findCommonReply } = await import("@/features/common-replies/common-replies.server");
+    const common = await findCommonReply({ agentId, text: String(lastUser?.content ?? "") });
+    if (common) {
+      return new Response(common, {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" },
+      });
+    }
+  }
+
   // [ACCOUNTING · Ahasanul] Playground replies are billed to the signed-in user.
   const workspaceUuid = /^[0-9a-f-]{36}$/i.test(workspaceId) ? workspaceId : null;
   let usage: AiUsageContext = { workspaceId: workspaceUuid, feature: "agent_test" };
