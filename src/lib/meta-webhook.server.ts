@@ -495,6 +495,8 @@ async function sendAndLog(
   const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const creds = (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1];
   const send = await sendProviderMessage(ev.provider, creds, ev.externalThreadId, text, { isAi: true });
+  // [SEND-ERRORS · Ahasanul] Keep the provider's reason, so a failed reply can be explained.
+  if (!send.ok) console.error("[auto-reply] send failed", { provider: ev.provider, integrationId: integ.id, error: send.error });
   await orbitAdmin.from("messages").insert({
     workspace_id: integ.workspace_id,
     conversation_id: conversationId,

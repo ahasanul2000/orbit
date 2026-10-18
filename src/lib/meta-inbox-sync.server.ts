@@ -616,6 +616,8 @@ async function sendSyncedReply(
     text,
     { isAi: true },
   );
+  // [SEND-ERRORS · Ahasanul] Keep the provider's reason, so a failed reply can be explained.
+  if (!send.ok) console.error("[meta inbox sync] send failed", { provider: ev.provider, integrationId: integration.id, error: send.error });
   await orbitAdmin.from("messages").insert({
     workspace_id: integration.workspace_id,
     conversation_id: conversationId,
