@@ -33,6 +33,7 @@ import { usePlatformRole } from "@/hooks/use-admin";
 import { usePlans, useSubscriptionSystemPublicInfo } from "@/hooks/use-billing";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { OrbitLogo } from "@/components/orbit/logo";
 
 export const Route = createFileRoute("/")({
