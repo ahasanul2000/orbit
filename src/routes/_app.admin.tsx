@@ -67,6 +67,7 @@ import {
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
 import { AccountingTab } from "@/features/accounting/components/accounting-tab"; // [ACCOUNTING · Ahasanul]
+import { AgentDefaultsTab } from "@/features/agent-defaults/components/agent-defaults-tab"; // [AGENT-DEFAULTS · Ahasanul]
 import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
@@ -163,6 +164,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth", render: () => <GoogleAuthCard /> },
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
+  // [AGENT-DEFAULTS · Ahasanul] What new agents start with; the module lives in src/features/agent-defaults.
+  { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI", render: () => <AgentDefaultsTab /> },
 
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social", render: () => <SocialAccountsTab /> },

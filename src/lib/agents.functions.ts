@@ -37,6 +37,10 @@ export const createAgent = createServerFn({ method: "POST" })
       .select()
       .single();
     if (error) throw new Error(error.message);
+    // [AGENT-DEFAULTS · Ahasanul] A workspace's first new agent also brings
+    // the default common replies (once per workspace). Never fails creation.
+    const { addDefaultRepliesOnce } = await import("@/features/agent-defaults/defaults.server");
+    await addDefaultRepliesOnce(data.workspaceId, context.userId);
     return row;
   });
 

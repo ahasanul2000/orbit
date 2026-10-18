@@ -79,6 +79,9 @@ import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { modelLabel } from "@/lib/ai-models"; // [MODEL-BRANDS · Ahasanul]
 import { AiSourceSwitch } from "@/features/byok/components/ai-source-switch"; // [BYOK · Ahasanul]
+// [AGENT-DEFAULTS · Ahasanul]
+import { useHandoffStart, useNewAgentStart } from "@/features/agent-defaults/use-starting-values";
+import { unfilledPlaceholders } from "@/features/agent-defaults/types";
 import {
   useChannelIntegrations,
   useDeployments,
@@ -411,6 +414,7 @@ function ConfigPanel({
 
 
 
+
         <div>
           <Label>System prompt</Label>
           <Textarea
@@ -646,6 +650,34 @@ function CreateAgentDialog({
     if (open) setForm(EMPTY_AGENT);
   }, [open]);
 
+  // [AGENT-DEFAULTS · Ahasanul] A new agent starts with the platform's default
+  // model, temperature and prompt, all editable. Applied once per opening.
+  const start = useNewAgentStart(agentModels.map((m) => m.value));
+  const startApplied = useRef(false);
+  const modelApplied = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      startApplied.current = false;
+      modelApplied.current = false;
+      return;
+    }
+    if (!start) return;
+    if (!startApplied.current) {
+      startApplied.current = true;
+      setForm((f) => ({
+        ...f,
+        temperature: start.temperature,
+        system_prompt: f.system_prompt || start.system_prompt,
+      }));
+    }
+    // The model list can arrive later; switch only if the user hasn't picked one.
+    if (start.model && !modelApplied.current) {
+      modelApplied.current = true;
+      setForm((f) => (f.model === EMPTY_AGENT.model ? { ...f, model: start.model } : f));
+    }
+  }, [open, start]);
+  const unfilled = unfilledPlaceholders(form.system_prompt);
+
   function applyTemplate(key: string) {
     const t = AGENT_TEMPLATES.find((x) => x.key === key);
     if (!t) return;
@@ -730,6 +762,12 @@ function CreateAgentDialog({
               className="min-h-24 font-mono text-xs"
               placeholder="You are a helpful assistant…"
             />
+            {/* [AGENT-DEFAULTS · Ahasanul] */}
+            {unfilled.length > 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                Replace {unfilled.join(", ")} in the prompt with your own details.
+              </p>
+            )}
           </div>
         </div>
 
@@ -850,6 +888,7 @@ function KnowledgePicker({ agentId }: { agentId: string }) {
 
 
 
+
 function DeploymentPicker({ agentId }: { agentId: string }) {
   const { data: integrations = [] } = useChannelIntegrations();
   const { data: deployments = [] } = useDeployments();
@@ -960,6 +999,16 @@ function DeploymentRow({
   const [handoffMsg, setHandoffMsg] = useState(
     dep?.handoff_message ?? "A human teammate will take it from here — hang tight!",
   );
+  // [AGENT-DEFAULTS · Ahasanul] A channel not deployed yet starts with the
+  // platform's default handoff keywords and message.
+  const handoffStart = useHandoffStart();
+  const handoffStartApplied = useRef(false);
+  useEffect(() => {
+    if (dep || !handoffStart || handoffStartApplied.current) return;
+    handoffStartApplied.current = true;
+    setHandoffKws(handoffStart.keywords);
+    setHandoffMsg(handoffStart.message);
+  }, [dep, handoffStart]);
   const [oohMsg, setOohMsg] = useState(
     dep?.out_of_hours_message ?? "Thanks for reaching out! We'll reply during business hours.",
   );
@@ -1126,6 +1175,16 @@ function WebChatDeploymentRow({
   const [handoffMsg, setHandoffMsg] = useState(
     dep?.handoff_message ?? "A human teammate will take it from here — hang tight!",
   );
+  // [AGENT-DEFAULTS · Ahasanul] A channel not deployed yet starts with the
+  // platform's default handoff keywords and message.
+  const handoffStart = useHandoffStart();
+  const handoffStartApplied = useRef(false);
+  useEffect(() => {
+    if (dep || !handoffStart || handoffStartApplied.current) return;
+    handoffStartApplied.current = true;
+    setHandoffKws(handoffStart.keywords);
+    setHandoffMsg(handoffStart.message);
+  }, [dep, handoffStart]);
   const [oohMsg, setOohMsg] = useState(
     dep?.out_of_hours_message ?? "Thanks for reaching out! We'll reply during business hours.",
   );

@@ -53,6 +53,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth" },
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI" },
+  { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI" }, // [AGENT-DEFAULTS · Ahasanul]
 
   { value: "social", label: "Overview", icon: MessageCircle, group: "Social" },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social" },
