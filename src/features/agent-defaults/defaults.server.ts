@@ -53,7 +53,10 @@ export async function requirePlatformAdmin(userId: string): Promise<void> {
 /** Adds the default common replies to a workspace the first time it creates
  *  an agent, as replies for all agents. Never again after that, even if the
  *  workspace deletes them. Never throws; returns how many were added. */
-export async function addDefaultRepliesOnce(workspaceId: string, userId: string): Promise<number> {
+export async function addDefaultRepliesOnce(
+  workspaceId: string,
+  userId: string | null,
+): Promise<number> {
   try {
     // Claim the workspace first, so two agents created together add once.
     const claim = await sql(

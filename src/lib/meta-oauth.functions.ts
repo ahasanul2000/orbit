@@ -229,6 +229,17 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
 
     if (error) throw new Error(error.message);
 
+    // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+    if (row?.id) {
+      const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+      await setUpFirstAgent({
+        workspaceId: data.workspace_id,
+        provider: data.provider,
+        externalAccountId: externalId,
+        userId: context.userId,
+      });
+    }
+
     if (row?.id) {
       try {
         const { data: matchedContacts } = await context.orbit

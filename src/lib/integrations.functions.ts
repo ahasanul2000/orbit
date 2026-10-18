@@ -159,6 +159,9 @@ export const connectIntegration = createServerFn({ method: "POST" })
 
       if (row?.id) {
         await relinkExistingConversations(context.orbit, data.workspace_id, row.id, data.provider, externalId, data.credentials);
+        // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+        const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+        await setUpFirstAgent({ workspaceId: data.workspace_id, provider: data.provider, externalAccountId: externalId, userId: context.userId });
       }
       return row;
     }
@@ -181,6 +184,9 @@ export const connectIntegration = createServerFn({ method: "POST" })
 
     if (row?.id) {
       await relinkExistingConversations(context.orbit, data.workspace_id, row.id, data.provider, externalId, data.credentials);
+      // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+      const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+      await setUpFirstAgent({ workspaceId: data.workspace_id, provider: data.provider, externalAccountId: externalId, userId: context.userId });
     }
     return row;
   });

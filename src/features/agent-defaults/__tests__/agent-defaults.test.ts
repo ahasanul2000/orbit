@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sqlMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db.server", () => ({ sql: sqlMock }));
+vi.mock("@/lib/meta.server", () => ({ graphGet: vi.fn() }));
 
 import { addDefaultRepliesOnce } from "../defaults.server";
 import { BUILTIN_DEFAULTS, fillPrompt, normalizeDefaults, unfilledPlaceholders } from "../types";
@@ -78,5 +79,21 @@ describe("addDefaultRepliesOnce", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(addDefaultRepliesOnce("ws", "user")).resolves.toBe(0);
     spy.mockRestore();
+  });
+});
+
+describe("fillPhone", () => {
+  it("puts in the Page's number", async () => {
+    const { fillPhone } = await import("../first-agent.server");
+    expect(fillPhone("Call {{phone}}. Phone: {{phone}}.", "01700000000")).toBe(
+      "Call 01700000000. Phone: 01700000000.",
+    );
+  });
+
+  it("without a number, drops the Phone line and points to the Page", async () => {
+    const { fillPhone } = await import("../first-agent.server");
+    const out = fillPhone("We sell bikes. Phone: {{phone}}.\nIf unsure, mention {{phone}}.", null);
+    expect(out).toBe("We sell bikes.\nIf unsure, mention the phone number on our Facebook Page.");
+    expect(out).not.toContain("{{");
   });
 });

@@ -15,6 +15,26 @@ agents, channels and replies are never changed.
 - `{{phone}}` is left in, and the form reminds the user to replace it.
 - The model is used only if the workspace can pick it. Otherwise the agent starts on the free model.
 
+## A new workspace's first Page
+
+When a workspace that has never had an agent connects its first Facebook Page
+or Instagram account, a ready **Support Agent** is created and switched on for
+that Page (`first-agent.server.ts`). It works on the Free plan too.
+
+- The prompt, model, temperature, handoff and common replies come from the defaults.
+- `{{business_name}}` becomes the Page name.
+- `{{phone}}` becomes the Page's public phone number. Without one, the AI points customers to the number on the Page.
+- The model is the default one if the workspace can use it, otherwise the free model.
+- Only at the start. Nothing happens when:
+  - the workspace has an agent;
+  - it ever had one (the replies marker);
+  - a second Page is connected.
+- It never stops a Page from connecting.
+- Hooked into each way of connecting a Page:
+  - `src/routes/api/public/oauth/meta/callback.ts` (a single Page, connected at once);
+  - `src/lib/meta-oauth.functions.ts` (Page selector);
+  - `src/lib/integrations.functions.ts` (connecting with a token).
+
 ## Where things live
 
 - Defaults: `platform_settings`, key `agent_defaults`. Until an admin saves, the

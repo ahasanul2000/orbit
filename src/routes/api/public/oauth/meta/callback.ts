@@ -149,6 +149,9 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
               },
               { onConflict: "workspace_id,provider,external_account_id" },
             );
+            // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+            const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+            await setUpFirstAgent({ workspaceId: workspace_id, provider, externalAccountId: externalId, userId: connectedBy });
           }
         }
 
