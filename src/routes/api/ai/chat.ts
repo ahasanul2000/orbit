@@ -49,43 +49,23 @@ async function trackUsage(
 
 import { aiChat } from "@/lib/ai-provider.server";
 import type { AiUsageContext } from "@/features/accounting/types"; // [ACCOUNTING · Ahasanul]
-import { ollamaEmbed } from "@/lib/ollama.server";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function embedQuery(query: string): Promise<number[] | null> {
-  const maxRetries = 3;
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      const embeds = await ollamaEmbed(query.slice(0, 4000));
-      return embeds[0] || null;
-    } catch (err) {
-      console.warn(`[chat] Ollama query embedding attempt ${attempt}/${maxRetries} failed:`, err);
-      if (attempt < maxRetries) {
-        await sleep(attempt * 1500);
-      }
-    }
-  }
-  return null;
-}
-
 async function retrieveContext(
   token: string,
   agentId: string,
   query: string,
 ): Promise<string | null> {
-  const vec = await embedQuery(query);
-  if (!vec) return null;
   try {
     const orbit = makeUserClient(token);
-    const { data: rows, error } = await orbit.rpc("match_agent_knowledge", {
-      _agent_id: agentId,
-      _query: JSON.stringify(vec) as unknown as string,
-      _limit: 5,
+    const { searchChunks } = await import("@/lib/embedding.server");
+    const rows = await searchChunks({
+      orbit,
+      agentId,
+      query,
+      limit: 5,
     });
-    if (error || !rows?.length) return null;
-    const passages = (rows as Array<{ content: string; similarity: number }>)
-      .filter((r) => r.similarity > 0.35)
+    if (!rows || rows.length === 0) return null;
+    const passages = rows
+      .filter((r) => r.similarity > 0.15)
       .map((r, i) => `[${i + 1}] ${r.content}`)
       .join("\n\n");
     if (!passages) return null;
