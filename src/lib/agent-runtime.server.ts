@@ -44,47 +44,31 @@ type ExecuteCtx = {
   onEscalate: (reason: string) => void;
 };
 
-async function embedQuery(query: string, apiKey: string): Promise<number[] | null> {
-  try {
-    const key = apiKey || process.env.OPENAI_API_KEY;
-    if (key) {
-      const res = await fetch("https://api.openai.com/v1/embeddings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model: "text-embedding-3-small", input: query.slice(0, 4000) }),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { data: { embedding: number[] }[] };
-        return json.data?.[0]?.embedding ?? null;
-      }
-    }
-    const { ollamaEmbed } = await import("./ollama.server");
-    const [vec] = await ollamaEmbed(query.slice(0, 4000));
-    return vec ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function retrieveKnowledge(
   orbit: ExecuteCtx["orbit"],
   agentId: string,
   query: string,
   apiKey: string,
 ): Promise<string | null> {
-  const vec = await embedQuery(query, apiKey);
-  if (!vec) return null;
-  const { data: rows, error } = await orbit.rpc("match_agent_knowledge", {
-    _agent_id: agentId,
-    _query: JSON.stringify(vec),
-    _limit: 5,
-  });
-  if (error || !Array.isArray(rows) || rows.length === 0) return null;
-  const passages = (rows as Array<{ content: string; similarity: number }>)
-    .filter((r) => r.similarity > 0.35)
-    .map((r, i) => `[${i + 1}] ${r.content}`)
-    .join("\n\n");
-  return passages || null;
+  try {
+    const { searchChunks } = await import("./embedding.server");
+    const rows = await searchChunks({
+      orbit,
+      agentId,
+      query,
+      limit: 5,
+      apiKey,
+    });
+    if (!rows || rows.length === 0) return null;
+    const passages = rows
+      .filter((r) => r.similarity > 0.15)
+      .map((r, i) => `[${i + 1}] ${r.content}`)
+      .join("\n\n");
+    return passages || null;
+  } catch (e) {
+    console.warn("[retrieveKnowledge] retrieval failed", e);
+    return null;
+  }
 }
 
 async function executeTool(

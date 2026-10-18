@@ -110,12 +110,11 @@ type ThreadMap = Record<string, DemoMessage[]>;
 const STATUS_OPTIONS = ["all", "open", "pending", "resolved"] as const;
 const CHANNEL_OPTIONS = [
   "all",
-  "whatsapp",
   "messenger",
+  "whatsapp",
   "instagram",
-  "tiktok",
-  "email",
   "webchat",
+  "tiktok",
 ] as const;
 
 function toConvState(c: InboxConversationDTO): ConvState {

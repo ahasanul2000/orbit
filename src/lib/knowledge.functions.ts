@@ -2,32 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-import { ollamaEmbed } from "@/lib/ollama.server";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function embed(inputs: string[]): Promise<number[][]> {
-  const maxRetries = 3;
-  let lastError: unknown = null;
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      return await ollamaEmbed(inputs);
-    } catch (err) {
-      lastError = err;
-      console.warn(`[knowledge] Ollama embedding attempt ${attempt}/${maxRetries} failed. Waiting before retry...`, err);
-      if (attempt < maxRetries) {
-        await sleep(attempt * 2000); // 2s, 4s wait
-      }
-    }
-  }
-
-  throw new Error(
-    `Local Ollama embedding failed after ${maxRetries} attempts: ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }. Local engine is busy or unavailable.`
-  );
-}
+import { generateEmbeddings, searchChunks } from "@/lib/embedding.server";
 
 function chunkText(text: string, target = 1000, overlap = 120): string[] {
   const clean = text.replace(/\r\n/g, "\n").trim();
@@ -105,7 +80,7 @@ async function reindexSourceById(orbit: any, sourceId: string) {
   const vectors: number[][] = [];
   try {
     for (let i = 0; i < chunks.length; i += BATCH) {
-      const v = await embed(chunks.slice(i, i + BATCH));
+      const v = await generateEmbeddings(chunks.slice(i, i + BATCH));
       vectors.push(...v);
     }
   } catch (e) {
@@ -217,14 +192,12 @@ export const searchKnowledge = createServerFn({ method: "POST" })
     limit: z.number().int().min(1).max(20).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
-    const [vec] = await embed([data.query]);
-    const { data: rows, error } = await context.orbit.rpc("match_workspace_knowledge", {
-      _workspace_id: data.workspaceId,
-      _query: JSON.stringify(vec) as unknown as string,
-      _limit: data.limit ?? 5,
+    return searchChunks({
+      orbit: context.orbit,
+      workspaceId: data.workspaceId,
+      query: data.query,
+      limit: data.limit ?? 5,
     });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
   });
 
 export const getAgentSources = createServerFn({ method: "POST" })
