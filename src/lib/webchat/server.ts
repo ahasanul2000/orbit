@@ -22,6 +22,7 @@ import {
   type WebChatChatAgentOption,
 } from "@/lib/webchat/agent-selection";
 import { AiModelUnavailableError, MODEL_NOT_AVAILABLE_MESSAGE } from "@/lib/ai-provider.server";
+import { humanPause, prepareHumanTouch } from "@/features/human-touch/human-touch.server"; // [HUMAN-TOUCH · Ahasanul]
 
 const visitorIdSchema = z.string().uuid();
 const startSchema = z.object({
@@ -503,6 +504,10 @@ async function autoReply(
       content: String(message.body),
     }));
 
+  // [HUMAN-TOUCH · Ahasanul] The widget shows typing during the request; this
+  // only keeps the reply from arriving in a split second.
+  const touch = await prepareHumanTouch(agent.id, { provider: "webchat" });
+
   const publicTools = new Set([
     "get_current_time",
     "search_knowledge",
@@ -541,6 +546,7 @@ async function autoReply(
     );
   }
   const reply = result.content.trim();
+  if (reply) await humanPause(touch, reply); // [HUMAN-TOUCH · Ahasanul]
   return reply ? insertOutbound(integration, conversationId, reply, true) : null;
 }
 

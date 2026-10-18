@@ -4,6 +4,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { verifyMetaSignature, sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
+// [HUMAN-TOUCH · Ahasanul]
+import {
+  deliverWithHumanTouch,
+  humanTouchPrompt,
+  prepareHumanTouch,
+  type ReplyChannel,
+} from "@/features/human-touch/human-touch.server";
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
 import {
   describeAttachments,
@@ -403,6 +410,14 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         .maybeSingle();
       if (!agent || !agent.is_active) continue;
 
+      // [HUMAN-TOUCH · Ahasanul] Seen + "typing…" now, and the customer's name.
+      const touch = await prepareHumanTouch(agent.id, {
+        provider: ev.provider,
+        creds: (integ.credentials ?? {}) as ReplyChannel["creds"],
+        recipient: ev.externalThreadId,
+        knownName: contactRow?.full_name,
+      });
+
       const toolIds = Array.isArray(agent.tools)
         ? (agent.tools as unknown[]).filter((v): v is string => typeof v === "string")
         : [];
@@ -432,7 +447,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         model: turn.model,
         canReadMedia: turn.canReadMedia,
         temperature: Number(agent.temperature),
-        systemPrompt: agent.system_prompt,
+        systemPrompt: humanTouchPrompt(agent.system_prompt, touch), // [HUMAN-TOUCH · Ahasanul]
         userText: messageBody,
         attachments: attachments.length > 0 ? attachments : undefined,
         history,
@@ -451,7 +466,10 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
       const reply = result.content?.trim();
       if (reply) {
-        await sendAndLog(integ, ev, conversationId, reply);
+        // [HUMAN-TOUCH · Ahasanul] Short messages with natural pauses, if switched on.
+        await deliverWithHumanTouch(touch, reply, (part) =>
+          sendAndLog(integ, ev, conversationId, part),
+        );
       }
     } catch (err) {
       console.error("[auto-reply] failed", err);

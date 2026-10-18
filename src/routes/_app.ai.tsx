@@ -82,6 +82,7 @@ import { AiSourceSwitch } from "@/features/byok/components/ai-source-switch"; //
 // [AGENT-DEFAULTS · Ahasanul]
 import { useHandoffStart, useNewAgentStart } from "@/features/agent-defaults/use-starting-values";
 import { unfilledPlaceholders } from "@/features/agent-defaults/types";
+import { HumanTouchSettings } from "@/features/human-touch/components/human-touch-settings"; // [HUMAN-TOUCH · Ahasanul]
 import {
   useChannelIntegrations,
   useDeployments,
@@ -436,6 +437,9 @@ function ConfigPanel({
             onCheckedChange={(v) => setForm((f) => ({ ...f, memory_enabled: v }))}
           />
         </div>
+
+        {/* [HUMAN-TOUCH · Ahasanul] Sir/Ma'am, typing pause, short messages. */}
+        <HumanTouchSettings agentId={agent.id} />
 
         <KnowledgePicker agentId={agent.id} />
 

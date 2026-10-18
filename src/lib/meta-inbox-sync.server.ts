@@ -1,5 +1,11 @@
 import { sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
+// [HUMAN-TOUCH · Ahasanul]
+import {
+  deliverWithHumanTouch,
+  humanTouchPrompt,
+  prepareHumanTouch,
+} from "@/features/human-touch/human-touch.server";
 import {
   describeAttachments,
   ingestAttachment,
@@ -519,6 +525,19 @@ async function runAutoReplyForSyncedInbound(
       .maybeSingle();
     if (!agent || !agent.is_active) return;
 
+    // [HUMAN-TOUCH · Ahasanul] Seen + "typing…" now, and the customer's name.
+    const credentials = integration.credentials ?? {};
+    const touch = await prepareHumanTouch(agent.id, {
+      provider: ev.provider,
+      creds: {
+        access_token: credentials.access_token,
+        page_id: credentials.page_id ?? integration.external_account_id ?? undefined,
+        ig_business_id: credentials.ig_business_id,
+      },
+      recipient: ev.externalThreadId,
+      knownName: ev.senderName,
+    });
+
     const toolIds = Array.isArray(agent.tools)
       ? (agent.tools as unknown[]).filter((v): v is string => typeof v === "string")
       : [];
@@ -547,7 +566,7 @@ async function runAutoReplyForSyncedInbound(
       model: turn.model,
       canReadMedia: turn.canReadMedia,
       temperature: Number(agent.temperature),
-      systemPrompt: agent.system_prompt,
+      systemPrompt: humanTouchPrompt(agent.system_prompt, touch), // [HUMAN-TOUCH · Ahasanul]
       userText: ev.text || describeAttachments(media),
       attachments: media.length > 0 ? media : undefined,
       history,
@@ -565,7 +584,12 @@ async function runAutoReplyForSyncedInbound(
     }
 
     const reply = result.content?.trim();
-    if (reply) await sendSyncedReply(orbitAdmin, integration, ev, conversationId, reply);
+    // [HUMAN-TOUCH · Ahasanul] Short messages with natural pauses, if switched on.
+    if (reply) {
+      await deliverWithHumanTouch(touch, reply, (part) =>
+        sendSyncedReply(orbitAdmin, integration, ev, conversationId, part),
+      );
+    }
   } catch (error) {
     console.error("[meta inbox sync] auto-reply failed", error);
   }
