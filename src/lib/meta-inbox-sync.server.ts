@@ -262,6 +262,7 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
     const { data: existing } = await orbitAdmin
       .from("messages")
       .select("id")
+      .eq("workspace_id", integration.workspace_id)
       .eq("external_message_id", ev.externalMessageId)
       .limit(1);
     if (existing && existing.length > 0) return false;

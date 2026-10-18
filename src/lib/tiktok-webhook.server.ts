@@ -154,6 +154,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
       const { data: existing } = await orbitAdmin
         .from("messages")
         .select("id")
+        .eq("workspace_id", integ.workspace_id)
         .eq("external_message_id", ev.externalMessageId)
         .maybeSingle();
       if (existing) continue;

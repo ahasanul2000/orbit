@@ -501,6 +501,7 @@ function InboxPage() {
 
   // ---- derived list ------------------------------------------------------
   const filtered = useMemo(() => {
+    const integrationsLoaded = integrationsData !== undefined;
     const selectedAccount = selectedIntegrationId ? integrationMap.get(selectedIntegrationId) : null;
     const selectedPageId = selectedAccount?.external_account_id
       ? String(selectedAccount.external_account_id)
@@ -521,15 +522,19 @@ function InboxPage() {
         if (statusFilter !== "all" && c.status !== statusFilter) return false;
         if (channelFilter !== "all" && c.channel !== channelFilter) return false;
 
-        // Disconnected channels must NEVER be shown in inbox
-        if (c.channel === "webchat") {
-          if (!isWebchatConnected) return false;
-        } else {
-          const matchesAnyConnectedAccount =
-            Boolean(c.integrationId && allConnectedIntegrationIds.has(c.integrationId)) ||
-            Boolean(c.pageId && allConnectedPageIds.has(String(c.pageId)));
+        // Disconnected channels must NEVER be shown in inbox.
+        // If integrationsData is still loading, server-side listInboxThreads has already filtered
+        // by currently connected channels, so do not prematurely prune on empty client state.
+        if (integrationsLoaded) {
+          if (c.channel === "webchat") {
+            if (!isWebchatConnected) return false;
+          } else {
+            const matchesAnyConnectedAccount =
+              Boolean(c.integrationId && allConnectedIntegrationIds.has(c.integrationId)) ||
+              Boolean(c.pageId && allConnectedPageIds.has(String(c.pageId)));
 
-          if (!matchesAnyConnectedAccount) return false;
+            if (!matchesAnyConnectedAccount) return false;
+          }
         }
 
         if (selectedIntegrationId) {
@@ -538,8 +543,8 @@ function InboxPage() {
           if (!matchIntegration && !matchPage) return false;
         } else if (channelFilter !== "all") {
           if (channelFilter === "webchat") {
-            if (!isWebchatConnected) return false;
-          } else {
+            if (integrationsLoaded && !isWebchatConnected) return false;
+          } else if (integrationsLoaded) {
             const matchChannelInteg = Boolean(c.integrationId && channelConnectedIntegrationIds.has(c.integrationId));
             const matchChannelPage = Boolean(c.pageId && channelConnectedPageIds.has(String(c.pageId)));
             if (!matchChannelInteg && !matchChannelPage) return false;
@@ -570,6 +575,7 @@ function InboxPage() {
     allConnectedPageIds,
     unreadOnly,
     query,
+    integrationsData,
   ]);
 
   const active = useMemo(() => {

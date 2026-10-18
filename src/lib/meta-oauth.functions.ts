@@ -253,8 +253,14 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
             .eq("channel", data.provider)
             .in("contact_id", contactIds);
         }
+
+        // Trigger immediate background sync for the newly connected page's messages
+        const { syncMetaInboxForWorkspace } = await import("./meta-inbox-sync.server");
+        void syncMetaInboxForWorkspace(data.workspace_id).catch((err) => {
+          console.error("[connectSelectedMetaPage] background sync failed", err);
+        });
       } catch (err) {
-        console.error("[connectSelectedMetaPage] failed to re-link existing conversations", err);
+        console.error("[connectSelectedMetaPage] failed to re-link or sync conversations", err);
       }
     }
 
