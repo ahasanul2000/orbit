@@ -7,10 +7,10 @@ import { z } from "zod";
 
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-import type { AgentDefaults } from "./types";
+import { MAX_PROMPT_LENGTH, type AgentDefaults } from "./types";
 
 const defaultsInput = z.object({
-  system_prompt: z.string().max(20_000),
+  system_prompt: z.string().max(MAX_PROMPT_LENGTH),
   model: z.string().min(1).max(100),
   temperature: z.number().min(0).max(2),
   handoff_keywords: z.array(z.string().trim().min(1).max(60)).max(20),

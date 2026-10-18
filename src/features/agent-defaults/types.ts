@@ -80,6 +80,9 @@ Stay on topic
   ],
 };
 
+/** Same limit as an agent's own prompt (agentInput in agents.functions.ts). */
+export const MAX_PROMPT_LENGTH = 8000;
+
 export const PHONE_PLACEHOLDER = "{{phone}}";
 export const BUSINESS_PLACEHOLDER = "{{business_name}}";
 

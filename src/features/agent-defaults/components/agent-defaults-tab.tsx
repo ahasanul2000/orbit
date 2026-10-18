@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { BRAND_OPTIONS, LOCAL_MODEL_OPTION } from "@/lib/ai-models";
 
 import { useAgentDefaults, useSaveAgentDefaults } from "../hooks";
-import { BUILTIN_DEFAULTS, type AgentDefaults } from "../types";
+import { BUILTIN_DEFAULTS, MAX_PROMPT_LENGTH, type AgentDefaults } from "../types";
 
 const MODELS = [...BRAND_OPTIONS, LOCAL_MODEL_OPTION];
 
@@ -82,8 +82,10 @@ export function AgentDefaultsTab() {
     });
 
   const temperature = Number(draft.temperature);
+  const tooLong = draft.system_prompt.length > MAX_PROMPT_LENGTH;
   const invalid =
     !draft.system_prompt.trim() ||
+    tooLong ||
     !draft.handoff_message.trim() ||
     !Number.isFinite(temperature) ||
     temperature < 0 ||
@@ -120,6 +122,10 @@ export function AgentDefaultsTab() {
           <p className="mt-1 text-xs text-muted-foreground">
             {"{{business_name}}"} is filled with the workspace name. {"{{phone}}"} stays for the
             user to replace, and they are reminded to.
+          </p>
+          <p className={`mt-1 text-xs ${tooLong ? "text-destructive" : "text-muted-foreground"}`}>
+            {draft.system_prompt.length.toLocaleString()} / {MAX_PROMPT_LENGTH.toLocaleString()}{" "}
+            characters{tooLong && " — shorten it, agents can't be created with a longer prompt"}
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
