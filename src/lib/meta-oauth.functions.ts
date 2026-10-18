@@ -238,7 +238,11 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
         const contactIds = (matchedContacts ?? [])
           .filter((c: any) => {
             const f = (c.custom_fields as any) ?? {};
-            return f.page_id === externalId || f.meta_account_id === externalId;
+            return (
+              f.page_id === externalId ||
+              f.meta_account_id === externalId ||
+              f.ig_business_id === externalId
+            );
           })
           .map((c: any) => c.id);
         if (contactIds.length > 0) {

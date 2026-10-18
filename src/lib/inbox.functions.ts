@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import { sql } from "@/lib/db.server";
 
 export type InboxConversationDTO = {
   id: string;
@@ -72,40 +73,74 @@ export const listInboxThreads = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
-    const { data: convs, error: cErr } = await context.orbit
-      .from("conversations")
-      .select(
-        "id, channel, status, tags, unread_count, last_message_at, created_at, integration_id, external_thread_id, assignee_id, selected_agent_id, selected_agent_name, selected_chat_agent_key, selected_chat_agent_name, contact:contacts(id, full_name, email, phone, tags, lead_score, custom_fields)",
-      )
-      .eq("workspace_id", data.workspaceId)
-      .order("last_message_at", { ascending: false })
-      .limit(100);
-    if (cErr) throw new Error(cErr.message);
-
-    const { data: suspendedRows } = await context.orbit
-      .from("integrations")
-      .select("id, external_account_id")
-      .eq("workspace_id", data.workspaceId)
-      .eq("status", "suspended");
-
-    const suspendedIntegrationIds = new Set((suspendedRows ?? []).map((r: any) => r.id));
-    const suspendedAccountIds = new Set(
-      (suspendedRows ?? []).map((r: any) => r.external_account_id).filter((id: any): id is string => Boolean(id)),
+    // Only return conversations belonging to currently connected channels
+    const convsRes = await sql(
+      `
+      SELECT
+        c.id,
+        c.channel,
+        c.status,
+        c.tags,
+        c.unread_count,
+        c.last_message_at,
+        c.created_at,
+        c.integration_id,
+        c.external_thread_id,
+        c.assignee_id,
+        c.selected_agent_id,
+        c.selected_agent_name,
+        c.selected_chat_agent_key,
+        c.selected_chat_agent_name,
+        CASE
+          WHEN ct.id IS NOT NULL THEN
+            json_build_object(
+              'id', ct.id,
+              'full_name', ct.full_name,
+              'email', ct.email,
+              'phone', ct.phone,
+              'tags', ct.tags,
+              'lead_score', ct.lead_score,
+              'custom_fields', ct.custom_fields
+            )
+          ELSE NULL
+        END AS contact
+      FROM public.conversations c
+      LEFT JOIN public.contacts ct ON ct.id = c.contact_id
+      WHERE c.workspace_id = $1
+        AND EXISTS (
+          SELECT 1 FROM public.integrations i
+          WHERE i.workspace_id = c.workspace_id
+            AND i.status = 'connected'
+            AND (
+              (c.integration_id IS NOT NULL AND c.integration_id = i.id)
+              OR
+              (c.channel = 'webchat' AND i.provider = 'webchat')
+              OR
+              (
+                i.external_account_id IS NOT NULL AND i.external_account_id != '' AND (
+                  ct.custom_fields->>'page_id' = i.external_account_id OR
+                  ct.custom_fields->>'meta_account_id' = i.external_account_id OR
+                  ct.custom_fields->>'ig_business_id' = i.external_account_id OR
+                  ct.custom_fields->>'phone_number_id' = i.external_account_id OR
+                  ct.custom_fields->>'waba_id' = i.external_account_id OR
+                  ct.custom_fields->>'tiktok_open_id' = i.external_account_id OR
+                  ct.custom_fields->>'open_id' = i.external_account_id
+                )
+              )
+            )
+        )
+      ORDER BY COALESCE(c.last_message_at, c.created_at) DESC NULLS LAST
+      LIMIT 100;
+      `,
+      [data.workspaceId],
     );
 
-    const rawRows = [...(convs ?? [])].sort(
-      (a: any, b: any) => dateMs(b.last_message_at) - dateMs(a.last_message_at),
-    );
+    const rows = convsRes.rows ?? [];
+    if (rows.length === 0) {
+      return { conversations: [], messagesByConv: {} };
+    }
 
-    const rows = rawRows.filter((c: any) => {
-      if (c.integration_id && suspendedIntegrationIds.has(c.integration_id)) return false;
-      const contactFields = (c.contact?.custom_fields as any) ?? {};
-      const pageId = contactFields.page_id || contactFields.meta_account_id;
-      if (pageId && suspendedAccountIds.has(pageId)) return false;
-      return true;
-    });
-
-    const convIds = rows.map((c) => c.id);
+    const convIds = rows.map((c: any) => c.id);
 
     const { data: msgs, error: mErr } = convIds.length
       ? await context.orbit
@@ -204,7 +239,15 @@ export const listInboxThreads = createServerFn({ method: "POST" })
       for (const m of msgs2) if (m.direction === "inbound" && !m.sender) m.sender = name;
       const effectiveAt = new Date(dateMs(c.last_message_at) || dateMs(c.created_at)).toISOString();
       const contactFields = (contact.custom_fields as any) ?? {};
-      const pageId: string | null = contactFields.page_id ?? contactFields.meta_account_id ?? null;
+      const pageId: string | null =
+        contactFields.page_id ??
+        contactFields.meta_account_id ??
+        contactFields.ig_business_id ??
+        contactFields.phone_number_id ??
+        contactFields.waba_id ??
+        contactFields.tiktok_open_id ??
+        contactFields.open_id ??
+        null;
       return {
         id: c.id,
         channel: chan,
@@ -293,6 +336,9 @@ export const sendInboxReply = createServerFn({ method: "POST" })
 
         if (integ && (integ.status === "suspended" || (integ.metadata as any)?.suspended_by_admin)) {
           throw new Error("This channel has been paused/suspended by platform administration. Sending replies is disabled.");
+        }
+        if (!integ || integ.status !== "connected") {
+          throw new Error("This channel is disconnected. Please reconnect it in Settings → Integrations before sending replies.");
         }
         const provider = integ?.provider as "whatsapp" | "messenger" | "instagram" | undefined;
         if (integ && provider && ["whatsapp", "messenger", "instagram"].includes(provider)) {

@@ -31,6 +31,54 @@ export const listIntegrations = createServerFn({ method: "GET" })
     return rows ?? [];
   });
 
+async function relinkExistingConversations(
+  orbit: any,
+  workspaceId: string,
+  integrationId: string,
+  provider: string,
+  externalId: string | null,
+  credentials: any,
+) {
+  try {
+    const { data: matchedContacts } = await orbit
+      .from("contacts")
+      .select("id, custom_fields")
+      .eq("workspace_id", workspaceId);
+
+    const contactIds = (matchedContacts ?? [])
+      .filter((c: any) => {
+        const f = (c.custom_fields as any) ?? {};
+        return (
+          (externalId && (
+            f.page_id === externalId ||
+            f.meta_account_id === externalId ||
+            f.ig_business_id === externalId ||
+            f.phone_number_id === externalId ||
+            f.waba_id === externalId ||
+            f.tiktok_open_id === externalId ||
+            f.open_id === externalId
+          )) ||
+          (credentials?.page_id && f.page_id === credentials.page_id) ||
+          (credentials?.ig_business_id && f.ig_business_id === credentials.ig_business_id) ||
+          (credentials?.phone_number_id && f.phone_number_id === credentials.phone_number_id) ||
+          (credentials?.waba_id && f.waba_id === credentials.waba_id)
+        );
+      })
+      .map((c: any) => c.id);
+
+    if (contactIds.length > 0) {
+      await orbit
+        .from("conversations")
+        .update({ integration_id: integrationId })
+        .eq("workspace_id", workspaceId)
+        .eq("channel", provider)
+        .in("contact_id", contactIds);
+    }
+  } catch (err) {
+    console.error("[relinkExistingConversations] failed to re-link existing conversations", err);
+  }
+}
+
 export const connectIntegration = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((data: unknown) =>
@@ -108,6 +156,10 @@ export const connectIntegration = createServerFn({ method: "POST" })
         .select("id, provider, status, external_account_id, webhook_verify_token, metadata")
         .single();
       if (error) throw new Error(error.message);
+
+      if (row?.id) {
+        await relinkExistingConversations(context.orbit, data.workspace_id, row.id, data.provider, externalId, data.credentials);
+      }
       return row;
     }
 
@@ -126,6 +178,10 @@ export const connectIntegration = createServerFn({ method: "POST" })
       .select("id, provider, status, external_account_id, webhook_verify_token, metadata")
       .single();
     if (error) throw new Error(error.message);
+
+    if (row?.id) {
+      await relinkExistingConversations(context.orbit, data.workspace_id, row.id, data.provider, externalId, data.credentials);
+    }
     return row;
   });
 

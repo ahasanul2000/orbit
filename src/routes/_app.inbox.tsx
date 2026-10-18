@@ -514,26 +514,22 @@ function InboxPage() {
         .filter(Boolean),
     );
 
+    const isWebchatConnected = connectedIntegrations.some((i: any) => i.provider === "webchat");
+
     return conversations
       .filter((c) => {
         if (statusFilter !== "all" && c.status !== statusFilter) return false;
         if (channelFilter !== "all" && c.channel !== channelFilter) return false;
 
-        const isSocialChannel =
-          c.channel === "messenger" ||
-          c.channel === "instagram" ||
-          c.channel === "whatsapp" ||
-          c.channel === "tiktok";
+        // Disconnected channels must NEVER be shown in inbox
+        if (c.channel === "webchat") {
+          if (!isWebchatConnected) return false;
+        } else {
+          const matchesAnyConnectedAccount =
+            Boolean(c.integrationId && allConnectedIntegrationIds.has(c.integrationId)) ||
+            Boolean(c.pageId && allConnectedPageIds.has(String(c.pageId)));
 
-        const matchesAnyConnectedAccount =
-          Boolean(c.integrationId && allConnectedIntegrationIds.has(c.integrationId)) ||
-          Boolean(c.pageId && allConnectedPageIds.has(String(c.pageId)));
-
-        // If an account is disconnected:
-        // Hide its conversations from inbox, unless a reply was sent via this app
-        if (isSocialChannel && !matchesAnyConnectedAccount) {
-          const hasAppReply = (threads[c.id] ?? []).some((m) => m.direction === "outbound");
-          if (!hasAppReply) return false;
+          if (!matchesAnyConnectedAccount) return false;
         }
 
         if (selectedIntegrationId) {
@@ -541,10 +537,13 @@ function InboxPage() {
           const matchPage = Boolean(selectedPageId && c.pageId && String(c.pageId) === selectedPageId);
           if (!matchIntegration && !matchPage) return false;
         } else if (channelFilter !== "all") {
-          const matchChannelInteg = Boolean(c.integrationId && channelConnectedIntegrationIds.has(c.integrationId));
-          const matchChannelPage = Boolean(c.pageId && channelConnectedPageIds.has(String(c.pageId)));
-          const hasAppReply = (threads[c.id] ?? []).some((m) => m.direction === "outbound");
-          if (!matchChannelInteg && !matchChannelPage && !hasAppReply) return false;
+          if (channelFilter === "webchat") {
+            if (!isWebchatConnected) return false;
+          } else {
+            const matchChannelInteg = Boolean(c.integrationId && channelConnectedIntegrationIds.has(c.integrationId));
+            const matchChannelPage = Boolean(c.pageId && channelConnectedPageIds.has(String(c.pageId)));
+            if (!matchChannelInteg && !matchChannelPage) return false;
+          }
         }
 
         if (unreadOnly && c.unread === 0) return false;
@@ -562,7 +561,6 @@ function InboxPage() {
       .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
   }, [
     conversations,
-    threads,
     statusFilter,
     channelFilter,
     selectedIntegrationId,
