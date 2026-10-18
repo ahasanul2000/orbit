@@ -142,12 +142,16 @@ export const getSubscriptionSystemPublicInfo = createServerFn({ method: "GET" })
     for (const r of res.rows) {
       map[r.key] = (r.value as any)?.value ?? (r.value as any);
     }
+    const onetimeFee = parseInt(String(map["sub_system_onetime_fee"] || "5000"), 10) || 5000;
+    const monthlyFee = parseInt(String(map["sub_system_monthly_fee"] || "1000"), 10) || 1000;
     return {
       enabled: String(map["sub_system_enabled"]) === "true",
       name: String(map["sub_system_name"] || "Special System License"),
       description: String(map["sub_system_description"] || "Lifetime access license with first month subscription free."),
-      onetime_fee: parseInt(String(map["sub_system_onetime_fee"] || "5000"), 10) || 5000,
-      monthly_fee: parseInt(String(map["sub_system_monthly_fee"] || "1000"), 10) || 1000,
+      onetime_fee: onetimeFee,
+      monthly_fee: monthlyFee,
+      onetimeFee,
+      monthlyFee,
     };
   });
 

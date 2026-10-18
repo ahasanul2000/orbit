@@ -943,11 +943,11 @@ function Pricing() {
                   <ul className="grid gap-2 text-xs sm:grid-cols-2 pt-1">
                     <li className="flex items-center gap-2">
                       <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <span>One-time setup fee: <strong>৳{subSys.onetimeFee.toLocaleString()} BDT</strong></span>
+                      <span>One-time setup fee: <strong>৳{Number(subSys?.onetime_fee ?? (subSys as any)?.onetimeFee ?? 5000).toLocaleString()} BDT</strong></span>
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <span>Subsequent renewal: <strong>৳{subSys.monthlyFee.toLocaleString()} BDT / month</strong></span>
+                      <span>Subsequent renewal: <strong>৳{Number(subSys?.monthly_fee ?? (subSys as any)?.monthlyFee ?? 1000).toLocaleString()} BDT / month</strong></span>
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="h-4 w-4 text-emerald-500 shrink-0" />
@@ -964,19 +964,19 @@ function Pricing() {
                   <div className="text-center md:text-right">
                     <div className="text-xs uppercase font-medium text-muted-foreground">One-time setup</div>
                     <div className="mt-1 flex items-baseline justify-center md:justify-end gap-1">
-                      <span className="text-3xl sm:text-4xl font-extrabold text-foreground">৳{subSys.onetimeFee.toLocaleString()}</span>
+                      <span className="text-3xl sm:text-4xl font-extrabold text-foreground">৳{Number(subSys?.onetime_fee ?? (subSys as any)?.onetimeFee ?? 5000).toLocaleString()}</span>
                       <span className="text-xs text-muted-foreground font-medium">BDT</span>
                     </div>
                     <div className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                       Includes 1st Month Free
                     </div>
                     <div className="text-[11px] text-muted-foreground">
-                      Then ৳{subSys.monthlyFee.toLocaleString()} / mo thereafter
+                      Then ৳{Number(subSys?.monthly_fee ?? (subSys as any)?.monthlyFee ?? 1000).toLocaleString()} / mo thereafter
                     </div>
                   </div>
                   <div className="mt-4 w-full md:w-auto">
                     <Button asChild size="lg" className="w-full gap-2 shadow-md font-semibold">
-                      <Link to="/billing">
+                      <Link to="/billing" search={{}}>
                         <Zap className="h-4 w-4" /> Get Special License
                       </Link>
                     </Button>
