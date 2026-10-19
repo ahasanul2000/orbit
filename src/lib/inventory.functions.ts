@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import { sql } from "@/lib/db.server";
 import {
   catalogCategoryInputSchema,
   catalogItemInputSchema,
