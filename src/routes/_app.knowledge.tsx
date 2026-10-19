@@ -41,7 +41,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { FileUploadButton } from "@/features/knowledge-import/components/file-upload-button"; // [KNOWLEDGE-UPLOAD · Ahasanul]
+import { FileDropzone } from "@/features/knowledge-import/components/file-dropzone"; // [KNOWLEDGE-UPLOAD · Ahasanul]
 import {
   useCreateSource,
   useDeleteSource,
@@ -418,16 +418,17 @@ function CreateSourceDialog({
             </div>
           ) : (
             <div>
-              {/* [KNOWLEDGE-UPLOAD · Ahasanul] Upload a file; its text lands in Content. */}
-              <div className="flex items-center justify-between gap-2">
-                <Label>Content</Label>
-                <FileUploadButton
+              {/* [KNOWLEDGE-UPLOAD · Ahasanul] Drop or choose a file; its text lands in Content. */}
+              <Label>Upload a file</Label>
+              <div className="mb-3 mt-1.5">
+                <FileDropzone
                   onLoaded={(file) => {
                     setContent(file.text);
                     if (!title.trim()) setTitle(file.title);
                   }}
                 />
               </div>
+              <Label>Content</Label>
               <Textarea
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -439,7 +440,7 @@ function CreateSourceDialog({
                 }
               />
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Up to ~200 KB. Upload Excel, CSV, PDF or Word, or paste text.
+                Filled in from the file, or paste text. Up to ~200 KB.
               </p>
             </div>
           )}

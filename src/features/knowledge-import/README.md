@@ -4,7 +4,7 @@ The knowledge base takes files and Google links as well as pasted text.
 
 ## Upload a file
 
-Knowledge Base → **Document** (or Text/FAQ) → **Upload file**. The file's text
+Knowledge Base → **Document** (or Text/FAQ) → drop a file on the upload area, or click it to choose one. The file's text
 fills the Content box. Check it, then press **Add & index**, as with pasted text.
 
 | File                          | How it's read                                                                                                                                      |
@@ -53,7 +53,7 @@ switched off, and agents created later are never changed.
 ## Files outside this folder (tagged `[KNOWLEDGE-UPLOAD · Ahasanul]`)
 
 - `src/routes/_app.knowledge.tsx`:
-  - the Upload file button and hints;
+  - the upload area (drag & drop or click) and hints;
   - the cards' wording;
   - the dialog now opens on the card that was clicked.
 - `src/lib/knowledge.functions.ts`: links are read through `fetchKnowledgeUrl` (loaded lazily, since this file also loads in the browser); `reindexSourceById` is exported; `createSource` links a new source to the agents.
