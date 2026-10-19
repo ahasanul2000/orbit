@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea"; // [INVENTORY-FIX · Ahasanul]
 import {
   Select,
   SelectContent,
@@ -156,9 +157,12 @@ export function InventoryFileUploadDialog({
     }));
 
     try {
+      // [INVENTORY-FIX · Ahasanul] The import call went missing in a5327dc; nothing was saved.
+      const res = await bulkCreateMut.mutateAsync(itemsToImport);
+      const updated = "updated" in res ? Number(res.updated) || 0 : 0;
       const message =
-        res.updated && res.updated > 0
-          ? `Successfully processed ${res.total ?? res.inserted + res.updated} products (${res.inserted} new, ${res.updated} updated)!`
+        updated > 0
+          ? `Successfully processed ${res.inserted + updated} products (${res.inserted} new, ${updated} updated)!`
           : `Successfully imported ${res.inserted} products into your inventory!`;
       toast.success(message);
       handleClose();
@@ -172,7 +176,7 @@ export function InventoryFileUploadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl" /* [INVENTORY-FIX · Ahasanul] room for full product rows */>
         <DialogHeader>
           <div className="flex items-center gap-2">
             <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -327,11 +331,12 @@ export function InventoryFileUploadDialog({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-muted text-muted-foreground sticky top-0 border-b font-medium">
                     <tr>
-                      <th className="p-2 w-24">Product Code</th>
-                      <th className="p-2 min-w-[180px]">Product Name</th>
-                      <th className="p-2 w-28">Price (MRP)</th>
-                      <th className="p-2 min-w-[200px]">Specification</th>
-                      <th className="p-2 w-28">Warranty</th>
+                      {/* [INVENTORY-FIX · Ahasanul] Wider columns so every value can be read before importing. */}
+                      <th className="p-2 w-28">Product Code</th>
+                      <th className="p-2 min-w-[260px]">Product Name</th>
+                      <th className="p-2 w-40">Price (MRP)</th>
+                      <th className="p-2 min-w-[320px]">Specification</th>
+                      <th className="p-2 w-36">Warranty</th>
                       <th className="p-2 w-10 text-center"></th>
                     </tr>
                   </thead>
@@ -343,15 +348,16 @@ export function InventoryFileUploadDialog({
                             value={item.sku}
                             onChange={(e) => handleUpdateItem(idx, { sku: e.target.value })}
                             placeholder="Code"
-                            className="h-7 text-xs font-mono"
+                            className="h-8 text-xs font-mono"
                           />
                         </td>
                         <td className="p-2 align-top">
-                          <Input
+                          <Textarea
                             value={item.name}
                             onChange={(e) => handleUpdateItem(idx, { name: e.target.value })}
                             placeholder="Product Name"
-                            className="h-7 text-xs font-medium"
+                            rows={2}
+                            className="min-h-0 resize-y text-xs font-medium"
                           />
                         </td>
                         <td className="p-2 align-top">
@@ -363,17 +369,18 @@ export function InventoryFileUploadDialog({
                               onChange={(e) =>
                                 handleUpdateItem(idx, { price: parseFloat(e.target.value) || 0 })
                               }
-                              className="h-7 text-xs"
+                              className="h-8 min-w-[6.5rem] text-sm"
                             />
                             <span className="text-[10px] text-muted-foreground">BDT</span>
                           </div>
                         </td>
                         <td className="p-2 align-top">
-                          <Input
+                          <Textarea
                             value={item.specification}
                             onChange={(e) => handleUpdateItem(idx, { specification: e.target.value })}
                             placeholder="Specifications..."
-                            className="h-7 text-xs text-muted-foreground"
+                            rows={3}
+                            className="min-h-0 resize-y text-xs text-muted-foreground"
                           />
                         </td>
                         <td className="p-2 align-top">
@@ -381,7 +388,7 @@ export function InventoryFileUploadDialog({
                             value={item.warranty}
                             onChange={(e) => handleUpdateItem(idx, { warranty: e.target.value })}
                             placeholder="e.g. 2 Years"
-                            className="h-7 text-xs"
+                            className="h-8 text-xs"
                           />
                         </td>
                         <td className="p-2 align-top text-center">

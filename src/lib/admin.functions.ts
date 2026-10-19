@@ -2497,7 +2497,7 @@ export const sendAdminBroadcast = createServerFn({ method: "POST" })
 
     // 1. If it's a test send
     if (data.isTest) {
-      const recipient = data.testEmail || context.user.email;
+      const recipient = data.testEmail || context.claims.email; // [INVENTORY-FIX · Ahasanul] context has no `user`
       if (!recipient) throw new Error("No test email recipient provided");
 
       let sent = false;
@@ -2617,7 +2617,7 @@ export const sendAdminBroadcast = createServerFn({ method: "POST" })
         data.fromEmail,
         data.replyTo,
         finalRecipients.length,
-        context.user.id,
+        context.userId, // [INVENTORY-FIX · Ahasanul] context has no `user`
       ],
     );
     const broadcastId = ins.rows[0]?.id;
