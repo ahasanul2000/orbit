@@ -207,43 +207,33 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     if (data.items.length === 0) return { inserted: 0 };
 
-    // Plan limit check
-    const { sql } = await import("@/lib/db.server");
-    const { rows: limitRows } = await sql<{ limit_inventory_items: number | null }>(
-      `SELECT COALESCE(p.limit_inventory_items, 50) as limit_inventory_items
-       FROM public.subscriptions s
-       JOIN public.plans p ON p.id = s.plan_id
-       WHERE s.workspace_id = $1
-       LIMIT 1;`,
+    // Existing items in workspace to detect updates vs new items
+    const { rows: existingRows } = await sql<{ id: string; sku: string | null; name: string }>(
+      `SELECT id, sku, name FROM public.catalog_items WHERE workspace_id = $1;`,
       [data.workspaceId],
     );
 
-    const limit = limitRows[0]?.limit_inventory_items ?? 50;
-    if (limit !== -1) {
-      const { rows: countRows } = await sql<{ count: string }>(
-        `SELECT COUNT(*) as count FROM public.catalog_items WHERE workspace_id = $1;`,
-        [data.workspaceId],
-      );
-      const currentCount = parseInt(countRows[0]?.count || "0", 10);
-      const available = Math.max(0, limit - currentCount);
-      if (available <= 0) {
-        throw new Error(
-          `Inventory limit reached (${currentCount}/${limit} items). Please upgrade your plan to add more inventory items.`,
-        );
-      }
-      if (data.items.length > available) {
-        throw new Error(
-          `Cannot import ${data.items.length} items. Your plan has only ${available} remaining inventory slots (${currentCount}/${limit} used). Please upgrade your plan.`,
-        );
-      }
+    const existingBySku = new Map<string, string>();
+    const existingByName = new Map<string, string>();
+    for (const r of existingRows) {
+      if (r.sku) existingBySku.set(r.sku.trim().toLowerCase(), r.id);
+      if (r.name) existingByName.set(r.name.trim().toLowerCase(), r.id);
     }
 
-    const payload = data.items.map((item) => {
+    const itemsToUpdate: Array<{ id: string; payload: Record<string, unknown> }> = [];
+    const itemsToInsert: Array<Record<string, unknown>> = [];
+
+    for (const item of data.items) {
+      const skuClean = item.sku?.trim().toLowerCase();
+      const nameClean = item.name.trim().toLowerCase();
+      const existingId = (skuClean && existingBySku.get(skuClean)) || existingByName.get(nameClean);
+
       const attrs = item.attributes || {};
       if (item.warranty && !attrs["Warranty"]) {
         attrs["Warranty"] = item.warranty;
       }
-      return {
+
+      const itemPayload = {
         workspace_id: data.workspaceId,
         type: "product",
         name: item.name.trim(),
@@ -265,12 +255,59 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
         tags: [],
         updated_at: new Date().toISOString(),
       };
-    });
 
-    const { error } = await context.orbit.from("catalog_items").insert(payload as never);
-    if (error) throw new Error(error.message);
+      if (existingId) {
+        itemsToUpdate.push({ id: existingId, payload: itemPayload });
+      } else {
+        itemsToInsert.push(itemPayload);
+      }
+    }
 
-    return { inserted: payload.length };
+    // Plan limit check (only applies to net-new items)
+    const { rows: limitRows } = await sql<{ limit_inventory_items: number | null }>(
+      `SELECT COALESCE(p.limit_inventory_items, 50) as limit_inventory_items
+       FROM public.subscriptions s
+       JOIN public.plans p ON p.id = s.plan_id
+       WHERE s.workspace_id = $1
+       LIMIT 1;`,
+      [data.workspaceId],
+    );
+
+    const limit = limitRows[0]?.limit_inventory_items ?? 50;
+    if (limit !== -1 && itemsToInsert.length > 0) {
+      const currentCount = existingRows.length;
+      const available = Math.max(0, limit - currentCount);
+      if (available <= 0) {
+        throw new Error(
+          `Inventory limit reached (${currentCount}/${limit} items). Please upgrade your plan to add more inventory items.`,
+        );
+      }
+      if (itemsToInsert.length > available) {
+        throw new Error(
+          `Cannot add ${itemsToInsert.length} new items. Your plan has only ${available} remaining inventory slots (${currentCount}/${limit} used). Please upgrade your plan.`,
+        );
+      }
+    }
+
+    // Perform updates
+    for (const update of itemsToUpdate) {
+      await context.orbit
+        .from("catalog_items")
+        .update(update.payload as never)
+        .eq("id", update.id);
+    }
+
+    // Perform inserts
+    if (itemsToInsert.length > 0) {
+      const { error } = await context.orbit.from("catalog_items").insert(itemsToInsert as never);
+      if (error) throw new Error(error.message);
+    }
+
+    return {
+      inserted: itemsToInsert.length,
+      updated: itemsToUpdate.length,
+      total: data.items.length,
+    };
   });
 
 export const deleteCatalogItem = createServerFn({ method: "POST" })

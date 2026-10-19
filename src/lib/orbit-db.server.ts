@@ -212,13 +212,18 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
 
       cols = rawCols
         .map((c) => {
-          const relMatch = c.match(/^([a-zA-Z0-9_]+):([a-zA-Z0-9_]+)\((.*?)\)$/);
+          const relMatch = c.match(/^(?:([a-zA-Z0-9_]+):)?([a-zA-Z0-9_]+)\((.*?)\)$/);
           if (relMatch) {
-            const [, alias, relTable, innerCols] = relMatch;
-            const fk =
-              this.tableName === 'workspace_members' || this.tableName === 'integrations'
-                ? 'workspace_id'
-                : `${alias}_id`;
+            const [, explicitAlias, relTable, innerCols] = relMatch;
+            const alias = explicitAlias || relTable;
+            let fk = `${alias}_id`;
+            if (this.tableName === 'workspace_members' || this.tableName === 'integrations') {
+              fk = 'workspace_id';
+            } else if (relTable === 'catalog_categories') {
+              fk = 'category_id';
+            } else if (!explicitAlias && relTable.endsWith('s')) {
+              fk = `${relTable.slice(0, -1)}_id`;
+            }
             const selectedFields = innerCols.trim() || '*';
             return `(SELECT row_to_json(_sub) FROM (SELECT ${selectedFields} FROM "public"."${relTable}" WHERE "public"."${relTable}"."id" = "${this.tableName}"."${fk}") _sub) AS "${alias}"`;
           }

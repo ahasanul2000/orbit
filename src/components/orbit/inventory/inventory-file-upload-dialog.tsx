@@ -156,8 +156,11 @@ export function InventoryFileUploadDialog({
     }));
 
     try {
-      const res = await bulkCreateMut.mutateAsync(itemsToImport);
-      toast.success(`Successfully imported ${res.inserted} products into your inventory!`);
+      const message =
+        res.updated && res.updated > 0
+          ? `Successfully processed ${res.total ?? res.inserted + res.updated} products (${res.inserted} new, ${res.updated} updated)!`
+          : `Successfully imported ${res.inserted} products into your inventory!`;
+      toast.success(message);
       handleClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Import failed");
