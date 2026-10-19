@@ -21,10 +21,17 @@ All three are on until someone turns one off.
   - Otherwise the name comes from the Graph API. It is cached for 6 h and never written to the contact.
 - None of it can stop a reply. If the table isn't migrated or a Graph call fails, the reply goes out the way it did before.
 - Handoff and out-of-hours messages are sent as before, at once and whole.
+- **Stickers and likes** (`sticker.ts`): Messenger sends a sticker, the 👍 like
+  included, as an "image". The AI now gets it as text instead: "👍", "❤️"
+  (Instagram heart) or "[sticker]". It is never shown to the AI as a customer
+  photo, and the prompt tells it to answer emoji the way a person would.
+- **The Page itself:** the AI is told the Page's name and what its Facebook
+  profile says (category, about, phone, address, website). This is cached for
+  6 h. A Page with no knowledge base can still say whose Page it is.
 
 ## Files outside this folder (tagged `[HUMAN-TOUCH · Ahasanul]`)
 
-- `src/lib/meta-webhook.server.ts`: the Meta webhook auto-reply.
+- `src/lib/meta-webhook.server.ts`: the Meta webhook auto-reply, and stickers read as text.
 - `src/lib/meta-inbox-sync.server.ts`: the inbox-sync auto-reply.
 - `src/lib/webchat/server.ts`: the pause before a Web Chat AI reply.
 - `src/routes/_app.ai.tsx`: the settings card on the agent.

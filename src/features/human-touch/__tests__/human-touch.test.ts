@@ -14,6 +14,7 @@ import {
   usableName,
   type HumanTouchTurn,
 } from "../human-touch.server";
+import { STICKER_TEXT, stickerText } from "../sticker";
 import { DEFAULT_HUMAN_TOUCH, SPLIT_MIN_LENGTH, splitReply, typingPause } from "../types";
 
 const long = (n: number, word = "dam") => Array.from({ length: n }, () => word).join(" ");
@@ -93,9 +94,20 @@ describe("prepareHumanTouch", () => {
     graph.post.mockReset().mockResolvedValue({ ok: true });
   });
 
-  it("uses the defaults when the table isn't there, and fetches the name once", async () => {
+  it("uses the defaults when the table isn't there, and fetches the name and Page once", async () => {
     sqlMock.mockRejectedValue(new Error("relation does not exist"));
-    graph.get.mockResolvedValue({ ok: true, body: { first_name: "Rahim", last_name: "Uddin" } });
+    graph.get.mockImplementation(async (path: string) =>
+      path.startsWith("/p?")
+        ? {
+            ok: true,
+            body: {
+              name: "Rahim Motors",
+              category: "Motor dealer",
+              about: "Bikes  in\n Mymensingh",
+            },
+          }
+        : { ok: true, body: { first_name: "Rahim", last_name: "Uddin" } },
+    );
     const channel = {
       provider: "messenger" as const,
       creds: { access_token: "t", page_id: "p" },
@@ -105,13 +117,31 @@ describe("prepareHumanTouch", () => {
     const t = await prepareHumanTouch("agent", channel);
     expect(t.settings).toEqual(DEFAULT_HUMAN_TOUCH);
     expect(t.name).toBe("Rahim Uddin");
+    expect(t.page).toEqual({
+      name: "Rahim Motors",
+      category: "Motor dealer",
+      about: "Bikes in Mymensingh",
+    });
     await prepareHumanTouch("agent", channel);
-    expect(graph.get).toHaveBeenCalledTimes(1);
+    expect(graph.get).toHaveBeenCalledTimes(2); // name + Page, each once
     expect(graph.post).toHaveBeenCalledWith(
       "/p/messages",
       "t",
       expect.objectContaining({ sender_action: "typing_on" }),
     );
+  });
+
+  it("falls back to the saved Page name when Facebook won't share the profile", async () => {
+    sqlMock.mockImplementation(async (q: string) =>
+      q.includes("display_name") ? { rows: [{ name: "Techtob" }] } : { rows: [] },
+    );
+    graph.get.mockResolvedValue({ ok: false, body: { error: { code: 100 } } });
+    const t = await prepareHumanTouch("agent", {
+      provider: "messenger",
+      creds: { access_token: "t", page_id: "techtob-page" },
+      knownName: "Karim",
+    });
+    expect(t.page).toEqual({ name: "Techtob" });
   });
 
   it("uses a saved real name without asking Facebook", async () => {
@@ -150,5 +180,39 @@ describe("deliverWithHumanTouch", () => {
     const t = turn({ channel: { provider: "whatsapp" } });
     await deliverWithHumanTouch(t, "Hi", async (p) => void sent.push(p));
     expect(sent).toEqual(["Hi"]);
+  });
+});
+
+describe("stickerText", () => {
+  it("reads the like button as 👍, in every size", () => {
+    expect(stickerText({ sticker_id: 369239263222822 })).toBe("👍");
+    expect(
+      stickerText({ attachments: [{ type: "image", payload: { sticker_id: 369239383222810 } }] }),
+    ).toBe("👍");
+  });
+
+  it("labels any other sticker, and Instagram's heart", () => {
+    expect(stickerText({ sticker_id: 126361874215276 })).toBe(STICKER_TEXT);
+    expect(stickerText({ attachments: [{ type: "like_heart" }] })).toBe("❤️");
+  });
+
+  it("leaves a real photo and plain text alone", () => {
+    expect(
+      stickerText({ attachments: [{ type: "image", payload: { url: "https://x/y.jpg" } }] }),
+    ).toBeNull();
+    expect(stickerText({ text: "hi" })).toBeNull();
+    expect(stickerText(undefined)).toBeNull();
+  });
+});
+
+describe("Page info in the prompt", () => {
+  it("names the Page and its Facebook details", () => {
+    const out = humanTouchPrompt(
+      "Base",
+      turn({ page: { name: "Balashpur Mymensingh", category: "Local business", phone: "017" } }),
+    );
+    expect(out).toContain('Facebook Page "Balashpur Mymensingh" (Local business)');
+    expect(out).toContain("- Phone: 017");
+    expect(out).not.toContain("- About:");
   });
 });

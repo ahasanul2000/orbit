@@ -11,6 +11,7 @@ import {
   prepareHumanTouch,
   type ReplyChannel,
 } from "@/features/human-touch/human-touch.server";
+import { stickerText } from "@/features/human-touch/sticker"; // [HUMAN-TOUCH · Ahasanul]
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
 import {
   describeAttachments,
@@ -37,6 +38,8 @@ type Inbound = {
   media: RawMedia[];
   senderName?: string;
   timestampMs?: number;
+  /** [HUMAN-TOUCH · Ahasanul] A sticker or like, as text ("👍"); never a photo for the AI. */
+  sticker?: string | null;
 };
 
 // WhatsApp puts the payload under a key named after the type.
@@ -108,8 +111,9 @@ function extractInbound(provider: Provider, payload: any): Inbound[] {
         if (ev?.message?.is_echo) continue;
         const text = ev?.message?.text ?? "";
         const media = extractMetaMedia(ev?.message);
+        const sticker = stickerText(ev?.message); // [HUMAN-TOUCH · Ahasanul]
         // A photo-only message has no text, which used to fail this check.
-        if (!text && media.length === 0) continue;
+        if (!text && media.length === 0 && !sticker) continue;
         out.push({
           provider,
           externalAccountId,
@@ -117,6 +121,7 @@ function extractInbound(provider: Provider, payload: any): Inbound[] {
           externalMessageId: ev.message?.mid,
           text,
           media,
+          sticker,
           timestampMs: ev.timestamp,
         });
       }
@@ -313,7 +318,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
 
     // The inbox hides this label when it has the attachment to show, but the
     // agent's history and any list view still need words.
-    const messageBody = ev.text || describeAttachments(attachments);
+    const messageBody = ev.text || ev.sticker || describeAttachments(attachments); // [HUMAN-TOUCH · Ahasanul] sticker as text
 
     await orbitAdmin.from("messages").insert({
       workspace_id: integ.workspace_id,
@@ -441,7 +446,9 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       // Media only forces a different model when the agent runs on our own
       // server, since that model cannot see an image at all. An agent already
       // set to a cloud model keeps it — see modelForMediaTurn.
-      const turn = await modelForMediaTurn(agent.model, attachments);
+      // [HUMAN-TOUCH · Ahasanul] A sticker is its text ("👍"), not a photo to look at.
+      const aiMedia = ev.sticker ? [] : attachments;
+      const turn = await modelForMediaTurn(agent.model, aiMedia);
 
       const result = await runAgentTurn({
         model: turn.model,
@@ -449,7 +456,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         temperature: Number(agent.temperature),
         systemPrompt: humanTouchPrompt(agent.system_prompt, touch), // [HUMAN-TOUCH · Ahasanul]
         userText: messageBody,
-        attachments: attachments.length > 0 ? attachments : undefined,
+        attachments: aiMedia.length > 0 ? aiMedia : undefined, // [HUMAN-TOUCH · Ahasanul]
         history,
         toolIds,
         workspaceId: integ.workspace_id,

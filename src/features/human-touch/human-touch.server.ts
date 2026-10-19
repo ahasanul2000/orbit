@@ -27,8 +27,19 @@ export type ReplyChannel = {
 export type HumanTouchTurn = {
   settings: HumanTouch;
   name: string | null;
+  /** What the Page says about itself on Facebook, so the AI knows whose Page it is. */
+  page?: PageInfo | null;
   startedAt: number;
   channel: ReplyChannel;
+};
+
+export type PageInfo = {
+  name: string;
+  category?: string;
+  about?: string;
+  phone?: string;
+  address?: string;
+  website?: string;
 };
 
 /** Longest a reply is held back in total, so Meta gets its webhook answer in time. */
@@ -98,6 +109,72 @@ async function profileName(channel: ReplyChannel): Promise<string | null> {
   return name;
 }
 
+/* ---------------- The Page itself ---------------- */
+
+const PAGE_TTL = 6 * 60 * 60_000;
+const pageCache = new Map<string, { page: PageInfo | null; at: number }>();
+
+/** One line of Page text, tidied and kept short. */
+const tidy = (v: unknown, max = 300): string | undefined => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").replace(/"/g, "'").trim() : "";
+  return s ? s.slice(0, max) : undefined;
+};
+
+async function savedPageName(pageId: string): Promise<PageInfo | null> {
+  try {
+    const { rows } = await sql<{ name: string | null }>(
+      `select metadata->>'display_name' as name from public.integrations
+        where credentials->>'page_id' = $1 and metadata->>'display_name' is not null limit 1`,
+      [pageId],
+    );
+    const name = tidy(rows[0]?.name, 100);
+    return name ? { name } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Page's public profile on Facebook (name, category, about, phone,
+ *  address, website), cached. Falls back to the saved Page name. */
+async function pageInfo(channel: ReplyChannel): Promise<PageInfo | null> {
+  const token = channel.creds?.access_token;
+  const pageId = channel.creds?.page_id;
+  if (!token || !pageId || (channel.provider !== "messenger" && channel.provider !== "instagram")) {
+    return null;
+  }
+  const hit = pageCache.get(pageId);
+  if (hit && Date.now() - hit.at < PAGE_TTL) return hit.page;
+
+  let page: PageInfo | null = null;
+  try {
+    const r = await graphGet(
+      `/${encodeURIComponent(pageId)}?fields=name,category,about,description,phone,single_line_address,website`,
+      token,
+    );
+    const name = r.ok ? tidy(r.body?.name, 100) : undefined;
+    if (name) {
+      page = {
+        name,
+        category: tidy(r.body?.category, 80),
+        about: tidy(r.body?.about) ?? tidy(r.body?.description),
+        phone: tidy(r.body?.phone, 40),
+        address: tidy(r.body?.single_line_address, 200),
+        website: tidy(r.body?.website, 200),
+      };
+    }
+  } catch {
+    page = null;
+  }
+  // Some Pages don't share their profile with the app; the name saved when
+  // the Page was connected still tells the AI whose Page this is.
+  if (!page) page = await savedPageName(pageId);
+  if (pageCache.size >= NAME_CACHE_MAX) {
+    pageCache.delete(pageCache.keys().next().value as string);
+  }
+  pageCache.set(pageId, { page, at: Date.now() });
+  return page;
+}
+
 /* ---------------- Typing ---------------- */
 
 /** Marks the message seen and shows "typing…" (Messenger, Instagram). */
@@ -138,11 +215,12 @@ export async function prepareHumanTouch(
   const startedAt = Date.now();
   const settings = await getHumanTouch(agentId);
   if (settings.typing_delay) void showTyping(channel, true);
+  const pagePromise = pageInfo(channel);
   let name: string | null = null;
   if (settings.address_by_name) {
     name = usableName(channel.knownName) ?? (await profileName(channel));
   }
-  return { settings, name, startedAt, channel };
+  return { settings, name, page: await pagePromise, startedAt, channel };
 }
 
 /** The agent's prompt plus what this turn needs: how to address the customer,
@@ -154,12 +232,26 @@ export function humanTouchPrompt(
   const base = systemPrompt ?? "";
   if (!base.trim()) return base;
   const extra: string[] = [];
+  if (turn.page) {
+    const p = turn.page;
+    extra.push(
+      [
+        `This conversation is on the Facebook Page "${p.name}"${p.category ? ` (${p.category})` : ""}. From the Page's Facebook profile:`,
+        p.about && `- About: ${p.about}`,
+        p.phone && `- Phone: ${p.phone}`,
+        p.address && `- Address: ${p.address}`,
+        p.website && `- Website: ${p.website}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }
   if (turn.name) {
     extra.push(
       [
         `The customer's name is "${turn.name.replace(/"/g, "'")}".`,
         `- If it is clearly a man's name, address him as "Sir" (স্যার in Bangla script); if clearly a woman's name, as "Ma'am" (ম্যাম). If you can't tell, use neither. This replaces any earlier rule about sir or madam.`,
-        `- Use it now and then, e.g. in a greeting or a thank-you, not in every message.`,
+        `- Use it in your first reply and only now and then after that, never in every message.`,
         `- Never say how you know their name or comment on it.`,
       ].join("\n"),
     );
