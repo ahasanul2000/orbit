@@ -794,21 +794,26 @@ function CreateAgentDialog({
 
 function KnowledgePicker({ agentId }: { agentId: string }) {
   const { data: sources = [] } = useKnowledgeSources();
-  const { data: linked = [] } = useAgentSources(agentId);
+  const { data: linked = [], isSuccess: linkedLoaded } = useAgentSources(agentId);
   const setMut = useSetAgentSources();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [initialized, setInitialized] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (initialized !== agentId) {
-      setSelected(new Set(linked));
-      setInitialized(agentId);
-    }
-  }, [linked, agentId, initialized]);
+  // [AGENT-KNOWLEDGE · Ahasanul] The ticks used to be set once from the empty list
+  // shown while the saved links were still loading, so a reload showed none ticked,
+  // and "Save sources" then removed them all. Now they follow the saved links once
+  // loaded, and again when those change (e.g. a new source), unless you've edited.
+  const [synced, setSynced] = useState<{ agentId: string; key: string } | null>(null);
 
   const linkedKey = [...linked].sort().join(",");
   const selectedKey = [...selected].sort().join(",");
   const dirty = linkedKey !== selectedKey;
+
+  useEffect(() => {
+    if (!linkedLoaded) return;
+    if (synced?.agentId === agentId && synced.key === linkedKey) return;
+    const untouched = synced?.agentId !== agentId || synced.key === selectedKey;
+    if (untouched) setSelected(new Set(linked));
+    setSynced({ agentId, key: linkedKey });
+  }, [linkedLoaded, agentId, linkedKey, selectedKey, synced, linked]);
 
   function toggle(id: string) {
     setSelected((s) => {
@@ -880,7 +885,7 @@ function KnowledgePicker({ agentId }: { agentId: string }) {
       )}
       {dirty && (
         <div className="mt-2 flex justify-end">
-          <Button size="sm" onClick={save} disabled={setMut.isPending}>
+          <Button size="sm" onClick={save} disabled={setMut.isPending || !linkedLoaded /* [AGENT-KNOWLEDGE · Ahasanul] */}>
             {setMut.isPending && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
             Save sources
           </Button>
