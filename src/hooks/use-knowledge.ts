@@ -48,7 +48,11 @@ export function useCreateSource() {
   return useMutation({
     mutationFn: (p: { title: string; kind: "text" | "website" | "faq" | "document"; url?: string | null; content?: string | null }) =>
       fn({ data: { workspaceId: ws!, ...p } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["knowledge", ws] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["knowledge", ws] });
+      // [KNOWLEDGE-UPLOAD · Ahasanul] A new source is linked to the agents; show it ticked.
+      qc.invalidateQueries({ queryKey: ["agent-sources"] });
+    },
   });
 }
 

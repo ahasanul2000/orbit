@@ -149,6 +149,9 @@ export const createSource = createServerFn({ method: "POST" })
       .select()
       .single();
     if (error) throw new Error(error.message);
+    // [KNOWLEDGE-UPLOAD · Ahasanul] On for the workspace's agents straight away (can be switched off per agent).
+    const { linkSourceToAgents } = await import("@/features/knowledge-import/link.server");
+    await linkSourceToAgents(data.workspaceId, row.id);
     try {
       await reindexSourceById(context.orbit, row.id);
     } catch (e) {

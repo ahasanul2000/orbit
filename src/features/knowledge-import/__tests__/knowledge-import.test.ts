@@ -136,3 +136,18 @@ describe("fetchKnowledgeUrl", () => {
     ).rejects.toThrow(/Anyone with the link/);
   });
 });
+
+describe("linkSourceToAgents", () => {
+  it("links to the workspace's active agents and never throws", async () => {
+    vi.resetModules();
+    const sql = vi.fn(async (_q: string, _p?: unknown[]) => ({ rowCount: 2, rows: [] }));
+    vi.doMock("@/lib/db.server", () => ({ sql }));
+    const { linkSourceToAgents } = await import("../link.server");
+    expect(await linkSourceToAgents("ws", "src")).toBe(2);
+    expect(String(sql.mock.calls[0][0])).toContain("a.is_active");
+    expect(String(sql.mock.calls[0][0])).toContain("on conflict do nothing");
+    sql.mockRejectedValueOnce(new Error("db down"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await linkSourceToAgents("ws", "src")).toBe(0);
+  });
+});
