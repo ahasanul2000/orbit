@@ -10,6 +10,60 @@ export interface CatalogAiOptions {
   attachmentKinds?: string[];
 }
 
+function convertBengaliDigitsToAscii(str: string): string {
+  const bnToEnMap: Record<string, string> = {
+    "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4",
+    "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9",
+  };
+  return str.replace(/[০-৯]/g, (d) => bnToEnMap[d] || d);
+}
+
+const BENGALI_SYNONYMS: Record<string, string[]> = {
+  // Weights & Scales
+  "ওজন": ["weight", "scale", "kg"],
+  "স্কেল": ["scale", "weight"],
+  "পাল্লা": ["scale", "weight", "balance"],
+  "মাপার": ["scale", "measure", "weight"],
+  "মেশিন": ["machine", "scale", "drill", "motor", "pump"],
+  "যন্ত্র": ["machine", "tool", "scale"],
+  "কেজি": ["kg"],
+  "গ্রাম": ["g", "gram"],
+  "টন": ["ton"],
+
+  // Agricultural & Machinery
+  "মাড়াই": ["sheller", "thresher"],
+  "মাড়াই": ["sheller", "thresher"],
+  "ভুট্টা": ["corn", "maize", "sheller"],
+  "চাপকাটার": ["chaff", "cutter"],
+  "ঘাস": ["grass", "lawn", "cutter", "mower"],
+  "কাটার": ["cutter", "saw"],
+  "করাত": ["saw", "cutter"],
+  "পাম্প": ["pump", "water"],
+  "পানি": ["water", "pump"],
+  "মোটর": ["motor", "pump"],
+  "ড্রিল": ["drill"],
+  "হাতুড়ি": ["hammer"],
+  "হাতুড়ি": ["hammer"],
+  "কম্প্রেসার": ["compressor"],
+  "জেনারেটর": ["generator"],
+  "গ্রাইন্ডার": ["grinder"],
+  "স্প্রেয়ার": ["sprayer", "spray"],
+  "স্প্রে": ["spray", "sprayer"],
+  "ব্লোয়ার": ["blower"],
+  "ব্লোয়ার": ["blower"],
+  "ভাইব্রেটর": ["vibrator"],
+  "ওয়েল্ডিং": ["welding"],
+  "ওয়েল্ডার": ["welder", "welding"],
+  "লেভেল": ["level"],
+  "ওয়াশার": ["washer"],
+  "ওয়াশ": ["washer"],
+  "ট্যাপ": ["tape"],
+  "প্লায়ার্স": ["pliers"],
+  "রেঞ্জ": ["wrench"],
+  "ব্যাটারি": ["battery"],
+  "চার্জার": ["charger"],
+};
+
 export async function getCatalogContextForAi(
   workspaceId: string,
   userText?: string,
@@ -23,7 +77,7 @@ export async function getCatalogContextForAi(
       .select("id, name, type, sku, description, specification, warranty, status, price, compare_at_price, currency, pricing_type, track_stock, stock_quantity, unit, duration_minutes, service_type, deliverables, attributes, variants, tags, action_url")
       .eq("workspace_id", workspaceId)
       .eq("status", "active")
-      .limit(100);
+      .limit(500);
 
     if (error || !rows || rows.length === 0) {
       return [
@@ -33,7 +87,7 @@ export async function getCatalogContextForAi(
     }
 
     const items = rows as unknown as CatalogItem[];
-    const textLower = (userText || "").toLowerCase().trim();
+    const normalizedUserText = convertBengaliDigitsToAscii(userText || "").toLowerCase().trim();
     const hasImage = Boolean(options?.hasAttachments);
 
     // Identify if the query is a product inquiry
@@ -44,12 +98,29 @@ export async function getCatalogContextForAi(
       "কিনতে", "buy", "order", "delivery", "scale", "drill", "motor", "vibrator",
       "washer", "saw", "compressor", "blower", "welding", "nozzle", "pliers",
       "wrench", "tape", "hammer", "hp", "watt", "kg", "inch", "mm",
+      "ওজন", "মাপার", "স্কেল", "পাল্লা", "মেশিন", "যন্ত্র",
     ];
 
-    const isAskingAboutProduct = productInquiryKeywords.some((kw) => textLower.includes(kw));
+    const isAskingAboutProduct = productInquiryKeywords.some((kw) => normalizedUserText.includes(kw));
 
-    // Tokenize user text into words (length >= 2)
-    const userWords = textLower.split(/[\s,;.!?-]+/).filter((w) => w.length >= 2);
+    // Tokenize user text into words and expand with bilingual synonyms
+    const rawWords = normalizedUserText.split(/[\s,;.!?-]+/).filter((w) => w.length >= 2);
+    const searchTokens = new Set<string>(rawWords);
+    for (const w of rawWords) {
+      const syns = BENGALI_SYNONYMS[w];
+      if (syns) {
+        for (const s of syns) searchTokens.add(s);
+      }
+    }
+
+    // Capture numeric specifications like '20kg', '30 kg', '200kg', '500w', '2hp'
+    const numMatches = normalizedUserText.match(/\d+\s*(?:kg|কেজি|g|gram|গ্রাম|ton|টন|hp|watt|w|mm|inch)?/g) || [];
+    for (const nm of numMatches) {
+      searchTokens.add(nm.replace(/\s+/g, ""));
+      searchTokens.add(nm);
+    }
+
+    const tokenList = Array.from(searchTokens);
 
     // Score and rank items
     type ScoredItem = { item: CatalogItem; score: number };
@@ -61,21 +132,21 @@ export async function getCatalogContextForAi(
       const warrantyClean = (item.warranty || "").toLowerCase().trim();
 
       // Exact SKU match (highest weight)
-      if (skuClean && textLower.includes(skuClean)) {
+      if (skuClean && normalizedUserText.includes(skuClean)) {
         score += 100;
       }
 
       // Name exact match or contains
-      if (textLower && (nameClean.includes(textLower) || textLower.includes(nameClean))) {
+      if (normalizedUserText && (nameClean.includes(normalizedUserText) || normalizedUserText.includes(nameClean))) {
         score += 80;
       }
 
-      // Word matches
-      for (const w of userWords) {
-        if (skuClean && (skuClean === w || skuClean.includes(w))) score += 40;
-        if (nameClean.includes(w)) score += 15;
-        if (specClean.includes(w)) score += 8;
-        if (warrantyClean.includes(w)) score += 5;
+      // Word & token matches
+      for (const t of tokenList) {
+        if (skuClean && (skuClean === t || skuClean.includes(t))) score += 40;
+        if (nameClean.includes(t)) score += 20;
+        if (specClean.includes(t)) score += 10;
+        if (warrantyClean.includes(t)) score += 5;
       }
 
       return { item, score };
@@ -89,13 +160,15 @@ export async function getCatalogContextForAi(
     let isSpecificMatchFound = false;
 
     if (matchedItems.length > 0) {
-      displayItems = matchedItems.slice(0, 10);
       isSpecificMatchFound = true;
+      const matchedIds = new Set(matchedItems.map((m) => m.id));
+      const remainingItems = items.filter((it) => !matchedIds.has(it.id));
+      displayItems = [...matchedItems.slice(0, 25), ...remainingItems.slice(0, hasImage ? 75 : 15)];
     } else if (hasImage) {
-      // With image attachments, provide up to 25 items across the catalog so the vision model can match
-      displayItems = items.slice(0, 25);
+      // With image attachments, provide up to 100 items across the catalog so the vision model can match
+      displayItems = items.slice(0, 100);
     } else {
-      displayItems = items.slice(0, 15);
+      displayItems = items.slice(0, 30);
     }
 
     const formattedList = displayItems.map((item, idx) => {
@@ -164,6 +237,15 @@ Act like a skilled, proactive marketing and sales officer:
 5. Keep the conversation engaging, persuasive, and courteous—never leave the customer with an abrupt or dead-end 'no'.]`
         : null;
 
+    const visionPhotoNotice = hasImage
+      ? `[VISION PROTOCOL - CUSTOMER SHARED A PHOTO/IMAGE:
+- The customer has provided an image of a product or equipment.
+- Carefully examine the verified catalog below. If the item in the picture matches any product in our catalog (such as ACI Weight Scale 20 KG, 30 KG, etc.):
+  1. Immediately confirm and identify the product with the customer (e.g. 'ছবিটি দেখে মনে হচ্ছে এটি আমাদের ACI Weight Scale (20 KG) / (30 KG)...').
+  2. Provide its exact verified Price (MRP) TAKA, Specifications, and Warranty from the catalog below.
+  3. Never claim that the product is unlisted or not in the catalog if it matches an item below!]`
+      : null;
+
     const sections: string[] = [
       "===========================================================",
       "CURRENT VERIFIED INVENTORY & SERVICES CATALOG (LIVE DATA):",
@@ -206,6 +288,10 @@ Act like a skilled, proactive marketing and sales officer:
       "     DO NOT guess. Politely ask the customer to wait a moment while the sales team verifies the exact details (e.g., 'এই বিষয়ে সঠিক তথ্যের জন্য অনুগ্রহ করে একটু অপেক্ষা করুন, আমাদের সেলস টিম খুব শীঘ্রই যাচাই করে আপনাকে বিস্তারিত জানিয়ে দেবে...').",
       "===========================================================",
     ];
+
+    if (visionPhotoNotice) {
+      sections.splice(0, 0, visionPhotoNotice, "");
+    }
 
     if (notFoundWarning) {
       sections.splice(3, 0, notFoundWarning, "");
