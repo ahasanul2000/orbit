@@ -79,11 +79,34 @@ describe("extractText", () => {
   });
 });
 
+describe("merged cells", () => {
+  it("copies a merged phone number into every row it covers", async () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ["Sales Area", "Phone Number", "District Name", "Upazila Name"],
+      ["Tangail Area", "01700-767927", "Jamalpur District", "Dewanganj"],
+      ["", "", "Sherpur District", "Nakla"],
+      ["", "01700-767925", "Tangail District", "Bhuapur"],
+    ]);
+    sheet["!merges"] = [
+      { s: { r: 1, c: 0 }, e: { r: 3, c: 0 } }, // Sales Area over 3 rows
+      { s: { r: 1, c: 1 }, e: { r: 2, c: 1 } }, // first phone over 2 rows
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, "Sheet1");
+    const buf = Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+    const rows = (await extractText(buf, "contacts.xlsx")).text.split("\n\n");
+    expect(rows[1]).toBe(
+      "Sales Area: Tangail Area | Phone Number: 01700-767927 | District Name: Sherpur District | Upazila Name: Nakla",
+    );
+    expect(rows[2]).toContain("Sales Area: Tangail Area | Phone Number: 01700-767925");
+  });
+});
+
 describe("googlePlan", () => {
-  it("turns a sheet link into its CSV export, keeping the tab", () => {
+  it("turns a sheet link into its Excel export", () => {
     expect(
       googlePlan("https://docs.google.com/spreadsheets/d/AbC-1_x/edit?gid=42#gid=42")?.url,
-    ).toBe("https://docs.google.com/spreadsheets/d/AbC-1_x/export?format=csv&gid=42");
+    ).toBe("https://docs.google.com/spreadsheets/d/AbC-1_x/export?format=xlsx&gid=42");
     expect(googlePlan("https://docs.google.com/spreadsheets/d/AbC/edit#gid=7")?.url).toContain(
       "gid=7",
     );
@@ -113,10 +136,23 @@ describe("fetchKnowledgeUrl", () => {
   it("reads a public sheet as rows", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response("Code,Price\nJ284,865\n", { headers: { "content-type": "text/csv" } }),
-      ),
+      vi.fn(async () => {
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(
+          wb,
+          XLSX.utils.aoa_to_sheet([
+            ["Code", "Price"],
+            ["J284", "865"],
+          ]),
+          "S",
+        );
+        const body = new Uint8Array(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+        return new Response(body, {
+          headers: {
+            "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          },
+        });
+      }),
     );
     expect(await fetchKnowledgeUrl("https://docs.google.com/spreadsheets/d/X/edit", readPage)).toBe(
       "Code: J284 | Price: 865",

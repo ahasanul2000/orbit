@@ -17,6 +17,7 @@ fills the Content box. Check it, then press **Add & index**, as with pasted text
 - Files can be up to 10 MB; the text kept is up to ~200 KB, the knowledge base's limit.
 - The readers are the inventory import's (`src/lib/inventory-parser.server.ts`),
   so no extra libraries are needed.
+- Merged cells (one phone number across many upazila rows) are copied into every row they cover, so each row is complete.
 - CSV uses its own comma-only parser. The xlsx library guesses the delimiter
   and split on `;` inside a column.
 
@@ -24,7 +25,7 @@ fills the Content box. Check it, then press **Add & index**, as with pasted text
 
 Besides web pages, a link can be:
 
-- a **Google Sheet**, read as CSV, keeping the tab (`gid`) in the link;
+- a **Google Sheet**, read as an Excel file (all its tabs), so merged cells keep their values;
 - a **Google Doc**, read as text;
 - a **Google Drive file** (PDF, Excel, Word);
 - a direct link to an .xlsx/.csv/.pdf/.docx file.

@@ -29,8 +29,9 @@ export function googlePlan(raw: string): Plan | null {
     if (!id) return null;
     const gid = u.searchParams.get("gid") ?? u.hash.match(/gid=(\d+)/)?.[1] ?? "0";
     return {
-      url: `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`,
-      name: "sheet.csv",
+      // As Excel, not CSV: CSV drops merged cells' values below their first row.
+      url: `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx&gid=${gid}`,
+      name: "sheet.xlsx",
       private: PRIVATE_SHEET,
     };
   }

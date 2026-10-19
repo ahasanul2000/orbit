@@ -91,6 +91,21 @@ export function parseDelimited(text: string, sep: "," | "\t" = ","): string[][] 
   return rows;
 }
 
+/** Copies each merged cell's value into every cell it covers. Excel keeps it
+ *  only in the top-left cell, so rows under a merged "Phone Number" lost it. */
+export function fillMergedCells(sheet: XLSX.WorkSheet): void {
+  for (const m of sheet["!merges"] ?? []) {
+    const top = sheet[XLSX.utils.encode_cell(m.s)];
+    if (!top) continue;
+    for (let r = m.s.r; r <= m.e.r; r++) {
+      for (let c = m.s.c; c <= m.e.c; c++) {
+        if (r === m.s.r && c === m.s.c) continue;
+        sheet[XLSX.utils.encode_cell({ r, c })] = { ...top };
+      }
+    }
+  }
+}
+
 function spreadsheetText(buf: Buffer, name: string, mime?: string | null): string {
   if (/\.tsv$/i.test(name)) return rowsToText(parseDelimited(buf.toString("utf8"), "\t"));
   if (/\.csv$/i.test(name) || /text\/csv/i.test(mime ?? "")) {
@@ -101,6 +116,7 @@ function spreadsheetText(buf: Buffer, name: string, mime?: string | null): strin
   for (const sheetName of book.SheetNames) {
     const sheet = book.Sheets[sheetName];
     if (!sheet) continue;
+    fillMergedCells(sheet);
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", raw: false });
     const text = rowsToText(rows);
     if (text) parts.push(book.SheetNames.length > 1 ? `Sheet: ${sheetName}\n\n${text}` : text);
