@@ -8,6 +8,7 @@
 
 import { runAgentTurn } from "@/lib/agent-runtime.server";
 import { sql } from "@/lib/db.server";
+import { graphGet } from "@/lib/meta.server";
 
 import { humanTouchPrompt, prepareHumanTouch } from "./human-touch.server";
 
@@ -25,6 +26,8 @@ export type CommentReplyInput = {
   senderName?: string | null;
   message: string;
   postCaption?: string | null;
+  /** The post's id on Facebook/Instagram, to read its text when we haven't saved it. */
+  externalPostId?: string | null;
   /** Earlier comments in the thread (public replies only). */
   history?: { role: "user" | "assistant"; content: string }[];
   /** The automation's own instructions, kept as extra guidance. */
@@ -54,6 +57,33 @@ async function agentFor(
   }
 }
 
+const POST_TTL = 6 * 60 * 60_000;
+const POST_CACHE_MAX = 2000;
+const postCache = new Map<string, { text: string; at: number }>();
+
+/** What the post says: the saved caption, else its text read from Facebook /
+ *  Instagram (cached). Comments arrive with the post saved without its text,
+ *  so without this the AI answers "Price?" with no idea what the post is. */
+async function postText(input: CommentReplyInput): Promise<string> {
+  const saved = (input.postCaption ?? "").trim();
+  const id = input.externalPostId;
+  const token = input.credentials?.access_token;
+  if (saved || !id || !token) return saved;
+  const hit = postCache.get(id);
+  if (hit && Date.now() - hit.at < POST_TTL) return hit.text;
+  let text = "";
+  try {
+    const fields = input.platform === "instagram" ? "caption" : "message,story";
+    const r = await graphGet(`/${encodeURIComponent(id)}?fields=${fields}`, token);
+    if (r.ok) text = String(r.body?.message ?? r.body?.caption ?? r.body?.story ?? "").trim();
+  } catch {
+    text = "";
+  }
+  if (postCache.size >= POST_CACHE_MAX) postCache.delete(postCache.keys().next().value as string);
+  postCache.set(id, { text, at: Date.now() });
+  return text;
+}
+
 const quote = (s: string | null | undefined) =>
   (s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim().slice(0, 500);
 
@@ -67,14 +97,20 @@ export function commentRules(input: CommentReplyInput): string {
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
           "- Never ask for or mention phone numbers, addresses or other personal details in public.",
+          "- Read the post first and answer in its context. If they ask a price or to buy and the post isn't about something for sale, say so kindly and ask what they're looking for.",
           '- If you know the answer from the given information, give it briefly. If not, or it\'s personal (an order, a payment), invite them to message the Page, e.g. "Details-er jonno Page-e ekta message din 😊".',
         ]
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
           "- Start by referring to their comment naturally, then answer it from the given information, or ask what they'd like to know.",
+          "- Read the post first and answer in its context; if it isn't about something for sale, don't treat their question as a purchase.",
           "- 1–3 short sentences. Write only the message text.",
         ];
-  if (caption) lines.push(`- The post says: "${caption}"`);
+  lines.push(
+    caption
+      ? `- The post says: "${caption}"`
+      : "- The post has no text (it may be only a photo or video).",
+  );
   const extra = quote(input.extraInstructions);
   if (extra) lines.push(`- Extra instructions for comments: ${extra}`);
   return lines.join("\n");
@@ -83,6 +119,7 @@ export function commentRules(input: CommentReplyInput): string {
 export async function agentCommentReply(input: CommentReplyInput): Promise<string | null> {
   const agent = await agentFor(input.integrationId, input.settingsAgentId);
   if (!agent) return null;
+  input = { ...input, postCaption: await postText(input) };
 
   const provider = input.platform === "instagram" ? "instagram" : "messenger";
   const pageId =

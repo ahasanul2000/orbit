@@ -101,6 +101,7 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       senderName: comment.sender_name,
       message: comment.message,
       postCaption: comment.post_caption,
+      externalPostId: comment.external_post_id,
       extraInstructions: settings.custom_instructions,
     };
 

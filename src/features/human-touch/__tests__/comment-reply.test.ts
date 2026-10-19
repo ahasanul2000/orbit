@@ -98,3 +98,30 @@ describe("commentRules", () => {
     expect(r).toContain('"Price ?"');
   });
 });
+
+describe("post text", () => {
+  it("reads the post's text from Facebook when it wasn't saved, once", async () => {
+    withAgent(AGENT);
+    graph.get.mockImplementation(async (path: string) =>
+      path.startsWith("/post-9?")
+        ? { ok: true, body: { message: "One more chapter… and suddenly, it's midnight! 📖" } }
+        : { ok: true, body: { name: "Open Space" } },
+    );
+    await agentCommentReply(input({ postCaption: "", externalPostId: "post-9" }));
+    await agentCommentReply(input({ postCaption: "", externalPostId: "post-9" }));
+    expect(runAgentTurn.mock.calls[0][0].systemPrompt).toContain(
+      'The post says: "One more chapter… and suddenly, it\'s midnight! 📖"',
+    );
+    expect(graph.get.mock.calls.filter(([p]) => String(p).startsWith("/post-9?"))).toHaveLength(1);
+  });
+
+  it("uses the saved caption without asking Facebook", async () => {
+    withAgent(AGENT);
+    await agentCommentReply(input({ postCaption: "Saved text", externalPostId: "post-10" }));
+    expect(graph.get.mock.calls.some(([p]) => String(p).startsWith("/post-10?"))).toBe(false);
+  });
+
+  it("says when the post has no text", () => {
+    expect(commentRules(input({ postCaption: "" }))).toContain("The post has no text");
+  });
+});

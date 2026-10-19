@@ -40,7 +40,7 @@ name and Sir/Ma'am, plus rules for comments:
   anything it can't answer, "message the Page".
 - **First DM:** refers to the comment.
 
-The automation's own instructions are added as extra guidance. If the Page has
+It also reads what the post says (the saved caption, else the post's text from Facebook/Instagram, cached 6 h), so "Price?" under a post that sells nothing gets a sensible answer. The automation's own instructions are added as extra guidance. If the Page has
 no active agent, the automation uses its old prompts and model, as before.
 When a comment gets no reply, the log now says why (`[comment-automation] no reply`).
 
