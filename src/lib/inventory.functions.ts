@@ -41,7 +41,7 @@ export const listCatalogItems = createServerFn({ method: "POST" })
     }
     if (data.search?.trim()) {
       const term = `%${data.search.trim().replace(/[%_]/g, "")}%`;
-      query = query.or(`name.ilike.${term},sku.ilike.${term},description.ilike.${term}`);
+      query = query.or(`name.ilike.${term},sku.ilike.${term},description.ilike.${term},specification.ilike.${term},warranty.ilike.${term}`);
     }
 
     const { data: rows, error } = await query;
@@ -115,6 +115,8 @@ export const createCatalogItem = createServerFn({ method: "POST" })
       action_url: data.item.action_url || null,
       sku: data.item.sku || null,
       description: data.item.description || null,
+      specification: data.item.specification || null,
+      warranty: data.item.warranty || null,
       compare_at_price: data.item.compare_at_price ?? null,
       cost_price: data.item.cost_price ?? null,
       category_id: data.item.category_id || null,
@@ -153,6 +155,122 @@ export const updateCatalogItem = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     return row as unknown as CatalogItem;
+  });
+
+export const uploadAndParseCatalogFile = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        fileName: z.string().min(1),
+        fileBase64: z.string().min(1),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { parseCatalogFile } = await import("@/lib/inventory-parser.server");
+    const base64Clean = data.fileBase64.replace(/^data:.*?;base64,/, "");
+    const buffer = Buffer.from(base64Clean, "base64");
+
+    const items = await parseCatalogFile(buffer, data.fileName, data.workspaceId);
+    return {
+      items,
+      total: items.length,
+      fileName: data.fileName,
+    };
+  });
+
+export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        items: z.array(
+          z.object({
+            sku: z.string().nullable().optional().default(""),
+            name: z.string().min(1),
+            price: z.number().min(0).default(0),
+            specification: z.string().nullable().optional().default(""),
+            warranty: z.string().nullable().optional().default(""),
+            category_id: z.string().uuid().nullable().optional(),
+            attributes: z.record(z.string(), z.string()).optional(),
+            stock_quantity: z.number().int().optional().default(0),
+            track_stock: z.boolean().optional().default(true),
+            unit: z.string().optional().default("pcs"),
+          }),
+        ),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    if (data.items.length === 0) return { inserted: 0 };
+
+    // Plan limit check
+    const { sql } = await import("@/lib/db.server");
+    const { rows: limitRows } = await sql<{ limit_inventory_items: number | null }>(
+      `SELECT COALESCE(p.limit_inventory_items, 50) as limit_inventory_items
+       FROM public.subscriptions s
+       JOIN public.plans p ON p.id = s.plan_id
+       WHERE s.workspace_id = $1
+       LIMIT 1;`,
+      [data.workspaceId],
+    );
+
+    const limit = limitRows[0]?.limit_inventory_items ?? 50;
+    if (limit !== -1) {
+      const { rows: countRows } = await sql<{ count: string }>(
+        `SELECT COUNT(*) as count FROM public.catalog_items WHERE workspace_id = $1;`,
+        [data.workspaceId],
+      );
+      const currentCount = parseInt(countRows[0]?.count || "0", 10);
+      const available = Math.max(0, limit - currentCount);
+      if (available <= 0) {
+        throw new Error(
+          `Inventory limit reached (${currentCount}/${limit} items). Please upgrade your plan to add more inventory items.`,
+        );
+      }
+      if (data.items.length > available) {
+        throw new Error(
+          `Cannot import ${data.items.length} items. Your plan has only ${available} remaining inventory slots (${currentCount}/${limit} used). Please upgrade your plan.`,
+        );
+      }
+    }
+
+    const payload = data.items.map((item) => {
+      const attrs = item.attributes || {};
+      if (item.warranty && !attrs["Warranty"]) {
+        attrs["Warranty"] = item.warranty;
+      }
+      return {
+        workspace_id: data.workspaceId,
+        type: "product",
+        name: item.name.trim(),
+        sku: item.sku?.trim() || null,
+        price: item.price ?? 0,
+        currency: "BDT",
+        specification: item.specification?.trim() || null,
+        warranty: item.warranty?.trim() || null,
+        description: item.specification?.trim() || null,
+        category_id: item.category_id || null,
+        status: "active",
+        track_stock: item.track_stock ?? true,
+        stock_quantity: item.stock_quantity ?? 0,
+        unit: item.unit || "pcs",
+        attributes: attrs,
+        variants: [],
+        deliverables: [],
+        media: [],
+        tags: [],
+        updated_at: new Date().toISOString(),
+      };
+    });
+
+    const { error } = await context.orbit.from("catalog_items").insert(payload as never);
+    if (error) throw new Error(error.message);
+
+    return { inserted: payload.length };
   });
 
 export const deleteCatalogItem = createServerFn({ method: "POST" })

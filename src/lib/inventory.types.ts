@@ -21,6 +21,8 @@ export interface CatalogItem {
   name: string;
   sku: string | null;
   description: string | null;
+  specification: string | null;
+  warranty: string | null;
   status: CatalogItemStatus;
 
   // Pricing
@@ -52,6 +54,16 @@ export interface CatalogItem {
   updated_at: string;
 }
 
+export interface ParsedCatalogItem {
+  sku: string;
+  name: string;
+  price: number;
+  specification: string;
+  warranty: string;
+  attributes?: Record<string, string>;
+  category_id?: string | null;
+}
+
 export interface CatalogCategory {
   id: string;
   workspace_id: string;
@@ -75,6 +87,8 @@ export const catalogItemInputSchema = z.object({
   name: z.string().min(1).max(200),
   sku: z.string().max(80).nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
+  specification: z.string().max(10000).nullable().optional(),
+  warranty: z.string().max(200).nullable().optional(),
   status: z.enum(["active", "inactive", "draft", "archived"]).default("active"),
 
   // Pricing

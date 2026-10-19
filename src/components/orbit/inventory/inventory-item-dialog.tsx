@@ -35,6 +35,8 @@ const EMPTY_ITEM: CatalogItemInput = {
   name: "",
   sku: "",
   description: "",
+  specification: "",
+  warranty: "",
   category_id: null,
   status: "active",
   price: 0,
@@ -86,6 +88,8 @@ export function InventoryItemDialog({
           name: initialItem.name,
           sku: initialItem.sku || "",
           description: initialItem.description || "",
+          specification: initialItem.specification || "",
+          warranty: initialItem.warranty || "",
           category_id: initialItem.category_id || null,
           status: initialItem.status,
           price: Number(initialItem.price),
@@ -189,11 +193,18 @@ export function InventoryItemDialog({
       }
     }
 
+    // If warranty is set, also store in attributesObj for AI
+    if (form.warranty?.trim() && !attributesObj["Warranty"]) {
+      attributesObj["Warranty"] = form.warranty.trim();
+    }
+
     const payload: CatalogItemInput = {
       ...form,
       name: form.name.trim(),
       sku: form.sku?.trim() || null,
-      description: form.description?.trim() || null,
+      specification: form.specification?.trim() || null,
+      warranty: form.warranty?.trim() || null,
+      description: form.description?.trim() || form.specification?.trim() || null,
       attributes: attributesObj,
       action_url: form.action_url?.trim() || null,
     };
@@ -227,7 +238,7 @@ export function InventoryItemDialog({
                 {isEditing ? `Edit ${isProduct ? "Product" : "Service"}` : `Add New ${isProduct ? "Product" : "Service"}`}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Configure details, pricing, and dynamic specifications for AI & customers.
+                Configure details, pricing, warranty, and specifications for AI & customers.
               </DialogDescription>
             </div>
           </div>
@@ -260,14 +271,26 @@ export function InventoryItemDialog({
 
           {/* Basic Info */}
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            <div>
+              <Label className="text-xs">
+                {isProduct ? "Product Code" : "Service Code / SKU"}
+              </Label>
+              <Input
+                value={form.sku || ""}
+                onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                placeholder={isProduct ? "e.g. J284" : "e.g. SRV-AC-01"}
+                className="mt-1 text-xs font-mono"
+              />
+            </div>
+
+            <div>
               <Label className="text-xs">
                 {isProduct ? "Product Name" : "Service Name"} <span className="text-destructive">*</span>
               </Label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder={isProduct ? "e.g. Sonalika DI 60 Tractor, Cotton Polo Shirt..." : "e.g. AC Master Servicing, Doctor Consultation..."}
+                placeholder={isProduct ? "e.g. ACI Kitchen Scale Flat (0-5 KG)" : "e.g. AC Master Servicing..."}
                 className="mt-1 text-xs"
                 required
               />
@@ -294,11 +317,11 @@ export function InventoryItemDialog({
             </div>
 
             <div>
-              <Label className="text-xs">SKU / Code / Model</Label>
+              <Label className="text-xs">Warranty</Label>
               <Input
-                value={form.sku || ""}
-                onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
-                placeholder="e.g. TRC-SON-60, SRV-AC-01"
+                value={form.warranty || ""}
+                onChange={(e) => setForm((f) => ({ ...f, warranty: e.target.value }))}
+                placeholder="e.g. 2 Years, 6 Months, No Warranty"
                 className="mt-1 text-xs"
               />
             </div>
@@ -341,7 +364,7 @@ export function InventoryItemDialog({
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <Label className="text-xs">
-                  {form.pricing_type === "starting_from" ? "Starting Price" : "Price"} (BDT)
+                  {isProduct ? "Price (MRP) TAKA" : form.pricing_type === "starting_from" ? "Starting Price (TAKA)" : "Price (TAKA)"} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   type="number"
@@ -349,7 +372,8 @@ export function InventoryItemDialog({
                   step="any"
                   value={form.price}
                   onChange={(e) => setForm((f) => ({ ...f, price: parseFloat(e.target.value) || 0 }))}
-                  className="mt-1 text-xs"
+                  className="mt-1 text-xs font-semibold"
+                  placeholder="e.g. 865"
                   required
                 />
               </div>
@@ -532,6 +556,46 @@ export function InventoryItemDialog({
               </div>
             </div>
           )}
+
+          {/* Specification (All Product Info) */}
+          <div className="rounded-lg border p-3 bg-muted/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-xs font-semibold">Specification (All Product Info)</Label>
+                <div className="text-[11px] text-muted-foreground">
+                  Enter all technical specs (Capacity, Body, Material, Speed, etc.). Separate with semicolons (;).
+                </div>
+              </div>
+              {form.specification && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parts = (form.specification || "").split(/[;\n]/).map((p) => p.trim()).filter(Boolean);
+                    const newAttrs: Array<{ key: string; value: string }> = [];
+                    for (const p of parts) {
+                      const cIdx = p.indexOf(":");
+                      if (cIdx > 0) {
+                        newAttrs.push({ key: p.slice(0, cIdx).trim(), value: p.slice(cIdx + 1).trim() });
+                      }
+                    }
+                    if (newAttrs.length > 0) {
+                      setAttributeList(newAttrs);
+                      toast.success(`Extracted ${newAttrs.length} dynamic attributes!`);
+                    }
+                  }}
+                  className="text-[11px] text-primary font-medium hover:underline flex items-center gap-1"
+                >
+                  <Sparkles className="h-3 w-3" /> Auto-parse to attributes
+                </button>
+              )}
+            </div>
+            <Textarea
+              value={form.specification || ""}
+              onChange={(e) => setForm((f) => ({ ...f, specification: e.target.value }))}
+              placeholder="e.g. Capacity: 0-5 KG; Body: ABS; Key Pad: Plastic; Display Type: LED Single; Tray Type: Flat; Machine Type: DC"
+              className="mt-1 min-h-20 text-xs font-mono"
+            />
+          </div>
 
           {/* Dynamic Specifications & Attributes Engine (Universal) */}
           <div className="rounded-lg border p-3 space-y-2">

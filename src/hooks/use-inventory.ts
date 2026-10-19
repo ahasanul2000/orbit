@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import {
   adjustStock,
+  bulkCreateCatalogItems,
   createCatalogCategory,
   createCatalogItem,
   deleteCatalogCategory,
@@ -11,8 +12,9 @@ import {
   listCatalogCategories,
   listCatalogItems,
   updateCatalogItem,
+  uploadAndParseCatalogFile,
 } from "@/lib/inventory.functions";
-import type { CatalogCategoryInput, CatalogItemInput } from "@/lib/inventory.types";
+import type { CatalogCategoryInput, CatalogItemInput, ParsedCatalogItem } from "@/lib/inventory.types";
 
 export function useCatalogItems(filters: {
   type?: "all" | "product" | "service";
@@ -99,6 +101,31 @@ export function useAdjustStock() {
     mutationFn: (payload: { id: string; quantity: number }) => fn({ data: payload }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+    },
+  });
+}
+
+export function useUploadAndParseCatalogFile() {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(uploadAndParseCatalogFile);
+
+  return useMutation({
+    mutationFn: (payload: { fileName: string; fileBase64: string }) =>
+      fn({ data: { workspaceId: workspaceId!, ...payload } }),
+  });
+}
+
+export function useBulkCreateCatalogItems() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(bulkCreateCatalogItems);
+
+  return useMutation({
+    mutationFn: (items: ParsedCatalogItem[]) =>
+      fn({ data: { workspaceId: workspaceId!, items } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["plan-snapshot", workspaceId] });
     },
   });
 }

@@ -13,6 +13,7 @@ import {
   Plus,
   Minus,
   Loader2,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -122,6 +123,12 @@ export function InventoryItemCard({
                   </Badge>
                 )
               )}
+              {/* Warranty Badge */}
+              {item.warranty && (
+                <Badge variant="secondary" className="text-[10px] bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-200/50 gap-1 font-normal">
+                  <ShieldCheck className="h-2.5 w-2.5 text-blue-600" /> {item.warranty}
+                </Badge>
+              )}
             </div>
 
             <DropdownMenu>
@@ -157,8 +164,13 @@ export function InventoryItemCard({
             )}
             <div className="min-w-0 flex-1">
               <h4 className="text-sm font-semibold tracking-tight line-clamp-1">{item.name}</h4>
-              {item.sku && <div className="text-[11px] font-mono text-muted-foreground mt-0.5">Code: {item.sku}</div>}
-              {item.description && (
+              {item.sku && <div className="text-[11px] font-mono text-muted-foreground mt-0.5">Product Code: {item.sku}</div>}
+              {item.specification && (
+                <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
+                  {item.specification}
+                </p>
+              )}
+              {!item.specification && item.description && (
                 <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
                   {item.description}
                 </p>

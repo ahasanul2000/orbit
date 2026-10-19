@@ -258,9 +258,19 @@ async function handle(request: Request) {
     try {
       const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
+      const hasImage = messages.some((m) => {
+        if (typeof m.content === "string") {
+          return m.content.includes("data:image/") || /https?:\/\/.*\.(png|jpe?g|webp|gif)/i.test(m.content);
+        }
+        if (Array.isArray(m.content)) {
+          return (m.content as Array<{ type?: string }>).some((part) => part.type === "image_url");
+        }
+        return false;
+      });
       const catalogCtx = await getCatalogContextForAi(
         workspaceId,
         lastUser?.content ? String(lastUser.content) : undefined,
+        { hasAttachments: hasImage },
       );
       if (catalogCtx) messages.unshift({ role: "system", content: catalogCtx });
     } catch {

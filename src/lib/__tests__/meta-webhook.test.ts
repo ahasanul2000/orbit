@@ -53,6 +53,8 @@ vi.mock("@/integrations/orbit/client.server", () => {
           return b;
         },
         eq: () => b,
+        order: () => b,
+        limit: () => b,
         maybeSingle: () => Promise.resolve(resolve(ctx)),
         single: () => Promise.resolve(resolve(ctx)),
         // supports `await orbit.from(...).insert(...)` with no terminal

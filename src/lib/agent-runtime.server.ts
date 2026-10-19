@@ -234,7 +234,10 @@ export async function runAgentTurn(params: {
   // Dynamic Inventory & Services Context Injection
   try {
     const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
-    const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText);
+    const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText, {
+      hasAttachments: Boolean(params.attachments && params.attachments.length > 0),
+      attachmentKinds: params.attachments?.map((a) => a.type),
+    });
     if (catalogContext) {
       convo.unshift({
         role: "system",

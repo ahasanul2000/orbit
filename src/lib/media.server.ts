@@ -335,6 +335,11 @@ export async function buildMediaContent(
   // about the long video instead of pretending it watched it.
   const notes: string[] = [];
   if (text.trim()) notes.push(text.trim());
+  if (readable.some((a) => a.type === "image")) {
+    notes.push(
+      "[The customer sent a product/item image. Visually inspect the image, match it against the Inventory & Services catalog, and ask the customer to confirm if that is the product they are asking about.]",
+    );
+  }
   if (parts.length === 0 && attachments.length > 0) {
     notes.push("[The customer sent media that could not be read. Ask them to describe it.]");
   }

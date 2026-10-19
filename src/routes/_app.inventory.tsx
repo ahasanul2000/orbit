@@ -12,6 +12,7 @@ import {
   CheckCircle,
   Filter,
   Sparkles,
+  UploadCloud,
 } from "lucide-react";
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import type { CatalogItem } from "@/lib/inventory.types";
 import { InventoryItemCard } from "@/components/orbit/inventory/inventory-item-card";
 import { InventoryItemDialog } from "@/components/orbit/inventory/inventory-item-dialog";
 import { InventoryCategoryDialog } from "@/components/orbit/inventory/inventory-category-dialog";
+import { InventoryFileUploadDialog } from "@/components/orbit/inventory/inventory-file-upload-dialog";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/inventory")({
@@ -50,6 +52,7 @@ function InventoryPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
   const { data: categories = [] } = useCatalogCategories();
   const { data: snapshot } = usePlanSnapshot();
@@ -104,6 +107,14 @@ function InventoryPage() {
           >
             <FolderTree className="h-3.5 w-3.5" /> Categories
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 h-8 text-xs border-primary/30 text-primary hover:bg-primary/5 hover:text-primary font-medium"
+            onClick={() => setUploadDialogOpen(true)}
+          >
+            <UploadCloud className="h-3.5 w-3.5" /> Upload File (XLS/PDF/DOC)
+          </Button>
           <Button size="sm" className="gap-1.5 h-8 text-xs shadow-sm" onClick={handleOpenCreate}>
             <Plus className="h-3.5 w-3.5" /> Add Product / Service
           </Button>
@@ -120,7 +131,7 @@ function InventoryPage() {
             </span>
           </div>
           <Button size="sm" variant="outline" asChild className="h-7 text-xs border-amber-500/30 bg-background/50 hover:bg-background">
-            <Link to="/billing">Upgrade Plan</Link>
+            <Link to="/billing" search={{ sslcz: undefined, tran: undefined, overdue: undefined }}>Upgrade Plan</Link>
           </Button>
         </div>
       )}
@@ -270,9 +281,14 @@ function InventoryPage() {
               ? "Try adjusting your search query or filter selections."
               : "Start by adding your first product, machinery, service package, or consultation."}
           </p>
-          <Button size="sm" className="mt-4 gap-1.5 h-8 text-xs" onClick={handleOpenCreate}>
-            <Plus className="h-3.5 w-3.5" /> Add Product or Service
-          </Button>
+          <div className="flex items-center gap-2 mt-4 flex-wrap justify-center">
+            <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs border-primary/30 text-primary hover:bg-primary/5" onClick={() => setUploadDialogOpen(true)}>
+              <UploadCloud className="h-3.5 w-3.5" /> Upload File (XLS/PDF/DOC)
+            </Button>
+            <Button size="sm" className="gap-1.5 h-8 text-xs" onClick={handleOpenCreate}>
+              <Plus className="h-3.5 w-3.5" /> Add Product or Service
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -292,6 +308,11 @@ function InventoryPage() {
       <InventoryCategoryDialog
         open={categoryDialogOpen}
         onOpenChange={setCategoryDialogOpen}
+      />
+
+      <InventoryFileUploadDialog
+        open={uploadDialogOpen}
+        onOpenChange={setUploadDialogOpen}
       />
     </PageShell>
   );
