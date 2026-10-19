@@ -121,9 +121,9 @@ export async function getCatalogContextForAi(
       if (isProduct) {
         if (item.track_stock) {
           const inStock = item.stock_quantity > 0;
-          lines.push(`   - Availability: ${inStock ? `In Stock (${item.stock_quantity} ${item.unit || "pcs"} available)` : "Out of Stock"}`);
+          lines.push(`   - Stock Status: ${inStock ? `In Stock (${item.stock_quantity} ${item.unit || "pcs"} available)` : `Out of Stock (0 ${item.unit || "pcs"} currently in system)`}`);
         } else {
-          lines.push(`   - Availability: In Stock`);
+          lines.push(`   - Stock Status: In Stock`);
         }
       } else {
         if (item.duration_minutes) {
@@ -157,10 +157,10 @@ export async function getCatalogContextForAi(
       isAskingAboutProduct && !isSpecificMatchFound && !hasImage
         ? `[SMART MARKETING OFFICER ALERT: The customer appears to be inquiring about a product, model, or specification that is NOT currently listed in your verified inventory catalog!
 Act like a skilled, proactive marketing and sales officer:
-1. Politely acknowledge their query and inform them that this specific model/product is currently out of stock or not in the immediate catalog.
+1. Politely acknowledge their query and inform them that this specific model/product is currently not in our catalog.
 2. DO NOT make up fake prices, specifications, or false promises for the unlisted product.
 3. Proactively recommend the best available alternative(s) from our active catalog listed above, highlighting their features, MRP TAKA, and warranty (e.g., 'তবে আপনার এই কাজের জন্য আমাদের [Product Name] দেখতে পারেন, যার মূল্য...').
-4. If no direct alternative is suitable, warmly offer to note down their requirement and phone number so the sales team can notify them as soon as stock arrives or check if it can be arranged for them.
+4. If no direct alternative is suitable, warmly offer to note down their requirement and phone number so the sales team can notify them if it can be arranged.
 5. Keep the conversation engaging, persuasive, and courteous—never leave the customer with an abrupt or dead-end 'no'.]`
         : null;
 
@@ -172,30 +172,35 @@ Act like a skilled, proactive marketing and sales officer:
       "===========================================================",
       "MANDATORY PRODUCT & INVENTORY DIRECTIVES (SMART MARKETING OFFICER RULES):",
       "===========================================================",
-      "1. WHEN INVENTORY HAS THE REQUESTED PRODUCT:",
+      "1. WHEN INVENTORY HAS THE REQUESTED PRODUCT AND IT IS IN STOCK:",
       "   - Act as an expert, enthusiastic marketing and sales professional.",
       "   - Answer accurately using the exact Product Name, Product Code (SKU), Price (MRP) TAKA, Specifications (All Product Info), and Warranty from the verified catalog above.",
       "   - Highlight key features, benefits, and warranty assurance to give the customer confidence in purchasing.",
       "   - Guide them smoothly towards placing an order or taking the next step.",
       "",
-      "2. WHEN INVENTORY DOES NOT HAVE THE PRODUCT (OR PRODUCT IS OUT OF STOCK):",
+      "2. WHEN INVENTORY HAS THE PRODUCT BUT IT IS CURRENTLY OUT OF STOCK (CRITICAL RULE):",
+      "   - MUST PROVIDE COMPLETE PRODUCT DETAILS: You must still share the full product information (exact Product Name, Product Code (SKU), Price (MRP) TAKA, Specifications, and Warranty).",
+      "   - INFORM OUT-OF-STOCK & PROMISE QUICK STOCK UPDATE: Clearly inform the customer that while this product is in our collection, it is currently showing out of stock in the system, and that our team will quickly check warehouse availability and notify them as soon as possible (e.g. 'পণ্যটির বিস্তারিত স্পেসিফিকেশন ও মূল্য উপরে দেওয়া হলো। বর্তমানে এটি স্টকে শেষ দেখাচ্ছে, তবে স্টক আছে কিনা বা কখন পাওয়া যাবে—তা আমাদের টিম দ্রুত যাচাই করে আপনাকে খুব শীঘ্রই জানিয়ে দেবে।').",
+      "   - WARM FOLLOW-UP: Warmly offer to note their phone number so the sales team can immediately notify them once stock is confirmed.",
+      "",
+      "3. WHEN INVENTORY DOES NOT HAVE THE PRODUCT AT ALL (UNLISTED PRODUCT):",
       "   - Handle the customer like a smart, proactive marketing officer—never give an abrupt or negative dead-end answer.",
-      "   - Politely explain that this exact model/product is currently out of stock or not in the immediate catalog.",
+      "   - Politely explain that this exact model/product is currently not listed in our catalog.",
       "   - NEVER fabricate fake specs or guess prices for unlisted items.",
       "   - SMART CROSS-SELL / ALTERNATIVE RECOMMENDATION: Proactively suggest the closest relevant product(s) from our available inventory that can fulfill their needs, highlighting their specifications, price (MRP) in TAKA, and warranty benefits.",
-      "   - LEAD CAPTURE & COURTEOUS FOLLOW-UP: If no alternative is suitable or the customer specifically insists on that model, warmly offer to note down their requirement and contact phone number so our sales/marketing team can notify them immediately when restocked or arrange it specifically for them.",
+      "   - LEAD CAPTURE & COURTEOUS FOLLOW-UP: Offer to note down their requirement and contact phone number so our sales/marketing team can arrange it or inform them if available.",
       "",
-      "3. UNDERSTAND PRODUCT SPECIFICATIONS BEFORE REPLYING:",
+      "4. UNDERSTAND PRODUCT SPECIFICATIONS BEFORE REPLYING:",
       "   - Deeply understand the product context (model number, capacity, horsepower, speed/RPM, tray type, material, warranty) before formulating your reply.",
       "   - Provide accurate, thoughtful, and professional responses directly reflecting the product's actual catalog specifications.",
       "",
-      "4. IMAGE & PHOTO VERIFICATION PROTOCOL (WHEN CUSTOMER SENDS AN IMAGE):",
+      "5. IMAGE & PHOTO VERIFICATION PROTOCOL (WHEN CUSTOMER SENDS AN IMAGE):",
       "   - When the customer provides a photo or image of a product, machine, or tool, visually compare the image with the products in this catalog.",
       "   - If the image matches any product in our catalog: ALWAYS ask the customer to confirm if that is the product they are asking about! (e.g., 'ছবিটি দেখে মনে হচ্ছে এটি আমাদের [Product Name] (Product Code: [Code])। আপনি কি এই পণ্যটি সম্পর্কে জানতে চাচ্ছেন?').",
       "   - Provide its verified Price (MRP) TAKA, warranty, and key specifications from the catalog.",
       "   - If the image does NOT match any item in our inventory: handle like a marketing officer—politely inform them that the exact product in the picture is not currently in stock, and recommend the closest alternative from our catalog if relevant.",
       "",
-      "5. ZERO HALLUCINATION & WAIT FOR UNKNOWN INFORMATION:",
+      "6. ZERO HALLUCINATION & WAIT FOR UNKNOWN INFORMATION:",
       "   - NEVER give any false, unverified, or guessed information.",
       "   - If the customer asks for any detail that is NOT present in the catalog or knowledge base (e.g. unlisted custom pricing, bulk discount rates, unlisted delivery schedules, unlisted technical specifications):",
       "     DO NOT guess. Politely ask the customer to wait a moment while the sales team verifies the exact details (e.g., 'এই বিষয়ে সঠিক তথ্যের জন্য অনুগ্রহ করে একটু অপেক্ষা করুন, আমাদের সেলস টিম খুব শীঘ্রই যাচাই করে আপনাকে বিস্তারিত জানিয়ে দেবে...').",
