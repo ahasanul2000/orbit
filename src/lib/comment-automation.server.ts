@@ -7,8 +7,16 @@ import {
   sendFacebookCommentPrivateReply,
   sendInstagramCommentPrivateReply,
 } from "@/lib/comments.server";
+import { agentCommentReply, type CommentReplyInput } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
 
+// [HUMAN-TOUCH · Ahasanul] Says why a comment got no automatic reply (it used to stay silent).
 export async function handleNewCommentAutomation(commentId: string): Promise<{ ok: boolean; reason?: string }> {
+  const result = await runCommentAutomation(commentId);
+  if (!result.ok) console.info("[comment-automation] no reply", { commentId, reason: result.reason });
+  return result;
+}
+
+async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; reason?: string }> {
   try {
     // 1. Fetch comment details with post and integration info
     const commentRes = await sql(
@@ -81,6 +89,21 @@ export async function handleNewCommentAutomation(commentId: string): Promise<{ o
       await new Promise((r) => setTimeout(r, waitMs));
     }
 
+    // [HUMAN-TOUCH · Ahasanul] The Page's own agent (same prompt, knowledge and
+    // model as chat) writes the reply when there is one; otherwise the prompts below.
+    const agentInput: Omit<CommentReplyInput, "kind" | "history"> = {
+      workspaceId: comment.workspace_id,
+      integrationId: comment.integration_id,
+      platform: comment.platform,
+      settingsAgentId: settings.agent_id,
+      credentials: comment.credentials,
+      externalAccountId: comment.external_account_id,
+      senderName: comment.sender_name,
+      message: comment.message,
+      postCaption: comment.post_caption,
+      extraInstructions: settings.custom_instructions,
+    };
+
     // -------------------------------------------------------------
     // MODE 1: Conversational Public Comment Thread
     // -------------------------------------------------------------
@@ -129,18 +152,19 @@ IMPORTANT GUIDELINES:
         { role: "user", content: `${comment.sender_name}: ${comment.message}` },
       ];
 
-      const aiRes = await aiChat(
+      const agentReply = await agentCommentReply({ ...agentInput, kind: "public", history: threadHistory }); // [HUMAN-TOUCH · Ahasanul]
+      const aiRes = agentReply !== null ? null : await aiChat(
         { model, temperature, messages },
         // [ACCOUNTING · Ahasanul] Billed to this Page's owner.
         { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
       );
 
-      if (!aiRes.ok) {
+      if (aiRes && !aiRes.ok) {
         throw new Error(`AI model response failed with HTTP ${aiRes.status}`);
       }
 
-      const aiJson: any = await aiRes.json().catch(() => ({}));
-      const replyText = (aiJson?.choices?.[0]?.message?.content || "").trim();
+      const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
+      const replyText = (agentReply ?? aiJson?.choices?.[0]?.message?.content ?? "").trim();
       if (!replyText) {
         return { ok: false, reason: "Empty AI reply" };
       }
@@ -224,18 +248,19 @@ IMPORTANT GUIDELINES:
 - Warm, professional, and helpful.
 - Reply in the same language as customer (Bengali or English).`;
 
-      const aiRes = await aiChat(
+      const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" }); // [HUMAN-TOUCH · Ahasanul]
+      const aiRes = agentDm !== null ? null : await aiChat(
         { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
         // [ACCOUNTING · Ahasanul] Billed to this Page's owner.
         { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
       );
 
-      if (!aiRes.ok) {
+      if (aiRes && !aiRes.ok) {
         throw new Error(`AI model response failed with HTTP ${aiRes.status}`);
       }
 
-      const aiJson: any = await aiRes.json().catch(() => ({}));
-      const dmText = (aiJson?.choices?.[0]?.message?.content || "").trim();
+      const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
+      const dmText = (agentDm ?? aiJson?.choices?.[0]?.message?.content ?? "").trim();
       if (!dmText) {
         return { ok: false, reason: "Empty AI DM response" };
       }

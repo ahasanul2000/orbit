@@ -29,12 +29,28 @@ All three are on until someone turns one off.
   profile says (category, about, phone, address, website). This is cached for
   6 h. A Page with no knowledge base can still say whose Page it is.
 
+## Comments (`comment-reply.server.ts`)
+
+Comment automation answers with the same agent that replies in Messenger: the
+one picked in the automation settings, else the one deployed on the Page. It
+uses that agent's prompt, knowledge base, model and common replies, the Page's
+name and Sir/Ma'am, plus rules for comments:
+
+- **Public reply:** 1–2 sentences, no personal details in public, and for
+  anything it can't answer, "message the Page".
+- **First DM:** refers to the comment.
+
+The automation's own instructions are added as extra guidance. If the Page has
+no active agent, the automation uses its old prompts and model, as before.
+When a comment gets no reply, the log now says why (`[comment-automation] no reply`).
+
 ## Files outside this folder (tagged `[HUMAN-TOUCH · Ahasanul]`)
 
 - `src/lib/meta-webhook.server.ts`: the Meta webhook auto-reply, and stickers read as text.
 - `src/lib/meta-inbox-sync.server.ts`: the inbox-sync auto-reply.
 - `src/lib/webchat/server.ts`: the pause before a Web Chat AI reply.
 - `src/routes/_app.ai.tsx`: the settings card on the agent.
+- `src/lib/comment-automation.server.ts`: comment replies and the first DM come from the Page's agent; the reason for no reply is logged.
 
 ## Going live
 

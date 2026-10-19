@@ -1,0 +1,100 @@
+// [HUMAN-TOUCH · Ahasanul] Comment automation answering with the Page's own
+// agent. No database, network or AI.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const sqlMock = vi.hoisted(() => vi.fn());
+const graph = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const runAgentTurn = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db.server", () => ({ sql: sqlMock }));
+vi.mock("@/lib/meta.server", () => ({ graphGet: graph.get, graphPost: graph.post }));
+vi.mock("@/lib/agent-runtime.server", () => ({ runAgentTurn }));
+vi.mock("@/integrations/orbit/client.server", () => ({ orbitAdmin: {} }));
+
+import { agentCommentReply, commentRules, type CommentReplyInput } from "../comment-reply.server";
+
+const AGENT = {
+  id: "agent-1",
+  model: "brand/chatgpt",
+  temperature: "0.5",
+  system_prompt: "AGENT PROMPT",
+};
+
+const input = (over: Partial<CommentReplyInput> = {}): CommentReplyInput => ({
+  kind: "public",
+  workspaceId: "ws",
+  integrationId: "integ",
+  platform: "facebook",
+  credentials: { access_token: "t" },
+  externalAccountId: "page-1",
+  senderName: "Nusrat Jahan",
+  message: "Price ?",
+  postCaption: "New Supro Maxi Truck",
+  ...over,
+});
+
+beforeEach(() => {
+  sqlMock.mockReset();
+  graph.get
+    .mockReset()
+    .mockResolvedValue({ ok: true, body: { name: "Open Space", category: "Community" } });
+  graph.post.mockReset();
+  runAgentTurn
+    .mockReset()
+    .mockResolvedValue({ content: "  Details-er jonno Page-e ekta message din 😊 " });
+});
+
+const withAgent = (agent: typeof AGENT | null) =>
+  sqlMock.mockImplementation(async (q: string) =>
+    q.includes("from public.ai_agents") ? { rows: agent ? [agent] : [] } : { rows: [] },
+  );
+
+describe("agentCommentReply", () => {
+  it("returns null without an active agent, so the old prompt is used", async () => {
+    withAgent(null);
+    expect(await agentCommentReply(input())).toBeNull();
+    expect(runAgentTurn).not.toHaveBeenCalled();
+  });
+
+  it("falls back the same way when the lookup fails", async () => {
+    sqlMock.mockRejectedValue(new Error("db down"));
+    expect(await agentCommentReply(input())).toBeNull();
+  });
+
+  it("answers with the agent's prompt, model, the Page's name and the comment rules", async () => {
+    withAgent(AGENT);
+    const reply = await agentCommentReply(input({ extraInstructions: "Mention free delivery" }));
+    expect(reply).toBe("Details-er jonno Page-e ekta message din 😊");
+    const args = runAgentTurn.mock.calls[0][0];
+    expect(args.model).toBe("brand/chatgpt");
+    expect(args.agentId).toBe("agent-1");
+    expect(args.userText).toBe("Price ?");
+    expect(args.usage.feature).toBe("comment_reply");
+    expect(args.systemPrompt).toContain("AGENT PROMPT");
+    expect(args.systemPrompt).toContain('Facebook Page "Open Space"');
+    expect(args.systemPrompt).toContain('"Nusrat Jahan"');
+    expect(args.systemPrompt).toContain("PUBLIC COMMENT");
+    expect(args.systemPrompt).toContain("Mention free delivery");
+    expect(args.systemPrompt).not.toContain("blank line between them");
+  });
+
+  it("never shows typing to the commenter", async () => {
+    withAgent(AGENT);
+    await agentCommentReply(input());
+    expect(graph.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("commentRules", () => {
+  it("keeps public replies short and free of personal details", () => {
+    const r = commentRules(input());
+    expect(r).toContain("1–2 short sentences");
+    expect(r).toContain("Never ask for or mention phone numbers");
+    expect(r).toContain('The post says: "New Supro Maxi Truck"');
+  });
+
+  it("makes the first DM refer to the comment", () => {
+    const r = commentRules(input({ kind: "dm" }));
+    expect(r).toContain("FIRST PRIVATE MESSENGER MESSAGE to Nusrat Jahan");
+    expect(r).toContain('"Price ?"');
+  });
+});

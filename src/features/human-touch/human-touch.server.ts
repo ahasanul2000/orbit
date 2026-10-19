@@ -211,10 +211,11 @@ const showsTyping = (c: ReplyChannel) =>
 export async function prepareHumanTouch(
   agentId: string,
   channel: ReplyChannel,
+  opts: { typing?: boolean } = {},
 ): Promise<HumanTouchTurn> {
   const startedAt = Date.now();
   const settings = await getHumanTouch(agentId);
-  if (settings.typing_delay) void showTyping(channel, true);
+  if (settings.typing_delay && opts.typing !== false) void showTyping(channel, true);
   const pagePromise = pageInfo(channel);
   let name: string | null = null;
   if (settings.address_by_name) {
