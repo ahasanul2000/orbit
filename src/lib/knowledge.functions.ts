@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
 import { generateEmbeddings, searchChunks } from "@/lib/embedding.server";
+import { fetchKnowledgeUrl } from "@/features/knowledge-import/url.server"; // [KNOWLEDGE-UPLOAD · Ahasanul]
 
 function chunkText(text: string, target = 1000, overlap = 120): string[] {
   const clean = text.replace(/\r\n/g, "\n").trim();
@@ -45,7 +46,8 @@ async function fetchUrlContent(url: string): Promise<string> {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-async function reindexSourceById(orbit: any, sourceId: string) {
+// [KNOWLEDGE-UPLOAD · Ahasanul] Exported for the daily refresh of linked sources.
+export async function reindexSourceById(orbit: any, sourceId: string) {
   const { data: source, error: se } = await orbit
     .from("knowledge_sources")
     .select("id, workspace_id, content, url, kind")
@@ -59,7 +61,8 @@ async function reindexSourceById(orbit: any, sourceId: string) {
   let text = source.content ?? "";
   try {
     if (source.kind === "website" && source.url) {
-      text = await fetchUrlContent(source.url);
+      // [KNOWLEDGE-UPLOAD · Ahasanul] Google Sheet/Doc/Drive and file links are read as files.
+      text = await fetchKnowledgeUrl(source.url, fetchUrlContent);
       await orbit.from("knowledge_sources").update({ content: text.slice(0, 200000) }).eq("id", sourceId);
     }
   } catch (e) {

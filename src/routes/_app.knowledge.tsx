@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   BookOpen,
   FileText,
@@ -41,6 +41,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { FileUploadButton } from "@/features/knowledge-import/components/file-upload-button"; // [KNOWLEDGE-UPLOAD · Ahasanul]
 import {
   useCreateSource,
   useDeleteSource,
@@ -85,9 +86,9 @@ function KnowledgePage() {
       <div className="grid gap-4 md:grid-cols-4">
         {[
           { icon: FileText, label: "Paste text", hint: "Docs, policies, guides", kind: "text" as Kind },
-          { icon: Globe, label: "Add website", hint: "Fetch & index a URL", kind: "website" as Kind },
+          { icon: Globe, label: "Add website", hint: "A web page, Google Sheet or Drive link", kind: "website" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
           { icon: HelpCircle, label: "Create FAQ", hint: "Question / answer pairs", kind: "faq" as Kind },
-          { icon: Upload, label: "Document", hint: "Paste text from PDF/DOCX", kind: "document" as Kind },
+          { icon: Upload, label: "Document", hint: "Upload PDF, Word, Excel or CSV", kind: "document" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
         ].map((a) => (
           <Card
             key={a.label}
@@ -324,7 +325,10 @@ function CreateSourceDialog({
   const [content, setContent] = useState("");
   const createMut = useCreateSource();
 
-  useState(() => setKind(initialKind));
+  // [KNOWLEDGE-UPLOAD · Ahasanul] Open on the card that was clicked (this ran only on first mount).
+  useEffect(() => {
+    if (open) setKind(initialKind);
+  }, [open, initialKind]);
 
   async function submit() {
     if (!title.trim()) {
@@ -406,10 +410,24 @@ function CreateSourceDialog({
               <p className="mt-1 text-[11px] text-muted-foreground">
                 We fetch the page, strip HTML, and index its text.
               </p>
+              {/* [KNOWLEDGE-UPLOAD · Ahasanul] */}
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                A Google Sheet, Google Doc or Drive file (PDF, Excel, Word) link works too, if anyone
+                with the link can view it. Re-index reads it again; it also refreshes every day.
+              </p>
             </div>
           ) : (
             <div>
-              <Label>Content</Label>
+              {/* [KNOWLEDGE-UPLOAD · Ahasanul] Upload a file; its text lands in Content. */}
+              <div className="flex items-center justify-between gap-2">
+                <Label>Content</Label>
+                <FileUploadButton
+                  onLoaded={(file) => {
+                    setContent(file.text);
+                    if (!title.trim()) setTitle(file.title);
+                  }}
+                />
+              </div>
               <Textarea
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -421,7 +439,7 @@ function CreateSourceDialog({
                 }
               />
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Up to ~200 KB. For long PDFs, split into multiple sources.
+                Up to ~200 KB. Upload Excel, CSV, PDF or Word, or paste text.
               </p>
             </div>
           )}

@@ -1,0 +1,133 @@
+// [KNOWLEDGE-UPLOAD · Ahasanul] Turns a file into knowledge-base text:
+// Excel (.xlsx/.xls), CSV, PDF, Word (.docx) and plain text. Uses the same
+// readers as the inventory import (xlsx, pdf-parse, mammoth).
+//
+// Spreadsheets become one paragraph per row, "Header: value | Header: value",
+// separated by blank lines. The knowledge base splits on blank lines, so each
+// product row stays together and a question naming one product finds its row.
+
+import * as XLSX from "xlsx";
+
+import { parseDocxBuffer, parsePdfBuffer } from "@/lib/inventory-parser.server";
+
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Same cap as a knowledge source's content. */
+export const MAX_TEXT_CHARS = 200_000;
+
+export type FileKind = "spreadsheet" | "pdf" | "docx" | "text";
+
+export function kindFor(name: string, mime?: string | null): FileKind | null {
+  const n = name.toLowerCase();
+  const m = (mime ?? "").toLowerCase();
+  if (
+    /\.(xlsx|xls|csv|tsv)$/.test(n) ||
+    m.includes("spreadsheet") ||
+    m.includes("ms-excel") ||
+    m.includes("text/csv")
+  ) {
+    return "spreadsheet";
+  }
+  if (n.endsWith(".pdf") || m.includes("application/pdf")) return "pdf";
+  if (n.endsWith(".docx") || m.includes("wordprocessingml")) return "docx";
+  if (/\.(txt|md)$/.test(n) || m.startsWith("text/plain")) return "text";
+  return null;
+}
+
+const clean = (v: unknown) =>
+  String(v ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Rows to text: the first non-empty row is the header; every other row
+ *  becomes "Header: value | …", one paragraph each. */
+export function rowsToText(rows: unknown[][]): string {
+  const cells = rows.map((r) => r.map(clean)).filter((r) => r.some(Boolean));
+  if (cells.length === 0) return "";
+  const [header, ...body] = cells;
+  if (body.length === 0) return header.filter(Boolean).join(" | ");
+  return body
+    .map((r) =>
+      r
+        .map((v, i) => (v ? `${header[i] || `Column ${i + 1}`}: ${v}` : ""))
+        .filter(Boolean)
+        .join(" | "),
+    )
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** A small RFC 4180 parser: commas (or tabs) only, quoted fields, "" escapes.
+ *  (The xlsx reader guesses the delimiter and split on ";" inside a column.) */
+export function parseDelimited(text: string, sep: "," | "\t" = ","): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  const s = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && s[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += ch;
+  }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function spreadsheetText(buf: Buffer, name: string, mime?: string | null): string {
+  if (/\.tsv$/i.test(name)) return rowsToText(parseDelimited(buf.toString("utf8"), "\t"));
+  if (/\.csv$/i.test(name) || /text\/csv/i.test(mime ?? "")) {
+    return rowsToText(parseDelimited(buf.toString("utf8")));
+  }
+  const book = XLSX.read(buf, { type: "buffer" });
+  const parts: string[] = [];
+  for (const sheetName of book.SheetNames) {
+    const sheet = book.Sheets[sheetName];
+    if (!sheet) continue;
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", raw: false });
+    const text = rowsToText(rows);
+    if (text) parts.push(book.SheetNames.length > 1 ? `Sheet: ${sheetName}\n\n${text}` : text);
+  }
+  return parts.join("\n\n");
+}
+
+export async function extractText(
+  buf: Buffer,
+  name: string,
+  mime?: string | null,
+): Promise<{ text: string; kind: FileKind; truncated: boolean }> {
+  if (buf.length > MAX_FILE_BYTES) throw new Error("File is larger than 10 MB.");
+  const kind = kindFor(name, mime);
+  if (!kind) {
+    throw new Error(
+      "Use an Excel (.xlsx/.xls), CSV, PDF, Word (.docx) or text file. For an old .doc, save it as .docx first.",
+    );
+  }
+  let text = "";
+  if (kind === "spreadsheet") text = spreadsheetText(buf, name, mime);
+  else if (kind === "pdf")
+    text = (await parsePdfBuffer(buf)).replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
+  else if (kind === "docx") text = (await parseDocxBuffer(buf)).replace(/\n{3,}/g, "\n\n");
+  else text = buf.toString("utf8");
+  text = text.trim();
+  if (!text) throw new Error("No text found in this file (a scanned PDF has none to read).");
+  const truncated = text.length > MAX_TEXT_CHARS;
+  return { text: truncated ? text.slice(0, MAX_TEXT_CHARS) : text, kind, truncated };
+}

@@ -194,11 +194,16 @@ export function parseSpreadsheetBuffer(buffer: Buffer, fileName: string): Parsed
  * Parses PDF buffer using pdf-parse and extracts text
  */
 export async function parsePdfBuffer(buffer: Buffer): Promise<string> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pdfParseModule = await import("pdf-parse");
-  const pdfParse = (pdfParseModule as any).default || pdfParseModule;
-  const data = await pdfParse(buffer);
-  return data.text || "";
+  // [KNOWLEDGE-UPLOAD · Ahasanul] pdf-parse 2.x has no default function (it threw
+  // "pdfParse is not a function"); it's a PDFParse class now.
+  const { PDFParse } = await import("pdf-parse");
+  const parser = new PDFParse({ data: buffer });
+  try {
+    const result = await parser.getText();
+    return result.text || "";
+  } finally {
+    await parser.destroy();
+  }
 }
 
 /**

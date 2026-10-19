@@ -61,6 +61,7 @@ import { Route as ApiPublicWebchatSiteKeyRouteImport } from './routes/api/public
 import { Route as ApiPublicJourneysTriggerRouteImport } from './routes/api/public/journeys/trigger'
 import { Route as ApiPublicInboxStreamRouteImport } from './routes/api/public/inbox/stream'
 import { Route as ApiPublicHooksAutomationTickRouteImport } from './routes/api/public/hooks/automation-tick'
+import { Route as ApiPublicCronKnowledgeRefreshRouteImport } from './routes/api/public/cron/knowledge-refresh'
 import { Route as ApiPublicCronJourneysRouteImport } from './routes/api/public/cron/journeys'
 import { Route as ApiPublicCronCampaignsRouteImport } from './routes/api/public/cron/campaigns'
 import { Route as ApiPublicCronAiPostsRouteImport } from './routes/api/public/cron/ai-posts'
@@ -340,6 +341,12 @@ const ApiPublicHooksAutomationTickRoute =
     path: '/api/public/hooks/automation-tick',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicCronKnowledgeRefreshRoute =
+  ApiPublicCronKnowledgeRefreshRouteImport.update({
+    id: '/api/public/cron/knowledge-refresh',
+    path: '/api/public/cron/knowledge-refresh',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicCronJourneysRoute = ApiPublicCronJourneysRouteImport.update({
   id: '/api/public/cron/journeys',
   path: '/api/public/cron/journeys',
@@ -461,6 +468,7 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
+  '/api/public/cron/knowledge-refresh': typeof ApiPublicCronKnowledgeRefreshRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
@@ -527,6 +535,7 @@ export interface FileRoutesByTo {
   '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
+  '/api/public/cron/knowledge-refresh': typeof ApiPublicCronKnowledgeRefreshRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
@@ -595,6 +604,7 @@ export interface FileRoutesById {
   '/api/public/cron/ai-posts': typeof ApiPublicCronAiPostsRoute
   '/api/public/cron/campaigns': typeof ApiPublicCronCampaignsRoute
   '/api/public/cron/journeys': typeof ApiPublicCronJourneysRoute
+  '/api/public/cron/knowledge-refresh': typeof ApiPublicCronKnowledgeRefreshRoute
   '/api/public/hooks/automation-tick': typeof ApiPublicHooksAutomationTickRoute
   '/api/public/inbox/stream': typeof ApiPublicInboxStreamRoute
   '/api/public/journeys/trigger': typeof ApiPublicJourneysTriggerRoute
@@ -663,6 +673,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
+    | '/api/public/cron/knowledge-refresh'
     | '/api/public/hooks/automation-tick'
     | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
@@ -729,6 +740,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
+    | '/api/public/cron/knowledge-refresh'
     | '/api/public/hooks/automation-tick'
     | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
@@ -796,6 +808,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/ai-posts'
     | '/api/public/cron/campaigns'
     | '/api/public/cron/journeys'
+    | '/api/public/cron/knowledge-refresh'
     | '/api/public/hooks/automation-tick'
     | '/api/public/inbox/stream'
     | '/api/public/journeys/trigger'
@@ -841,6 +854,7 @@ export interface RootRouteChildren {
   ApiPublicCronAiPostsRoute: typeof ApiPublicCronAiPostsRoute
   ApiPublicCronCampaignsRoute: typeof ApiPublicCronCampaignsRoute
   ApiPublicCronJourneysRoute: typeof ApiPublicCronJourneysRoute
+  ApiPublicCronKnowledgeRefreshRoute: typeof ApiPublicCronKnowledgeRefreshRoute
   ApiPublicHooksAutomationTickRoute: typeof ApiPublicHooksAutomationTickRoute
   ApiPublicInboxStreamRoute: typeof ApiPublicInboxStreamRoute
   ApiPublicJourneysTriggerRoute: typeof ApiPublicJourneysTriggerRoute
@@ -1229,6 +1243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksAutomationTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cron/knowledge-refresh': {
+      id: '/api/public/cron/knowledge-refresh'
+      path: '/api/public/cron/knowledge-refresh'
+      fullPath: '/api/public/cron/knowledge-refresh'
+      preLoaderRoute: typeof ApiPublicCronKnowledgeRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/journeys': {
       id: '/api/public/cron/journeys'
       path: '/api/public/cron/journeys'
@@ -1408,6 +1429,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCronAiPostsRoute: ApiPublicCronAiPostsRoute,
   ApiPublicCronCampaignsRoute: ApiPublicCronCampaignsRoute,
   ApiPublicCronJourneysRoute: ApiPublicCronJourneysRoute,
+  ApiPublicCronKnowledgeRefreshRoute: ApiPublicCronKnowledgeRefreshRoute,
   ApiPublicHooksAutomationTickRoute: ApiPublicHooksAutomationTickRoute,
   ApiPublicInboxStreamRoute: ApiPublicInboxStreamRoute,
   ApiPublicJourneysTriggerRoute: ApiPublicJourneysTriggerRoute,
