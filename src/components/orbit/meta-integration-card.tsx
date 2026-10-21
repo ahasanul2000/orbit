@@ -203,6 +203,7 @@ export function MetaIntegrationCard({
   const pages = discoveredQuery.data?.pages ?? [];
   const isFacebookConnected = discoveredQuery.data?.connected === true;
   const facebookUserName = discoveredQuery.data?.userName ?? "Facebook User";
+  const discoveryError = (discoveredQuery.data as any)?.error as string | undefined;
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -421,10 +422,21 @@ export function MetaIntegrationCard({
                     </div>
                   ) : pages.length === 0 ? (
                     <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground space-y-1">
-                      <p>No managed pages found for this Facebook account.</p>
-                      <p className="text-[11px]">
-                        Click <strong>Re-authorize</strong> above and make sure you select your pages in the Facebook popup.
-                      </p>
+                      {discoveryError ? (
+                        <>
+                          <p className="text-amber-600 dark:text-amber-400 font-medium">{discoveryError}</p>
+                          <p className="text-[11px]">
+                            Click <strong>Re-authorize</strong> above to reconnect your Facebook account.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p>No managed pages found for this Facebook account.</p>
+                          <p className="text-[11px]">
+                            Click <strong>Re-authorize</strong> above and make sure you select your pages in the Facebook popup.
+                          </p>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2">

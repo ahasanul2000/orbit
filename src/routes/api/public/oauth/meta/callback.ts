@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
         const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
         // Save or update the Facebook user account link
-        await orbitAdmin.from("integrations").upsert(
+        const { error: fbLinkError } = await orbitAdmin.from("integrations").upsert(
           {
             workspace_id,
             provider: "facebook_account",
@@ -89,6 +89,10 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
           },
           { onConflict: "workspace_id,provider,external_account_id" },
         );
+        if (fbLinkError) {
+          console.error("[Meta OAuth Callback] Failed to save Facebook account link:", fbLinkError);
+          return errorPage(`Failed to save Facebook connection: ${fbLinkError.message}`);
+        }
 
         // Discover connectable accounts for this provider
         let disc: {
