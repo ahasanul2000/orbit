@@ -60,6 +60,7 @@ export interface ParsedCatalogItem {
   price: number;
   specification: string;
   warranty: string;
+  stock_quantity?: number;
   attributes?: Record<string, string>;
   category_id?: string | null;
 }

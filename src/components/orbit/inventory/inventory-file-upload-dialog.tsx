@@ -76,11 +76,12 @@ export function InventoryFileUploadDialog({
     onOpenChange(false);
   }
 
-  function downloadSampleTemplate() {
+  async function downloadSampleTemplate() {
     const headers = [
       "Product Code",
       "Product Name",
       "Price (MRP) TAKA",
+      "Stock Quantity",
       "Specification",
       "Warranty",
     ];
@@ -88,45 +89,69 @@ export function InventoryFileUploadDialog({
       [
         "PRD-001",
         "Yamaha R15 V4 Racing Blue",
-        "450000",
+        450000,
+        15,
         "Engine: 155cc; Color: Racing Blue; ABS: Dual Channel; Fuel: Petrol",
         "2 Years Official Warranty",
       ],
       [
         "PRD-002",
         "Sony WH-1000XM5 Wireless Headphones",
-        "38500",
+        38500,
+        25,
         "Color: Black; Battery Life: 30 Hours; Connectivity: Bluetooth 5.2; Noise Cancelling: Yes",
         "1 Year Brand Warranty",
       ],
       [
         "PRD-003",
         "Logitech MX Master 3S Ergonomic Mouse",
-        "12500",
+        12500,
+        0,
         "Sensor: 8000 DPI Darkfield; Charging: USB-C Fast Charge; Connectivity: Bluetooth / Bolt",
         "1 Year Replacement",
       ],
     ];
 
-    const csvRows = [
-      headers.join(","),
-      ...sampleRows.map((row) =>
-        row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(","),
-      ),
-    ];
+    try {
+      const XLSX = await import("xlsx");
+      const wsData = [headers, ...sampleRows];
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-    const blob = new Blob(["\uFEFF" + csvRows.join("\r\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "orbit_inventory_sample_template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success("Sample CSV template downloaded!");
+      // Set clean column widths for Excel and Google Sheets
+      ws["!cols"] = [
+        { wch: 16 }, // Product Code
+        { wch: 38 }, // Product Name
+        { wch: 18 }, // Price (MRP) TAKA
+        { wch: 16 }, // Stock Quantity
+        { wch: 60 }, // Specification
+        { wch: 28 }, // Warranty
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Inventory Products");
+      XLSX.writeFile(wb, "orbit_inventory_sample_template.xlsx");
+      toast.success("Excel template (.xlsx) downloaded! Compatible with Excel and Google Sheets.");
+    } catch {
+      // Fallback CSV download
+      const csvRows = [
+        headers.join(","),
+        ...sampleRows.map((row) =>
+          row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
+        ),
+      ];
+      const blob = new Blob(["\uFEFF" + csvRows.join("\r\n")], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "orbit_inventory_sample_template.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success("Sample template downloaded (CSV).");
+    }
   }
 
   async function processFile(selectedFile: File) {
@@ -315,10 +340,10 @@ export function InventoryFileUploadDialog({
                     variant="outline"
                     size="sm"
                     onClick={downloadSampleTemplate}
-                    className="h-8 gap-1.5 shrink-0 text-xs font-medium border-primary/30 hover:border-primary hover:bg-primary/5"
+                    className="h-8 gap-1.5 shrink-0 text-xs font-medium border-emerald-500/30 hover:border-emerald-500 hover:bg-emerald-500/5 text-foreground"
                   >
-                    <Download className="h-3.5 w-3.5 text-primary" />
-                    Download Sample Template (.CSV)
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                    Download Template (Excel / Sheets)
                   </Button>
                 </div>
 
@@ -374,6 +399,20 @@ export function InventoryFileUploadDialog({
                         </td>
                         <td className="py-2.5 px-3 text-muted-foreground">
                           Standard numeric price. Currency symbols like ৳ or BDT are stripped and normalized automatically.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Stock Quantity
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="secondary" className="text-[10px] font-normal py-0">Optional (Default: 0)</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                          15 <span className="text-[10px] text-muted-foreground/60">(or leave empty)</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Available units in stock. If omitted or left blank, the item is automatically saved with 0 stock.
                         </td>
                       </tr>
                       <tr>
@@ -501,10 +540,11 @@ export function InventoryFileUploadDialog({
                     <tr>
                       {/* [INVENTORY-FIX · Ahasanul] Wider columns so every value can be read before importing. */}
                       <th className="p-2 w-28">Product Code</th>
-                      <th className="p-2 min-w-[260px]">Product Name</th>
-                      <th className="p-2 w-40">Price (MRP)</th>
-                      <th className="p-2 min-w-[320px]">Specification</th>
-                      <th className="p-2 w-36">Warranty</th>
+                      <th className="p-2 min-w-[240px]">Product Name</th>
+                      <th className="p-2 w-32">Price (MRP)</th>
+                      <th className="p-2 w-24">Stock</th>
+                      <th className="p-2 min-w-[300px]">Specification</th>
+                      <th className="p-2 w-32">Warranty</th>
                       <th className="p-2 w-10 text-center"></th>
                     </tr>
                   </thead>
@@ -541,6 +581,20 @@ export function InventoryFileUploadDialog({
                             />
                             <span className="text-[10px] text-muted-foreground">BDT</span>
                           </div>
+                        </td>
+                        <td className="p-2 align-top">
+                          <Input
+                            type="number"
+                            min="0"
+                            value={item.stock_quantity ?? 0}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                stock_quantity: Math.max(0, parseInt(e.target.value, 10) || 0),
+                              })
+                            }
+                            placeholder="0"
+                            className="h-8 text-xs font-mono"
+                          />
                         </td>
                         <td className="p-2 align-top">
                           <Textarea

@@ -37,6 +37,18 @@ export function normalizePrice(raw: unknown): number {
 }
 
 /**
+ * Normalizes numeric stock quantity from formats like "15", "0", "25 pcs"
+ * Defaults to 0 if missing, empty, or unparseable.
+ */
+export function normalizeStock(raw: unknown): number {
+  if (typeof raw === "number") return isNaN(raw) ? 0 : Math.max(0, Math.floor(raw));
+  if (!raw) return 0;
+  const str = String(raw).replace(/[^0-9]/g, "");
+  const num = parseInt(str, 10);
+  return isNaN(num) ? 0 : Math.max(0, num);
+}
+
+/**
  * Maps 2D string grid (from CSV or XLSX) to normalized ParsedCatalogItem array
  */
 export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
@@ -49,6 +61,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
   let skuCol = -1;
   let nameCol = -1;
   let priceCol = -1;
+  let stockCol = -1;
   let specCol = -1;
   let warrantyCol = -1;
 
@@ -87,6 +100,16 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
         cell.includes("মূল্য")
       ) {
         if (priceCol === -1) priceCol = c;
+      }
+      if (
+        cell.includes("stock") ||
+        cell.includes("quantity") ||
+        cell === "qty" ||
+        cell === "count" ||
+        cell.includes("মজুদ") ||
+        cell.includes("পরিমাণ")
+      ) {
+        if (stockCol === -1) stockCol = c;
       }
       if (
         cell.includes("specification") ||
@@ -134,6 +157,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
     const rawName = nameCol >= 0 ? String(row[nameCol] || "").trim() : "";
     const rawSku = skuCol >= 0 ? String(row[skuCol] || "").trim() : "";
     const rawPrice = priceCol >= 0 ? row[priceCol] : 0;
+    const rawStock = stockCol >= 0 ? row[stockCol] : 0;
     const rawSpec = specCol >= 0 ? String(row[specCol] || "").trim() : "";
     const rawWarranty = warrantyCol >= 0 ? String(row[warrantyCol] || "").trim() : "";
 
@@ -141,6 +165,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
     if (!rawName && !rawSku) continue;
 
     const price = normalizePrice(rawPrice);
+    const stock_quantity = normalizeStock(rawStock);
     const attributes = parseSpecsToAttributes(rawSpec);
     if (rawWarranty) {
       attributes["Warranty"] = rawWarranty;
@@ -150,6 +175,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
       sku: rawSku,
       name: rawName || rawSku,
       price,
+      stock_quantity,
       specification: rawSpec,
       warranty: rawWarranty,
       attributes,
@@ -249,6 +275,7 @@ Each object in the array MUST have the following structure:
   "sku": string,           // Product Code (e.g. "J284" or model number or empty string if not found)
   "name": string,          // Product Name (e.g. "ACI Kitchen Scale Flat (0-5 KG)")
   "price": number,         // Price in TAKA / MRP as a number (e.g. 865)
+  "stock": number,         // Stock quantity as integer (e.g. 25, default 0 if not specified)
   "specification": string, // All Product Info / specs (e.g. "Capacity: 0-5 KG; Body: ABS; Tray: Flat")
   "warranty": string       // Warranty info (e.g. "2 Years", "6 Months", "No Warranty")
 }
@@ -257,6 +284,7 @@ Guidelines:
 - Return ONLY the raw valid JSON array starting with [ and ending with ].
 - Do NOT wrap in markdown backticks or commentary.
 - If a product doesn't have an explicit warranty, put "No Warranty" or "".
+- If stock is not specified or unavailable, put 0.
 - If no valid products are found in the text, return [].`;
 
   try {
@@ -286,6 +314,7 @@ Guidelines:
             sku: String(item.sku || "").trim(),
             name: String(item.name || "").trim(),
             price: normalizePrice(item.price),
+            stock_quantity: normalizeStock(item.stock ?? item.stock_quantity ?? 0),
             specification: String(item.specification || "").trim(),
             warranty: String(item.warranty || "").trim(),
             attributes: parseSpecsToAttributes(String(item.specification || "")),
@@ -325,6 +354,7 @@ export function parseTextRegexFallback(text: string): ParsedCatalogItem[] {
           sku,
           name,
           price: priceVal,
+          stock_quantity: 0,
           specification: spec,
           warranty: "",
           attributes: parseSpecsToAttributes(spec),
