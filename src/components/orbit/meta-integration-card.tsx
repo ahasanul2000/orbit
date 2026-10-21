@@ -30,6 +30,13 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -440,27 +447,44 @@ export function MetaIntegrationCard({
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <select
-                        value={selectedPageId}
-                        onChange={(e) => setSelectedPageId(e.target.value)}
-                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                      <Select
+                        value={selectedPageId || undefined}
+                        onValueChange={(val) => setSelectedPageId(val)}
                       >
-                        {pages.map((p) => {
-                          const extra = [
-                            p.category ? p.category : null,
-                            provider === "instagram" && p.ig_username ? `@${p.ig_username}` : null,
-                            p.isConnected ? "✓ (Already Connected)" : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" • ");
+                        <SelectTrigger className="w-full h-auto min-h-9 py-2 text-xs text-left whitespace-normal [&>span]:line-clamp-2 [&>span]:whitespace-normal [&>span]:break-words">
+                          <SelectValue placeholder="Select a page..." />
+                        </SelectTrigger>
+                        <SelectContent className="w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-trigger-width)]">
+                          {pages.map((p) => {
+                            const extra = [
+                              p.category ? p.category : null,
+                              provider === "instagram" && p.ig_username ? `@${p.ig_username}` : null,
+                              p.isConnected ? "✓ (Already Connected)" : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" • ");
 
-                          return (
-                            <option key={p.id} value={p.id}>
-                              {p.name} {extra ? `(${extra})` : ""}
-                            </option>
-                          );
-                        })}
-                      </select>
+                            return (
+                              <SelectItem
+                                key={p.id}
+                                value={p.id}
+                                className="cursor-pointer py-2 pr-7 text-xs items-start"
+                              >
+                                <div className="flex flex-col gap-0.5 text-left break-words whitespace-normal w-full overflow-hidden">
+                                  <span className="font-medium text-foreground leading-snug break-words">
+                                    {p.name}
+                                  </span>
+                                  {extra ? (
+                                    <span className="text-[11px] text-muted-foreground leading-tight break-words">
+                                      {extra}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
 
                       {selectedPage && (
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
