@@ -10,6 +10,8 @@ import {
   Plus,
   ShieldCheck,
   Package,
+  Download,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -72,6 +74,59 @@ export function InventoryFileUploadDialog({
     if (parseMut.isPending || bulkCreateMut.isPending) return;
     resetState();
     onOpenChange(false);
+  }
+
+  function downloadSampleTemplate() {
+    const headers = [
+      "Product Code",
+      "Product Name",
+      "Price (MRP) TAKA",
+      "Specification",
+      "Warranty",
+    ];
+    const sampleRows = [
+      [
+        "PRD-001",
+        "Yamaha R15 V4 Racing Blue",
+        "450000",
+        "Engine: 155cc; Color: Racing Blue; ABS: Dual Channel; Fuel: Petrol",
+        "2 Years Official Warranty",
+      ],
+      [
+        "PRD-002",
+        "Sony WH-1000XM5 Wireless Headphones",
+        "38500",
+        "Color: Black; Battery Life: 30 Hours; Connectivity: Bluetooth 5.2; Noise Cancelling: Yes",
+        "1 Year Brand Warranty",
+      ],
+      [
+        "PRD-003",
+        "Logitech MX Master 3S Ergonomic Mouse",
+        "12500",
+        "Sensor: 8000 DPI Darkfield; Charging: USB-C Fast Charge; Connectivity: Bluetooth / Bolt",
+        "1 Year Replacement",
+      ],
+    ];
+
+    const csvRows = [
+      headers.join(","),
+      ...sampleRows.map((row) =>
+        row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(","),
+      ),
+    ];
+
+    const blob = new Blob(["\uFEFF" + csvRows.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "orbit_inventory_sample_template.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success("Sample CSV template downloaded!");
   }
 
   async function processFile(selectedFile: File) {
@@ -243,17 +298,130 @@ export function InventoryFileUploadDialog({
                 </div>
               </div>
 
-              {/* Supported Google Sheet / CSV format tip */}
-              <div className="mt-3 rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
-                <div className="font-semibold text-foreground mb-1 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-primary" /> Supported Columns:
+              {/* Format Suggestion & Column Guide (in English) */}
+              <div className="mt-4 rounded-xl border border-border/80 bg-secondary/15 p-4 sm:p-5 text-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/60">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-foreground flex items-center gap-2 text-sm">
+                      <Sparkles className="h-4 w-4 text-primary" />
+                      <span>Recommended File Format &amp; Column Structure</span>
+                    </div>
+                    <p className="text-muted-foreground text-[11px]">
+                      Follow this standard table format for clean, seamless, and 100% accurate product imports.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadSampleTemplate}
+                    className="h-8 gap-1.5 shrink-0 text-xs font-medium border-primary/30 hover:border-primary hover:bg-primary/5"
+                  >
+                    <Download className="h-3.5 w-3.5 text-primary" />
+                    Download Sample Template (.CSV)
+                  </Button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] mt-1.5 font-mono">
-                  <div className="rounded bg-background p-1.5 border">1. Product Code</div>
-                  <div className="rounded bg-background p-1.5 border">2. Product Name</div>
-                  <div className="rounded bg-background p-1.5 border">3. Price (MRP) TAKA</div>
-                  <div className="rounded bg-background p-1.5 border">4. Specification</div>
-                  <div className="rounded bg-background p-1.5 border">5. Warranty</div>
+
+                {/* Column Table Overview */}
+                <div className="overflow-x-auto rounded-lg border border-border/70 bg-background/80 shadow-2xs">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-[11px] font-semibold text-muted-foreground">
+                        <th className="py-2 px-3">Column Header</th>
+                        <th className="py-2 px-3">Status</th>
+                        <th className="py-2 px-3">Example Value</th>
+                        <th className="py-2 px-3">Format Recommendation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60 text-[12px]">
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Product Code
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="outline" className="text-[10px] font-normal py-0">Recommended</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                          PRD-101 / YMH-R15
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Unique SKU or model code. Re-uploading with matching code automatically updates existing items.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Product Name
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="default" className="text-[10px] font-normal py-0 bg-primary/90 text-primary-foreground">Required</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground text-[11px]">
+                          Yamaha R15 V4 Racing Blue
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Full descriptive title of the item. Clear names improve AI Agent answers and search accuracy.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Price (MRP) TAKA
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="default" className="text-[10px] font-normal py-0 bg-primary/90 text-primary-foreground">Required</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                          450000 <span className="text-[10px] text-muted-foreground/60">(or 1,250.00)</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Standard numeric price. Currency symbols like ৳ or BDT are stripped and normalized automatically.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Specification
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="outline" className="text-[10px] font-normal py-0">Recommended</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground text-[11px]">
+                          Engine: 155cc; Color: Blue; ABS: Yes
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Separate attribute pairs with semicolon (<code className="font-mono text-[10px] bg-muted px-1 py-0.5 rounded">;</code>) or line breaks for AI attributes extraction.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                          Warranty
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <Badge variant="secondary" className="text-[10px] font-normal py-0">Optional</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground text-[11px] whitespace-nowrap">
+                          2 Years Official Warranty
+                        </td>
+                        <td className="py-2.5 px-3 text-muted-foreground">
+                          Plain text duration or warranty policy quoted directly to customer questions.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Best Practice Tips */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                  <div className="flex items-start gap-2 rounded-lg bg-background/60 p-2.5 border border-border/50">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-foreground">First Row as Headers:</strong> Place your column titles in Row 1. Avoid merged header cells or blank columns before data.
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 rounded-lg bg-background/60 p-2.5 border border-border/50">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-foreground">Supported File Types:</strong> Excel (.xlsx, .xls, .csv) gives the fastest parsing. Clean Word (.docx) and PDF tables are also supported.
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
