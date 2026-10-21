@@ -251,7 +251,13 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border px-3 py-3">
         <div className="flex items-center gap-2">
           <Avatar className="h-8 w-8">
-            {profile?.avatar_url && <AvatarImage src={profile.avatar_url} alt={displayName} />}
+            {(workspace?.logo_url || profile?.avatar_url) && (
+              <AvatarImage
+                src={workspace?.logo_url || profile?.avatar_url || ""}
+                alt={workspace?.name || displayName}
+                className="object-cover"
+              />
+            )}
             <AvatarFallback className="bg-primary text-[11px] font-semibold text-primary-foreground">
               {initials}
             </AvatarFallback>

@@ -1,18 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Activity,
   ArrowRight,
-  ArrowUpRight,
   Bot,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MessageCircle,
   MessageSquare,
   Plus,
-  Sparkles,
   TrendingUp,
+  User,
   Users,
-  Zap,
-  Activity,
-  CheckCircle2,
 } from "lucide-react";
-import { TakaSign } from "@/components/orbit/taka-icon";
 import {
   Area,
   AreaChart,
@@ -21,6 +21,8 @@ import {
   CartesianGrid,
   Cell,
   Legend,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -47,7 +49,7 @@ export const Route = createFileRoute("/_app/dashboard")({
   component: DashboardPage,
 });
 
-const CHANNEL_COLORS = ["#6366F1", "#8B5CF6", "#06B6D4", "#F59E0B", "#EF4444"];
+const CHANNEL_COLORS = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6"];
 
 function timeAgo(d: Date | string) {
   try {
@@ -65,85 +67,53 @@ function DashboardPage() {
 
   const stats = [
     {
-      label: overview?.mrr.label ?? "BDT",
-      value: overview?.mrr.value ?? "৳0",
-      delta: overview?.mrr.delta ?? "+12.5%",
-      icon: TakaSign,
-      hint: overview?.mrr.hint ?? "vs last month",
+      label: overview?.conversations.label ?? "Total Conversations",
+      value: overview?.conversations.value ?? "0",
+      delta: overview?.conversations.delta ?? "+0%",
+      icon: MessageSquare,
+      hint: overview?.conversations.hint ?? "Across all channels",
       gradient: "from-blue-500/10 via-indigo-500/5 to-transparent",
       iconColor: "text-blue-500",
       iconBg: "bg-blue-500/10",
     },
     {
-      label: overview?.newLeads.label ?? "Total Contacts",
-      value: overview?.newLeads.value ?? "0",
-      delta: overview?.newLeads.delta ?? "+8.2%",
-      icon: Users,
-      hint: overview?.newLeads.hint ?? "this week",
-      gradient: "from-violet-500/10 via-purple-500/5 to-transparent",
-      iconColor: "text-violet-500",
-      iconBg: "bg-violet-500/10",
-    },
-    {
       label: overview?.messagesHandled.label ?? "Messages Handled",
       value: overview?.messagesHandled.value ?? "0",
-      delta: overview?.messagesHandled.delta ?? "+24.0%",
-      icon: MessageSquare,
-      hint: overview?.messagesHandled.hint ?? "92% handled by AI",
+      delta: overview?.messagesHandled.delta ?? "0% AI",
+      icon: MessageCircle,
+      hint: overview?.messagesHandled.hint ?? "Live message volume",
       gradient: "from-sky-500/10 via-cyan-500/5 to-transparent",
       iconColor: "text-sky-500",
       iconBg: "bg-sky-500/10",
     },
     {
       label: overview?.aiResolutions.label ?? "AI Resolution Rate",
-      value: overview?.aiResolutions.value ?? "100%",
-      delta: overview?.aiResolutions.delta ?? "98.4%",
+      value: overview?.aiResolutions.value ?? "0%",
+      delta: overview?.aiResolutions.delta ?? "0 resolved",
       icon: Bot,
-      hint: overview?.aiResolutions.hint ?? "avg 1.8s reply time",
+      hint: overview?.aiResolutions.hint ?? "Resolved autonomously",
       gradient: "from-emerald-500/10 via-teal-500/5 to-transparent",
       iconColor: "text-emerald-500",
       iconBg: "bg-emerald-500/10",
     },
-  ];
-
-  const quick = [
     {
-      title: "New Contact",
-      desc: "Add lead or customer",
-      icon: Users,
-      to: "/contacts",
-      color: "text-violet-500",
-      bg: "hover:border-violet-500/30 hover:bg-violet-500/5",
-    },
-    {
-      title: "Broadcast Campaign",
-      desc: "Send email / broadcast",
-      icon: Sparkles,
-      to: "/marketing",
-      color: "text-amber-500",
-      bg: "hover:border-amber-500/30 hover:bg-amber-500/5",
-    },
-    {
-      title: "New Automation",
-      desc: "Visual workflow triggers",
-      icon: Zap,
-      to: "/automation",
-      color: "text-indigo-500",
-      bg: "hover:border-indigo-500/30 hover:bg-indigo-500/5",
-    },
-    {
-      title: "AI Knowledge & Agent",
-      desc: "Tune bot responses",
-      icon: Bot,
-      to: "/ai",
-      color: "text-emerald-500",
-      bg: "hover:border-emerald-500/30 hover:bg-emerald-500/5",
+      label: overview?.avgResponseTime.label ?? "Avg Response Time",
+      value: overview?.avgResponseTime.value ?? "—",
+      delta: overview?.avgResponseTime.delta ?? "Live speed",
+      icon: Clock,
+      hint: overview?.avgResponseTime.hint ?? "Inbound to reply",
+      gradient: "from-violet-500/10 via-purple-500/5 to-transparent",
+      iconColor: "text-violet-500",
+      iconBg: "bg-violet-500/10",
     },
   ];
 
-  const revenue = charts?.revenueSeries ?? [];
   const channels = charts?.pieChannels ?? [];
   const messages = charts?.messagesSeries ?? [];
+  const response = charts?.responseSeries ?? [];
+  const convActivity = charts?.convSeries ?? [];
+  const topAgents = charts?.topAgents ?? [];
+
   const tasks = lists?.tasks ?? [];
   const recent = lists?.recentContacts ?? [];
 
@@ -152,7 +122,7 @@ function DashboardPage() {
   return (
     <PageShell
       title={`Welcome back${userFullName ? `, ${userFullName}` : ""}`}
-      description="Here's a live overview of your conversational growth and automated intelligence."
+      description="Real-time operational dashboard for conversations, AI intelligence, and team performance."
       actions={
         <div className="flex items-center gap-2">
           <Button asChild size="sm" className="gap-1.5 shadow-sm">
@@ -168,7 +138,7 @@ function DashboardPage() {
         </div>
       }
     >
-      {/* 1. Stat Cards with subtle glassmorphic gradients & accents */}
+      {/* 1. Stat Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => (
           <Card
@@ -198,93 +168,7 @@ function DashboardPage() {
         ))}
       </div>
 
-      {/* 2. Charts Section */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2 border-border/80 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Activity className="h-4 w-4 text-primary" /> Revenue & Growth
-              </div>
-              <div className="text-xs text-muted-foreground">Monthly recurring volume & targets</div>
-            </div>
-            <Badge variant="outline" className="text-[11px] font-normal">Last 12 months</Badge>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={revenue} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                <XAxis dataKey="month" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `৳${v}`} />
-                <Tooltip
-                  formatter={(v: any) => [`৳${Number(v).toLocaleString()}`, "Revenue"]}
-                  contentStyle={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                  }}
-                />
-                <Area type="monotone" dataKey="revenue" stroke="#6366F1" strokeWidth={2.5} fill="url(#rev)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card className="p-5 border-border/80 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="text-sm font-semibold text-foreground">Active Channels</div>
-            <Badge variant="secondary" className="text-[10px]">Live</Badge>
-          </div>
-          <div className="h-48">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={channels}
-                  dataKey="value"
-                  innerRadius={45}
-                  outerRadius={72}
-                  paddingAngle={4}
-                  stroke="none"
-                >
-                  {channels.map((_, i) => (
-                    <Cell key={i} fill={CHANNEL_COLORS[i % CHANNEL_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-            {channels.map((c, i) => (
-              <div key={c.name} className="flex items-center gap-2 rounded-md bg-secondary/40 px-2 py-1">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ background: CHANNEL_COLORS[i % CHANNEL_COLORS.length] }}
-                />
-                <span className="truncate text-muted-foreground">{c.name}</span>
-                <span className="ml-auto font-semibold">{c.value}%</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      {/* 3. Messages Volume & Quick Actions */}
+      {/* 2. Messages Volume & Active Channels */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2 border-border/80 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
@@ -302,60 +186,246 @@ function DashboardPage() {
             </div>
           </div>
           <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={messages} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                <XAxis dataKey="day" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                  }}
-                />
-                <Bar dataKey="human" fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="ai" fill="#6366F1" radius={[4, 4, 0, 0]} maxBarSize={28} />
-              </BarChart>
-            </ResponsiveContainer>
+            {cLoading ? (
+              <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={messages} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                  <XAxis dataKey="day" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--card)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Bar dataKey="human" fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="ai" fill="#6366F1" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-5 border-border/80 shadow-xs flex flex-col justify-between">
+          <div>
+            <div className="mb-4 flex items-center justify-between">
+              <div className="text-sm font-semibold text-foreground">Active Channels</div>
+              <Badge variant="secondary" className="text-[10px]">Live</Badge>
+            </div>
+            <div className="h-44">
+              {cLoading ? (
+                <div className="flex h-full items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              ) : channels.length === 0 ? (
+                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                  No active channels yet
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={channels}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={42}
+                      outerRadius={68}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {channels.map((_, i) => (
+                        <Cell key={i} fill={CHANNEL_COLORS[i % CHANNEL_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(val: any, name: any, item: any) => [
+                        `${item.payload.count} conversations (${val}%)`,
+                        name,
+                      ]}
+                      contentStyle={{
+                        backgroundColor: "var(--card)",
+                        borderColor: "var(--border)",
+                        borderRadius: "10px",
+                        fontSize: "12px",
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+          {channels.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5 justify-center">
+              {channels.map((c, i) => (
+                <div key={c.name} className="flex items-center gap-1.5 rounded-md bg-secondary/40 px-2 py-0.5 text-[11px]">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ background: CHANNEL_COLORS[i % CHANNEL_COLORS.length] }}
+                  />
+                  <span className="text-muted-foreground">{c.name}:</span>
+                  <span className="font-semibold text-foreground">{c.count} ({c.value}%)</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* 3. Conversation Activity & Avg Response Time (From Analytics) */}
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2 border-border/80 shadow-xs">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-semibold text-foreground">
+                Daily Conversation Activity
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Total customer conversations vs resolved over last 14 days
+              </div>
+            </div>
+            <Badge variant="outline" className="text-[11px] font-normal">
+              Last 14 days
+            </Badge>
+          </div>
+          <div className="h-56">
+            {cLoading ? (
+              <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={convActivity} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                  <XAxis dataKey="day" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--card)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
+                  <Line
+                    name="Total Conversations"
+                    type="monotone"
+                    dataKey="total"
+                    stroke="#4F46E5"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                  <Line
+                    name="Resolved"
+                    type="monotone"
+                    dataKey="resolved"
+                    stroke="#10B981"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
 
         <Card className="p-5 border-border/80 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
-            <div className="text-sm font-semibold text-foreground">Quick Actions</div>
-            <Sparkles className="h-4 w-4 text-primary/70" />
+            <div>
+              <div className="text-sm font-semibold text-foreground">Response Time</div>
+              <div className="text-xs text-muted-foreground">Inbound to reply (seconds)</div>
+            </div>
+            <Clock className="h-4 w-4 text-violet-500" />
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            {quick.map((q) => (
-              <Link
-                key={q.title}
-                to={q.to}
-                className={`group flex items-center justify-between rounded-xl border border-border/70 p-2.5 transition-all duration-150 ${q.bg}`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`grid h-8 w-8 place-items-center rounded-lg bg-secondary ${q.color}`}>
-                    <q.icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-foreground">{q.title}</div>
-                    <div className="text-[11px] text-muted-foreground">{q.desc}</div>
-                  </div>
-                </div>
-                <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground transition group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </Link>
-            ))}
+          <div className="h-56">
+            {cLoading ? (
+              <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={response} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                  <XAxis dataKey="day" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    formatter={(v: any) => [`${v}s`, "Avg Reply Speed"]}
+                    contentStyle={{
+                      backgroundColor: "var(--card)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="seconds"
+                    stroke="#8B5CF6"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
       </div>
 
-      {/* 4. Upcoming Tasks & Recent Activity */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      {/* 4. Active Agents Ranking, Upcoming Tasks & Recent Activity */}
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        {/* Active Agents (From Analytics) */}
         <Card className="p-5 border-border/80 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <CheckCircle2 className="h-4 w-4 text-primary" /> Upcoming Tasks
+              <Bot className="h-4 w-4 text-primary" /> Active Agents &amp; Team
+            </div>
+            <Badge variant="secondary" className="text-[10px]">Leaderboard</Badge>
+          </div>
+          <div className="space-y-3">
+            {cLoading ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                <Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" />
+              </div>
+            ) : topAgents.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No active agents or team members found
+              </div>
+            ) : (
+              topAgents.map((a, i) => (
+                <div key={a.id} className="flex items-center gap-3 p-1.5 rounded-lg hover:bg-secondary/30 transition">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-secondary text-[11px] font-semibold text-foreground">
+                    #{i + 1}
+                  </span>
+                  <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                    {a.type === "ai" ? (
+                      <Bot className="h-3.5 w-3.5" />
+                    ) : (
+                      <User className="h-3.5 w-3.5" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="truncate text-xs font-semibold text-foreground">{a.name}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
+                      {a.role} · {a.metric}
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+
+        {/* Upcoming Tasks */}
+        <Card className="p-5 border-border/80 shadow-xs">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" /> Upcoming Tasks
             </div>
             <Link to="/contacts" className="text-xs font-medium text-primary hover:underline">
               View all
@@ -366,19 +436,19 @@ function DashboardPage() {
             {!lLoading && tasks.length === 0 && (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-muted-foreground/40" />
-                No pending tasks found. You are all caught up!
+                No pending tasks found. All caught up!
               </div>
             )}
             {tasks.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 py-3 transition hover:bg-secondary/20 px-1 rounded-md">
+              <div key={t.id} className="flex items-center gap-3 py-2.5 transition hover:bg-secondary/20 px-1 rounded-md">
                 <input type="checkbox" className="h-4 w-4 rounded border-muted-foreground/40 accent-primary cursor-pointer" />
                 <div className="flex-1 min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">{t.title}</div>
-                  <div className="truncate text-xs text-muted-foreground">{t.related}</div>
+                  <div className="truncate text-xs font-medium text-foreground">{t.title}</div>
+                  <div className="truncate text-[11px] text-muted-foreground">{t.related}</div>
                 </div>
                 <Badge
                   variant={t.priority === "urgent" ? "destructive" : "secondary"}
-                  className="text-[10px] capitalize"
+                  className="text-[10px] capitalize shrink-0"
                 >
                   {t.priority}
                 </Badge>
@@ -387,10 +457,11 @@ function DashboardPage() {
           </div>
         </Card>
 
+        {/* Recent Activity */}
         <Card className="p-5 border-border/80 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Activity className="h-4 w-4 text-emerald-500" /> Recent Activity
+              <Activity className="h-4 w-4 text-primary" /> Recent Activity
             </div>
             <Link to="/contacts" className="text-xs font-medium text-primary hover:underline">
               View all
@@ -402,18 +473,18 @@ function DashboardPage() {
               <div className="py-8 text-center text-xs text-muted-foreground">No recent contacts or activity found.</div>
             )}
             {recent.map((c) => (
-              <div key={c.id} className="flex items-center gap-3 py-3 transition hover:bg-secondary/20 px-1 rounded-md">
-                <Avatar className="h-8 w-8 ring-1 ring-border">
-                  <AvatarFallback className="text-[11px] font-medium bg-primary/10 text-primary">
+              <div key={c.id} className="flex items-center gap-3 py-2.5 transition hover:bg-secondary/20 px-1 rounded-md">
+                <Avatar className="h-7 w-7 ring-1 ring-border shrink-0">
+                  <AvatarFallback className="text-[10px] font-medium bg-primary/10 text-primary">
                     {c.initials}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">{c.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">{c.email || "No email"}</div>
+                  <div className="truncate text-xs font-medium text-foreground">{c.name}</div>
+                  <div className="truncate text-[11px] text-muted-foreground">{c.email || "No email"}</div>
                 </div>
-                <span className="text-[10px] text-muted-foreground">{timeAgo(c.lastActivity)}</span>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/70" />
+                <span className="text-[10px] text-muted-foreground shrink-0">{timeAgo(c.lastActivity)}</span>
+                <ArrowRight className="h-3 w-3 text-muted-foreground/70 shrink-0" />
               </div>
             ))}
           </div>
@@ -422,4 +493,3 @@ function DashboardPage() {
     </PageShell>
   );
 }
-

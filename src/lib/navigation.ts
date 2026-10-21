@@ -46,15 +46,15 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },
   { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
   { title: "Automation", to: "/automation", icon: Workflow, section: "workspace" },
+  { title: "Emails", to: "/emails", icon: Mail, section: "workspace" },
 
   { title: "Marketing", to: "/marketing", icon: Megaphone, section: "growth", hidden: true },
   { title: "Segments", to: "/segments", icon: Filter, section: "growth", hidden: true },
-  { title: "Emails", to: "/emails", icon: Mail, section: "growth" },
-  { title: "Analytics", to: "/analytics", icon: BarChart3, section: "growth" },
+  { title: "Analytics", to: "/analytics", icon: BarChart3, section: "growth", hidden: true },
   { title: "Team", to: "/team", icon: UserRound, section: "growth", hidden: true },
 
   { title: "Settings", to: "/settings", icon: Settings, section: "system" },
-  { title: "Billing", to: "/billing", icon: CreditCard, section: "system", hidden: true },
+  { title: "Billing", to: "/billing", icon: CreditCard, section: "system" },
   // [ACCOUNTING · Ahasanul] Each user's own AI cost; owners and admins see the team (src/features/accounting)
   { title: "Accounting", to: "/accounting", icon: Calculator, section: "system" },
   { title: "Help", to: "/help", icon: LifeBuoy, section: "system" },

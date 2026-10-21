@@ -5,7 +5,7 @@ import { useState } from "react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -200,8 +200,21 @@ export function AppTopbar() {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="ml-1 rounded-full">
+              <button className="ml-1 rounded-full cursor-pointer focus:outline-hidden">
                 <Avatar className="h-8 w-8 ring-1 ring-border">
+                  {workspace?.logo_url ? (
+                    <AvatarImage
+                      src={workspace.logo_url}
+                      alt={workspace.name || displayName}
+                      className="object-cover"
+                    />
+                  ) : profile?.avatar_url ? (
+                    <AvatarImage
+                      src={profile.avatar_url}
+                      alt={displayName}
+                      className="object-cover"
+                    />
+                  ) : null}
                   <AvatarFallback className="bg-primary text-[11px] font-semibold text-primary-foreground">
                     {initials}
                   </AvatarFallback>
@@ -209,9 +222,29 @@ export function AppTopbar() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <div className="px-2 py-2">
-                <div className="truncate text-sm font-medium">{displayName}</div>
-                <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
+              <div className="flex items-center gap-2.5 px-2 py-2">
+                <Avatar className="h-8 w-8 ring-1 ring-border shrink-0">
+                  {workspace?.logo_url ? (
+                    <AvatarImage
+                      src={workspace.logo_url}
+                      alt={workspace.name || displayName}
+                      className="object-cover"
+                    />
+                  ) : profile?.avatar_url ? (
+                    <AvatarImage
+                      src={profile.avatar_url}
+                      alt={displayName}
+                      className="object-cover"
+                    />
+                  ) : null}
+                  <AvatarFallback className="bg-primary text-[11px] font-semibold text-primary-foreground">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{displayName}</div>
+                  <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
+                </div>
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>

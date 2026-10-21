@@ -1,126 +1,128 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { subDays, format } from "date-fns";
+import { format, subDays } from "date-fns";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import { sql } from "@/lib/db.server";
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
 
 export const getDashboardOverview = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const { workspaceId } = data;
-    const now = new Date();
-    const last7Days = subDays(now, 7).toISOString();
-    const prev7Days = subDays(now, 14).toISOString();
 
-    // 1. Leads Count & Delta
-    const { count: currentLeads } = await context.orbit
-      .from("contacts")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId)
-      .gte("created_at", last7Days);
+    // 1. Overview counts: Convs, Resolved, Messages, Contacts
+    const res = await sql(
+      `
+      SELECT
+        (SELECT count(*) FROM public.conversations WHERE workspace_id = $1) as total_convs,
+        (SELECT count(*) FROM public.conversations WHERE workspace_id = $1 AND status = 'resolved') as resolved_convs,
+        (SELECT count(m.id) FROM public.messages m JOIN public.conversations c ON c.id = m.conversation_id WHERE c.workspace_id = $1) as total_messages,
+        (SELECT count(m.id) FROM public.messages m JOIN public.conversations c ON c.id = m.conversation_id WHERE c.workspace_id = $1 AND m.is_ai = true) as ai_messages,
+        (SELECT count(m.id) FROM public.messages m JOIN public.conversations c ON c.id = m.conversation_id WHERE c.workspace_id = $1 AND m.is_ai = false AND m.direction = 'outbound') as human_messages,
+        (SELECT count(*) FROM public.contacts WHERE workspace_id = $1) as total_contacts,
+        (SELECT count(*) FROM public.contacts WHERE workspace_id = $1 AND created_at >= now() - interval '7 days') as leads_7d
+    `,
+      [workspaceId]
+    );
 
-    const { count: previousLeads } = await context.orbit
-      .from("contacts")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId)
-      .gte("created_at", prev7Days)
-      .lt("created_at", last7Days);
+    const row = res.rows[0] || {};
+    const totalConvs = Number(row.total_convs || 0);
+    const resolvedConvs = Number(row.resolved_convs || 0);
+    const totalMsgs = Number(row.total_messages || 0);
+    const aiMsgs = Number(row.ai_messages || 0);
+    const humanMsgs = Number(row.human_messages || 0);
+    const totalContacts = Number(row.total_contacts || 0);
+    const leads7d = Number(row.leads_7d || 0);
 
-    const cLeads = currentLeads ?? 0;
-    const pLeads = previousLeads ?? 0;
-    let leadDeltaPct = "0%";
-    if (pLeads > 0) {
-      const diff = (((cLeads - pLeads) / pLeads) * 100).toFixed(1);
-      leadDeltaPct = diff.startsWith("-") ? `${diff}%` : `+${diff}%`;
-    } else if (cLeads > 0) {
-      leadDeltaPct = `+${cLeads * 100}%`;
+    // 2. Convs delta (last 30 days vs previous 30 days)
+    const convDeltaRes = await sql(
+      `
+      SELECT
+        count(*) FILTER (WHERE created_at >= now() - interval '30 days') as current_30d,
+        count(*) FILTER (WHERE created_at >= now() - interval '60 days' AND created_at < now() - interval '30 days') as prev_30d
+      FROM public.conversations
+      WHERE workspace_id = $1
+    `,
+      [workspaceId]
+    );
+    const c30 = Number(convDeltaRes.rows[0]?.current_30d || 0);
+    const p30 = Number(convDeltaRes.rows[0]?.prev_30d || 0);
+    let convDelta = "+0%";
+    if (p30 > 0) {
+      const pct = (((c30 - p30) / p30) * 100).toFixed(1);
+      convDelta = pct.startsWith("-") ? `${pct}%` : `+${pct}%`;
+    } else if (c30 > 0) {
+      convDelta = `+${c30 * 100}%`;
     }
 
-    const { count: totalContacts } = await context.orbit
-      .from("contacts")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId);
+    // 3. AI Resolution rate
+    const aiResolutionRate = totalConvs > 0 ? Math.round((resolvedConvs / totalConvs) * 100) : 0;
+    const aiMessagePct = totalMsgs > 0 ? Math.round((aiMsgs / totalMsgs) * 100) : 0;
 
-    // 2. Conversations / Messages count & AI percentage
-    const { data: workspaceConvs } = await context.orbit
-      .from("conversations")
-      .select("id, status, channel")
-      .eq("workspace_id", workspaceId);
+    // 4. Avg response time (seconds) between inbound customer message and first subsequent outbound
+    const respTimeRes = await sql(
+      `
+      WITH paired AS (
+        SELECT 
+          m1.conversation_id,
+          m1.created_at as in_time,
+          (
+            SELECT MIN(m2.created_at)
+            FROM public.messages m2
+            WHERE m2.conversation_id = m1.conversation_id
+              AND m2.direction = 'outbound'
+              AND m2.created_at > m1.created_at
+          ) as out_time
+        FROM public.messages m1
+        JOIN public.conversations c ON c.id = m1.conversation_id
+        WHERE c.workspace_id = $1
+          AND m1.direction = 'inbound'
+          AND m1.created_at >= now() - interval '30 days'
+      )
+      SELECT 
+        ROUND(AVG(EXTRACT(EPOCH FROM (out_time - in_time)))) as avg_seconds,
+        COUNT(out_time) as replied_count
+      FROM paired
+      WHERE out_time IS NOT NULL AND (out_time - in_time) < interval '24 hours'
+    `,
+      [workspaceId]
+    );
 
-    const convIds = (workspaceConvs ?? []).map((c) => c.id);
-
-    let totalMessages = 0;
-    let aiMessages = 0;
-    if (convIds.length > 0) {
-      const { count: totalMsgs } = await context.orbit
-        .from("messages")
-        .select("id", { count: "exact", head: true })
-        .in("conversation_id", convIds);
-
-      const { count: aiMsgs } = await context.orbit
-        .from("messages")
-        .select("id", { count: "exact", head: true })
-        .in("conversation_id", convIds)
-        .eq("is_ai", true);
-
-      totalMessages = totalMsgs ?? 0;
-      aiMessages = aiMsgs ?? 0;
-    }
-
-    const aiMsgPct = totalMessages > 0 ? Math.round((aiMessages / totalMessages) * 100) : 0;
-
-    // 3. AI Resolutions
-    const resolvedConvs = (workspaceConvs ?? []).filter((c) => c.status === "resolved");
-    const totalConvs = workspaceConvs?.length ?? 0;
-    const aiResolutionPct = totalConvs > 0 ? Math.round((resolvedConvs.length / totalConvs) * 100) : 100;
-
-    // 4. BDT / Active Subscriptions / Plan Value
-    // Real BDT revenue only counts if there is a paid gateway invoice (not admin_manual)
-    const { data: paidGatewayInvoices } = await context.orbit
-      .from("invoices")
-      .select("amount_cents")
-      .eq("workspace_id", workspaceId)
-      .eq("status", "paid")
-      .neq("gateway", "admin_manual")
-      .limit(1);
-
-    const hasPaidRealGateway = Boolean(paidGatewayInvoices && paidGatewayInvoices.length > 0);
-    const planPrices: Record<string, number> = {
-      free: 0,
-      starter: 0,
-      growth: 2999,
-      pro: 2999,
-      scale: 9999,
-      enterprise: 9999,
-    };
-    const bdtAmount = hasPaidRealGateway ? (planPrices[wsData?.plan || "free"] || 0) : 0;
+    const avgSec = Number(respTimeRes.rows[0]?.avg_seconds || 0);
+    const repliedCount = Number(respTimeRes.rows[0]?.replied_count || 0);
 
     return {
-      mrr: {
-        label: "BDT",
-        value: `৳${bdtAmount.toLocaleString()}`,
-        delta: bdtAmount > 0 ? "+100%" : "0%",
-        hint: `plan: ${wsData?.plan || "free"}`,
-      },
-      newLeads: {
-        label: "Total Contacts",
-        value: (totalContacts ?? 0).toLocaleString(),
-        delta: leadDeltaPct,
-        hint: `${cLeads} added this week`,
+      conversations: {
+        label: "Total Conversations",
+        value: totalConvs.toLocaleString(),
+        delta: convDelta,
+        hint: `${c30} in last 30 days`,
       },
       messagesHandled: {
-        label: "Messages handled",
-        value: totalMessages.toLocaleString(),
-        delta: totalMessages > 0 ? `${aiMsgPct}% AI` : "0%",
-        hint: `${aiMessages} by AI`,
+        label: "Messages Handled",
+        value: totalMsgs.toLocaleString(),
+        delta: totalMsgs > 0 ? `${aiMessagePct}% AI` : "0%",
+        hint: `${aiMsgs} by AI · ${humanMsgs} human`,
       },
       aiResolutions: {
-        label: "AI resolutions",
-        value: `${aiResolutionPct}%`,
-        delta: totalConvs > 0 ? `${resolvedConvs.length}/${totalConvs} resolved` : "100%",
-        hint: "avg 12s reply",
+        label: "AI Resolution Rate",
+        value: `${aiResolutionRate}%`,
+        delta: `${resolvedConvs}/${totalConvs} resolved`,
+        hint: `${resolvedConvs} closed conversations`,
+      },
+      avgResponseTime: {
+        label: "Avg Response Time",
+        value: avgSec > 0 ? (avgSec < 60 ? `${avgSec}s` : `${Math.round(avgSec / 60)}m`) : "—",
+        delta: avgSec > 0 ? "Under 24h avg" : "No replies",
+        hint: `${repliedCount} customer replies`,
+      },
+      totalContacts: {
+        label: "Total Contacts",
+        value: totalContacts.toLocaleString(),
+        delta: `+${leads7d} this week`,
+        hint: `${leads7d} leads captured`,
       },
     };
   });
@@ -128,125 +130,189 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
 export const getDashboardCharts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const { workspaceId } = data;
 
-    // 1. Channel breakdown from conversations
-    const { data: convs } = await context.orbit
-      .from("conversations")
-      .select("channel")
-      .eq("workspace_id", workspaceId);
-
-    const channelCounts: Record<string, number> = {
-      Email: 0,
-      WhatsApp: 0,
-      "Web chat": 0,
-      Instagram: 0,
-      Messenger: 0,
-    };
+    // 1. Channel breakdown
+    const chRes = await sql(
+      `
+      SELECT channel, count(*) as count
+      FROM public.conversations
+      WHERE workspace_id = $1
+      GROUP BY channel
+      ORDER BY count DESC
+    `,
+      [workspaceId]
+    );
 
     const channelNameMap: Record<string, string> = {
-      email: "Email",
+      messenger: "Messenger",
       whatsapp: "WhatsApp",
       webchat: "Web chat",
       instagram: "Instagram",
-      messenger: "Messenger",
+      email: "Email",
+      tiktok: "TikTok",
     };
 
-    (convs ?? []).forEach((c) => {
-      const mapped = channelNameMap[c.channel?.toLowerCase()] || "Web chat";
-      channelCounts[mapped] = (channelCounts[mapped] || 0) + 1;
+    const totalChannelConvs = chRes.rows.reduce((acc, r) => acc + Number(r.count), 0);
+    const pieChannels = chRes.rows.map((r) => {
+      const raw = String(r.channel || "").toLowerCase();
+      const count = Number(r.count);
+      return {
+        name: channelNameMap[raw] || r.channel || "Other",
+        count,
+        value: totalChannelConvs > 0 ? Math.round((count / totalChannelConvs) * 100) : 0,
+      };
     });
 
-    const totalConvs = (convs ?? []).length;
-    let pieChannels = Object.entries(channelCounts).map(([name, count]) => ({
-      name,
-      value: totalConvs > 0 ? Math.round((count / totalConvs) * 100) : 0,
-      count,
-    }));
-
-    if (totalConvs === 0) {
-      pieChannels = [
-        { name: "Email", value: 40, count: 0 },
-        { name: "WhatsApp", value: 30, count: 0 },
-        { name: "Web chat", value: 20, count: 0 },
-        { name: "Instagram", value: 7, count: 0 },
-        { name: "Messenger", value: 3, count: 0 },
-      ];
-    }
-
-    // 2. Messages volume over last 14 days
+    // 2. Messages volume over last 14 days (Human vs AI vs Customer)
     const days14 = Array.from({ length: 14 }, (_, i) => {
       const d = subDays(new Date(), 13 - i);
       return {
         dateStr: format(d, "yyyy-MM-dd"),
-        dayLabel: format(d, "MMM dd"),
+        day: format(d, "MMM dd"),
         human: 0,
         ai: 0,
+        customer: 0,
       };
     });
 
-    const { data: workspaceConvs } = await context.orbit
-      .from("conversations")
-      .select("id")
-      .eq("workspace_id", workspaceId);
+    const msgs14Res = await sql(
+      `
+      SELECT 
+        to_char(m.created_at, 'YYYY-MM-DD') as day,
+        count(*) FILTER (WHERE m.is_ai = true) as ai_count,
+        count(*) FILTER (WHERE m.is_ai = false AND m.direction = 'outbound') as human_count,
+        count(*) FILTER (WHERE m.direction = 'inbound') as customer_count
+      FROM public.messages m
+      JOIN public.conversations c ON c.id = m.conversation_id
+      WHERE c.workspace_id = $1 
+        AND m.created_at >= now() - interval '14 days'
+      GROUP BY 1
+      ORDER BY 1
+    `,
+      [workspaceId]
+    );
 
-    const convIds = (workspaceConvs ?? []).map((c) => c.id);
-
-    if (convIds.length > 0) {
-      const fourteenDaysAgo = subDays(new Date(), 14).toISOString();
-      const { data: recentMsgs } = await context.orbit
-        .from("messages")
-        .select("created_at, is_ai")
-        .in("conversation_id", convIds)
-        .gte("created_at", fourteenDaysAgo);
-
-      (recentMsgs ?? []).forEach((m) => {
-        const msgDate = format(new Date(m.created_at), "yyyy-MM-dd");
-        const found = days14.find((d) => d.dateStr === msgDate);
-        if (found) {
-          if (m.is_ai) found.ai += 1;
-          else found.human += 1;
-        }
-      });
+    for (const r of msgs14Res.rows) {
+      const item = days14.find((d) => d.dateStr === r.day);
+      if (item) {
+        item.human = Number(r.human_count || 0);
+        item.ai = Number(r.ai_count || 0);
+        item.customer = Number(r.customer_count || 0);
+      }
     }
 
-    const messagesSeries = days14.map((d) => ({
-      day: d.dayLabel,
-      human: d.human,
-      ai: d.ai,
-    }));
+    // 3. Response time trend over last 14 days
+    const respTrendRes = await sql(
+      `
+      WITH paired AS (
+        SELECT 
+          to_char(m1.created_at, 'YYYY-MM-DD') as day,
+          EXTRACT(EPOCH FROM (
+            (
+              SELECT MIN(m2.created_at)
+              FROM public.messages m2
+              WHERE m2.conversation_id = m1.conversation_id
+                AND m2.direction = 'outbound'
+                AND m2.created_at > m1.created_at
+            ) - m1.created_at
+          )) as diff_sec
+        FROM public.messages m1
+        JOIN public.conversations c ON c.id = m1.conversation_id
+        WHERE c.workspace_id = $1
+          AND m1.direction = 'inbound'
+          AND m1.created_at >= now() - interval '14 days'
+      )
+      SELECT 
+        day,
+        ROUND(AVG(diff_sec)) as avg_seconds
+      FROM paired
+      WHERE diff_sec IS NOT NULL AND diff_sec < 86400
+      GROUP BY 1
+      ORDER BY 1
+    `,
+      [workspaceId]
+    );
 
-    // 3. Revenue series for last 12 months
-    const { data: wsData } = await context.orbit
-      .from("workspaces")
-      .select("plan")
-      .eq("id", workspaceId)
-      .maybeSingle();
-
-    const planPrices: Record<string, number> = {
-      free: 0,
-      starter: 0,
-      growth: 2999,
-      pro: 2999,
-      scale: 9999,
-      enterprise: 9999,
-    };
-    const monthlyVal = planPrices[wsData?.plan || "free"] || 0;
-
-    const revenueSeries = Array.from({ length: 12 }, (_, i) => {
-      const d = subDays(new Date(), (11 - i) * 30);
+    const responseSeries = days14.map((d) => {
+      const found = respTrendRes.rows.find((r) => r.day === d.dateStr);
       return {
-        month: format(d, "MMM"),
-        revenue: monthlyVal,
-        target: monthlyVal ? Math.round(monthlyVal * 1.2) : 5000,
+        day: d.day,
+        seconds: Number(found?.avg_seconds || 0),
+      };
+    });
+
+    // 4. Daily conversation activity trend (Last 14 days)
+    const convTrendRes = await sql(
+      `
+      SELECT 
+        to_char(created_at, 'YYYY-MM-DD') as day,
+        count(*) as total,
+        count(*) FILTER (WHERE status = 'resolved') as resolved
+      FROM public.conversations
+      WHERE workspace_id = $1 
+        AND created_at >= now() - interval '14 days'
+      GROUP BY 1
+      ORDER BY 1
+    `,
+      [workspaceId]
+    );
+
+    const convSeries = days14.map((d) => {
+      const found = convTrendRes.rows.find((r) => r.day === d.dateStr);
+      return {
+        day: d.day,
+        total: Number(found?.total || 0),
+        resolved: Number(found?.resolved || 0),
+      };
+    });
+
+    // 5. Top agents (AI + Human Team Members)
+    const agentsRes = await sql(
+      `
+      SELECT 
+        a.id::text, 
+        a.name, 
+        a.role, 
+        'ai' as type,
+        (SELECT count(*) FROM public.messages m JOIN public.conversations c ON c.id = m.conversation_id WHERE c.workspace_id = $1 AND m.is_ai = true) as msg_count
+      FROM public.ai_agents a
+      WHERE a.workspace_id = $1
+      UNION ALL
+      SELECT 
+        m.user_id::text as id, 
+        COALESCE(p.full_name, p.email, 'Team Member') as name, 
+        m.role::text as role, 
+        'human' as type,
+        (SELECT count(*) FROM public.messages msg JOIN public.conversations c ON c.id = msg.conversation_id WHERE c.workspace_id = $1 AND msg.sender_id = m.user_id AND msg.is_ai = false) as msg_count
+      FROM public.workspace_members m
+      LEFT JOIN public.profiles p ON p.id = m.user_id
+      WHERE m.workspace_id = $1
+      ORDER BY msg_count DESC
+      LIMIT 5
+    `,
+      [workspaceId]
+    );
+
+    const topAgents = agentsRes.rows.map((a) => {
+      const count = Number(a.msg_count || 0);
+      return {
+        id: String(a.id),
+        name: String(a.name),
+        role: String(a.role || (a.type === "ai" ? "AI Agent" : "Member")),
+        type: a.type as "ai" | "human",
+        count,
+        metric: `${count.toLocaleString()} msg${count === 1 ? "" : "s"}${a.type === "ai" ? " · AI Agent" : " · Agent"}`,
       };
     });
 
     return {
       pieChannels,
-      messagesSeries,
-      revenueSeries,
+      messagesSeries: days14.map(({ day, human, ai }) => ({ day, human, ai })),
+      responseSeries,
+      convSeries,
+      topAgents,
     };
   });
 
