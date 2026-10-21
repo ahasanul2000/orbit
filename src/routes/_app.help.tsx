@@ -1,125 +1,247 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen, LifeBuoy, MessageCircle, Search, Video } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Globe,
+  LifeBuoy,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+  Sparkles,
+} from "lucide-react";
+import { toast } from "sonner";
 
 import { PageShell } from "@/components/orbit/page-shell";
-import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export const Route = createFileRoute("/_app/help")({
-  head: () => ({ meta: [{ title: "Help — Orbit Chatbot" }] }),
+  head: () => ({ meta: [{ title: "Help & Setup Guide — Orbit Chatbot" }] }),
   component: HelpPage,
 });
 
-const ARTICLES = [
-  { title: "Getting started with Orbit Chatbot", cat: "Basics" },
-  { title: "Connect WhatsApp Business (Cloud API)", cat: "Inbox" },
-  { title: "Connect Facebook Messenger", cat: "Inbox" },
-  { title: "Connect Instagram Direct", cat: "Inbox" },
-  { title: "Building your first AI agent", cat: "AI" },
-  { title: "Managing contacts and segments", cat: "Contacts" },
-  { title: "Sending your first campaign", cat: "Marketing" },
-];
+const SUPPORT_EMAIL = "support@orbitchatbot.com";
 
 const CHANNEL_SETUP = [
   {
-    name: "WhatsApp Business",
+    name: "WhatsApp Business (Cloud API)",
+    badge: "Official Meta API",
+    badgeColor: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+    icon: MessageSquare,
+    accent: "text-emerald-500",
     steps: [
-      "Meta for Developers e ekta Business type app create koro.",
-      "WhatsApp product add koro, phone number connect koro, permanent System User token generate koro (scopes: whatsapp_business_messaging, whatsapp_business_management).",
-      "Settings → Integrations → WhatsApp e Phone Number ID, Access Token, App Secret paste kore Save & test click koro.",
-      "Meta app → WhatsApp → Configuration → Webhooks e amader Callback URL + Verify Token paste koro, 'messages' field subscribe koro.",
+      {
+        title: "Meta Developer App তৈরি করুন",
+        desc: "developers.facebook.com-এ লগইন করে একটি 'Business' টাইপের অ্যাপ তৈরি করুন।",
+      },
+      {
+        title: "হোয়াটসঅ্যাপ প্রোডাক্ট ও নম্বর যুক্ত করুন",
+        desc: "অ্যাপ ড্যাশবোর্ড থেকে 'WhatsApp' প্রোডাক্ট যোগ করুন এবং আপনার অফিসিয়াল বিজনেস ফোন নম্বর যুক্ত করুন।",
+      },
+      {
+        title: "Permanent System User Token নিন",
+        desc: "Meta Business Suite → Settings → System Users থেকে একটি Permanent Token জেনারেট করুন (পারমিশন: whatsapp_business_messaging, whatsapp_business_management)।",
+      },
+      {
+        title: "অরবিট সেটিংসে তথ্য সেভ করুন",
+        desc: "Settings → Integrations → WhatsApp-এ গিয়ে Phone Number ID, WhatsApp Business Account ID, Access Token এবং App Secret দিয়ে 'Save & Test' করুন।",
+      },
+      {
+        title: "Webhooks কনফিগার করুন",
+        desc: "Meta App → WhatsApp → Configuration-এ গিয়ে Webhooks সেকশনে Callback URL ও Verify Token সেট করে 'messages' ফিল্ড সাবস্ক্রাইব করুন।",
+      },
     ],
   },
   {
     name: "Facebook Messenger",
+    badge: "Instant Sync",
+    badgeColor: "bg-blue-500/10 text-blue-600 border-blue-500/20",
+    icon: MessageCircle,
+    accent: "text-blue-500",
     steps: [
-      "Meta app e Messenger product add koro, tomar Facebook Page connect koro.",
-      "Page-scoped permanent access token generate koro (pages_messaging permission diye).",
-      "Settings → Integrations → Messenger e Page ID, Access Token, App Secret paste kore Save & test.",
-      "Messenger → Settings → Webhooks e Callback URL + Verify Token bosao, 'messages' + 'messaging_postbacks' subscribe koro.",
+      {
+        title: "Meta App-এ Messenger প্রোডাক্ট যোগ করুন",
+        desc: "developers.facebook.com-এ গিয়ে আপনার অ্যাপে 'Messenger' প্রোডাক্ট যোগ করুন।",
+      },
+      {
+        title: "ফেসবুক পেজ লিংক ও পারমিশন নিন",
+        desc: "আপনার অফিসিয়াল Facebook Page সিলেক্ট করুন এবং Page-scoped Permanent Token জেনারেট করুন (প্রয়োজনীয় পারমিশন: pages_messaging, pages_show_list, pages_manage_metadata)।",
+      },
+      {
+        title: "অরবিটে পেজ কানেক্ট করুন",
+        desc: "Settings → Integrations → Messenger-এ গিয়ে Page ID, Access Token এবং App Secret দিয়ে সেভ করুন (অথবা ডিরেক্ট 'Connect with Facebook' ব্যবহার করুন)।",
+      },
+      {
+        title: "Webhooks সাবস্ক্রিপশন সম্পন্ন করুন",
+        desc: "Messenger Settings → Webhooks-এ Callback URL ও Verify Token দিয়ে 'messages' এবং 'messaging_postbacks' সাবস্ক্রাইব করুন। পেজের ইনবক্স স্বয়ংক্রিয়ভাবে অরবিটে লাইভ হয়ে যাবে।",
+      },
     ],
   },
   {
     name: "Instagram Direct",
+    badge: "Professional Account",
+    badgeColor: "bg-pink-500/10 text-pink-600 border-pink-500/20",
+    icon: Sparkles,
+    accent: "text-pink-500",
     steps: [
-      "Instagram account ta Business/Creator hote hobe ebong Facebook Page er sathe linked thakte hobe.",
-      "Meta app e Instagram product add koro, IG Business Account connect koro, permanent Page token generate koro (instagram_basic + instagram_manage_messages + pages_manage_metadata).",
-      "Settings → Integrations → Instagram e IG Business ID, Page ID, Access Token, App Secret paste kore Save & test.",
-      "Webhooks tab e Callback URL + Verify Token bosao ebong 'messages' subscribe koro.",
+      {
+        title: "প্রফেশনাল অ্যাকাউন্ট ও ফেসবুক পেজ লিংক",
+        desc: "ইনস্টাগ্রাম অ্যাকাউন্টটি অবশ্যই Professional (Business বা Creator) হতে হবে এবং আপনার Facebook Page-এর সাথে সংযুক্ত থাকতে হবে।",
+      },
+      {
+        title: "Instagram Message Access চালু করুন (গুরুত্বপূর্ণ)",
+        desc: "ইনস্টাগ্রাম মোবাইল অ্যাপে গিয়ে Settings & privacy → Messages and story replies → Connected tools → 'Allow access to messages' অপশনটি চালু করুন।",
+      },
+      {
+        title: "Meta App পারমিশন অনুমোদন",
+        desc: "Meta App-এ Instagram প্রোডাক্ট যুক্ত করে instagram_basic, instagram_manage_messages ও pages_manage_metadata পারমিশন সক্রিয় করুন।",
+      },
+      {
+        title: "অরবিটে যুক্তকরণ ও Webhook সাবস্ক্রাইব",
+        desc: "Settings → Integrations → Instagram-এ IG Business Account ID ও Token সেভ করুন এবং Webhook-এ 'messages' ফিল্ড সাবস্ক্রাইব করুন।",
+      },
+    ],
+  },
+  {
+    name: "Website Live Chat (Web Widget)",
+    badge: "1-Minute Setup",
+    badgeColor: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
+    icon: Globe,
+    accent: "text-indigo-500",
+    steps: [
+      {
+        title: "ওয়েবচ্যাট সেটিংসে যান",
+        desc: "Settings → Integrations → Web Chat-এ গিয়ে 'Configure' বা 'Connect Web Chat' বাটনে ক্লিক করুন।",
+      },
+      {
+        title: "উইজেট ও ব্র্যান্ডিং কাস্টমাইজ করুন",
+        desc: "আপনার ওয়েবসাইটের ডোমেইন URL, ডিসপ্লে নেম, ব্র্যান্ড কালার (Hex Code) এবং অটোমেটিক ওয়েলকাম মেসেজ সেট করে 'Save settings' চাপুন।",
+      },
+      {
+        title: "ইউনিক এম্বেড স্ক্রিপ্ট কোড কপি করুন",
+        desc: "সিস্টেম স্বয়ংক্রিয়ভাবে আপনার জন্য একটি ১-লাইনের জাভাস্ক্রিপ্ট কোড তৈরি করবে (যেমন: <script defer src='...widget' data-site-key='...'></script>)। সেটি কপি করুন।",
+      },
+      {
+        title: "ওয়েবসাইটে পেস্ট করে লাইভ করুন",
+        desc: "আপনার ওয়েবসাইটের HTML ফাইলের </body> ট্যাগের ঠিক আগে কোডটি পেস্ট করুন (WordPress, Shopify বা যেকোনো Custom সাইটে তাৎক্ষণিক লাইভ চ্যাট চালু হবে)।",
+      },
     ],
   },
 ];
 
 function HelpPage() {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      setCopied(true);
+      toast.success("Support email copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Failed to copy email");
+    }
+  };
+
   return (
-    <PageShell title="Help center" description="Guides, videos and answers to keep you moving.">
-      <Card className="p-6">
-        <div className="relative mx-auto max-w-xl">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Search help articles…" className="h-11 pl-10" />
-        </div>
-      </Card>
+    <PageShell
+      title="Help & Channel Setup"
+      description="Step-by-step technical guides for connecting messaging channels and reaching direct support."
+    >
+      {/* Channel Setup Guides Grid */}
+      <div className="grid gap-6 md:grid-cols-2">
+        {CHANNEL_SETUP.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Card key={c.name} className="flex flex-col justify-between p-6">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10">
+                      <Icon className={`h-5 w-5 ${c.accent}`} />
+                    </div>
+                    <div>
+                      <div className="text-base font-semibold tracking-tight">{c.name}</div>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className={`text-[10px] ${c.badgeColor}`}>
+                    {c.badge}
+                  </Badge>
+                </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
-        {[
-          { icon: BookOpen, title: "Documentation", hint: "In-depth guides" },
-          { icon: Video, title: "Video tutorials", hint: "Watch and learn" },
-          { icon: MessageCircle, title: "Chat with us", hint: "Avg reply < 2min" },
-        ].map((a) => (
-          <Card key={a.title} className="cursor-pointer p-5 transition hover:border-primary/40 hover:shadow-elevated">
-            <a.icon className="h-5 w-5 text-primary" />
-            <div className="mt-3 text-sm font-semibold">{a.title}</div>
-            <div className="text-xs text-muted-foreground">{a.hint}</div>
-          </Card>
-        ))}
+                <div className="mt-5 space-y-3.5">
+                  {c.steps.map((s, i) => (
+                    <div key={i} className="flex items-start gap-3 text-xs">
+                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                        {i + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-foreground">{s.title}</div>
+                        <div className="mt-0.5 text-muted-foreground leading-relaxed">{s.desc}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-border">
+                <a
+                  href="/settings"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  Configure in Settings → Integrations
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </Card>
+          );
+        })}
       </div>
 
-      <h2 className="mt-8 mb-3 text-sm font-semibold">Popular articles</h2>
-      <Card className="divide-y">
-        {ARTICLES.map((a) => (
-          <a key={a.title} href="#" className="flex items-center gap-3 p-4 transition hover:bg-secondary/40">
-            <BookOpen className="h-4 w-4 text-muted-foreground" />
-            <div className="flex-1">
-              <div className="text-sm font-medium">{a.title}</div>
-              <div className="text-xs text-muted-foreground">{a.cat}</div>
+      {/* Support Card with Real Support Email */}
+      <Card className="mt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 p-6 border-primary/20 bg-primary/[0.02]">
+        <div className="flex items-center gap-4">
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <LifeBuoy className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-base font-semibold">সরাসরি সহায়তা ও টেকনিক্যাল সাপোর্ট</div>
+            <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+              চ্যানেল কানেকশন বা যেকোনো টেকনিক্যাল সমস্যায় আমাদের অফিসিয়াল সাপোর্ট টিমের সাথে সরাসরি যোগাযোগ করুন।
             </div>
-          </a>
-        ))}
-      </Card>
-
-      <h2 className="mt-8 mb-3 text-sm font-semibold">Channel setup guides</h2>
-      <div className="grid gap-4 md:grid-cols-3">
-        {CHANNEL_SETUP.map((c) => (
-          <Card key={c.name} className="p-5">
-            <div className="text-sm font-semibold">{c.name}</div>
-            <ol className="mt-3 space-y-2">
-              {c.steps.map((s, i) => (
-                <li key={i} className="flex gap-2 text-xs">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                    {i + 1}
-                  </span>
-                  <span className="text-muted-foreground">{s}</span>
-                </li>
-              ))}
-            </ol>
-            <a
-              href="/settings"
-              className="mt-3 inline-block text-xs font-medium text-primary hover:underline"
-            >
-              Open Settings → Integrations →
-            </a>
-          </Card>
-        ))}
-      </div>
-
-      <Card className="mt-6 flex items-center gap-4 p-5">
-        <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary"><LifeBuoy className="h-5 w-5" /></div>
-        <div className="flex-1">
-          <div className="text-sm font-semibold">Still need help?</div>
-          <div className="text-xs text-muted-foreground">Our team responds within 2 hours on business days.</div>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-xs font-mono font-medium text-foreground px-2.5 py-1 rounded-md bg-secondary">
+                {SUPPORT_EMAIL}
+              </span>
+            </div>
+          </div>
         </div>
-        <Button>Contact support</Button>
+
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 flex-1 sm:flex-initial"
+            onClick={handleCopyEmail}
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            {copied ? "Copied" : "Copy Email"}
+          </Button>
+
+          <Button asChild size="sm" className="gap-1.5 flex-1 sm:flex-initial">
+            <a href={`mailto:${SUPPORT_EMAIL}`}>
+              <Mail className="h-3.5 w-3.5" />
+              Mail Us
+            </a>
+          </Button>
+        </div>
       </Card>
     </PageShell>
   );

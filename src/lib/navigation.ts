@@ -51,10 +51,10 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Segments", to: "/segments", icon: Filter, section: "growth", hidden: true },
   { title: "Emails", to: "/emails", icon: Mail, section: "growth" },
   { title: "Analytics", to: "/analytics", icon: BarChart3, section: "growth" },
-  { title: "Team", to: "/team", icon: UserRound, section: "growth" },
+  { title: "Team", to: "/team", icon: UserRound, section: "growth", hidden: true },
 
   { title: "Settings", to: "/settings", icon: Settings, section: "system" },
-  { title: "Billing", to: "/billing", icon: CreditCard, section: "system" },
+  { title: "Billing", to: "/billing", icon: CreditCard, section: "system", hidden: true },
   // [ACCOUNTING · Ahasanul] Each user's own AI cost; owners and admins see the team (src/features/accounting)
   { title: "Accounting", to: "/accounting", icon: Calculator, section: "system" },
   { title: "Help", to: "/help", icon: LifeBuoy, section: "system" },

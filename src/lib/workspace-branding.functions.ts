@@ -23,7 +23,7 @@ export const getWorkspaceBranding = createServerFn({ method: "GET" })
     const { data: row, error } = await context.orbit
       .from("workspaces")
       .select(
-        "id, name, company_legal_name, mailing_address_line1, mailing_address_line2, mailing_city, mailing_state, mailing_postal_code, mailing_country" as never,
+        "id, name, logo_url, brand_color, custom_domain, company_legal_name, mailing_address_line1, mailing_address_line2, mailing_city, mailing_state, mailing_postal_code, mailing_country" as never,
       )
       .eq("id", data.workspaceId)
       .maybeSingle();
@@ -37,6 +37,9 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
     z
       .object({
         workspaceId: uuid,
+        logo_url: z.string().nullable().optional(),
+        brand_color: z.string().max(50).optional().or(z.literal("")),
+        custom_domain: z.string().max(200).optional().or(z.literal("")),
         company_legal_name: z.string().trim().max(200).optional().or(z.literal("")),
         mailing_address_line1: z.string().trim().max(200).optional().or(z.literal("")),
         mailing_address_line2: z.string().trim().max(200).optional().or(z.literal("")),
@@ -50,6 +53,15 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.orbit, data.workspaceId, context.userId);
     const patch: Record<string, string | null> = {};
+    if (data.logo_url !== undefined) {
+      patch.logo_url = data.logo_url;
+    }
+    if (data.brand_color !== undefined) {
+      patch.brand_color = data.brand_color.trim() || "#4F46E5";
+    }
+    if (data.custom_domain !== undefined) {
+      patch.custom_domain = data.custom_domain.trim() || null;
+    }
     for (const k of [
       "company_legal_name",
       "mailing_address_line1",
@@ -59,7 +71,9 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
       "mailing_postal_code",
       "mailing_country",
     ] as const) {
-      patch[k] = (data[k] ?? "").toString().trim() || null;
+      if (data[k] !== undefined) {
+        patch[k] = (data[k] ?? "").toString().trim() || null;
+      }
     }
     const { data: row, error } = await context.orbit
       .from("workspaces")
@@ -69,4 +83,50 @@ export const updateWorkspaceBranding = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     return row;
+  });
+
+export const uploadWorkspaceLogo = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: uuid,
+        dataUrl: z.string().startsWith("data:image/").max(8_000_000),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
+    const server = await import("./workspace-branding.server");
+    const logoUrl = await server.saveWorkspaceLogo(data.workspaceId, data.dataUrl);
+
+    const { data: row, error } = await context.orbit
+      .from("workspaces")
+      .update({ logo_url: logoUrl } as never)
+      .eq("id", data.workspaceId)
+      .select("id, logo_url")
+      .single();
+
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const removeWorkspaceLogo = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: uuid,
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.orbit, data.workspaceId, context.userId);
+    const { error } = await context.orbit
+      .from("workspaces")
+      .update({ logo_url: null } as never)
+      .eq("id", data.workspaceId);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
   });

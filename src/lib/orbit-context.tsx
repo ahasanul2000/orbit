@@ -35,6 +35,8 @@ export type Workspace = {
   slug: string;
   plan: "free" | "starter" | "pro" | "enterprise";
   logo_url: string | null;
+  brand_color?: string | null;
+  custom_domain?: string | null;
   owner_id: string;
   status?: string;
   has_purchased_sub_system?: boolean;
@@ -124,11 +126,11 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
           ws = ownedWs as Workspace[];
           // Auto-repair membership in background
           for (const w of ownedWs) {
-            orbit.from('workspace_members').insert({
+            void orbit.from('workspace_members').insert({
               workspace_id: w.id,
               user_id: uid,
               role: 'owner',
-            }).catch(() => {});
+            });
           }
         }
       }
