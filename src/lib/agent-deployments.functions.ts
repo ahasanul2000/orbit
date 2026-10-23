@@ -187,12 +187,16 @@ export const configureWebChatChatAgents = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
       _integration_id: data.integrationId,
       _agent_id: data.agentId,
-      _chat_agents: data.chatAgents.map((chatAgent) => ({
-        agent_key: chatAgent.agentKey,
-        instructions: chatAgent.instructions,
-      })),
-      _business_hours: data.business_hours as Json,
-      _handoff_keywords: data.handoff_keywords,
+      _chat_agents: JSON.stringify(
+        data.chatAgents.map((chatAgent) => ({
+          agent_key: chatAgent.agentKey,
+          instructions: chatAgent.instructions,
+        })),
+      ) as unknown as Json,
+      _business_hours: JSON.stringify(
+        data.business_hours ?? { always: true, tz: "UTC" },
+      ) as unknown as Json,
+      _handoff_keywords: data.handoff_keywords ?? [],
       _handoff_message: data.handoff_message,
       _out_of_hours_message: data.out_of_hours_message,
     });

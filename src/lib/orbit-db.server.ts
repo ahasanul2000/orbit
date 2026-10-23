@@ -512,7 +512,25 @@ export function createOrbitQueryClient(userId?: string) {
         const placeholders: string[] = [];
 
         for (const k of keys) {
-          params.push(args[k] === undefined ? null : args[k]);
+          const val = args[k];
+          if (val === undefined) {
+            params.push(null);
+          } else if (val !== null && typeof val === 'object') {
+            if (val instanceof Date || Buffer.isBuffer(val)) {
+              params.push(val);
+            } else if (Array.isArray(val)) {
+              const hasComplex = val.some((item) => item !== null && typeof item === 'object');
+              if (hasComplex || k.includes('json') || k.includes('chat_agents')) {
+                params.push(JSON.stringify(val));
+              } else {
+                params.push(val);
+              }
+            } else {
+              params.push(JSON.stringify(val));
+            }
+          } else {
+            params.push(val);
+          }
           placeholders.push(`$${params.length}`);
         }
 
