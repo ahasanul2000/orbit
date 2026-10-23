@@ -93,29 +93,48 @@ export const catalogItemInputSchema = z.object({
   status: z.enum(["active", "inactive", "draft", "archived"]).default("active"),
 
   // Pricing
-  price: z.number().min(0).default(0),
-  compare_at_price: z.number().min(0).nullable().optional(),
-  cost_price: z.number().min(0).nullable().optional(),
+  price: z.coerce.number().min(0).default(0),
+  compare_at_price: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? null : Number(val)),
+    z.number().min(0).nullable().optional(),
+  ),
+  cost_price: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? null : Number(val)),
+    z.number().min(0).nullable().optional(),
+  ),
   currency: z.string().min(1).max(10).default("BDT"),
   pricing_type: z.enum(["fixed", "hourly", "starting_from", "custom"]).default("fixed"),
 
   // Product specific
   track_stock: z.boolean().default(true),
-  stock_quantity: z.number().int().default(0),
-  low_stock_alert: z.number().int().nullable().optional().default(5),
+  stock_quantity: z.coerce.number().int().default(0),
+  low_stock_alert: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 5 : Number(val)),
+    z.number().int().nullable().optional().default(5),
+  ),
   unit: z.string().max(20).default("pcs"),
 
   // Service specific
-  duration_minutes: z.number().int().min(0).nullable().optional(),
+  duration_minutes: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? 60 : Number(val)),
+    z.number().int().min(0).nullable().optional(),
+  ),
   service_type: z.enum(["on_site", "workshop", "online", "remote"]).default("on_site"),
-  deliverables: z.array(z.string()).default([]),
+  deliverables: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
 
   // Dynamic attributes & variants
-  attributes: z.record(z.string(), z.string()).default({}),
-  variants: z.array(catalogVariantSchema).default([]),
-  media: z.array(z.string()).default([]),
-  tags: z.array(z.string()).default([]),
-  action_url: z.string().url().or(z.string().length(0)).nullable().optional(),
+  attributes: z.preprocess(
+    (val) => (val && typeof val === "object" && !Array.isArray(val) ? val : {}),
+    z.record(z.string(), z.string()).default({}),
+  ),
+  variants: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(catalogVariantSchema).default([])),
+  media: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
+  tags: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
+  action_url: z.preprocess((val) => {
+    if (typeof val !== "string" || !val.trim()) return null;
+    const trimmed = val.trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  }, z.string().url().nullable().optional()),
 });
 
 export type CatalogItemInput = z.infer<typeof catalogItemInputSchema>;

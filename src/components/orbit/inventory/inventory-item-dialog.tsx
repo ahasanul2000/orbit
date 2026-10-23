@@ -92,27 +92,34 @@ export function InventoryItemDialog({
           warranty: initialItem.warranty || "",
           category_id: initialItem.category_id || null,
           status: initialItem.status,
-          price: Number(initialItem.price),
+          price: Number(initialItem.price) || 0,
           compare_at_price: initialItem.compare_at_price ? Number(initialItem.compare_at_price) : null,
           cost_price: initialItem.cost_price ? Number(initialItem.cost_price) : null,
           currency: initialItem.currency || "BDT",
           pricing_type: initialItem.pricing_type,
-          track_stock: initialItem.track_stock,
-          stock_quantity: initialItem.stock_quantity,
+          track_stock: initialItem.track_stock ?? true,
+          stock_quantity: Number(initialItem.stock_quantity) || 0,
           low_stock_alert: initialItem.low_stock_alert ?? 5,
           unit: initialItem.unit || "pcs",
           duration_minutes: initialItem.duration_minutes ?? 60,
           service_type: initialItem.service_type || "on_site",
-          deliverables: initialItem.deliverables || [],
-          attributes: initialItem.attributes || {},
-          variants: initialItem.variants || [],
-          media: initialItem.media || [],
-          tags: initialItem.tags || [],
+          deliverables: Array.isArray(initialItem.deliverables) ? initialItem.deliverables : [],
+          attributes:
+            initialItem.attributes && typeof initialItem.attributes === "object" && !Array.isArray(initialItem.attributes)
+              ? initialItem.attributes
+              : {},
+          variants: Array.isArray(initialItem.variants) ? initialItem.variants : [],
+          media: Array.isArray(initialItem.media) ? initialItem.media : [],
+          tags: Array.isArray(initialItem.tags) ? initialItem.tags : [],
           action_url: initialItem.action_url || "",
         });
 
         // Parse attributes to array for easy UI editing
-        const attrs = Object.entries(initialItem.attributes || {}).map(([k, v]) => ({
+        const rawAttrs =
+          initialItem.attributes && typeof initialItem.attributes === "object" && !Array.isArray(initialItem.attributes)
+            ? initialItem.attributes
+            : {};
+        const attrs = Object.entries(rawAttrs).map(([k, v]) => ({
           key: k,
           value: String(v),
         }));
@@ -202,10 +209,18 @@ export function InventoryItemDialog({
       ...form,
       name: form.name.trim(),
       sku: form.sku?.trim() || null,
+      price: Number(form.price) || 0,
+      stock_quantity: Number(form.stock_quantity) || 0,
+      compare_at_price: form.compare_at_price ? Number(form.compare_at_price) : null,
+      cost_price: form.cost_price ? Number(form.cost_price) : null,
       specification: form.specification?.trim() || null,
       warranty: form.warranty?.trim() || null,
       description: form.description?.trim() || form.specification?.trim() || null,
       attributes: attributesObj,
+      deliverables: Array.isArray(form.deliverables) ? form.deliverables : [],
+      variants: Array.isArray(form.variants) ? form.variants : [],
+      media: Array.isArray(form.media) ? form.media : [],
+      tags: Array.isArray(form.tags) ? form.tags : [],
       action_url: form.action_url?.trim() || null,
     };
 

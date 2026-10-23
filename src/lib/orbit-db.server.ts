@@ -448,7 +448,16 @@ function serializeParam(val: any, colName?: string): any {
     if (val instanceof Date || Buffer.isBuffer(val)) return val;
     if (Array.isArray(val)) {
       const hasComplex = val.some((item) => item !== null && typeof item === 'object');
-      if (hasComplex || colName === 'attachments' || colName === 'tools' || colName === 'features' || colName === 'items') {
+      if (
+        hasComplex ||
+        colName === 'attachments' ||
+        colName === 'tools' ||
+        colName === 'features' ||
+        colName === 'items' ||
+        colName === 'media' ||
+        colName === 'deliverables' ||
+        colName === 'variants'
+      ) {
         return JSON.stringify(val);
       }
       return val;

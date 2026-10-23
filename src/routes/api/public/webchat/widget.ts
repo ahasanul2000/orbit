@@ -11,8 +11,19 @@ export const Route = createFileRoute("/api/public/webchat/widget")({
           headers: {
             "content-type": "application/javascript; charset=utf-8",
             "cache-control": "no-cache, max-age=0, must-revalidate",
+            "access-control-allow-origin": "*",
             "x-orbit-widget-version": WEBCHAT_WIDGET_VERSION,
             "x-content-type-options": "nosniff",
+          },
+        });
+      },
+      OPTIONS: async () => {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-origin": "*",
+            "access-control-allow-methods": "GET, OPTIONS",
+            "access-control-allow-headers": "*",
           },
         });
       },

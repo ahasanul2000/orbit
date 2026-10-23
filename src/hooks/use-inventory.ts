@@ -72,7 +72,15 @@ export function useUpdateCatalogItem() {
   return useMutation({
     mutationFn: (payload: { id: string; item: Partial<CatalogItemInput> }) =>
       fn({ data: payload }),
-    onSuccess: () => {
+    onSuccess: (updatedItem) => {
+      if (updatedItem?.id) {
+        qc.setQueriesData<CatalogItem[]>({ queryKey: ["catalog-items", workspaceId] }, (old) => {
+          if (!old) return old;
+          return old.map((item) =>
+            item.id === updatedItem.id ? { ...item, ...updatedItem } : item,
+          );
+        });
+      }
       qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
       qc.invalidateQueries({ queryKey: ["catalog-item"] });
     },
@@ -99,7 +107,38 @@ export function useAdjustStock() {
 
   return useMutation({
     mutationFn: (payload: { id: string; quantity: number }) => fn({ data: payload }),
-    onSuccess: () => {
+    onMutate: async (newVal) => {
+      await qc.cancelQueries({ queryKey: ["catalog-items", workspaceId] });
+      const previousItems = qc.getQueryData<CatalogItem[]>(["catalog-items", workspaceId]);
+
+      if (previousItems) {
+        qc.setQueryData<CatalogItem[]>(
+          ["catalog-items", workspaceId],
+          previousItems.map((item) =>
+            item.id === newVal.id ? { ...item, stock_quantity: newVal.quantity } : item,
+          ),
+        );
+      }
+
+      return { previousItems };
+    },
+    onError: (_err, _newVal, context) => {
+      if (context?.previousItems) {
+        qc.setQueryData(["catalog-items", workspaceId], context.previousItems);
+      }
+      toast.error("Failed to update stock");
+    },
+    onSuccess: (updatedRow) => {
+      if (updatedRow?.id) {
+        qc.setQueriesData<CatalogItem[]>({ queryKey: ["catalog-items", workspaceId] }, (old) => {
+          if (!old) return old;
+          return old.map((item) =>
+            item.id === updatedRow.id ? { ...item, stock_quantity: updatedRow.stock_quantity } : item,
+          );
+        });
+      }
+    },
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
     },
   });

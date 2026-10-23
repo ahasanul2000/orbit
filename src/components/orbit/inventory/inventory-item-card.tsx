@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Package,
   Wrench,
@@ -38,16 +38,29 @@ export function InventoryItemCard({
 }) {
   const deleteMut = useDeleteCatalogItem();
   const adjustStockMut = useAdjustStock();
-  const [adjusting, setAdjusting] = useState(false);
+  const [localStock, setLocalStock] = useState(Number(item.stock_quantity) || 0);
+  const [isEditingInline, setIsEditingInline] = useState(false);
+  const [inlineValue, setInlineValue] = useState(String(item.stock_quantity ?? 0));
+  const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingStockRef = useRef<number | null>(null);
+
+  // Sync with item.stock_quantity if updated from outside and not locally pending
+  useEffect(() => {
+    if (pendingStockRef.current === null) {
+      const q = Number(item.stock_quantity) || 0;
+      setLocalStock(q);
+      setInlineValue(String(q));
+    }
+  }, [item.stock_quantity]);
 
   const isProduct = item.type === "product";
   const hasImage = item.media && item.media.length > 0;
-  const isOutOfStock = isProduct && item.track_stock && item.stock_quantity <= 0;
+  const isOutOfStock = isProduct && item.track_stock && localStock <= 0;
   const isLowStock =
     isProduct &&
     item.track_stock &&
-    item.stock_quantity > 0 &&
-    item.stock_quantity <= (item.low_stock_alert ?? 5);
+    localStock > 0 &&
+    localStock <= (item.low_stock_alert ?? 5);
 
   const attrEntries = Object.entries(item.attributes || {}).slice(0, 4);
 
@@ -61,15 +74,40 @@ export function InventoryItemCard({
     }
   }
 
-  async function handleQuickStock(delta: number) {
-    const nextStock = Math.max(0, item.stock_quantity + delta);
-    setAdjusting(true);
-    try {
-      await adjustStockMut.mutateAsync({ id: item.id, quantity: nextStock });
-    } catch (err) {
-      toast.error("Failed to update stock");
-    } finally {
-      setAdjusting(false);
+  function handleQuickStock(delta: number) {
+    const current = pendingStockRef.current !== null ? pendingStockRef.current : localStock;
+    const nextStock = Math.max(0, current + delta);
+    pendingStockRef.current = nextStock;
+    setLocalStock(nextStock);
+    setInlineValue(String(nextStock));
+
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      const target = pendingStockRef.current !== null ? pendingStockRef.current : nextStock;
+      pendingStockRef.current = null;
+      try {
+        await adjustStockMut.mutateAsync({ id: item.id, quantity: target });
+      } catch {
+        setLocalStock(item.stock_quantity);
+        setInlineValue(String(item.stock_quantity));
+      }
+    }, 350);
+  }
+
+  function handleInlineSubmit() {
+    setIsEditingInline(false);
+    const parsed = parseInt(inlineValue, 10);
+    const valid = isNaN(parsed) ? localStock : Math.max(0, parsed);
+    if (valid !== localStock) {
+      setLocalStock(valid);
+      setInlineValue(String(valid));
+      adjustStockMut.mutateAsync({ id: item.id, quantity: valid }).catch(() => {
+        setLocalStock(item.stock_quantity);
+        setInlineValue(String(item.stock_quantity));
+      });
     }
   }
 
@@ -109,7 +147,7 @@ export function InventoryItemCard({
                   </Badge>
                 ) : item.track_stock ? (
                   <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200 bg-emerald-50/50 gap-1">
-                    <CheckCircle2 className="h-2.5 w-2.5" /> {item.stock_quantity} {item.unit || "pcs"}
+                    <CheckCircle2 className="h-2.5 w-2.5" /> {localStock} {item.unit || "pcs"}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200">
@@ -220,25 +258,59 @@ export function InventoryItemCard({
 
           {/* Quick Stock adjustments for Products */}
           {isProduct && item.track_stock ? (
-            <div className="flex items-center gap-1 bg-muted/40 rounded-lg border p-0.5">
+            <div className="flex items-center gap-1 bg-secondary/50 rounded-lg border border-border/70 p-0.5">
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                onClick={() => handleQuickStock(-1)}
-                disabled={adjusting || item.stock_quantity <= 0}
+                type="button"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-background/80 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleQuickStock(-1);
+                }}
+                disabled={localStock <= 0}
+                title="Decrease stock"
               >
                 <Minus className="h-3 w-3" />
               </Button>
-              <span className="text-xs font-semibold px-1 min-w-[20px] text-center">
-                {adjusting ? <Loader2 className="h-3 w-3 animate-spin mx-auto" /> : item.stock_quantity}
-              </span>
+
+              {isEditingInline ? (
+                <input
+                  type="number"
+                  min="0"
+                  autoFocus
+                  value={inlineValue}
+                  onChange={(e) => setInlineValue(e.target.value)}
+                  onBlur={handleInlineSubmit}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleInlineSubmit();
+                    if (e.key === "Escape") {
+                      setIsEditingInline(false);
+                      setInlineValue(String(localStock));
+                    }
+                  }}
+                  className="w-12 h-5 text-center text-xs font-semibold bg-background border rounded px-0.5 focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                />
+              ) : (
+                <span
+                  onClick={() => setIsEditingInline(true)}
+                  title="Click to type exact stock quantity"
+                  className="text-xs font-semibold px-1.5 min-w-[24px] text-center cursor-pointer hover:bg-background/60 rounded transition-colors select-none font-mono"
+                >
+                  {localStock}
+                </span>
+              )}
+
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                onClick={() => handleQuickStock(1)}
-                disabled={adjusting}
+                type="button"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-background/80 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleQuickStock(1);
+                }}
+                title="Increase stock"
               >
                 <Plus className="h-3 w-3" />
               </Button>

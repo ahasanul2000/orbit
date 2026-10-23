@@ -58,7 +58,8 @@ export function readWebChatConfig(metadata: unknown): WebChatConfig {
 export function isAllowedWebChatOrigin(origin: string | null, config: WebChatConfig): boolean {
   if (!origin) return false;
   try {
-    const hostname = new URL(origin).hostname.toLowerCase().replace(/^www\./, "");
+    const parsed = new URL(/^https?:\/\//i.test(origin) ? origin : `https://${origin}`);
+    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
     const allowed = config.allowed_hostname.toLowerCase().replace(/^www\./, "");
     return hostname === allowed || hostname.endsWith(`.${allowed}`);
   } catch {

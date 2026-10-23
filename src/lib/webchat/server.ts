@@ -439,7 +439,7 @@ async function autoReply(
   chatAgentKey: WebChatChatAgentKey | null,
   chatAgentProfile: WebChatChatAgentProfile | null,
 ): Promise<WebChatMessage | null> {
-  if (!deployment || !chatAgentKey || !chatAgentProfile) {
+  if (!deployment) {
     if (chatAgentKey) {
       return handoff(
         integration,
@@ -457,6 +457,16 @@ async function autoReply(
     return count === 1
       ? insertOutbound(integration, conversationId, config.offline_message, true)
       : null;
+  }
+
+  if (chatAgentKey && !chatAgentProfile) {
+    return handoff(
+      integration,
+      conversationId,
+      userText,
+      config.offline_message,
+      "selected_agent_unavailable",
+    );
   }
 
   const keyword = matchHandoffKeyword(userText, deployment.handoff_keywords ?? []);
@@ -522,11 +532,14 @@ async function autoReply(
   const result = await runAgentTurn({
     model: agent.model,
     temperature: Number(agent.temperature),
-    systemPrompt: composeWebChatSystemPrompt(
-      agent.system_prompt,
-      chatAgentKey,
-      chatAgentProfile.instructions,
-    ),
+    systemPrompt:
+      chatAgentKey && chatAgentProfile
+        ? composeWebChatSystemPrompt(
+            agent.system_prompt,
+            chatAgentKey,
+            chatAgentProfile.instructions,
+          )
+        : agent.system_prompt,
     userText,
     history,
     toolIds,
@@ -551,7 +564,17 @@ async function autoReply(
 }
 
 async function authorize(siteKey: string, request: Request) {
-  const origin = request.headers.get("origin");
+  let origin = request.headers.get("origin");
+  if (!origin) {
+    const referer = request.headers.get("referer");
+    if (referer) {
+      try {
+        origin = new URL(referer).origin;
+      } catch {
+        // Ignore malformed referer header
+      }
+    }
+  }
 
   // 1. Check global platform master switch
   try {
@@ -641,7 +664,6 @@ export async function handleWebChatGet(siteKey: string, request: Request) {
       conversationClosed:
         !!conversation &&
         (conversation.status === "resolved" ||
-          conversation.ai_reply_enabled === false ||
           !!conversation.closed_at),
       chatAgents: agentState.chatAgents,
       selectedChatAgentKey: conversation?.selected_chat_agent_key ?? null,
@@ -681,7 +703,6 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
         conversationClosed:
           !!conversation &&
           (conversation.status === "resolved" ||
-            conversation.ai_reply_enabled === false ||
             !!conversation.closed_at),
         chatAgents: agentState.chatAgents,
         selectedChatAgentKey: conversation?.selected_chat_agent_key ?? null,
@@ -718,7 +739,6 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   if (
     existingConversation &&
     (existingConversation.status === "resolved" ||
-      existingConversation.ai_reply_enabled === false ||
       !!existingConversation.closed_at)
   ) {
     return json(
@@ -758,7 +778,8 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     ? conversation.selected_chat_agent_key
     : selectedChatAgentKey;
   const effectiveDeployment =
-    conversation.selected_agent_id === agentState.deployment?.agent_id
+    conversation.selected_agent_id === agentState.deployment?.agent_id ||
+    (!conversation.selected_agent_id && agentState.deployment)
       ? agentState.deployment
       : null;
   const selectedProfile = effectiveChatAgentKey
@@ -805,7 +826,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     );
     if (existingInbound) return duplicateResponse(existingInbound);
   }
-  if (latestInbound && Date.now() - Date.parse(latestInbound.created_at) < 900) {
+  if (latestInbound && Date.now() - Date.parse(latestInbound.created_at) < 350) {
     return json({ error: "Please wait a moment" }, 429, corsHeaders(auth.origin));
   }
 
@@ -869,29 +890,31 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   }
 
   let reply: WebChatMessage | null = null;
-  try {
-    reply = await autoReply(
-      auth.integration,
-      auth.config,
-      conversation.id,
-      input.message,
-      effectiveDeployment,
-      effectiveChatAgentKey,
-      selectedProfile,
-    );
-  } catch (error) {
-    console.error("[webchat auto-reply] failed", error);
+  if (conversation.ai_reply_enabled !== false) {
     try {
-      reply = await insertOutbound(
+      reply = await autoReply(
         auth.integration,
+        auth.config,
         conversation.id,
-        error instanceof AiModelUnavailableError
-          ? MODEL_NOT_AVAILABLE_MESSAGE
-          : auth.config.offline_message,
-        true,
+        input.message,
+        effectiveDeployment,
+        effectiveChatAgentKey,
+        selectedProfile,
       );
-    } catch (fallbackError) {
-      console.error("[webchat auto-reply fallback] failed", fallbackError);
+    } catch (error) {
+      console.error("[webchat auto-reply] failed", error);
+      try {
+        reply = await insertOutbound(
+          auth.integration,
+          conversation.id,
+          error instanceof AiModelUnavailableError
+            ? MODEL_NOT_AVAILABLE_MESSAGE
+            : auth.config.offline_message,
+          true,
+        );
+      } catch (fallbackError) {
+        console.error("[webchat auto-reply fallback] failed", fallbackError);
+      }
     }
   }
   const { data: finalConversationState } = await orbitAdmin
@@ -901,7 +924,6 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     .maybeSingle();
   const conversationClosed =
     finalConversationState?.status === "resolved" ||
-    finalConversationState?.ai_reply_enabled === false ||
     !!finalConversationState?.closed_at;
   return json(
     {

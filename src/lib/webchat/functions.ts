@@ -58,17 +58,23 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
     await assertWorkspaceAdmin(context.orbit, data.workspace_id, context.userId);
     const website = normalizeWebsiteUrl(data.website_url);
 
-    const { data: existing, error: existingError } = await context.orbit
+    const { data: existingWebchat, error: existingError } = await context.orbit
       .from("integrations")
-      .select("id, external_account_id, credentials")
+      .select("id, status, metadata, external_account_id, credentials")
       .eq("workspace_id", data.workspace_id)
       .eq("provider", WEBCHAT_PROVIDER)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
 
-    let siteKey = existing?.external_account_id ?? null;
+    if (existingWebchat && (existingWebchat.status === "suspended" || (existingWebchat.metadata as any)?.suspended_by_admin)) {
+      throw new Error(
+        "This web chat widget has been paused/suspended by platform administration. Modifying it is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
+    let siteKey = existingWebchat?.external_account_id ?? null;
     let signingSecret =
-      (existing?.credentials as { signing_secret?: string } | null)?.signing_secret ?? null;
+      (existingWebchat?.credentials as { signing_secret?: string } | null)?.signing_secret ?? null;
     if (!siteKey || !signingSecret) {
       const { randomBytes } = await import("node:crypto");
       siteKey = `wc_${randomBytes(18).toString("base64url")}`;
@@ -85,24 +91,27 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
       position: data.position,
     };
 
-    // Check if existing webchat integration is suspended
-    const { data: existingWebchat } = await context.orbit
-      .from("integrations")
-      .select("id, status, metadata")
-      .eq("workspace_id", data.workspace_id)
-      .eq("provider", WEBCHAT_PROVIDER)
-      .maybeSingle();
-
-    if (existingWebchat && (existingWebchat.status === "suspended" || (existingWebchat.metadata as any)?.suspended_by_admin)) {
-      throw new Error(
-        "This web chat widget has been paused/suspended by platform administration. Modifying it is disabled. Please contact support at support@orbitchatbot.com.",
-      );
-    }
-
-    const { data: row, error } = await context.orbit
-      .from("integrations")
-      .upsert(
-        {
+    let row;
+    if (existingWebchat?.id) {
+      const { data: updated, error: updateError } = await context.orbit
+        .from("integrations")
+        .update({
+          status: "connected",
+          external_account_id: siteKey,
+          credentials: { signing_secret: signingSecret },
+          metadata,
+          last_error: null,
+          connected_at: new Date().toISOString(),
+        })
+        .eq("id", existingWebchat.id)
+        .select("id, provider, status, external_account_id, metadata, connected_at")
+        .single();
+      if (updateError) throw new Error(updateError.message);
+      row = updated;
+    } else {
+      const { data: inserted, error: insertError } = await context.orbit
+        .from("integrations")
+        .insert({
           workspace_id: data.workspace_id,
           provider: WEBCHAT_PROVIDER,
           status: "connected",
@@ -111,12 +120,13 @@ export const saveWebChatIntegration = createServerFn({ method: "POST" })
           metadata,
           last_error: null,
           connected_at: new Date().toISOString(),
-        },
-        { onConflict: "workspace_id,provider" },
-      )
-      .select("id, provider, status, external_account_id, metadata, connected_at")
-      .single();
-    if (error) throw new Error(error.message);
+        })
+        .select("id, provider, status, external_account_id, metadata, connected_at")
+        .single();
+      if (insertError) throw new Error(insertError.message);
+      row = inserted;
+    }
+
     return row;
   });
 
@@ -151,5 +161,13 @@ export const disconnectWebChatIntegration = createServerFn({ method: "POST" })
       .eq("workspace_id", data.workspace_id)
       .eq("provider", WEBCHAT_PROVIDER);
     if (error) throw new Error(error.message);
+
+    // Disable any active webchat deployments so we don't leave orphaned deployments
+    await context.orbit
+      .from("agent_deployments")
+      .update({ is_enabled: false })
+      .eq("workspace_id", data.workspace_id)
+      .eq("channel", "webchat");
+
     return { ok: true };
   });

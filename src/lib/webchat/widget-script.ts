@@ -419,6 +419,7 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     } catch (error) {
       showError(error.message);
       renderMessages(state.messages.filter(function (message) { return message.id !== "pending:" + clientMessageId; }));
+      if (!input.value) input.value = text;
       refreshAfterFailure = true;
     } finally {
       state.busy = false;
