@@ -55,13 +55,28 @@ export function readWebChatConfig(metadata: unknown): WebChatConfig {
   };
 }
 
+function getApexDomain(host: string): string {
+  const clean = host.toLowerCase().replace(/^www\./, "");
+  const parts = clean.split(".");
+  if (parts.length <= 2) return clean;
+  return parts.slice(-2).join(".");
+}
+
 export function isAllowedWebChatOrigin(origin: string | null, config: WebChatConfig): boolean {
   if (!origin) return false;
   try {
     const parsed = new URL(/^https?:\/\//i.test(origin) ? origin : `https://${origin}`);
     const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
     const allowed = config.allowed_hostname.toLowerCase().replace(/^www\./, "");
-    return hostname === allowed || hostname.endsWith(`.${allowed}`);
+    if (!allowed || allowed === "*") return true;
+    if (hostname === allowed) return true;
+    if (hostname.endsWith(`.${allowed}`)) return true;
+    if (allowed.endsWith(`.${hostname}`)) return true;
+    if (getApexDomain(hostname) === getApexDomain(allowed)) return true;
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && (allowed === "localhost" || allowed === "127.0.0.1")) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

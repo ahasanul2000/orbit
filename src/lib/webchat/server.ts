@@ -25,26 +25,44 @@ import { AiModelUnavailableError, MODEL_NOT_AVAILABLE_MESSAGE } from "@/lib/ai-p
 import { humanPause, prepareHumanTouch } from "@/features/human-touch/human-touch.server"; // [HUMAN-TOUCH · Ahasanul]
 
 const visitorIdSchema = z.string().uuid();
+const attachmentSchema = z.object({
+  type: z.literal("image"),
+  url: z.string().url().max(2048),
+  name: z.string().max(255).optional(),
+  mime: z.string().max(100).optional(),
+});
 const startSchema = z.object({
   action: z.literal("start"),
   visitorId: visitorIdSchema,
   pageUrl: z.string().url().max(2048).optional(),
 });
-const messageSchema = z.object({
-  action: z.literal("message"),
+const uploadSchema = z.object({
+  action: z.literal("upload"),
   visitorId: visitorIdSchema,
   token: z.string().min(32).max(200),
-  message: z.string().trim().min(1).max(2000),
-  clientMessageId: z.string().uuid().optional(),
-  selectedChatAgentKey: z.enum(WEBCHAT_CHAT_AGENT_KEYS).nullable().optional(),
-  pageUrl: z.string().url().max(2048).optional(),
+  fileName: z.string().max(255).optional(),
+  fileData: z.string(), // base64 data URL
 });
+const messageSchema = z
+  .object({
+    action: z.literal("message"),
+    visitorId: visitorIdSchema,
+    token: z.string().min(32).max(200),
+    message: z.string().trim().max(2000).optional().default(""),
+    attachments: z.array(attachmentSchema).max(5).optional(),
+    clientMessageId: z.string().uuid().optional(),
+    selectedChatAgentKey: z.enum(WEBCHAT_CHAT_AGENT_KEYS).nullable().optional(),
+    pageUrl: z.string().url().max(2048).optional(),
+  })
+  .refine((data) => data.message.length > 0 || (data.attachments && data.attachments.length > 0), {
+    message: "Message or photo is required",
+  });
 const endSchema = z.object({
   action: z.literal("end"),
   visitorId: visitorIdSchema,
   token: z.string().min(32).max(200),
 });
-const postSchema = z.discriminatedUnion("action", [startSchema, messageSchema, endSchema]);
+const postSchema = z.discriminatedUnion("action", [startSchema, uploadSchema, messageSchema, endSchema]);
 
 type Integration = {
   id: string;
@@ -61,6 +79,7 @@ type WebChatMessage = {
   created_at: string;
   is_ai: boolean;
   clientMessageId: string | null;
+  attachments?: { type: "image"; url: string; name?: string; mime?: string }[];
 };
 
 type WebChatDeployment = {
@@ -89,9 +108,9 @@ function json(body: unknown, status = 200, headers?: HeadersInit) {
 
 function corsHeaders(origin: string | null) {
   return {
-    "access-control-allow-origin": origin ?? "null",
+    "access-control-allow-origin": origin && origin !== "null" ? origin : "*",
     "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "Content-Type, Authorization, X-Requested-With, Accept, Origin",
     "access-control-max-age": "86400",
     vary: "Origin",
   };
@@ -128,12 +147,13 @@ function validSessionToken(integration: Integration, visitorId: string, token: s
   );
 }
 
-function publicConfig(config: WebChatConfig) {
+function publicConfig(config: WebChatConfig, logoUrl?: string | null) {
   return {
     displayName: config.display_name,
     welcomeMessage: config.welcome_message,
     primaryColor: config.primary_color,
     position: config.position,
+    logoUrl: logoUrl ?? null,
   };
 }
 
@@ -218,7 +238,19 @@ function messageDto(row: {
   created_at: string;
   is_ai: boolean;
   external_message_id?: string | null;
+  attachments?: unknown;
 }): WebChatMessage {
+  let atts: WebChatMessage["attachments"] = undefined;
+  if (Array.isArray(row.attachments)) {
+    atts = row.attachments
+      .filter((a: any) => a && typeof a.url === "string")
+      .map((a: any) => ({
+        type: a.type || "image",
+        url: a.url,
+        name: a.name,
+        mime: a.mime,
+      }));
+  }
   return {
     id: row.id,
     direction: row.direction,
@@ -228,6 +260,7 @@ function messageDto(row: {
     clientMessageId: row.external_message_id?.startsWith("webchat:")
       ? row.external_message_id.slice("webchat:".length)
       : null,
+    attachments: atts && atts.length > 0 ? atts : undefined,
   };
 }
 
@@ -314,7 +347,7 @@ async function ensureConversation(
 async function conversationMessages(conversationId: string): Promise<WebChatMessage[]> {
   const { data, error } = await orbitAdmin
     .from("messages")
-    .select("id, direction, body, created_at, is_ai, external_message_id")
+    .select("id, direction, body, created_at, is_ai, external_message_id, attachments")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true })
     .limit(100);
@@ -332,7 +365,7 @@ async function findInboundByClientMessageId(
 ): Promise<WebChatMessage | null> {
   const { data, error } = await orbitAdmin
     .from("messages")
-    .select("id, direction, body, created_at, is_ai, external_message_id")
+    .select("id, direction, body, created_at, is_ai, external_message_id, attachments")
     .eq("conversation_id", conversationId)
     .eq("direction", "inbound")
     .eq("external_message_id", webChatExternalMessageId(clientMessageId))
@@ -435,6 +468,7 @@ async function autoReply(
   config: WebChatConfig,
   conversationId: string,
   userText: string,
+  attachments: { type: "image"; url: string; name?: string; mime?: string }[] | undefined,
   deployment: WebChatDeployment | null,
   chatAgentKey: WebChatChatAgentKey | null,
   chatAgentProfile: WebChatChatAgentProfile | null,
@@ -529,8 +563,24 @@ async function autoReply(
         (tool): tool is string => typeof tool === "string" && publicTools.has(tool),
       )
     : [];
+
+  const aiMedia = (attachments ?? []).filter((a) => a.type === "image");
+  let turnModel = agent.model;
+  let canReadMedia = false;
+  if (aiMedia.length > 0) {
+    try {
+      const { modelForMediaTurn } = await import("@/lib/media.server");
+      const turn = await modelForMediaTurn(agent.model, aiMedia as any);
+      turnModel = turn.model;
+      canReadMedia = turn.canReadMedia;
+    } catch (e) {
+      console.warn("[webchat autoReply media]", e);
+    }
+  }
+
   const result = await runAgentTurn({
-    model: agent.model,
+    model: turnModel,
+    canReadMedia,
     temperature: Number(agent.temperature),
     systemPrompt:
       chatAgentKey && chatAgentProfile
@@ -541,6 +591,7 @@ async function autoReply(
           )
         : agent.system_prompt,
     userText,
+    attachments: aiMedia.length > 0 ? (aiMedia as any) : undefined,
     history,
     toolIds,
     workspaceId: integration.workspace_id,
@@ -622,16 +673,26 @@ async function authorize(siteKey: string, request: Request) {
   }
 
   const config = readWebChatConfig(integration.metadata);
-  if (!isAllowedWebChatOrigin(origin, config)) {
+  const isInitialConfigLoad = request.method === "GET" && !request.url.includes("visitorId");
+  if (!isInitialConfigLoad && origin && !isAllowedWebChatOrigin(origin, config)) {
     return { error: json({ error: "This website is not allowed" }, 403, corsHeaders(origin)) } as const;
   }
   return { integration, config, origin } as const;
 }
 
-export async function handleWebChatOptions(siteKey: string, request: Request) {
-  const auth = await authorize(siteKey, request);
-  if ("error" in auth) return auth.error;
-  return new Response(null, { status: 204, headers: corsHeaders(auth.origin) });
+export async function handleWebChatOptions(_siteKey: string, request: Request) {
+  let origin = request.headers.get("origin");
+  if (!origin) {
+    const referer = request.headers.get("referer");
+    if (referer) {
+      try {
+        origin = new URL(referer).origin;
+      } catch {
+        // Ignore
+      }
+    }
+  }
+  return new Response(null, { status: 204, headers: corsHeaders(origin) });
 }
 
 export async function handleWebChatGet(siteKey: string, request: Request) {
@@ -642,8 +703,13 @@ export async function handleWebChatGet(siteKey: string, request: Request) {
   const token = url.searchParams.get("token");
   if (!visitorId && !token) {
     const agentState = await loadWebChatAgents(auth.integration);
+    const { data: ws } = await orbitAdmin
+      .from("workspaces")
+      .select("logo_url")
+      .eq("id", auth.integration.workspace_id)
+      .maybeSingle();
     return json(
-      { config: publicConfig(auth.config), chatAgents: agentState.chatAgents },
+      { config: publicConfig(auth.config, ws?.logo_url), chatAgents: agentState.chatAgents },
       200,
       corsHeaders(auth.origin),
     );
@@ -694,10 +760,15 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
     const conversation = await findConversation(auth.integration, input.visitorId);
     const messages = conversation ? await conversationMessages(conversation.id) : [];
     const agentState = await loadWebChatAgents(auth.integration);
+    const { data: ws } = await orbitAdmin
+      .from("workspaces")
+      .select("logo_url")
+      .eq("id", auth.integration.workspace_id)
+      .maybeSingle();
     return json(
       {
         token: sessionToken(auth.integration, input.visitorId),
-        config: publicConfig(auth.config),
+        config: publicConfig(auth.config, ws?.logo_url),
         messages,
         conversationExists: !!conversation,
         conversationClosed:
@@ -716,6 +787,72 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   if (!validSessionToken(auth.integration, input.visitorId, input.token)) {
     return json({ error: "Invalid session" }, 401, corsHeaders(auth.origin));
   }
+
+  if (input.action === "upload") {
+    const match = /^data:(image\/[a-z0-9+.-]+);base64,(.+)$/i.exec(input.fileData);
+    if (!match) {
+      return json(
+        { error: "Invalid image format. Supported formats: JPG, PNG, WebP, GIF." },
+        400,
+        corsHeaders(auth.origin),
+      );
+    }
+    const rawMime = match[1].toLowerCase();
+    const mime = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+    const EXTENSIONS: Record<string, string> = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+      "image/gif": "gif",
+    };
+    const ext = EXTENSIONS[mime];
+    if (!ext) {
+      return json(
+        { error: "Only PNG, JPG, WebP, or GIF images are allowed." },
+        400,
+        corsHeaders(auth.origin),
+      );
+    }
+    const bytes = Buffer.from(match[2], "base64");
+    if (bytes.byteLength > 8 * 1024 * 1024) {
+      return json(
+        { error: "Image must be 8MB or smaller." },
+        400,
+        corsHeaders(auth.origin),
+      );
+    }
+    const { randomUUID } = await import("node:crypto");
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const path = await import("node:path");
+    const file = `wc-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
+    const uploadRoot = path.resolve(
+      process.cwd(),
+      "public",
+      "uploads",
+      "message-media",
+      auth.integration.workspace_id,
+    );
+    await mkdir(uploadRoot, { recursive: true });
+    await writeFile(path.join(uploadRoot, file), bytes);
+
+    const baseUrl = new URL(request.url).origin;
+    const publicUrl = `${baseUrl}/uploads/message-media/${auth.integration.workspace_id}/${file}`;
+
+    return json(
+      {
+        ok: true,
+        attachment: {
+          type: "image",
+          url: publicUrl,
+          name: input.fileName || file,
+          mime,
+        },
+      },
+      200,
+      corsHeaders(auth.origin),
+    );
+  }
+
   const existingConversation = await findConversation(auth.integration, input.visitorId);
 
   if (input.action === "end") {
@@ -831,20 +968,23 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
   }
 
   const now = new Date().toISOString();
+  const messageBody =
+    input.message || (input.attachments && input.attachments.length > 0 ? "[Image]" : "");
   const { data: inbound, error: inboundError } = await orbitAdmin
     .from("messages")
     .insert({
       workspace_id: auth.integration.workspace_id,
       conversation_id: conversation.id,
       direction: "inbound",
-      body: input.message,
+      body: messageBody,
+      attachments: (input.attachments ?? []) as unknown as never,
       external_message_id: input.clientMessageId
         ? webChatExternalMessageId(input.clientMessageId)
         : null,
       delivery_status: "delivered",
       is_ai: false,
     })
-    .select("id, direction, body, created_at, is_ai, external_message_id")
+    .select("id, direction, body, created_at, is_ai, external_message_id, attachments")
     .single();
   if (inboundError) {
     if (inboundError.code === "23505" && input.clientMessageId) {
@@ -875,7 +1015,7 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
         conversation_id: conversation.id,
         integration_id: auth.integration.id,
         channel: "webchat",
-        message_text: input.message,
+        message_text: messageBody,
         external_thread_id: input.visitorId,
         page_url: input.pageUrl ?? null,
         selected_agent_id: conversation.selected_agent_id,
@@ -896,7 +1036,8 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
         auth.integration,
         auth.config,
         conversation.id,
-        input.message,
+        messageBody,
+        input.attachments,
         effectiveDeployment,
         effectiveChatAgentKey,
         selectedProfile,
