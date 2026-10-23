@@ -43,20 +43,16 @@ const uploadSchema = z.object({
   fileName: z.string().max(255).optional(),
   fileData: z.string(), // base64 data URL
 });
-const messageSchema = z
-  .object({
-    action: z.literal("message"),
-    visitorId: visitorIdSchema,
-    token: z.string().min(32).max(200),
-    message: z.string().trim().max(2000).optional().default(""),
-    attachments: z.array(attachmentSchema).max(5).optional(),
-    clientMessageId: z.string().uuid().optional(),
-    selectedChatAgentKey: z.enum(WEBCHAT_CHAT_AGENT_KEYS).nullable().optional(),
-    pageUrl: z.string().url().max(2048).optional(),
-  })
-  .refine((data) => data.message.length > 0 || (data.attachments && data.attachments.length > 0), {
-    message: "Message or photo is required",
-  });
+const messageSchema = z.object({
+  action: z.literal("message"),
+  visitorId: visitorIdSchema,
+  token: z.string().min(32).max(200),
+  message: z.string().trim().max(2000).optional().default(""),
+  attachments: z.array(attachmentSchema).max(5).optional(),
+  clientMessageId: z.string().uuid().optional(),
+  selectedChatAgentKey: z.enum(WEBCHAT_CHAT_AGENT_KEYS).nullable().optional(),
+  pageUrl: z.string().url().max(2048).optional(),
+});
 const endSchema = z.object({
   action: z.literal("end"),
   visitorId: visitorIdSchema,
@@ -871,6 +867,12 @@ export async function handleWebChatPost(siteKey: string, request: Request) {
       }
     }
     return json({ ended: true }, 200, corsHeaders(auth.origin));
+  }
+
+  if (input.action === "message") {
+    if (!input.message && (!input.attachments || input.attachments.length === 0)) {
+      return json({ error: "Message or photo is required" }, 400, corsHeaders(auth.origin));
+    }
   }
 
   if (

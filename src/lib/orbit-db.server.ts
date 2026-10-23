@@ -104,6 +104,15 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
     return this;
   }
 
+  contains(column: string, value: any): this {
+    this.filters.push({
+      column,
+      operator: '@>',
+      value: typeof value === 'object' && value !== null ? JSON.stringify(value) : value,
+    });
+    return this;
+  }
+
   order(column: string, options: { ascending?: boolean } = {}): this {
     this.orderColumn = column;
     this.isAscending = options.ascending !== false;
@@ -413,6 +422,9 @@ export class OrbitQuery<T = any> implements PromiseLike<QueryResultWrapper<T>> {
           });
           whereParts.push(`${col} IN (${inPlaceholders.join(', ')})`);
         }
+      } else if (filter.operator === '@>') {
+        params.push(filter.value);
+        whereParts.push(`${col} @> $${params.length}::jsonb`);
       } else {
         params.push(filter.value);
         whereParts.push(`${col} ${filter.operator} $${params.length}`);
