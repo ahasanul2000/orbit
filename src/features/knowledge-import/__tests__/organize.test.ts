@@ -19,7 +19,8 @@ vi.mock("@/lib/inventory-parser.server", () => ({
 }));
 
 import { extractText, sniffKind } from "../extract.server";
-import { checkPiece, numbersIn, organizeText, pieces } from "../organize.server";
+import { combine } from "../organize";
+import { checkPiece, numbersIn, organizePiece, pieces, planPieces } from "../organize.server";
 
 const ORIGINAL =
   "তেজগাঁও, মোহাম্মদপুর: 01335-205804, 01713-053029\nSupro credit price 13,30,000 Tk";
@@ -65,26 +66,57 @@ describe("pieces", () => {
   });
 });
 
-describe("organizeText", () => {
-  it("returns the checked rewrite and its warnings", async () => {
+describe("organizePiece", () => {
+  const piece = { piece: ORIGINAL, part: "part 1 of 1", ...call };
+
+  it("returns the checked rewrite and its notes", async () => {
     reply.ok = true;
     reply.text =
       "তেজগাঁও: 01335-205804, 01713-053029\nSupro: 13,30,000\n---NOTES---\nCheck the Supro date";
-    const out = await organizeText({ text: ORIGINAL, ...call });
-    expect(out.organized).toBe(true);
-    expect(out.text).toContain("Supro: 13,30,000");
-    expect(out.warnings).toEqual(["Check the Supro date"]);
+    const out = await organizePiece(piece);
+    expect(out).toMatchObject({ lost: 0, invented: false, notes: ["Check the Supro date"] });
+    expect(out?.text).toContain("Supro: 13,30,000");
   });
 
-  it("keeps the text as it was when the AI can't answer", async () => {
+  it("is null when the AI can't answer, even asked twice", async () => {
     reply.ok = false;
     vi.useFakeTimers(); // skips the wait before asking again
-    const pending = organizeText({ text: ORIGINAL, ...call });
+    const pending = organizePiece(piece);
     await vi.runAllTimersAsync();
-    const out = await pending;
+    expect(await pending).toBeNull();
     vi.useRealTimers();
-    expect(out).toMatchObject({ text: ORIGINAL, organized: false });
-    expect(out.warnings).toHaveLength(1);
+  });
+});
+
+describe("planPieces", () => {
+  it("doesn't organize a very long file", () => {
+    expect(planPieces("x".repeat(100_001))).toMatchObject({ parts: [] });
+    expect(planPieces(ORIGINAL)).toEqual({ parts: [ORIGINAL], warnings: [] });
+  });
+});
+
+describe("combine", () => {
+  const ok = { text: "A", notes: ["check A"], lost: 0, invented: false };
+
+  it("joins the pieces and keeps a failed one as it was", () => {
+    const out = combine("a\n\nb", ["a", "b"], [ok, null]);
+    expect(out).toEqual({
+      text: "A\n\nb",
+      organized: true,
+      warnings: ["1 part(s) of the file were saved as they are.", "check A"],
+    });
+  });
+
+  it("keeps the text as it was when every piece failed", () => {
+    expect(combine("a\n\nb", ["a", "b"], [null, null])).toMatchObject({
+      text: "a\n\nb",
+      organized: false,
+    });
+  });
+
+  it("keeps the text as it was when organized it's too long for a source", () => {
+    const long = { ...ok, text: "x".repeat(200_001) };
+    expect(combine("a", ["a"], [long])).toMatchObject({ text: "a", organized: false });
   });
 });
 

@@ -10,9 +10,9 @@ import * as XLSX from "xlsx";
 
 import { parseDocxBuffer, parsePdfBuffer } from "@/lib/inventory-parser.server";
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** Same cap as a knowledge source's content. */
-export const MAX_TEXT_CHARS = 200_000;
+import { MAX_FILE_BYTES, MAX_TEXT_CHARS } from "./limits";
+
+export { MAX_FILE_BYTES, MAX_TEXT_CHARS };
 
 export type FileKind = "spreadsheet" | "pdf" | "docx" | "text";
 

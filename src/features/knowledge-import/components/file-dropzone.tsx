@@ -1,22 +1,32 @@
 // [KNOWLEDGE-UPLOAD · Ahasanul] The knowledge base form's upload area: drop a
 // file on it or click to choose one. Reads an Excel, CSV, PDF, Word or text
 // file and puts its text in the form's Content box.
-// [KNOWLEDGE-ORGANIZE · Ahasanul] The text arrives organized by the AI; what a
-// person should check is listed under the box.
-import { useRef, useState, type DragEvent } from "react";
+// [KNOWLEDGE-ORGANIZE · Ahasanul] The AI then organizes the text a piece at a
+// time, with a progress bar; what a person should check is listed under the box.
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, CheckCircle2, CloudUpload, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Progress } from "@/components/ui/progress";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { cn } from "@/lib/utils";
 
-import { extractKnowledgeFile, type ExtractedFile } from "../knowledge-import.functions";
+import {
+  extractKnowledgeFile,
+  organizeKnowledgePiece,
+  type ExtractedFile,
+} from "../knowledge-import.functions";
+import { MAX_FILE_BYTES } from "../limits";
+import { combine, type PieceResult } from "../organize";
 
 const ACCEPT = ".xlsx,.xls,.csv,.pdf,.docx,.txt,.md";
-const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ["Excel", "CSV", "PDF", "Word"];
+/** Pieces organized at once; more trips the AI providers' rate limits. */
+const PARALLEL = 3;
+/** Reading the file fills the bar up to here; organizing fills the rest. */
+const READ_SHARE = 10;
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -30,7 +40,11 @@ export function FileDropzone({ onLoaded }: { onLoaded: (file: ExtractedFile) => 
   const input = useRef<HTMLInputElement>(null);
   const workspaceId = useWorkspaceId();
   const extract = useServerFn(extractKnowledgeFile);
+  const organizePiece = useServerFn(organizeKnowledgePiece);
   const [dragging, setDragging] = useState(false);
+  /** Pieces organized out of the file's total; a total of 0 while it's read. */
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [percent, setPercent] = useState(0);
   const [loaded, setLoaded] = useState<{
     name: string;
     chars: number;
@@ -40,12 +54,46 @@ export function FileDropzone({ onLoaded }: { onLoaded: (file: ExtractedFile) => 
 
   const run = useMutation({
     mutationFn: async (file: File) => {
-      if (file.size > MAX_BYTES) throw new Error("File is larger than 10 MB.");
-      const dataUrl = await readAsDataUrl(file);
-      const result = await extract({
-        data: { workspaceId: workspaceId!, fileName: file.name, dataUrl },
-      });
-      return { result, name: file.name };
+      if (file.size > MAX_FILE_BYTES) throw new Error("File is larger than 10 MB.");
+      setPercent(0);
+      setProgress({ done: 0, total: 0 });
+      try {
+        const dataUrl = await readAsDataUrl(file);
+        const read = await extract({
+          data: { workspaceId: workspaceId!, fileName: file.name, dataUrl },
+        });
+        const { parts, ...rest } = read;
+        if (parts.length === 0) return { result: { ...rest, organized: false }, name: file.name };
+
+        setProgress({ done: 0, total: parts.length });
+        const results: (PieceResult | null)[] = new Array(parts.length).fill(null);
+        let next = 0;
+        let done = 0;
+        const worker = async () => {
+          while (next < parts.length) {
+            const i = next++;
+            results[i] = await organizePiece({
+              data: {
+                workspaceId: workspaceId!,
+                fileName: file.name,
+                piece: parts[i],
+                part: `part ${i + 1} of ${parts.length}`,
+              },
+            }).catch(() => null);
+            setProgress({ done: ++done, total: parts.length });
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, worker));
+        const organized = combine(rest.text, parts, results);
+        const result: ExtractedFile = {
+          ...rest,
+          ...organized,
+          warnings: [...rest.warnings, ...organized.warnings],
+        };
+        return { result, name: file.name };
+      } finally {
+        setProgress(null);
+      }
     },
     onSuccess: ({ result, name }) => {
       onLoaded(result);
@@ -60,6 +108,22 @@ export function FileDropzone({ onLoaded }: { onLoaded: (file: ExtractedFile) => 
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't read the file."),
   });
+
+  // The bar moves on as pieces finish, and creeps meanwhile, never past the
+  // pieces still being organized.
+  useEffect(() => {
+    if (!progress) return;
+    const { done, total } = progress;
+    const share = (n: number) => READ_SHARE + ((100 - READ_SHARE) * n) / total;
+    const floor = total ? share(done) : 0;
+    const ceiling = (total ? share(Math.min(total, done + PARALLEL)) : READ_SHARE) - 1;
+    setPercent((p) => Math.max(p, floor));
+    const timer = setInterval(
+      () => setPercent((p) => Math.max(floor, Math.min(ceiling, p + 0.3))),
+      500,
+    );
+    return () => clearInterval(timer);
+  }, [progress]);
 
   const pending = run.isPending;
   const pick = () => !pending && input.current?.click();
@@ -124,12 +188,18 @@ export function FileDropzone({ onLoaded }: { onLoaded: (file: ExtractedFile) => 
           )}
         </div>
         {pending ? (
-          <>
-            <div className="text-sm font-medium">Reading and organizing the file…</div>
-            <div className="text-xs text-muted-foreground">
-              A long file can take a minute or two.
+          <div className="w-full max-w-sm space-y-1.5">
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span>{progress?.total ? "Organizing the file…" : "Reading the file…"}</span>
+              <span className="tabular-nums">{Math.floor(percent)}%</span>
             </div>
-          </>
+            <Progress value={percent} className="h-2" />
+            <div className="text-xs text-muted-foreground">
+              {progress?.total
+                ? `${progress.done} of ${progress.total} parts done · a long file can take a minute or two`
+                : "Getting the text out of the file"}
+            </div>
+          </div>
         ) : loaded ? (
           <>
             <div className="max-w-full truncate text-sm font-medium">{loaded.name}</div>

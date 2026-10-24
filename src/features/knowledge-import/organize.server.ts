@@ -1,8 +1,10 @@
 // [KNOWLEDGE-ORGANIZE · Ahasanul] Tidies an uploaded file's text before it goes
 // into the knowledge base, so a file in any layout reads as plain facts.
 //
-// The AI rewrites the text a piece at a time: one fact per line, each line
-// saying what it's about (area, product), merged lists spelt out per item.
+// The upload box asks for one piece at a time (to show progress) and joins
+// them with `combine` (organize.ts). The AI rewrites each piece: one fact per
+// line, each line saying what it's about (area, product), merged lists spelt
+// out per item.
 // Code then checks every piece: each number in the file (phone, price, model
 // code) must still be there, and no new number may appear. A piece that lost
 // numbers gets the original lines holding them back; a piece with a number the
@@ -11,19 +13,15 @@
 
 import { aiChat } from "@/lib/ai-provider.server";
 
-import { MAX_TEXT_CHARS } from "./extract.server";
+import type { PieceResult } from "./organize";
 
 /** Longer text is kept as it is: organizing it would take minutes. */
 export const ORGANIZE_MAX_CHARS = 100_000;
 /** Characters the AI rewrites at a time. */
 const PIECE_CHARS = 4_000;
-/** Pieces rewritten at once; more trips the AI providers' rate limits. */
-const PARALLEL = 3;
 /** A piece the AI turned down (busy, rate limit) is asked again once, after this. */
 const RETRY_MS = 5_000;
 const NOTES_MARK = "---NOTES---";
-
-export type Organized = { text: string; organized: boolean; warnings: string[] };
 
 const PROMPT = `You organize a company's file into knowledge for a customer-support assistant. The file may be any layout: spreadsheet rows, merged cells, long lists, mixed Bangla and English.
 
@@ -94,10 +92,7 @@ export function pieces(text: string, size = PIECE_CHARS): string[] {
 }
 
 /** The AI's rewrite of one piece, checked against the original. */
-export function checkPiece(
-  original: string,
-  reply: string,
-): { text: string; notes: string[]; lost: number; invented: boolean } {
+export function checkPiece(original: string, reply: string): PieceResult {
   const at = reply.indexOf(NOTES_MARK);
   const body = (at < 0 ? reply : reply.slice(0, at)).trim();
   const notes = (at < 0 ? "" : reply.slice(at + NOTES_MARK.length))
@@ -166,69 +161,36 @@ async function rewrite(
   return text;
 }
 
-export async function organizeText(params: {
-  text: string;
-  fileName: string;
-  workspaceId: string;
-  userId: string;
-}): Promise<Organized> {
-  const { text } = params;
+/** The pieces the file is organized in, or none, with why, when it's too long. */
+export function planPieces(text: string): { parts: string[]; warnings: string[] } {
   if (text.length > ORGANIZE_MAX_CHARS) {
     return {
-      text,
-      organized: false,
+      parts: [],
       warnings: ["This file is large, so it was saved as it is, without organizing."],
     };
   }
+  return { parts: pieces(text), warnings: [] };
+}
 
-  const parts = pieces(text);
-  const results: (ReturnType<typeof checkPiece> | null)[] = new Array(parts.length).fill(null);
-  let next = 0;
-  const worker = async () => {
-    while (next < parts.length) {
-      const i = next++;
-      try {
-        const part = `part ${i + 1} of ${parts.length}`;
-        const ask = () =>
-          rewrite(parts[i], part, params.fileName, params.workspaceId, params.userId);
-        const reply = await ask().catch(async () => {
-          await new Promise((r) => setTimeout(r, RETRY_MS));
-          return ask();
-        });
-        results[i] = checkPiece(parts[i], reply);
-      } catch (e) {
-        console.warn("[knowledge-organize] piece kept as is", String(e).slice(0, 120));
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, worker));
-
-  const failed = results.filter((r) => !r).length;
-  if (failed === parts.length) {
-    return {
-      text,
-      organized: false,
-      warnings: ["The AI couldn't organize this file right now, so it was saved as it is."],
-    };
+/** One piece organized and checked, or null when the AI couldn't answer, even
+ *  when asked a second time. */
+export async function organizePiece(params: {
+  piece: string;
+  part: string;
+  fileName: string;
+  workspaceId: string;
+  userId: string;
+}): Promise<PieceResult | null> {
+  const ask = () =>
+    rewrite(params.piece, params.part, params.fileName, params.workspaceId, params.userId);
+  try {
+    const reply = await ask().catch(async () => {
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      return ask();
+    });
+    return checkPiece(params.piece, reply);
+  } catch (e) {
+    console.warn("[knowledge-organize] piece kept as is", String(e).slice(0, 120));
+    return null;
   }
-
-  const warnings: string[] = [];
-  const lost = results.reduce((n, r) => n + (r?.lost ?? 0), 0);
-  const invented = results.filter((r) => r?.invented).length;
-  if (failed) warnings.push(`${failed} part(s) of the file were saved as they are.`);
-  if (invented)
-    warnings.push(`${invented} part(s) were kept as written, because organizing changed a number.`);
-  if (lost) warnings.push(`${lost} number(s) were kept from the original lines.`);
-  warnings.push(...results.flatMap((r) => r?.notes ?? []));
-
-  const organized = results.map((r, i) => r?.text ?? parts[i]).join("\n\n");
-  // Spelt out per item, the text grows; it must still fit in one source.
-  if (organized.length > MAX_TEXT_CHARS) {
-    return {
-      text,
-      organized: false,
-      warnings: ["Organized, this file was too long for one source, so it was saved as it is."],
-    };
-  }
-  return { text: organized, organized: true, warnings };
 }
