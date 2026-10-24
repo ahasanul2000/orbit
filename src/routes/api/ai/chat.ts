@@ -53,21 +53,13 @@ async function retrieveContext(
   token: string,
   agentId: string,
   query: string,
+  recent: string[] = [],
 ): Promise<string | null> {
   try {
     const orbit = makeUserClient(token);
-    const { searchChunks } = await import("@/lib/embedding.server");
-    const rows = await searchChunks({
-      orbit,
-      agentId,
-      query,
-      limit: 5,
-    });
-    if (!rows || rows.length === 0) return null;
-    const passages = rows
-      .filter((r) => r.similarity > 0.15)
-      .map((r, i) => `[${i + 1}] ${r.content}`)
-      .join("\n\n");
+    // [KNOWLEDGE-CONTEXT · Ahasanul] Same knowledge as live replies: whole when small, searched when large.
+    const { knowledgeContext } = await import("@/features/knowledge-context/context.server");
+    const passages = await knowledgeContext({ orbit, agentId, query, recent });
     if (!passages) return null;
     return `You have access to the following knowledge base passages. Cite them by number when relevant. If the answer isn't in them, say so honestly.\n\n${passages}`;
   } catch (e) {
@@ -245,11 +237,19 @@ async function handle(request: Request) {
   const hasTools = enabledTools.length > 0 && !!bearer && !!workspaceId;
 
   // RAG injection when explicitly enabled but not exposed as a callable tool
+  let hasKnowledge = false; // [KNOWLEDGE-CONTEXT · Ahasanul]
   if (agentId && bearer && !toolIds.includes("search_knowledge")) {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     if (lastUser?.content) {
-      const ctx = await retrieveContext(bearer, agentId, String(lastUser.content));
-      if (ctx) messages.unshift({ role: "system", content: ctx });
+      // [KNOWLEDGE-CONTEXT · Ahasanul] earlier user messages, for short follow-ups
+      const earlier = messages
+        .filter((m) => m.role === "user" && m !== lastUser && typeof m.content === "string")
+        .map((m) => String(m.content));
+      const ctx = await retrieveContext(bearer, agentId, String(lastUser.content), earlier);
+      if (ctx) {
+        hasKnowledge = true;
+        messages.unshift({ role: "system", content: ctx });
+      }
     }
   }
 
@@ -272,7 +272,14 @@ async function handle(request: Request) {
         lastUser?.content ? String(lastUser.content) : undefined,
         { hasAttachments: hasImage },
       );
-      if (catalogCtx) messages.unshift({ role: "system", content: catalogCtx });
+      if (catalogCtx) {
+        // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
+        const { KNOWLEDGE_FIRST } = await import("@/features/knowledge-context/context.server");
+        messages.unshift({
+          role: "system",
+          content: hasKnowledge ? `${catalogCtx}\n\n${KNOWLEDGE_FIRST}` : catalogCtx,
+        });
+      }
     } catch {
       /* ignore */
     }

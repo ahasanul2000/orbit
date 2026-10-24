@@ -49,22 +49,13 @@ async function retrieveKnowledge(
   agentId: string,
   query: string,
   apiKey: string,
+  recent: string[] = [],
 ): Promise<string | null> {
   try {
-    const { searchChunks } = await import("./embedding.server");
-    const rows = await searchChunks({
-      orbit,
-      agentId,
-      query,
-      limit: 5,
-      apiKey,
-    });
-    if (!rows || rows.length === 0) return null;
-    const passages = rows
-      .filter((r) => r.similarity > 0.15)
-      .map((r, i) => `[${i + 1}] ${r.content}`)
-      .join("\n\n");
-    return passages || null;
+    // [KNOWLEDGE-CONTEXT · Ahasanul] A small knowledge base is read whole; a large one
+    // is searched with the recent messages, keeping every source's best match.
+    const { knowledgeContext } = await import("@/features/knowledge-context/context.server");
+    return await knowledgeContext({ orbit, agentId, query, recent, apiKey });
   } catch (e) {
     console.warn("[retrieveKnowledge] retrieval failed", e);
     return null;
@@ -216,14 +207,18 @@ export async function runAgentTurn(params: {
   ];
 
   // Implicit RAG when no search_knowledge tool is enabled
+  let hasKnowledge = false; // [KNOWLEDGE-CONTEXT · Ahasanul]
   if (!params.toolIds.includes("search_knowledge")) {
     const passages = await retrieveKnowledge(
       params.orbit,
       params.agentId,
       params.userText,
       apiKey || "",
+      // [KNOWLEDGE-CONTEXT · Ahasanul] the customer's earlier messages, for short follow-ups
+      (params.history ?? []).filter((h) => h.role === "user").map((h) => h.content),
     );
     if (passages) {
+      hasKnowledge = true;
       convo.unshift({
         role: "system",
         content: `Relevant knowledge base passages:\n\n${passages}`,
@@ -238,10 +233,15 @@ export async function runAgentTurn(params: {
       hasAttachments: Boolean(params.attachments && params.attachments.length > 0),
       attachmentKinds: params.attachments?.map((a) => a.type),
     });
+    // [KNOWLEDGE-CONTEXT · Ahasanul]
+    const { KNOWLEDGE_FIRST } = await import("@/features/knowledge-context/context.server");
     if (catalogContext) {
       convo.unshift({
         role: "system",
-        content: catalogContext,
+        // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
+        content: hasKnowledge
+          ? `${catalogContext}\n\n${KNOWLEDGE_FIRST}`
+          : catalogContext,
       });
     }
   } catch (err) {
