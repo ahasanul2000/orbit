@@ -33,6 +33,27 @@ export function kindFor(name: string, mime?: string | null): FileKind | null {
   return null;
 }
 
+/** What the bytes say the file is, whatever its name says ("x.xlsx.docx",
+ *  a CSV saved as .xlsx). Null when they don't tell. */
+export function sniffKind(buf: Buffer, name: string): FileKind | null {
+  if (buf.subarray(0, 5).toString("latin1") === "%PDF-") return "pdf";
+  // Word and Excel files are zips; their folder names say which.
+  if (buf[0] === 0x50 && buf[1] === 0x4b) {
+    const names = buf.toString("latin1");
+    if (names.includes("word/")) return "docx";
+    if (names.includes("xl/")) return "spreadsheet";
+    return null;
+  }
+  // An old Office file: .xls is read, an old .doc isn't.
+  if (buf.length >= 4 && buf.readUInt32BE(0) === 0xd0cf11e0) {
+    return /\.doc$/i.test(name) ? null : "spreadsheet";
+  }
+  return null;
+}
+
+/** No zero bytes at the start: a text file, whatever it's called. */
+const looksLikeText = (buf: Buffer) => buf.length > 0 && !buf.subarray(0, 4096).includes(0);
+
 const clean = (v: unknown) =>
   String(v ?? "")
     .replace(/\s+/g, " ")
@@ -106,9 +127,10 @@ export function fillMergedCells(sheet: XLSX.WorkSheet): void {
   }
 }
 
-function spreadsheetText(buf: Buffer, name: string, mime?: string | null): string {
-  if (/\.tsv$/i.test(name)) return rowsToText(parseDelimited(buf.toString("utf8"), "\t"));
-  if (/\.csv$/i.test(name) || /text\/csv/i.test(mime ?? "")) {
+function spreadsheetText(buf: Buffer, name: string, mime: string | null, binary: boolean): string {
+  if (!binary && /\.tsv$/i.test(name))
+    return rowsToText(parseDelimited(buf.toString("utf8"), "\t"));
+  if (!binary && (/\.csv$/i.test(name) || /text\/csv/i.test(mime ?? ""))) {
     return rowsToText(parseDelimited(buf.toString("utf8")));
   }
   const book = XLSX.read(buf, { type: "buffer" });
@@ -130,14 +152,16 @@ export async function extractText(
   mime?: string | null,
 ): Promise<{ text: string; kind: FileKind; truncated: boolean }> {
   if (buf.length > MAX_FILE_BYTES) throw new Error("File is larger than 10 MB.");
-  const kind = kindFor(name, mime);
+  const sniffed = sniffKind(buf, name);
+  const kind =
+    sniffed ?? kindFor(name, mime) ?? (/\.doc$/i.test(name) || !looksLikeText(buf) ? null : "text");
   if (!kind) {
     throw new Error(
       "Use an Excel (.xlsx/.xls), CSV, PDF, Word (.docx) or text file. For an old .doc, save it as .docx first.",
     );
   }
   let text = "";
-  if (kind === "spreadsheet") text = spreadsheetText(buf, name, mime);
+  if (kind === "spreadsheet") text = spreadsheetText(buf, name, mime ?? null, sniffed !== null);
   else if (kind === "pdf")
     text = (await parsePdfBuffer(buf)).replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
   else if (kind === "docx") text = (await parseDocxBuffer(buf)).replace(/\n{3,}/g, "\n\n");

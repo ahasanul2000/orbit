@@ -7,7 +7,14 @@ import { z } from "zod";
 
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-export type ExtractedFile = { title: string; text: string; truncated: boolean };
+export type ExtractedFile = {
+  title: string;
+  text: string;
+  truncated: boolean;
+  /** [KNOWLEDGE-ORGANIZE · Ahasanul] Whether the AI tidied the text, and what to check. */
+  organized: boolean;
+  warnings: string[];
+};
 
 export const extractKnowledgeFile = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -34,6 +41,15 @@ export const extractKnowledgeFile = createServerFn({ method: "POST" })
     const mime = data.dataUrl.slice(5, data.dataUrl.indexOf(";")) || null;
     const buf = Buffer.from(data.dataUrl.slice(comma + 1), "base64");
     const { extractText } = await import("./extract.server");
-    const { text, truncated } = await extractText(buf, data.fileName, mime);
-    return { title: data.fileName.replace(/\.[^.]+$/, ""), text, truncated };
+    const { text: raw, truncated } = await extractText(buf, data.fileName, mime);
+    const { organizeText } = await import("./organize.server");
+    const { text, organized, warnings } = await organizeText({
+      text: raw,
+      fileName: data.fileName,
+      workspaceId: data.workspaceId,
+      userId: context.userId,
+    });
+    // "x.xlsx.docx" → "x"
+    const title = data.fileName.replace(/(\.(xlsx|xls|csv|tsv|pdf|docx|doc|txt|md))+$/i, "");
+    return { title: title || data.fileName, text, truncated, organized, warnings };
   });
