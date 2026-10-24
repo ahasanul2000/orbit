@@ -1143,10 +1143,22 @@ type WebChatProfileDraft = Record<WebChatChatAgentKey, { selected: boolean; inst
 const DEFAULT_SUPPORT_CHAT_INSTRUCTIONS =
   "Help visitors with product questions, setup guidance, troubleshooting, and support requests. Ask concise follow-up questions when more information is needed.";
 
+const DEFAULT_CUSTOMER_CHAT_INSTRUCTIONS =
+  "Assist visitors with general inquiries, company services, account guidance, and customer care.";
+
+const DEFAULT_BILLING_CHAT_INSTRUCTIONS =
+  "Answer questions regarding pricing plans, invoices, payment options, renewals, and billing policies.";
+
+const DEFAULT_CHAT_AGENT_INSTRUCTIONS: Record<WebChatChatAgentKey, string> = {
+  support: DEFAULT_SUPPORT_CHAT_INSTRUCTIONS,
+  customer: DEFAULT_CUSTOMER_CHAT_INSTRUCTIONS,
+  billing: DEFAULT_BILLING_CHAT_INSTRUCTIONS,
+};
+
 const EMPTY_WEBCHAT_PROFILE_DRAFT: WebChatProfileDraft = {
   support: { selected: true, instructions: DEFAULT_SUPPORT_CHAT_INSTRUCTIONS },
-  customer: { selected: false, instructions: "" },
-  billing: { selected: false, instructions: "" },
+  customer: { selected: false, instructions: DEFAULT_CUSTOMER_CHAT_INSTRUCTIONS },
+  billing: { selected: false, instructions: DEFAULT_BILLING_CHAT_INSTRUCTIONS },
 };
 
 const WEBCHAT_PROFILE_ICONS = {
@@ -1355,6 +1367,9 @@ function WebChatDeploymentRow({
                               [profile.agentKey]: {
                                 ...existing[profile.agentKey],
                                 selected: checked === true,
+                                instructions:
+                                  existing[profile.agentKey].instructions.trim() ||
+                                  DEFAULT_CHAT_AGENT_INSTRUCTIONS[profile.agentKey],
                               },
                             }))
                           }

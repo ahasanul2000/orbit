@@ -1,1 +1,1 @@
-export const WEBCHAT_WIDGET_VERSION = "2026.10.23.3";
+export const WEBCHAT_WIDGET_VERSION = "2026.10.23.4";

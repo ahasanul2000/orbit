@@ -234,8 +234,8 @@ export function MetaIntegrationCard({
   useEffect(() => {
     if (pages.length > 0) {
       if (!selectedPageId || !pages.some((p) => p.id === selectedPageId)) {
-        const firstUnconnected = pages.find((p) => !p.isConnected);
-        setSelectedPageId(firstUnconnected ? firstUnconnected.id : pages[0].id);
+        const firstAvailable = pages.find((p) => !p.isConnected && !p.isClaimedByOther);
+        setSelectedPageId(firstAvailable ? firstAvailable.id : pages[0].id);
       }
     }
   }, [pages, selectedPageId]);
@@ -460,6 +460,7 @@ export function MetaIntegrationCard({
                               p.category ? p.category : null,
                               provider === "instagram" && p.ig_username ? `@${p.ig_username}` : null,
                               p.isConnected ? "✓ (Already Connected)" : null,
+                              p.isClaimedByOther ? "⚠️ (Connected in another Orbit account)" : null,
                             ]
                               .filter(Boolean)
                               .join(" • ");
@@ -471,11 +472,11 @@ export function MetaIntegrationCard({
                                 className="cursor-pointer py-2 pr-7 text-xs items-start"
                               >
                                 <div className="flex flex-col gap-0.5 text-left break-words whitespace-normal w-full overflow-hidden">
-                                  <span className="font-medium text-foreground leading-snug break-words">
+                                  <span className={`font-medium leading-snug break-words ${p.isClaimedByOther ? "text-muted-foreground" : "text-foreground"}`}>
                                     {p.name}
                                   </span>
                                   {extra ? (
-                                    <span className="text-[11px] text-muted-foreground leading-tight break-words">
+                                    <span className={`text-[11px] leading-tight break-words ${p.isClaimedByOther ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`}>
                                       {extra}
                                     </span>
                                   ) : null}
@@ -487,18 +488,25 @@ export function MetaIntegrationCard({
                       </Select>
 
                       {selectedPage && (
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
-                          <div>
-                            Page ID: <span className="font-mono">{selectedPage.id}</span>
+                        <div className="space-y-1.5 text-[11px] px-0.5">
+                          <div className="flex items-center justify-between text-muted-foreground">
+                            <div>
+                              Page ID: <span className="font-mono">{selectedPage.id}</span>
+                            </div>
+                            {provider === "instagram" &&
+                              (selectedPage.ig_business_id ? (
+                                <span className="text-emerald-600 font-medium">
+                                  IG: @{selectedPage.ig_username || selectedPage.ig_business_id}
+                                </span>
+                              ) : (
+                                <span className="text-amber-600 font-medium">No Instagram linked to this page</span>
+                              ))}
                           </div>
-                          {provider === "instagram" &&
-                            (selectedPage.ig_business_id ? (
-                              <span className="text-emerald-600 font-medium">
-                                IG: @{selectedPage.ig_username || selectedPage.ig_business_id}
-                              </span>
-                            ) : (
-                              <span className="text-amber-600 font-medium">No Instagram linked to this page</span>
-                            ))}
+                          {selectedPage.isClaimedByOther && (
+                            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
+                              ⚠️ This {provider === "instagram" ? "Instagram account" : "Facebook Page"} is already connected to another Orbit account. To move it here, please disconnect it from that account first.
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -509,6 +517,7 @@ export function MetaIntegrationCard({
                           connectPageMutation.isPending ||
                           !selectedPageId ||
                           selectedPage?.isConnected ||
+                          selectedPage?.isClaimedByOther ||
                           (provider === "instagram" && !selectedPage?.ig_business_id)
                         }
                         onClick={() => connectPageMutation.mutate(selectedPageId)}
@@ -520,6 +529,8 @@ export function MetaIntegrationCard({
                         )}
                         {selectedPage?.isConnected
                           ? "Page Already Connected"
+                          : selectedPage?.isClaimedByOther
+                          ? "Connected in Another Orbit Account"
                           : provider === "instagram" && !selectedPage?.ig_business_id
                           ? "No Instagram Linked"
                           : `Connect "${selectedPage?.name || "Selected Page"}"`}

@@ -120,42 +120,72 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
           const providerToken = acct.access_token ?? userToken;
           const externalId = acct.phone_number_id ?? acct.ig_business_id ?? acct.page_id ?? null;
           if (externalId) {
-            const sub = await autoSubscribe(provider, providerToken, {
-              waba_id: acct.waba_id,
-              page_id: acct.page_id,
-            });
-            const credentials: Record<string, unknown> = {
-              access_token: providerToken,
-              app_secret: cfg.app_secret,
-            };
-            if (acct.waba_id) credentials.waba_id = acct.waba_id;
-            if (acct.phone_number_id) credentials.phone_number_id = acct.phone_number_id;
-            if (acct.page_id) credentials.page_id = acct.page_id;
-            if (acct.ig_business_id) credentials.ig_business_id = acct.ig_business_id;
+            // Check if this channel is already connected to another workspace
+            const { data: conflictRow } = await orbitAdmin
+              .from("integrations")
+              .select("id, workspace_id")
+              .eq("provider", provider)
+              .eq("external_account_id", externalId)
+              .eq("status", "connected")
+              .neq("workspace_id", workspace_id)
+              .maybeSingle();
 
-            await orbitAdmin.from("integrations").upsert(
-              {
-                workspace_id,
-                provider,
-                status: "connected",
-                credentials: credentials as any,
-                external_account_id: externalId,
-                metadata: {
-                  display_name: acct.display_name ?? null,
-                  connected_via: "meta_oauth",
-                  // [ACCOUNTING · Ahasanul] This Page's automatic AI replies bill to whoever connected it.
-                  connected_by: connectedBy ?? null,
-                  webhook_subscribed: sub.ok,
-                  webhook_error: sub.ok ? null : sub.error,
-                } as any,
-                last_error: null,
-                connected_at: new Date().toISOString(),
-              },
-              { onConflict: "workspace_id,provider,external_account_id" },
-            );
-            // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
-            const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
-            await setUpFirstAgent({ workspaceId: workspace_id, provider, externalAccountId: externalId, userId: connectedBy });
+            // Also check if this channel is suspended in this workspace
+            const { data: existingInteg } = await orbitAdmin
+              .from("integrations")
+              .select("id, status, metadata")
+              .eq("workspace_id", workspace_id)
+              .eq("provider", provider)
+              .eq("external_account_id", externalId)
+              .maybeSingle();
+
+            const isSuspended =
+              existingInteg?.status === "suspended" || (existingInteg?.metadata as any)?.suspended_by_admin === true;
+
+            if (conflictRow) {
+              console.warn(
+                `[Meta OAuth Callback] Skipping auto-connect: ${externalId} is already connected to workspace ${conflictRow.workspace_id}`,
+              );
+            } else if (isSuspended) {
+              console.warn(`[Meta OAuth Callback] Skipping auto-connect: ${externalId} is suspended by administration.`);
+            } else {
+              const sub = await autoSubscribe(provider, providerToken, {
+                waba_id: acct.waba_id,
+                page_id: acct.page_id,
+              });
+              const credentials: Record<string, unknown> = {
+                access_token: providerToken,
+                app_secret: cfg.app_secret,
+              };
+              if (acct.waba_id) credentials.waba_id = acct.waba_id;
+              if (acct.phone_number_id) credentials.phone_number_id = acct.phone_number_id;
+              if (acct.page_id) credentials.page_id = acct.page_id;
+              if (acct.ig_business_id) credentials.ig_business_id = acct.ig_business_id;
+
+              await orbitAdmin.from("integrations").upsert(
+                {
+                  workspace_id,
+                  provider,
+                  status: "connected",
+                  credentials: credentials as any,
+                  external_account_id: externalId,
+                  metadata: {
+                    display_name: acct.display_name ?? null,
+                    connected_via: "meta_oauth",
+                    // [ACCOUNTING · Ahasanul] This Page's automatic AI replies bill to whoever connected it.
+                    connected_by: connectedBy ?? null,
+                    webhook_subscribed: sub.ok,
+                    webhook_error: sub.ok ? null : sub.error,
+                  } as any,
+                  last_error: null,
+                  connected_at: new Date().toISOString(),
+                },
+                { onConflict: "workspace_id,provider,external_account_id" },
+              );
+              // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+              const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+              await setUpFirstAgent({ workspaceId: workspace_id, provider, externalAccountId: externalId, userId: connectedBy });
+            }
           }
         }
 

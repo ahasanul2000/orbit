@@ -94,7 +94,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
       return { connected: true, userName, error: pagesRes.body?.error?.message ?? "Failed to fetch pages", pages: [] };
     }
 
-    // Check which pages are currently connected
+    // Check which pages are currently connected in this workspace
     const { data: connectedRows } = await context.orbit
       .from("integrations")
       .select("id, external_account_id, status")
@@ -103,6 +103,17 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
       .eq("status", "connected");
 
     const connectedSet = new Set((connectedRows ?? []).map((r) => r.external_account_id));
+
+    // Check which pages are already connected in other workspaces
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { data: otherConnectedRows } = await orbitAdmin
+      .from("integrations")
+      .select("external_account_id")
+      .eq("provider", data.provider)
+      .eq("status", "connected")
+      .neq("workspace_id", data.workspace_id);
+
+    const otherConnectedSet = new Set((otherConnectedRows ?? []).map((r: any) => r.external_account_id));
 
     const rawPages: any[] = pagesRes.body?.data ?? [];
     const pages = rawPages.map((p) => {
@@ -115,6 +126,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
         ig_business_id: ig?.id ?? null,
         ig_username: ig?.username ?? null,
         isConnected: targetId ? connectedSet.has(targetId) : false,
+        isClaimedByOther: targetId ? otherConnectedSet.has(targetId) : false,
       };
     });
 
@@ -200,6 +212,24 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
     if (existingPage && (existingPage.status === "suspended" || (existingPage.metadata as any)?.suspended_by_admin === true)) {
       throw new Error(
         "This channel is currently suspended by platform administration. Reconnecting is disabled. Please contact support at support@orbitchatbot.com.",
+      );
+    }
+
+    // Verify whether this page is already connected to another workspace
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { data: conflictPage } = await orbitAdmin
+      .from("integrations")
+      .select("id, workspace_id")
+      .eq("provider", data.provider)
+      .eq("external_account_id", externalId)
+      .eq("status", "connected")
+      .neq("workspace_id", data.workspace_id)
+      .maybeSingle();
+
+    if (conflictPage) {
+      const channelLabel = data.provider === "instagram" ? "Instagram account" : "Facebook Page";
+      throw new Error(
+        `This ${channelLabel} is already connected to another Orbit account. To move it here, please disconnect it from that account first.`,
       );
     }
 

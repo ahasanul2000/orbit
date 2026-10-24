@@ -10,7 +10,8 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
 
   var script = document.currentScript ||
     document.querySelector('script[data-site-key]') ||
-    document.querySelector('script[src*="/api/public/webchat/widget.js"]');
+    document.querySelector('script[src*="/api/public/webchat/widget"]') ||
+    document.querySelector('script[src*="webchat"]');
   var siteKey = script && (script.dataset.siteKey || script.getAttribute("data-site-key"));
   if (!siteKey && script && script.src) {
     try {
@@ -60,6 +61,10 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
 
     var host = document.createElement("div");
     host.id = "orbit-webchat-root";
+    host.style.setProperty("all", "initial", "important");
+    host.style.setProperty("display", "block", "important");
+    host.style.setProperty("position", "relative", "important");
+    host.style.setProperty("z-index", "2147483647", "important");
     document.body.appendChild(host);
     var root = host.attachShadow({ mode: "open" });
 
@@ -247,8 +252,13 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     }
 
     function syncAgentUi() {
+      if (state.chatAgents.length === 1 && !state.selectedChatAgentKey && !state.conversationClosed) {
+        state.selectedChatAgentKey = state.chatAgents[0].key;
+        state.selectedChatAgentName = state.chatAgents[0].name || "Chat Agent";
+        saveSession();
+      }
       var selected = selectedChatAgent();
-      var needsSelection = !state.conversationClosed && state.chatAgents.length > 0 && !selected && state.messages.length === 0;
+      var needsSelection = !state.conversationClosed && state.chatAgents.length > 1 && !selected && state.messages.length === 0;
       agentPicker.classList.toggle("show", needsSelection);
       endedNotice.classList.toggle("show", state.conversationClosed);
       form.classList.toggle("hidden", needsSelection || state.conversationClosed);
@@ -499,7 +509,15 @@ export const WEBCHAT_WIDGET_SCRIPT = String.raw`
     form.addEventListener("submit", async function (event) {
       event.preventDefault();
       var text = input.value.trim();
-      if ((!text && !pendingAttachment) || state.busy || !state.token) return;
+      if (!text && !pendingAttachment) return;
+      if (state.busy) return;
+      if (!state.token) {
+        showError("Connecting to chat, please try again in a moment...");
+        startSession(false).catch(function (error) {
+          showError(error.message || "Chat is temporarily unavailable.");
+        });
+        return;
+      }
       state.busy = true;
       state.mutationRevision += 1;
       var generation = state.sessionGeneration;
