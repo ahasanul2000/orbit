@@ -219,20 +219,15 @@ export async function runAgentTurn(params: {
     );
     if (knowledge) {
       hasKnowledge = true;
-      const note: Msg = {
-        role: "system",
-        content: `Relevant knowledge base passages:\n\n${knowledge.text}`,
-      };
+      const { addAfterInstructions, knowledgeNote } = await import(
+        "@/features/knowledge-context/context.server"
+      );
+      const note: Msg = { role: "system", content: knowledgeNote(knowledge.text) };
       // [KNOWLEDGE-CONTEXT · Ahasanul] The whole knowledge base is the same every
       // reply, so it goes first and the AI provider caches it; search results
       // change with the question, so they go after the instructions.
       if (knowledge.whole) convo.unshift(note);
-      else {
-        const { addAfterInstructions } = await import(
-          "@/features/knowledge-context/context.server"
-        );
-        addAfterInstructions(convo, note);
-      }
+      else addAfterInstructions(convo, note);
     }
   }
 

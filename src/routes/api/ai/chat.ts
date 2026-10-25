@@ -58,10 +58,14 @@ async function retrieveContext(
   try {
     const orbit = makeUserClient(token);
     // [KNOWLEDGE-CONTEXT · Ahasanul] Same knowledge as live replies: whole when small, searched when large.
-    const { knowledgeContext } = await import("@/features/knowledge-context/context.server");
+    const { knowledgeContext, knowledgeNote } = await import(
+      "@/features/knowledge-context/context.server"
+    );
     const knowledge = await knowledgeContext({ orbit, agentId, query, recent });
     if (!knowledge) return null;
-    return `You have access to the following knowledge base passages. Cite them by number when relevant. If the answer isn't in them, say so honestly.\n\n${knowledge.text}`;
+    // [KNOWLEDGE-CONTEXT · Ahasanul] Worded as in live replies, so the playground
+    // answers as customers will see; no "[1]" source numbers.
+    return knowledgeNote(knowledge.text);
   } catch (e) {
     console.error("[chat] retrieval failed", e);
     return null;

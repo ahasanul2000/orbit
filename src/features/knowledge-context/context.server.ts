@@ -183,6 +183,11 @@ export function pickForQuestion<T extends Ranked>(params: {
 export const KNOWLEDGE_FIRST =
   "KNOWLEDGE BASE FIRST: If the knowledge base passages contain the product, price, offer or contact the customer asks about, answer from them exactly. The catalog notices above (catalog being updated, product not listed) apply only to what the knowledge base doesn't cover.";
 
+/** The system note that gives the AI the knowledge, the same in live replies
+ *  and the playground. */
+export const knowledgeNote = (text: string) =>
+  `Relevant knowledge base passages:\n\n${text}\n\nAnswer from these passages in your own words. Never show the customer file names, headings or reference numbers like [1].`;
+
 /** Puts a system note after the instructions (the leading system messages),
  *  just before the conversation. Notes that change from message to message,
  *  like the catalog's, go here, so the knowledge base and instructions before
@@ -220,8 +225,10 @@ export async function knowledgeContext(params: {
   const title = new Map(sources.map((s) => [s.id, s.title]));
   const picked = pickForQuestion<Ranked>({ chunks, meaning, query: params.query, recent });
   if (picked.length === 0) return null;
+  // Headed like the whole knowledge base, not numbered: a number invites the
+  // AI to cite it ("[1]") in the reply.
   const text = picked
-    .map((r, i) => `[${i + 1}] (${title.get(r.source_id) ?? "Knowledge"}) ${r.content}`)
+    .map((r) => `### ${title.get(r.source_id) ?? "Knowledge"}\n${r.content}`)
     .join("\n\n");
   return { text, whole: false };
 }

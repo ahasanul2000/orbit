@@ -94,7 +94,8 @@ describe("knowledgeContext", () => {
     });
     expect(searchChunks.mock.calls[0][0].query).toBe("Maximo dekhchi\nar?\nক্রেডিট প্রাইস");
     expect(knowledge?.whole).toBe(false);
-    expect(knowledge?.text).toContain("(Maximo) Mahindra Maximo");
+    expect(knowledge?.text).toContain("### Maximo\nMahindra Maximo");
+    expect(knowledge?.text).not.toMatch(/\[\d+\]/);
   });
 
   it("returns null without linked knowledge", async () => {
