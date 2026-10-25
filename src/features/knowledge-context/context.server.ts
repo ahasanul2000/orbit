@@ -12,8 +12,10 @@
 
 import { searchChunks } from "@/lib/embedding.server";
 
-/** Up to this many characters of knowledge are given whole. */
-export const FULL_CONTEXT_CHARS = 60_000;
+/** Up to this many characters of knowledge are given whole. Every reply reads
+ *  it, so more than this costs too much per reply; a larger knowledge base is
+ *  searched instead. */
+export const FULL_CONTEXT_CHARS = 20_000;
 /** Chunks given when searching a large knowledge base. */
 const TOP_MATCHES = 6;
 const MAX_SEARCH_CHUNKS = 12;
@@ -91,20 +93,31 @@ export function pickMatches<T extends { source_id: string; similarity: number }>
 export const KNOWLEDGE_FIRST =
   "KNOWLEDGE BASE FIRST: If the knowledge base passages contain the product, price, offer or contact the customer asks about, answer from them exactly. The catalog notices above (catalog being updated, product not listed) apply only to what the knowledge base doesn't cover.";
 
+/** Puts a system note after the instructions (the leading system messages),
+ *  just before the conversation. Notes that change from message to message,
+ *  like the catalog's, go here, so the knowledge base and instructions before
+ *  them stay the same from reply to reply and the AI provider's prompt cache
+ *  charges less for them. */
+export function addAfterInstructions<M extends { role: string }>(messages: M[], note: M): void {
+  const at = messages.findIndex((m) => m.role !== "system");
+  messages.splice(at < 0 ? messages.length : at, 0, note);
+}
+
 /** The knowledge text for this reply, or null when the agent has none.
- *  `recent` is the customer's earlier messages, newest last. */
+ *  `recent` is the customer's earlier messages, newest last. `whole` says it's
+ *  the whole knowledge base, the same every reply, rather than search results. */
 export async function knowledgeContext(params: {
   orbit: Orbit;
   agentId: string;
   query: string;
   recent?: string[];
   apiKey?: string;
-}): Promise<string | null> {
+}): Promise<{ text: string; whole: boolean } | null> {
   const { sources, chunks } = await linkedKnowledge(params.orbit, params.agentId);
   if (chunks.length === 0) return null;
 
   const total = chunks.reduce((n, c) => n + c.content.length, 0);
-  if (total <= FULL_CONTEXT_CHARS) return wholeKnowledge(sources, chunks);
+  if (total <= FULL_CONTEXT_CHARS) return { text: wholeKnowledge(sources, chunks), whole: true };
 
   const query = [...(params.recent ?? []).slice(-2), params.query].filter(Boolean).join("\n");
   const scored = await searchChunks({
@@ -117,7 +130,8 @@ export async function knowledgeContext(params: {
   const title = new Map(sources.map((s) => [s.id, s.title]));
   const picked = pickMatches(scored);
   if (picked.length === 0) return null;
-  return picked
+  const text = picked
     .map((r, i) => `[${i + 1}] (${title.get(r.source_id) ?? "Knowledge"}) ${r.content}`)
     .join("\n\n");
+  return { text, whole: false };
 }

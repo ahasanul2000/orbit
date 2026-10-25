@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const searchChunks = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/embedding.server", () => ({ searchChunks }));
 
-import { FULL_CONTEXT_CHARS, joinChunks, knowledgeContext, pickMatches } from "../context.server";
+import {
+  addAfterInstructions,
+  FULL_CONTEXT_CHARS,
+  joinChunks,
+  knowledgeContext,
+  pickMatches,
+} from "../context.server";
 
 /** A tiny stand-in for the orbit query builder over fixed tables. */
 function fakeOrbit(tables: Record<string, Record<string, unknown>[]>) {
@@ -59,11 +65,13 @@ describe("knowledgeContext", () => {
     });
 
   it("gives a small knowledge base whole, every source, without searching", async () => {
-    const text = await knowledgeContext({
+    const knowledge = await knowledgeContext({
       orbit: orbit(),
       agentId: "ag",
       query: "ম্যাক্সিমোর দাম কত?",
     });
+    expect(knowledge?.whole).toBe(true);
+    const text = knowledge?.text;
     expect(text).toContain("### MAHINDRA CONTACT");
     expect(text).toContain("01700-767927");
     expect(text).toContain("### Maximo");
@@ -76,14 +84,15 @@ describe("knowledgeContext", () => {
       { id: "1", source_id: "c", content: "contacts…", similarity: 0.5 },
       { id: "2", source_id: "m", content: maximo, similarity: 0.2 },
     ]);
-    const text = await knowledgeContext({
+    const knowledge = await knowledgeContext({
       orbit: orbit(FULL_CONTEXT_CHARS),
       agentId: "ag",
       query: "ক্রেডিট প্রাইস",
       recent: ["hi", "Maximo dekhchi", "ar?"],
     });
     expect(searchChunks.mock.calls[0][0].query).toBe("Maximo dekhchi\nar?\nক্রেডিট প্রাইস");
-    expect(text).toContain("(Maximo) Mahindra Maximo");
+    expect(knowledge?.whole).toBe(false);
+    expect(knowledge?.text).toContain("(Maximo) Mahindra Maximo");
   });
 
   it("returns null without linked knowledge", async () => {
@@ -105,5 +114,17 @@ describe("pickMatches", () => {
     expect(picked.filter((p) => p.source_id === "big")).toHaveLength(6);
     expect(picked.some((p) => p.source_id === "price")).toBe(true);
     expect(picked.some((p) => p.source_id === "noise")).toBe(false);
+  });
+});
+
+describe("addAfterInstructions", () => {
+  it("puts a note after the leading system messages, before the conversation", () => {
+    const messages = [
+      { role: "system", content: "knowledge" },
+      { role: "system", content: "prompt" },
+      { role: "user", content: "hi" },
+    ];
+    addAfterInstructions(messages, { role: "system", content: "catalog" });
+    expect(messages.map((m) => m.content)).toEqual(["knowledge", "prompt", "catalog", "hi"]);
   });
 });

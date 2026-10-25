@@ -50,7 +50,7 @@ async function retrieveKnowledge(
   query: string,
   apiKey: string,
   recent: string[] = [],
-): Promise<string | null> {
+): Promise<{ text: string; whole: boolean } | null> {
   try {
     // [KNOWLEDGE-CONTEXT · Ahasanul] A small knowledge base is read whole; a large one
     // is searched with the recent messages, keeping every source's best match.
@@ -209,7 +209,7 @@ export async function runAgentTurn(params: {
   // Implicit RAG when no search_knowledge tool is enabled
   let hasKnowledge = false; // [KNOWLEDGE-CONTEXT · Ahasanul]
   if (!params.toolIds.includes("search_knowledge")) {
-    const passages = await retrieveKnowledge(
+    const knowledge = await retrieveKnowledge(
       params.orbit,
       params.agentId,
       params.userText,
@@ -217,12 +217,22 @@ export async function runAgentTurn(params: {
       // [KNOWLEDGE-CONTEXT · Ahasanul] the customer's earlier messages, for short follow-ups
       (params.history ?? []).filter((h) => h.role === "user").map((h) => h.content),
     );
-    if (passages) {
+    if (knowledge) {
       hasKnowledge = true;
-      convo.unshift({
+      const note: Msg = {
         role: "system",
-        content: `Relevant knowledge base passages:\n\n${passages}`,
-      });
+        content: `Relevant knowledge base passages:\n\n${knowledge.text}`,
+      };
+      // [KNOWLEDGE-CONTEXT · Ahasanul] The whole knowledge base is the same every
+      // reply, so it goes first and the AI provider caches it; search results
+      // change with the question, so they go after the instructions.
+      if (knowledge.whole) convo.unshift(note);
+      else {
+        const { addAfterInstructions } = await import(
+          "@/features/knowledge-context/context.server"
+        );
+        addAfterInstructions(convo, note);
+      }
     }
   }
 
@@ -234,9 +244,13 @@ export async function runAgentTurn(params: {
       attachmentKinds: params.attachments?.map((a) => a.type),
     });
     // [KNOWLEDGE-CONTEXT · Ahasanul]
-    const { KNOWLEDGE_FIRST } = await import("@/features/knowledge-context/context.server");
+    const { KNOWLEDGE_FIRST, addAfterInstructions } = await import(
+      "@/features/knowledge-context/context.server"
+    );
     if (catalogContext) {
-      convo.unshift({
+      // [KNOWLEDGE-CONTEXT · Ahasanul] after the knowledge base and instructions,
+      // which then stay the same every reply and are cached
+      addAfterInstructions(convo, {
         role: "system",
         // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
         content: hasKnowledge

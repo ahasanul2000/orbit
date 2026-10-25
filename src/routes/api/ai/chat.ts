@@ -59,9 +59,9 @@ async function retrieveContext(
     const orbit = makeUserClient(token);
     // [KNOWLEDGE-CONTEXT · Ahasanul] Same knowledge as live replies: whole when small, searched when large.
     const { knowledgeContext } = await import("@/features/knowledge-context/context.server");
-    const passages = await knowledgeContext({ orbit, agentId, query, recent });
-    if (!passages) return null;
-    return `You have access to the following knowledge base passages. Cite them by number when relevant. If the answer isn't in them, say so honestly.\n\n${passages}`;
+    const knowledge = await knowledgeContext({ orbit, agentId, query, recent });
+    if (!knowledge) return null;
+    return `You have access to the following knowledge base passages. Cite them by number when relevant. If the answer isn't in them, say so honestly.\n\n${knowledge.text}`;
   } catch (e) {
     console.error("[chat] retrieval failed", e);
     return null;
@@ -274,8 +274,11 @@ async function handle(request: Request) {
       );
       if (catalogCtx) {
         // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
-        const { KNOWLEDGE_FIRST } = await import("@/features/knowledge-context/context.server");
-        messages.unshift({
+        const { KNOWLEDGE_FIRST, addAfterInstructions } = await import(
+          "@/features/knowledge-context/context.server"
+        );
+        // [KNOWLEDGE-CONTEXT · Ahasanul] after the knowledge base and instructions, as in replies
+        addAfterInstructions(messages, {
           role: "system",
           content: hasKnowledge ? `${catalogCtx}\n\n${KNOWLEDGE_FIRST}` : catalogCtx,
         });
