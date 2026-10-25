@@ -85,8 +85,11 @@ Stay on topic
   ],
 };
 
-/** Same limit as an agent's own prompt (agentInput in agents.functions.ts). */
-export const MAX_PROMPT_LENGTH = 8000;
+/** The longest system prompt an agent or the defaults may have; agentInput in
+ *  agents.functions.ts checks against it too. Room for any full business prompt
+ *  (ACI's runs ~13k characters, and Bangla takes more of them), while a file
+ *  pasted by mistake can't make every reply costly or overflow the model. */
+export const MAX_PROMPT_LENGTH = 50_000;
 
 export const PHONE_PLACEHOLDER = "{{phone}}";
 export const BUSINESS_PLACEHOLDER = "{{business_name}}";

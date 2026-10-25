@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
+import { MAX_PROMPT_LENGTH } from "@/features/agent-defaults/types"; // [AGENT-DEFAULTS · Ahasanul]
 
 const agentInput = z.object({
   name: z.string().min(1).max(80),
@@ -8,7 +9,7 @@ const agentInput = z.object({
   description: z.string().max(500).nullable().optional(),
   model: z.string().min(1),
   temperature: z.number().min(0).max(2),
-  system_prompt: z.string().min(1).max(8000),
+  system_prompt: z.string().min(1).max(MAX_PROMPT_LENGTH), // [AGENT-DEFAULTS · Ahasanul]
   memory_enabled: z.boolean(),
   is_active: z.boolean(),
   tools: z.array(z.string()).optional().default([]),
