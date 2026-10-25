@@ -120,6 +120,33 @@ export const connectIntegration = createServerFn({ method: "POST" })
       }
     }
 
+    // Verify whether this channel is already connected to another workspace
+    if (externalId && data.provider !== "facebook_account") {
+      const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+      const { data: conflictRow } = await orbitAdmin
+        .from("integrations")
+        .select("id, workspace_id")
+        .eq("provider", data.provider)
+        .eq("external_account_id", externalId)
+        .eq("status", "connected")
+        .neq("workspace_id", data.workspace_id)
+        .maybeSingle();
+
+      if (conflictRow) {
+        const channelLabel =
+          data.provider === "instagram"
+            ? "Instagram account"
+            : data.provider === "messenger"
+            ? "Facebook Page"
+            : data.provider === "whatsapp"
+            ? "WhatsApp phone number"
+            : `${data.provider} account`;
+        throw new Error(
+          `This ${channelLabel} is already connected to another Orbit account. To move it here, please disconnect it from that account first.`,
+        );
+      }
+    }
+
     // Check if account already exists in this workspace
     let existingQuery = context.orbit
       .from("integrations")

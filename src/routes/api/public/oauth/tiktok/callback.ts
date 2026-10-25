@@ -70,6 +70,23 @@ export const Route = createFileRoute("/api/public/oauth/tiktok/callback")({
         const avatarUrl = ping.ok ? ping.avatarUrl : null;
 
         const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+
+        // Verify if already connected in another workspace
+        const { data: conflictRow } = await orbitAdmin
+          .from("integrations")
+          .select("id, workspace_id")
+          .eq("provider", "tiktok")
+          .eq("external_account_id", externalAccountId)
+          .eq("status", "connected")
+          .neq("workspace_id", workspace_id)
+          .maybeSingle();
+
+        if (conflictRow) {
+          return errorPage(
+            "This TikTok account is already connected to another Orbit account. To move it here, please disconnect it from that account first.",
+          );
+        }
+
         const { error: upErr } = await orbitAdmin.from("integrations").upsert(
           {
             workspace_id,
