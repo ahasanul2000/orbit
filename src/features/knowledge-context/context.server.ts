@@ -12,10 +12,11 @@
 
 import { searchChunks } from "@/lib/embedding.server";
 
-/** Up to this many characters of knowledge are given whole. Every reply reads
- *  it, so more than this costs too much per reply; a larger knowledge base is
- *  searched instead. */
-export const FULL_CONTEXT_CHARS = 20_000;
+/** Up to this many characters of knowledge are given whole. A list like a
+ *  contacts file has many look-alike chunks that search can miss, so the
+ *  limit stays generous: a right answer is worth the cost, and the prompt
+ *  cache makes repeating it cheaper. Larger knowledge bases are searched. */
+export const FULL_CONTEXT_CHARS = 60_000;
 /** Chunks given when searching a large knowledge base. */
 const TOP_MATCHES = 6;
 const MAX_SEARCH_CHUNKS = 12;
