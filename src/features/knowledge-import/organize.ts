@@ -29,7 +29,11 @@ export function combine(text: string, parts: string[], results: (PieceResult | n
   if (lost) warnings.push(`${lost} number(s) were kept from the original lines.`);
   warnings.push(...results.flatMap((r) => r?.notes ?? []));
 
-  const organized = results.map((r, i) => r?.text ?? parts[i]).join("\n\n");
+  // One fact per paragraph: the knowledge base splits chunks at blank lines, so
+  // a chunk then never cuts a line between an area and its number.
+  const organized = results
+    .map((r, i) => (r ? r.text.replace(/\n+/g, "\n\n") : parts[i]))
+    .join("\n\n");
   // Spelt out per item, the text grows; it must still fit in one source.
   if (organized.length > MAX_TEXT_CHARS) {
     return {

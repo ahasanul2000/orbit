@@ -4,11 +4,14 @@
 // A small or medium knowledge base is given whole, in order, source by source,
 // so however messy the file (merged cells, ten upazilas in one line, English
 // facts asked about in Bangla) the AI reads all of it, the way a person would.
-// Only a large one is searched, and then:
-//  - the search uses the customer's last few messages, so a short follow-up
-//    ("credit price?") still knows which product it's about;
-//  - the best match from every source is kept, so one big file can't push the
-//    others out.
+// Only a large one is searched, two ways at once:
+//  - by words: a chunk naming the question's rarer words ("শ্রীবরদী", a
+//    product code) comes first; words most chunks have ("number") don't count,
+//    and a word with a different ending ("সদরের") still finds its stem;
+//  - by meaning (embeddings), for questions put in other words or languages.
+// The two rankings are merged, and the best chunks are given up to a size
+// limit, at least one from every source. The search also reads the customer's
+// last few messages, so a short follow-up ("credit price?") knows its product.
 
 import { searchChunks } from "@/lib/embedding.server";
 
@@ -17,10 +20,14 @@ import { searchChunks } from "@/lib/embedding.server";
  *  limit stays generous: a right answer is worth the cost, and the prompt
  *  cache makes repeating it cheaper. Larger knowledge bases are searched. */
 export const FULL_CONTEXT_CHARS = 60_000;
-/** Chunks given when searching a large knowledge base. */
-const TOP_MATCHES = 6;
-const MAX_SEARCH_CHUNKS = 12;
+/** Characters of search results given for one reply. */
+const SEARCH_CHARS = 16_000;
+/** Meaning matches weaker than this are left out. */
 const MIN_SCORE = 0.12;
+/** A word found in more than this share of chunks doesn't pick any. */
+const COMMON_SHARE = 0.3;
+/** How much a ranking's lower places count when two rankings are merged. */
+const FUSION_K = 10;
 /** The knowledge base starts each chunk with the end of the one before. */
 const CHUNK_OVERLAP = 120;
 
@@ -72,21 +79,103 @@ export function wholeKnowledge(sources: Source[], chunks: Chunk[]): string {
     .join("\n\n");
 }
 
-/** The best chunks for the question, keeping the top match of every source. */
-export function pickMatches<T extends { source_id: string; similarity: number }>(scored: T[]): T[] {
-  const good = [...scored]
-    .sort((a, b) => b.similarity - a.similarity)
-    .filter((r) => r.similarity > MIN_SCORE);
-  const picked = good.slice(0, TOP_MATCHES);
-  const covered = new Set(picked.map((r) => r.source_id));
-  for (const r of good) {
-    if (picked.length >= MAX_SEARCH_CHUNKS) break;
-    if (!covered.has(r.source_id)) {
-      picked.push(r);
-      covered.add(r.source_id);
+const WORD_SPLIT = /[\s,.;:!?()[\]{}"'“”‘’/\\|_\-–—।]+/;
+export const words = (text: string) =>
+  text
+    .toLowerCase()
+    .split(WORD_SPLIT)
+    .filter((w) => w.length > 1);
+
+/** A word, then the word without its last letter or two (kept 3 long), so a
+ *  different ending still matches: "সদরের" finds "সদর", "mymensingg" "mymensingh". */
+const forms = (w: string) => [w, w.slice(0, -1), w.slice(0, -2)].filter((f) => f.length >= 3);
+
+/** Chunks that have the question's rarer words, best first. Each word counts
+ *  by how few chunks have it; one in most chunks ("প্রতিনিধির") counts for
+ *  nothing. Words of the earlier messages count half. */
+export function wordRanking<C extends { content: string }>(
+  chunks: C[],
+  query: string,
+  recent: string[] = [],
+): C[] {
+  const text = chunks.map((c) => c.content.toLowerCase());
+  const weight = new Map<string, number>();
+  for (const w of words(recent.join(" "))) weight.set(w, 0.5);
+  for (const w of words(query)) weight.set(w, 1);
+  const score = new Array<number>(chunks.length).fill(0);
+  for (const [word, w] of weight) {
+    // The word as written if any chunk has it, else its shortened forms.
+    for (const form of forms(word)) {
+      const hits = text.map((t) => t.includes(form));
+      const found = hits.filter(Boolean).length;
+      if (found === 0) continue;
+      if (found <= chunks.length * COMMON_SHARE) {
+        const rarity = Math.log(chunks.length / found);
+        hits.forEach((hit, i) => hit && (score[i] += w * rarity));
+      }
+      break;
     }
   }
+  return chunks
+    .map((c, i) => ({ c, s: score[i] }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.c);
+}
+
+type Ranked = { source_id: string; content: string };
+const keyOf = (r: Ranked) => `${r.source_id}\n${r.content}`;
+
+/** Rankings merged into one: a chunk high in either comes high. */
+export function fuse<T extends Ranked>(rankings: T[][]): T[] {
+  const merged = new Map<string, { item: T; score: number }>();
+  for (const ranking of rankings) {
+    ranking.forEach((item, place) => {
+      const entry = merged.get(keyOf(item)) ?? { item, score: 0 };
+      entry.score += 1 / (FUSION_K + place);
+      merged.set(keyOf(item), entry);
+    });
+  }
+  return [...merged.values()].sort((a, b) => b.score - a.score).map((e) => e.item);
+}
+
+/** The best chunks up to `budget` characters, with every source's best one
+ *  among them, so one big file can't push the others out. */
+export function withinBudget<T extends Ranked>(ranked: T[], budget = SEARCH_CHARS): T[] {
+  const picked: T[] = [];
+  let used = 0;
+  const take = (r: T) => {
+    picked.push(r);
+    used += r.content.length;
+  };
+  const rest = [...ranked];
+  // Most of the room goes to the best chunks, then each missing source's best,
+  // then the rest of the room to the next best.
+  while (rest.length && used + rest[0].content.length <= budget * 0.75) take(rest.shift()!);
+  const covered = new Set(picked.map((r) => r.source_id));
+  for (const r of [...rest]) {
+    if (covered.has(r.source_id)) continue;
+    covered.add(r.source_id);
+    take(r);
+    rest.splice(rest.indexOf(r), 1);
+  }
+  while (rest.length && used + rest[0].content.length <= budget) take(rest.shift()!);
   return picked;
+}
+
+/** The chunks for this question from a large knowledge base: the word and
+ *  meaning rankings merged, up to the size limit. */
+export function pickForQuestion<T extends Ranked>(params: {
+  chunks: T[];
+  meaning: (T & { similarity: number })[];
+  query: string;
+  recent: string[];
+}): T[] {
+  const byWords = wordRanking(params.chunks, params.query, params.recent);
+  const byMeaning = params.meaning
+    .filter((r) => r.similarity > MIN_SCORE)
+    .sort((a, b) => b.similarity - a.similarity);
+  return withinBudget(fuse<T>([byWords, byMeaning]));
 }
 
 /** Added after the inventory catalog's notes when the AI also has knowledge, so a
@@ -120,16 +209,16 @@ export async function knowledgeContext(params: {
   const total = chunks.reduce((n, c) => n + c.content.length, 0);
   if (total <= FULL_CONTEXT_CHARS) return { text: wholeKnowledge(sources, chunks), whole: true };
 
-  const query = [...(params.recent ?? []).slice(-2), params.query].filter(Boolean).join("\n");
-  const scored = await searchChunks({
+  const recent = (params.recent ?? []).slice(-2);
+  const meaning = await searchChunks({
     orbit: params.orbit,
     agentId: params.agentId,
-    query,
+    query: [...recent, params.query].filter(Boolean).join("\n"),
     limit: 1000,
     apiKey: params.apiKey,
   });
   const title = new Map(sources.map((s) => [s.id, s.title]));
-  const picked = pickMatches(scored);
+  const picked = pickForQuestion<Ranked>({ chunks, meaning, query: params.query, recent });
   if (picked.length === 0) return null;
   const text = picked
     .map((r, i) => `[${i + 1}] (${title.get(r.source_id) ?? "Knowledge"}) ${r.content}`)

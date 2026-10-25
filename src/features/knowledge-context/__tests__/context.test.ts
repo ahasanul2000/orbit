@@ -9,7 +9,9 @@ import {
   FULL_CONTEXT_CHARS,
   joinChunks,
   knowledgeContext,
-  pickMatches,
+  pickForQuestion,
+  wordRanking,
+  withinBudget,
 } from "../context.server";
 
 /** A tiny stand-in for the orbit query builder over fixed tables. */
@@ -100,20 +102,49 @@ describe("knowledgeContext", () => {
   });
 });
 
-describe("pickMatches", () => {
-  it("keeps every source's best match even when one big source fills the top", () => {
-    const big = Array.from({ length: 10 }, (_, i) => ({
+describe("search of a large knowledge base", () => {
+  // A contacts list: every chunk looks alike, only the names differ.
+  const area = (name: string, phone: string) => ({
+    source_id: "contacts",
+    content: `এলাকা: ${name} — প্রতিনিধির নম্বর: ${phone}\nএলাকা: অন্য থানা — প্রতিনিধির নম্বর: 0000`,
+  });
+  const chunks = [
+    area("নকলা (Nakla), শেরপুর", "01700-767927"),
+    area("শ্রীবরদী (Sreebardi), শেরপুর", "01700-767927"),
+    area("হবিগঞ্জ সদর (Habiganj Sadar)", "01322-845194"),
+    area("মিরপুর থানা (Mirpur)", "01704-123934"),
+    area("ময়মনসিংহ সদর (Mymensingh Sadar)", "01700-111111"),
+    ...Array.from({ length: 10 }, (_, i) => area(`থানা ${i}`, `01800-00000${i}`)),
+  ];
+
+  it("finds the chunk naming a rare word, whatever the common words", () => {
+    expect(wordRanking(chunks, "শ্রীবরদী (শেরপুর) প্রতিনিধির সাথে যোগাযোগ")[0]).toBe(chunks[1]);
+  });
+
+  it("finds a word with another ending or a typo", () => {
+    expect(wordRanking(chunks, "হবিগঞ্জ সদরের নাম্বার দিন")[0]).toBe(chunks[2]);
+    expect(wordRanking(chunks, "mymensingg area te jara ase")[0]).toBe(chunks[4]);
+  });
+
+  it("counts a word most chunks have for nothing", () => {
+    expect(wordRanking(chunks, "প্রতিনিধির নম্বর")).toEqual([]);
+  });
+
+  it("gives the word match even when meaning ranks it low", () => {
+    const meaning = chunks.map((c, i) => ({ ...c, similarity: 0.5 - i * 0.01 })).reverse();
+    const picked = pickForQuestion({ chunks, meaning, query: "শ্রীবরদী", recent: [] });
+    expect(picked[0]).toBe(chunks[1]);
+  });
+
+  it("stays within the size limit and keeps every source's best", () => {
+    const big = Array.from({ length: 30 }, (_, i) => ({
       source_id: "big",
-      similarity: 0.5 - i * 0.01,
+      content: `${i}`.padEnd(1000, "x"),
     }));
-    const picked = pickMatches([
-      ...big,
-      { source_id: "price", similarity: 0.2 },
-      { source_id: "noise", similarity: 0.05 },
-    ]);
-    expect(picked.filter((p) => p.source_id === "big")).toHaveLength(6);
-    expect(picked.some((p) => p.source_id === "price")).toBe(true);
-    expect(picked.some((p) => p.source_id === "noise")).toBe(false);
+    const price = { source_id: "price", content: "Supro 13,30,000" };
+    const picked = withinBudget([...big, price]);
+    expect(picked.reduce((n, r) => n + r.content.length, 0)).toBeLessThanOrEqual(16_000);
+    expect(picked).toContain(price);
   });
 });
 
