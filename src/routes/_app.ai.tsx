@@ -96,6 +96,10 @@ import {
 } from "@/hooks/use-agent-deployments";
 import { ChannelCommentSettings } from "@/components/orbit/channel-comment-settings";
 import {
+  useCommentAutomationSettings,
+  useSaveCommentAutomationSettings,
+} from "@/hooks/use-comments";
+import {
   DEFAULT_COMMENT_AI_INSTRUCTIONS,
   DEFAULT_PUBLIC_DM_NOTICE,
   COMMENT_AI_MAX_CHARS,
