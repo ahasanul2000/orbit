@@ -1123,18 +1123,7 @@ function DeploymentRow({
         />
       </div>
       {open && (
-        <div className="space-y-2 border-t p-2 pt-2">
-          {isMeta && (
-            <ChannelCommentSettings
-              channelLabel={label}
-              channelProvider={integ.provider}
-              isEnabled={commentEnabled}
-              onEnabledChange={setCommentEnabled}
-              instructions={commentInstructions}
-              onInstructionsChange={setCommentInstructions}
-            />
-          )}
-
+        <div className="space-y-3 border-t p-2 pt-2">
           <div className="flex items-center justify-between rounded border p-2">
             <div>
               <div className="text-xs font-medium">Always available</div>
@@ -1170,6 +1159,17 @@ function DeploymentRow({
                 className="mt-1 min-h-14 text-xs"
               />
             </div>
+          )}
+
+          {isMeta && (
+            <ChannelCommentSettings
+              channelLabel={label}
+              channelProvider={integ.provider}
+              isEnabled={commentEnabled}
+              onEnabledChange={setCommentEnabled}
+              instructions={commentInstructions}
+              onInstructionsChange={setCommentInstructions}
+            />
           )}
           <div className="flex justify-end gap-2">
             {dep && (

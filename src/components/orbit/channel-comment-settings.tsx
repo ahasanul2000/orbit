@@ -57,7 +57,7 @@ export function ChannelCommentSettings({
       {isEnabled && (
         <div className="space-y-2.5 pt-1 border-t">
           <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-relaxed text-muted-foreground">
-            <span className="font-semibold text-foreground">স্মার্ট ওয়ার্কফ্লো:</span> কাস্টমার কোনো পোস্টে কমেন্ট করলে AI স্বয়ংক্রিয়ভাবে কমেন্টের নিচে ধন্যবাদ জানিয়ে ইনবক্স চেক করতে বলবে এবং একই সাথে কাস্টমারের ইনবক্সে পোস্ট ও ক্যাটালগ সম্পর্কিত বিস্তারিত উত্তর পাঠাবে।
+            <span className="font-semibold text-foreground">Smart Workflow:</span> When a customer comments on a post, the AI automatically replies publicly with a polite thank-you asking them to check their inbox, and simultaneously sends a detailed message to their private inbox based on the post and product catalog.
           </div>
 
           <div className="space-y-1.5">
@@ -85,7 +85,7 @@ export function ChannelCommentSettings({
               className="text-xs min-h-[110px] leading-relaxed font-sans"
             />
             <p className="text-[10px] text-muted-foreground">
-              এখানে আপনার পেইজ ও ব্যবসার ধরন অনুযায়ী বাড়তি নির্দেশনা যোগ বা পরিবর্তন করতে পারেন।
+              Customize tone, guidelines, or specific business policies for comment replies on this channel.
             </p>
           </div>
         </div>
