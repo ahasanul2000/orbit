@@ -96,15 +96,18 @@ export function commentRules(input: CommentReplyInput): string {
       ? [
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
-          "- Never ask for or mention phone numbers, addresses or other personal details in public.",
-          "- Read the post first and answer in its context. If they ask a price or to buy and the post isn't about something for sale, say so kindly and ask what they're looking for.",
-          '- If you know the answer from the given information, give it briefly. If not, or it\'s personal (an order, a payment), invite them to message the Page, e.g. "Details-er jonno Page-e ekta message din 😊".',
+          "- Never ask for or mention phone numbers, addresses, or personal details in public.",
+          "- Read the post first and acknowledge their comment in context.",
+          '- Warmly thank the customer and politely request them to check their private message in their inbox (e.g., "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্য আপনার ইনবক্সে পাঠানো হয়েছে, দয়া করে ইনবক্স চেক করুন 😊").',
+          "- Reply in the same language as the customer (Bengali or English).",
         ]
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
-          "- Start by referring to their comment naturally, then answer it from the given information, or ask what they'd like to know.",
-          "- Read the post first and answer in its context; if it isn't about something for sale, don't treat their question as a purchase.",
-          "- 1–3 short sentences. Write only the message text.",
+          "- Greet them warmly and refer to their comment on the post naturally.",
+          "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the post and available knowledge/catalog.",
+          "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
+          "- 1–3 clear, helpful sentences. Write only the message text.",
+          "- Reply in the same language as the customer (Bengali or English).",
         ];
   lines.push(
     caption

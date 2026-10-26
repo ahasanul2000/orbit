@@ -137,6 +137,24 @@ export async function setUpFirstAgent(input: {
         OUT_OF_HOURS,
       ],
     );
+
+    const { DEFAULT_COMMENT_AI_INSTRUCTIONS, DEFAULT_PUBLIC_DM_NOTICE } = await import(
+      "@/features/comment-automation/constants"
+    );
+    await sql(
+      `insert into public.comment_automation_settings
+         (workspace_id, integration_id, is_enabled, mode, agent_id, custom_instructions, public_dm_notice, send_public_dm_notice, delay_seconds, updated_at)
+       values ($1, $2, true, 'private_dm', $3, $4, $5, true, 5, now())
+       on conflict (integration_id) do nothing`,
+      [
+        workspaceId,
+        channel.id,
+        agentId,
+        DEFAULT_COMMENT_AI_INSTRUCTIONS,
+        DEFAULT_PUBLIC_DM_NOTICE,
+      ],
+    );
+
     await addDefaultRepliesOnce(workspaceId, input.userId ?? null);
     console.info("[agent-defaults] first agent set up", { workspaceId, provider, model });
     return agentId;

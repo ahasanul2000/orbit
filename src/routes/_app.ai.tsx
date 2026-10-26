@@ -94,6 +94,9 @@ import {
   type DeploymentInput,
   type WebChatChatAgentKey,
 } from "@/hooks/use-agent-deployments";
+import { ChannelCommentSettings } from "@/components/orbit/channel-comment-settings";
+import { useCommentAutomationSettings, useSaveCommentAutomationSettings } from "@/hooks/use-comments";
+import { DEFAULT_COMMENT_AI_INSTRUCTIONS, DEFAULT_PUBLIC_DM_NOTICE } from "@/features/comment-automation/constants";
 
 export const Route = createFileRoute("/_app/ai")({
   head: () => ({ meta: [{ title: "AI Agents — Orbit Chatbot" }] }),
@@ -998,9 +1001,33 @@ function DeploymentRow({
   onDelete: () => void;
   busy: boolean;
 }) {
+  const workspaceId = useWorkspaceId();
   const [open, setOpen] = useState(false);
   const meta = (integ.metadata as { display_name?: string } | null) ?? {};
   const label = meta.display_name || integ.external_account_id || integ.provider;
+
+  const isMeta = integ.provider === "messenger" || integ.provider === "instagram";
+  const commentSettingsQuery = useCommentAutomationSettings(isMeta ? integ.id : null);
+  const saveCommentMutation = useSaveCommentAutomationSettings();
+
+  const [commentEnabled, setCommentEnabled] = useState<boolean>(true);
+  const [commentInstructions, setCommentInstructions] = useState<string>(DEFAULT_COMMENT_AI_INSTRUCTIONS);
+  const commentLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isMeta) return;
+    if (commentSettingsQuery.data) {
+      setCommentEnabled(commentSettingsQuery.data.is_enabled !== false);
+      setCommentInstructions(
+        commentSettingsQuery.data.custom_instructions?.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS,
+      );
+      commentLoadedRef.current = true;
+    } else if (commentSettingsQuery.isSuccess && !commentLoadedRef.current) {
+      setCommentEnabled(true);
+      setCommentInstructions(DEFAULT_COMMENT_AI_INSTRUCTIONS);
+      commentLoadedRef.current = true;
+    }
+  }, [isMeta, commentSettingsQuery.data, commentSettingsQuery.isSuccess]);
 
   const [handoffKws, setHandoffKws] = useState<string>(
     (dep?.handoff_keywords ?? ["human", "agent", "representative"]).join(", "),
@@ -1043,6 +1070,24 @@ function DeploymentRow({
       handoff_message: handoffMsg,
       out_of_hours_message: oohMsg,
     });
+
+    if (isMeta && workspaceId) {
+      try {
+        await saveCommentMutation.mutateAsync({
+          workspaceId,
+          integrationId: integ.id,
+          isEnabled: enable ? commentEnabled : false,
+          agentId,
+          customInstructions: commentInstructions.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS,
+          mode: "private_dm",
+          sendPublicDmNotice: true,
+          publicDmNotice: DEFAULT_PUBLIC_DM_NOTICE,
+          delaySeconds: 5,
+        });
+      } catch (err) {
+        console.warn("Failed to sync comment automation settings:", err);
+      }
+    }
   }
 
   return (
@@ -1057,6 +1102,10 @@ function DeploymentRow({
         {takenByOther ? (
           <Badge variant="secondary" className="text-[10px]">
             Deployed to another agent
+          </Badge>
+        ) : deployedHere && isMeta && commentEnabled ? (
+          <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/5">
+            Comments AI
           </Badge>
         ) : null}
         <Button
@@ -1075,6 +1124,17 @@ function DeploymentRow({
       </div>
       {open && (
         <div className="space-y-2 border-t p-2 pt-2">
+          {isMeta && (
+            <ChannelCommentSettings
+              channelLabel={label}
+              channelProvider={integ.provider}
+              isEnabled={commentEnabled}
+              onEnabledChange={setCommentEnabled}
+              instructions={commentInstructions}
+              onInstructionsChange={setCommentInstructions}
+            />
+          )}
+
           <div className="flex items-center justify-between rounded border p-2">
             <div>
               <div className="text-xs font-medium">Always available</div>

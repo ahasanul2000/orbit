@@ -531,11 +531,11 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
           workspaceId: z.string().uuid(),
           integrationId: z.string().uuid(),
           isEnabled: z.boolean(),
-          mode: z.enum(["public_thread", "private_dm"]),
+          mode: z.enum(["public_thread", "private_dm"]).default("private_dm"),
           model: z.string().optional().nullable(),
           agentId: z.string().uuid().optional().nullable(),
           customInstructions: z.string().max(8000).default(""),
-          publicDmNotice: z.string().max(1000).default(""),
+          publicDmNotice: z.string().max(1000).default("Thank you for your comment! We have sent you a private message in your inbox, please check it out 😊"),
           sendPublicDmNotice: z.boolean().default(true),
           delaySeconds: z.number().min(0).max(60).default(5),
         })

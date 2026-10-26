@@ -4,7 +4,6 @@ import { formatDistanceToNowStrict } from "date-fns";
 import {
   MessageSquare,
   RefreshCw,
-  Sparkles,
   Search,
   ExternalLink,
   Eye,
@@ -58,7 +57,6 @@ import {
   useDeleteComment,
   useEditComment,
 } from "@/hooks/use-comments";
-import { CommentAutomationDialog } from "@/components/orbit/comment-automation-dialog";
 
 export const Route = createFileRoute("/_app/comments")({
   head: () => ({ meta: [{ title: "Comments & Post Management — Orbit" }] }),
@@ -82,7 +80,6 @@ function CommentsPage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [automationDialogOpen, setAutomationDialogOpen] = useState(false);
   const [highlightedPostIds, setHighlightedPostIds] = useState<Set<string>>(new Set());
 
   // Listen for real-time comment arrivals to highlight posts
@@ -171,14 +168,11 @@ function CommentsPage() {
             {syncMutation.isPending ? "Syncing..." : "Sync Posts"}
           </Button>
 
-          <Button
-            size="sm"
-            onClick={() => setAutomationDialogOpen(true)}
-            disabled={accounts.length === 0}
-            className="h-8 text-xs"
-          >
-            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-            AI Automation
+          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+            <Link to="/ai">
+              <Bot className="mr-1.5 h-3.5 w-3.5" />
+              Configure AI Agents
+            </Link>
           </Button>
         </div>
       }
@@ -402,16 +396,6 @@ function CommentsPage() {
         </div>
       )}
 
-      {/* AI Automation Settings Modal */}
-      {workspaceId && (
-        <CommentAutomationDialog
-          open={automationDialogOpen}
-          onOpenChange={setAutomationDialogOpen}
-          accounts={accounts}
-          workspaceId={workspaceId}
-          defaultAccountId={selectedAccountId !== "all" ? selectedAccountId : selectedPost?.integration_id}
-        />
-      )}
     </PageShell>
   );
 }
