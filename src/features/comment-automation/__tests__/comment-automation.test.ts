@@ -7,9 +7,9 @@ import { commentRules, type CommentReplyInput } from "@/features/human-touch/com
 
 describe("Unified Comment Automation", () => {
   it("provides comprehensive default instructions covering post context, thank you, and inbox DM", () => {
-    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("Post Relevance");
-    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("Public Comment Reply");
-    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("marketing officer");
+    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("পোস্টের প্রাসঙ্গিক বিষয়");
+    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("ইনবক্স চেক");
+    expect(DEFAULT_COMMENT_AI_INSTRUCTIONS).toContain("মার্কেটিং কর্মকর্তার মতো");
     expect(DEFAULT_PUBLIC_DM_NOTICE).toContain("inbox");
   });
 
