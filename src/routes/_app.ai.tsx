@@ -95,8 +95,11 @@ import {
   type WebChatChatAgentKey,
 } from "@/hooks/use-agent-deployments";
 import { ChannelCommentSettings } from "@/components/orbit/channel-comment-settings";
-import { useCommentAutomationSettings, useSaveCommentAutomationSettings } from "@/hooks/use-comments";
-import { DEFAULT_COMMENT_AI_INSTRUCTIONS, DEFAULT_PUBLIC_DM_NOTICE } from "@/features/comment-automation/constants";
+import {
+  DEFAULT_COMMENT_AI_INSTRUCTIONS,
+  DEFAULT_PUBLIC_DM_NOTICE,
+  COMMENT_AI_MAX_CHARS,
+} from "@/features/comment-automation/constants";
 
 export const Route = createFileRoute("/_app/ai")({
   head: () => ({ meta: [{ title: "AI Agents — Orbit Chatbot" }] }),
@@ -1078,7 +1081,10 @@ function DeploymentRow({
           integrationId: integ.id,
           isEnabled: enable ? commentEnabled : false,
           agentId,
-          customInstructions: commentInstructions.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS,
+          customInstructions: (commentInstructions.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS).slice(
+            0,
+            COMMENT_AI_MAX_CHARS,
+          ),
           mode: "private_dm",
           sendPublicDmNotice: true,
           publicDmNotice: DEFAULT_PUBLIC_DM_NOTICE,

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 import { sql } from "@/lib/db.server";
+import { COMMENT_AI_MAX_CHARS } from "@/features/comment-automation/constants";
 import {
   syncFacebookPostsAndComments,
   syncInstagramMediaAndComments,
@@ -534,7 +535,7 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
           mode: z.enum(["public_thread", "private_dm"]).default("private_dm"),
           model: z.string().optional().nullable(),
           agentId: z.string().uuid().optional().nullable(),
-          customInstructions: z.string().max(8000).default(""),
+          customInstructions: z.string().max(COMMENT_AI_MAX_CHARS).default(""),
           publicDmNotice: z.string().max(1000).default("Thank you for your comment! We have sent you a private message in your inbox, please check it out 😊"),
           sendPublicDmNotice: z.boolean().default(true),
           delaySeconds: z.number().min(0).max(60).default(5),
