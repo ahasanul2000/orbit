@@ -33,6 +33,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAgents } from "@/hooks/use-agents";
+import { cn } from "@/lib/utils";
 
 import {
   useCommonReplies,
@@ -42,6 +43,8 @@ import {
   type ReplyFields,
 } from "../hooks";
 import {
+  MAX_KEYWORD_LENGTH,
+  MAX_KEYWORDS,
   MAX_REPLY_LENGTH,
   findMatch,
   parseKeywords,
@@ -271,16 +274,21 @@ function ReplyDialog({
   const [mode, setMode] = useState<MatchMode>(existing?.match_mode ?? "short");
   const [enabled, setEnabled] = useState(existing?.is_enabled ?? true);
   const save = useSaveCommonReply();
+  const keywordList = parseKeywords(keywords);
+  const tooMany = keywordList.length > MAX_KEYWORDS;
 
   async function submit() {
     const fields: ReplyFields = {
-      keywords: parseKeywords(keywords),
+      keywords: keywordList,
       reply: reply.trim(),
       agent_ids: allAgents ? [] : agentIds,
       match_mode: mode,
       is_enabled: enabled,
     };
     if (fields.keywords.length === 0) return toast.error("Add at least one keyword.");
+    if (tooMany) return toast.error(`A reply can have at most ${MAX_KEYWORDS} keywords.`);
+    if (fields.keywords.some((k) => k.length > MAX_KEYWORD_LENGTH))
+      return toast.error(`A keyword can be at most ${MAX_KEYWORD_LENGTH} characters.`);
     if (!fields.reply) return toast.error("Write the reply.");
     if (!allAgents && agentIds.length === 0) return toast.error("Pick at least one agent.");
     try {
@@ -312,8 +320,17 @@ function ReplyDialog({
               placeholder="location, showroom, ঠিকানা, কোথায়"
             />
             <p className="text-xs text-muted-foreground">
-              Separate with commas. Add Bangla and English words customers use.
+              Separate with commas. Add Bangla and English words customers use.{" "}
+              <span className={cn("tabular-nums", tooMany && "font-medium text-destructive")}>
+                {keywordList.length} / {MAX_KEYWORDS}
+              </span>
             </p>
+            {tooMany && (
+              <p className="text-xs text-destructive">
+                At most {MAX_KEYWORDS} keywords can be added. Remove{" "}
+                {keywordList.length - MAX_KEYWORDS}, or put the rest in another reply.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -398,7 +415,7 @@ function ReplyDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={save.isPending}>
+          <Button onClick={submit} disabled={save.isPending || tooMany}>
             {existing ? "Save" : "Add reply"}
           </Button>
         </DialogFooter>

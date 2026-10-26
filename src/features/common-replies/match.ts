@@ -100,6 +100,7 @@ export function parseKeywords(input: string): string[] {
   return out;
 }
 
-export const MAX_KEYWORDS = 30;
+/** Room for the Bangla, English, Banglish and misspelt forms of one question. */
+export const MAX_KEYWORDS = 100;
 export const MAX_KEYWORD_LENGTH = 80;
 export const MAX_REPLY_LENGTH = 2000;
