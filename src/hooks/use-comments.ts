@@ -13,6 +13,9 @@ import {
   editCommentReplyAction,
   getCommentAutomationSettingsAction,
   saveCommentAutomationSettingsAction,
+  linkPostProduct,
+  autoMatchPosts,
+  fetchOlderSocialPosts,
 } from "@/lib/comments.functions";
 
 export function useConnectedSocialAccounts(workspaceId?: string) {
@@ -39,7 +42,7 @@ export function useSocialPosts(opts: {
           workspaceId: opts.workspaceId!,
           integrationId: opts.integrationId || null,
           search: opts.search || undefined,
-          limit: opts.limit ?? 100,
+          limit: opts.limit ?? 20,
         },
       }),
     enabled: !!opts.workspaceId,
@@ -213,3 +216,63 @@ export function useSaveCommentAutomationSettings() {
     },
   });
 }
+
+export function useLinkPostProduct() {
+  const queryClient = useQueryClient();
+  const linkFn = useServerFn(linkPostProduct);
+
+  return useMutation({
+    mutationFn: (data: { workspaceId: string; postId: string; productId: string | null }) =>
+      linkFn({ data }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["social-posts"] });
+      toast.success("Post product link updated");
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to link product to post");
+    },
+  });
+}
+
+export function useAutoMatchPosts() {
+  const queryClient = useQueryClient();
+  const autoMatchFn = useServerFn(autoMatchPosts);
+
+  return useMutation({
+    mutationFn: (data: { workspaceId: string; integrationId?: string }) =>
+      autoMatchFn({ data }),
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ["social-posts"] });
+      toast.success(`AI matching complete! (${res?.matchedCount ?? 0} posts matched)`);
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "AI auto-match failed");
+    },
+  });
+}
+
+export function useFetchOlderPosts() {
+  const queryClient = useQueryClient();
+  const fetchOlderFn = useServerFn(fetchOlderSocialPosts);
+
+  return useMutation({
+    mutationFn: (data: { workspaceId: string; integrationId?: string | null }) =>
+      fetchOlderFn({ data }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["social-posts"] });
+      queryClient.invalidateQueries({ queryKey: ["social-comments"] });
+      if (res.errors && res.errors.length > 0) {
+        toast.warning(res.errors[0]);
+      } else if (res.postsSynced > 0) {
+        toast.success(`পূর্বের ${res.postsSynced}টি পোষ্ট লোড হয়েছে`);
+      } else {
+        toast.info("মেটাতে আর কোনো পূর্বের পোষ্ট পাওয়া যায়নি");
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to fetch older posts");
+    },
+  });
+}
+
+

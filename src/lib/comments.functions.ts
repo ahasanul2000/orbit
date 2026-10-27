@@ -59,7 +59,7 @@ export const listSocialPosts = createServerFn({ method: "POST" })
           workspaceId: z.string().uuid(),
           integrationId: z.string().uuid().optional().nullable(),
           search: z.string().optional(),
-          limit: z.number().min(1).max(200).default(100),
+          limit: z.number().min(1).max(200).default(20),
           offset: z.number().min(0).default(0),
         })
         .parse(i),
@@ -70,11 +70,17 @@ export const listSocialPosts = createServerFn({ method: "POST" })
       SELECT 
         p.id, p.workspace_id, p.integration_id, p.platform, p.external_post_id,
         p.caption, p.media_url, p.media_type, p.permalink, p.comments_count, p.posted_at,
+        p.linked_product_id, p.product_metadata,
+        prod.name AS linked_product_name,
+        prod.price AS linked_product_price,
+        prod.currency AS linked_product_currency,
+        prod.sku AS linked_product_sku,
         i.metadata->>'display_name' AS account_name,
         (SELECT COUNT(*) FROM public.social_comments c WHERE c.post_id = p.id AND c.is_deleted = false) AS local_comments_count,
         (SELECT COUNT(*) FROM public.social_comments c WHERE c.post_id = p.id AND c.ai_replied = true AND c.is_deleted = false) AS ai_replied_count
       FROM public.social_posts p
       JOIN public.integrations i ON i.id = p.integration_id
+      LEFT JOIN public.catalog_items prod ON prod.id = p.linked_product_id
       WHERE p.workspace_id = $1
         AND i.status = 'connected'
         AND (i.metadata->>'suspended_by_admin' IS NULL OR i.metadata->>'suspended_by_admin' != 'true')
@@ -574,3 +580,118 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
 
     return { ok: true, settings: res.rows[0] };
   });
+
+/** Manually link or unlink a post with a catalog item */
+export const linkPostProduct = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          postId: z.string().uuid(),
+          productId: z.string().uuid().nullable(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { manuallyLinkPostToProduct } = await import("@/lib/post-product-matcher.server");
+    return manuallyLinkPostToProduct(data.workspaceId, data.postId, data.productId);
+  });
+
+/** Trigger AI auto-matching for unlinked posts in a workspace/integration */
+export const autoMatchPosts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid().optional(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { autoMatchAllUnlinkedPosts } = await import("@/lib/post-product-matcher.server");
+    return autoMatchAllUnlinkedPosts(data.workspaceId, data.integrationId);
+  });
+
+/** Fetch next batch of 20 older posts from Meta Graph API using pagination cursor */
+export const fetchOlderSocialPosts = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid().optional().nullable(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    let accountsRes;
+    if (data.integrationId) {
+      accountsRes = await sql(
+        `SELECT id, provider, external_account_id, credentials 
+         FROM public.integrations 
+         WHERE id = $1 AND workspace_id = $2 AND status = 'connected';`,
+        [data.integrationId, data.workspaceId],
+      );
+    } else {
+      accountsRes = await sql(
+        `SELECT id, provider, external_account_id, credentials 
+         FROM public.integrations 
+         WHERE workspace_id = $1 AND provider IN ('messenger', 'instagram') AND status = 'connected';`,
+        [data.workspaceId],
+      );
+    }
+
+    let totalPosts = 0;
+    let totalComments = 0;
+    let anyHasMore = false;
+    const errors: string[] = [];
+
+    const { fetchOlderFacebookPostsAndComments, fetchOlderInstagramMediaAndComments } =
+      await import("@/lib/comments.server");
+
+    for (const acc of accountsRes.rows) {
+      const accessToken = (acc.credentials as any)?.access_token;
+      if (!accessToken) continue;
+
+      try {
+        if (acc.provider === "messenger") {
+          const res = await fetchOlderFacebookPostsAndComments({
+            workspaceId: data.workspaceId,
+            integrationId: acc.id,
+            pageId: acc.external_account_id,
+            pageAccessToken: accessToken,
+          });
+          totalPosts += res.postsSynced;
+          totalComments += res.commentsSynced;
+          if (res.hasMore) anyHasMore = true;
+        } else if (acc.provider === "instagram") {
+          const res = await fetchOlderInstagramMediaAndComments({
+            workspaceId: data.workspaceId,
+            integrationId: acc.id,
+            igBusinessId: acc.external_account_id,
+            pageAccessToken: accessToken,
+          });
+          totalPosts += res.postsSynced;
+          totalComments += res.commentsSynced;
+          if (res.hasMore) anyHasMore = true;
+        }
+      } catch (err: any) {
+        console.error("[fetchOlderSocialPosts] Error:", err);
+        errors.push(err.message || "Failed to fetch older posts");
+      }
+    }
+
+    return {
+      postsSynced: totalPosts,
+      commentsSynced: totalComments,
+      hasMore: anyHasMore,
+      errors,
+    };
+  });
+
+

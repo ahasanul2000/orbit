@@ -237,13 +237,55 @@ Act like a skilled, proactive marketing and sales officer:
 5. Keep the conversation engaging, persuasive, and courteous—never leave the customer with an abrupt or dead-end 'no'.]`
         : null;
 
+    let recentPostsSection = "";
+    if (hasImage) {
+      try {
+        const { sql } = await import("@/lib/db.server");
+        const postsRes = await sql(
+          `SELECT p.caption, p.media_url, c.name AS product_name, c.sku, c.price, c.currency
+           FROM public.social_posts p
+           LEFT JOIN public.catalog_items c ON c.id = p.linked_product_id
+           WHERE p.workspace_id = $1 AND (p.caption IS NOT NULL AND p.caption != '')
+           ORDER BY p.posted_at DESC
+           LIMIT 15;`,
+          [workspaceId],
+        );
+
+        if (postsRes.rows.length > 0) {
+          const postLines = postsRes.rows.map((r, idx) => {
+            const prodPart = r.product_name
+              ? ` -> Featured Catalog Product: "${r.product_name}" (SKU: ${r.sku || "N/A"}, Price: ${r.price} ${r.currency || "BDT"})`
+              : " -> (General / Non-product post)";
+            return `[Post ${idx + 1}] Caption: "${r.caption.slice(0, 160)}"${prodPart}`;
+          });
+
+          recentPostsSection = [
+            "===========================================================",
+            "PAGE'S RECENT SOCIAL MEDIA POSTS (FOR POST SCREENSHOT MATCHING):",
+            "===========================================================",
+            "If the customer shared a screenshot of a Facebook or Instagram post from this page, match it against these posts:",
+            ...postLines,
+            "===========================================================",
+          ].join("\n");
+        }
+      } catch (postsErr) {
+        console.warn("[inventory-ai] Could not fetch recent posts for vision matching:", postsErr);
+      }
+    }
+
     const visionPhotoNotice = hasImage
-      ? `[VISION PROTOCOL - CUSTOMER SHARED A PHOTO/IMAGE:
-- The customer has provided an image of a product or equipment.
-- Carefully examine the verified catalog below. If the item in the picture matches any product in our catalog (such as ACI Weight Scale 20 KG, 30 KG, etc.):
-  1. Immediately confirm and identify the product with the customer (e.g. 'ছবিটি দেখে মনে হচ্ছে এটি আমাদের ACI Weight Scale (20 KG) / (30 KG)...').
-  2. Provide its exact verified Price (MRP) TAKA, Specifications, and Warranty from the catalog below.
-  3. Never claim that the product is unlisted or not in the catalog if it matches an item below!]`
+      ? `[VISION PROTOCOL - CUSTOMER SHARED A PHOTO OR SCREENSHOT IN INBOX:
+- The customer has shared an image in the conversation.
+- If it is a SCREENSHOT of a Facebook or Instagram post:
+  1. Inspect the text, headline, and product image in the screenshot.
+  2. Match it with the 'PAGE'S RECENT SOCIAL MEDIA POSTS' or verified catalog below.
+  3. Recognize the product and confirm with the customer (e.g. 'স্ক্রিনশটটি দেখে বুঝতে পারছি আপনি আমাদের [Product Name]-এর পোস্টের বিষয়ে জানতে চাচ্ছেন...').
+  4. Provide its exact verified Price (MRP) TAKA, warranty, and specifications from the catalog below.
+- If it is a PHOTO of a physical product, machine, or tool:
+  1. Examine the verified catalog items below.
+  2. Confirm the matching product with the customer (e.g. 'ছবিটি দেখে মনে হচ্ছে এটি আমাদের [Product Name]...').
+  3. Provide its exact verified Price (MRP) TAKA, warranty, and key specifications.
+- Never claim that the product is unlisted if it matches any item or post in the verified data!]`
       : null;
 
     const sections: string[] = [
@@ -289,12 +331,16 @@ Act like a skilled, proactive marketing and sales officer:
       "===========================================================",
     ];
 
+    if (recentPostsSection) {
+      sections.splice(0, 0, recentPostsSection, "");
+    }
+
     if (visionPhotoNotice) {
       sections.splice(0, 0, visionPhotoNotice, "");
     }
 
     if (notFoundWarning) {
-      sections.splice(3, 0, notFoundWarning, "");
+      sections.splice(recentPostsSection ? 4 : 3, 0, notFoundWarning, "");
     }
 
     return sections.join("\n");

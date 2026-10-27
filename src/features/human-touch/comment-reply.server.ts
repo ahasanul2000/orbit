@@ -32,6 +32,22 @@ export type CommentReplyInput = {
   history?: { role: "user" | "assistant"; content: string }[];
   /** The automation's own instructions, kept as extra guidance. */
   extraInstructions?: string | null;
+  /** Direct linked inventory product for this post, if matched. */
+  linkedProduct?: {
+    id: string;
+    name: string;
+    sku?: string | null;
+    price: number | string;
+    compare_at_price?: number | string | null;
+    currency?: string | null;
+    status: string;
+    specification?: string | null;
+    warranty?: string | null;
+    attributes?: any;
+    stock_quantity?: number | null;
+    track_stock?: boolean | null;
+    action_url?: string | null;
+  } | null;
 };
 
 /** The agent for this Page: the one picked in the automation settings, else
@@ -91,6 +107,35 @@ const quote = (s: string | null | undefined) =>
 export function commentRules(input: CommentReplyInput): string {
   const who = quote(input.senderName) || "the customer";
   const caption = quote(input.postCaption);
+  const p = input.linkedProduct;
+
+  let productContextBlock = "";
+  if (p) {
+    const isOutOfStock = p.track_stock && Number(p.stock_quantity ?? 0) <= 0;
+    const priceFormatted = `${Number(p.price).toLocaleString("en-US")} ${p.currency || "BDT"}`;
+    const compareFormatted =
+      p.compare_at_price && Number(p.compare_at_price) > Number(p.price)
+        ? ` (Discounted from ${Number(p.compare_at_price).toLocaleString("en-US")} ${p.currency || "BDT"})`
+        : "";
+
+    productContextBlock = [
+      "- THIS POST IS DIRECTLY ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
+      `  * Product Name: ${p.name}`,
+      `  * Product Code / SKU: ${p.sku || "N/A"}`,
+      `  * Verified Price (MRP): ${priceFormatted}${compareFormatted}`,
+      `  * Stock Status: ${isOutOfStock ? "Out of Stock (0 units currently in system)" : "In Stock"}`,
+      p.warranty ? `  * Warranty: ${p.warranty}` : "",
+      p.specification ? `  * Specification: ${p.specification}` : "",
+      p.action_url ? `  * Direct Order / Booking Link: ${p.action_url}` : "",
+      "- WHEN ANSWERING PRICE / SPECIFICATION INQUIRIES:",
+      `  * If the customer asks "Price?", "দাম কত?", "cost?", quote the exact verified price (${priceFormatted}).`,
+      `  * Highlight key specifications or warranty if asked.`,
+      isOutOfStock
+        ? `  * Inform them politely that this product is currently out of stock in system, and offer to take their contact phone number so our sales team can immediately notify them once stock is confirmed.`
+        : (p.action_url ? `  * If appropriate, offer the direct order link (${p.action_url}) so they can place an order.` : ""),
+    ].filter(Boolean).join("\n");
+  }
+
   const lines =
     input.kind === "public"
       ? [
@@ -104,16 +149,20 @@ export function commentRules(input: CommentReplyInput): string {
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
           "- Greet them warmly and refer to their comment on the post naturally.",
-          "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the post and available knowledge/catalog.",
+          "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the verified product details and post.",
           "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
           "- 1–3 clear, helpful sentences. Write only the message text.",
           "- Reply in the same language as the customer (Bengali or English).",
         ];
-  lines.push(
-    caption
-      ? `- The post says: "${caption}"`
-      : "- The post has no text (it may be only a photo or video).",
-  );
+
+  if (productContextBlock) {
+    lines.push(productContextBlock);
+  } else if (caption) {
+    lines.push(`- The post says: "${caption}"`);
+  } else {
+    lines.push("- The post has no text (it may be only a photo or video).");
+  }
+
   const extra = quote(input.extraInstructions);
   if (extra) lines.push(`- Extra instructions for comments: ${extra}`);
   return lines.join("\n");

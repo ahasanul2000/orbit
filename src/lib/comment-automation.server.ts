@@ -24,7 +24,8 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
         c.id, c.workspace_id, c.integration_id, c.post_id, c.platform,
         c.external_comment_id, c.parent_external_id, c.sender_id, c.sender_name,
         c.message, c.is_from_page, c.is_hidden, c.ai_replied, c.private_reply_sent,
-        p.external_post_id, p.caption AS post_caption,
+        p.external_post_id, p.caption AS post_caption, p.media_url, p.media_type,
+        p.linked_product_id, p.product_metadata,
         i.credentials, i.external_account_id, i.metadata
       FROM public.social_comments c
       JOIN public.social_posts p ON p.id = c.post_id
@@ -89,6 +90,38 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       await new Promise((r) => setTimeout(r, waitMs));
     }
 
+    // 4. Resolve Linked Product for this post (from catalog)
+    let linkedProductId = comment.linked_product_id;
+    if (!linkedProductId && (comment.post_caption || comment.media_url)) {
+      try {
+        const { matchPostToCatalog } = await import("@/lib/post-product-matcher.server");
+        const matchResult = await matchPostToCatalog(comment.workspace_id, {
+          id: comment.post_id,
+          caption: comment.post_caption,
+          media_url: comment.media_url,
+          media_type: comment.media_type,
+          platform: comment.platform,
+        });
+        if (matchResult.matched && matchResult.productId) {
+          linkedProductId = matchResult.productId;
+        }
+      } catch (err) {
+        console.warn("[comment-automation] on-the-fly post match failed:", err);
+      }
+    }
+
+    let linkedProduct: any = null;
+    if (linkedProductId) {
+      const prodRes = await sql(
+        `SELECT id, name, sku, price, compare_at_price, currency, status,
+                specification, warranty, attributes, stock_quantity, track_stock, action_url
+         FROM public.catalog_items
+         WHERE id = $1 AND workspace_id = $2;`,
+        [linkedProductId, comment.workspace_id],
+      );
+      linkedProduct = prodRes.rows[0] || null;
+    }
+
     // [HUMAN-TOUCH · Ahasanul] The Page's own agent (same prompt, knowledge and
     // model as chat) writes the reply when there is one; otherwise the prompts below.
     const agentInput: Omit<CommentReplyInput, "kind" | "history"> = {
@@ -103,6 +136,7 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       postCaption: comment.post_caption,
       externalPostId: comment.external_post_id,
       extraInstructions: settings.custom_instructions,
+      linkedProduct,
     };
 
     // -------------------------------------------------------------
@@ -240,12 +274,23 @@ GUIDELINES:
       if (agentDm) {
         dmText = agentDm.trim();
       } else {
+        const productDetailsStr = linkedProduct
+          ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
+- Product Name: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})
+- Price (MRP): ${linkedProduct.price} ${linkedProduct.currency || "BDT"}
+- Stock Status: ${linkedProduct.track_stock && Number(linkedProduct.stock_quantity ?? 0) <= 0 ? "Out of Stock" : "In Stock"}
+${linkedProduct.warranty ? `- Warranty: ${linkedProduct.warranty}` : ""}
+${linkedProduct.specification ? `- Specs: ${linkedProduct.specification}` : ""}
+${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` : ""}`
+          : "";
+
         const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
 PAGE & BRAND INSTRUCTIONS:
 ${settings.custom_instructions || "Greet warmly, answer customer questions based on post context and product details. If unknown, politely ask them to wait for a marketing officer."}
 
 POST CONTEXT / CAPTION:
 ${comment.post_caption || "(No caption provided)"}
+${productDetailsStr}
 
 CUSTOMER COMMENT:
 "${comment.message}"
@@ -253,7 +298,7 @@ CUSTOMER COMMENT:
 GUIDELINES:
 - Output ONLY the message text for the private inbox message.
 - 1-3 clear, helpful sentences.
-- Answer their question or if unknown, politely ask them to wait for a representative.
+- Answer their question (quote exact price and warranty if asked). If stock is 0, politely mention it's currently out of stock. If unknown, politely ask them to wait for a representative.
 - Reply in the same language as customer (Bengali or English).`;
 
         const aiRes = await aiChat(

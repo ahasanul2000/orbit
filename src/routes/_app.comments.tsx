@@ -19,6 +19,8 @@ import {
   Instagram,
   Filter,
   Pencil,
+  Package,
+  Sparkles,
 } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -56,7 +58,11 @@ import {
   useToggleCommentHidden,
   useDeleteComment,
   useEditComment,
+  useLinkPostProduct,
+  useAutoMatchPosts,
+  useFetchOlderPosts,
 } from "@/hooks/use-comments";
+import { useCatalogItems } from "@/hooks/use-inventory";
 
 export const Route = createFileRoute("/_app/comments")({
   head: () => ({ meta: [{ title: "Comments & Post Management — Orbit" }] }),
@@ -105,11 +111,13 @@ function CommentsPage() {
   const accountsQuery = useConnectedSocialAccounts(workspaceId);
   const accounts = accountsQuery.data || [];
 
+  const [displayLimit, setDisplayLimit] = useState<number>(20);
   const filterIntegrationId = selectedAccountId === "all" ? null : selectedAccountId;
   const postsQuery = useSocialPosts({
     workspaceId,
     integrationId: filterIntegrationId,
     search: searchQuery,
+    limit: displayLimit,
   });
   const posts = postsQuery.data || [];
 
@@ -121,6 +129,10 @@ function CommentsPage() {
   const comments = commentsQuery.data || [];
 
   const syncMutation = useSyncSocialPosts();
+  const fetchOlderMutation = useFetchOlderPosts();
+  const linkProductMutation = useLinkPostProduct();
+  const autoMatchMutation = useAutoMatchPosts();
+  const { data: catalogItems = [] } = useCatalogItems({ status: "active" });
 
   function handleSync(targetIntegrationId = filterIntegrationId, isManual = true) {
     if (!workspaceId) return;
@@ -143,6 +155,7 @@ function CommentsPage() {
 
   const handleAccountChange = (val: string) => {
     setSelectedAccountId(val);
+    setDisplayLimit(20);
   };
 
   return (
@@ -323,6 +336,18 @@ function CommentsPage() {
                               (post.media_url ? "Photo Post" : isFb ? "Facebook Post" : "Instagram Post")}
                           </p>
 
+                          {post.linked_product_name && (
+                            <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate">
+                              <Package className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{post.linked_product_name}</span>
+                              {post.linked_product_price && (
+                                <span className="shrink-0 text-muted-foreground text-[10px]">
+                                  ({post.linked_product_currency || "BDT"} {post.linked_product_price})
+                                </span>
+                              )}
+                            </div>
+                          )}
+
                           <div className="flex items-center gap-2 pt-0.5 text-[11px] text-muted-foreground">
                             <span className="flex items-center gap-1">
                               <MessageSquare className="h-3 w-3" />
@@ -340,6 +365,39 @@ function CommentsPage() {
                     </Card>
                   );
                 })}
+
+                {/* See More Posts Button */}
+                <div className="pt-2 pb-1 text-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-xs h-8.5 border-dashed border-border/80 hover:border-primary/60 hover:bg-primary/5 transition-all flex items-center justify-center gap-1.5"
+                    disabled={fetchOlderMutation.isPending || !workspaceId}
+                    onClick={async () => {
+                      if (!workspaceId) return;
+                      await fetchOlderMutation.mutateAsync({
+                        workspaceId,
+                        integrationId: filterIntegrationId,
+                      });
+                      setDisplayLimit((prev) => prev + 20);
+                    }}
+                  >
+                    {fetchOlderMutation.isPending ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                        <span>পূর্বের ২০টি পোষ্ট আনা হচ্ছে...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span>See more (পূর্বের আরো ২০টি পোষ্ট আনুন)</span>
+                      </>
+                    )}
+                  </Button>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    বর্তমানে {posts.length}টি পোষ্ট প্রদর্শিত হচ্ছে (মেটা পেজ থেকে ২০টি করে লোড হবে)
+                  </p>
+                </div>
               </div>
             )}
           </div>
@@ -382,6 +440,97 @@ function CommentsPage() {
                       </a>
                     </Button>
                   )}
+                </div>
+
+                {/* Linked Inventory Product Bar */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 p-2.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                        selectedPost.linked_product_id
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      <Package className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-foreground">
+                          {selectedPost.linked_product_name
+                            ? selectedPost.linked_product_name
+                            : "No inventory product linked"}
+                        </span>
+                        {selectedPost.linked_product_price && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                          >
+                            {selectedPost.linked_product_currency || "BDT"} {selectedPost.linked_product_price}
+                          </Badge>
+                        )}
+                        {selectedPost.product_metadata?.matched_by && (
+                          <Badge variant="secondary" className="text-[9px] uppercase tracking-wide">
+                            {selectedPost.product_metadata.matched_by === "ai" ? "✨ AI Matched" : "👤 Manual Link"}
+                          </Badge>
+                        )}
+                      </div>
+                      {selectedPost.product_metadata?.reason && (
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {selectedPost.product_metadata.reason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Select
+                      value={selectedPost.linked_product_id || "none"}
+                      onValueChange={(val) => {
+                        if (!workspaceId) return;
+                        linkProductMutation.mutate({
+                          workspaceId,
+                          postId: selectedPost.id,
+                          productId: val === "none" ? null : val,
+                        });
+                      }}
+                      disabled={linkProductMutation.isPending}
+                    >
+                      <SelectTrigger className="h-7 w-[170px] text-xs">
+                        <SelectValue placeholder="Link product..." />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-60 text-xs">
+                        <SelectItem value="none">-- No Product Linked --</SelectItem>
+                        {catalogItems.map((item: any) => (
+                          <SelectItem key={item.id} value={item.id}>
+                            {item.name} {item.sku ? `(${item.sku})` : ""} - ৳{item.price}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs gap-1"
+                      disabled={autoMatchMutation.isPending || !workspaceId}
+                      onClick={() => {
+                        if (!workspaceId) return;
+                        autoMatchMutation.mutate({
+                          workspaceId,
+                          integrationId: selectedPost.integration_id,
+                        });
+                      }}
+                      title="Re-run AI auto-match for posts in this page"
+                    >
+                      <Sparkles
+                        className={`h-3 w-3 text-amber-500 ${
+                          autoMatchMutation.isPending ? "animate-spin" : ""
+                        }`}
+                      />
+                      {autoMatchMutation.isPending ? "Matching..." : "Auto-match"}
+                    </Button>
+                  </div>
                 </div>
 
                 {/* Comments List */}

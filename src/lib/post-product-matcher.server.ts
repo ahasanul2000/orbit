@@ -1,0 +1,344 @@
+// Server-only AI module to match social media posts (Facebook & Instagram)
+// with workspace catalog products, storing links in public.social_posts.
+
+import { sql } from "@/lib/db.server";
+import { aiChat } from "@/lib/ai-provider.server";
+import type { CatalogItem } from "@/lib/inventory.types";
+
+export interface PostProductMatchResult {
+  matched: boolean;
+  productId: string | null;
+  productName: string | null;
+  confidence: number;
+  reason: string;
+}
+
+function escapeRegExp(string: string): string {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Match an individual social post with catalog inventory items using
+ * rule-based heuristics and AI semantic reasoning.
+ */
+export async function matchPostToCatalog(
+  workspaceId: string,
+  post: {
+    id: string;
+    caption?: string | null;
+    media_url?: string | null;
+    media_type?: string | null;
+    platform?: string | null;
+  },
+): Promise<PostProductMatchResult> {
+  if (!workspaceId || !post.id) {
+    return {
+      matched: false,
+      productId: null,
+      productName: null,
+      confidence: 0,
+      reason: "Missing workspaceId or post.id",
+    };
+  }
+
+  // 1. Fetch active catalog items for this workspace
+  const catalogRes = await sql<CatalogItem>(
+    `SELECT id, name, sku, price, compare_at_price, currency, status,
+            specification, warranty, attributes, tags, action_url, stock_quantity, track_stock
+     FROM public.catalog_items
+     WHERE workspace_id = $1 AND status = 'active'
+     ORDER BY updated_at DESC
+     LIMIT 200;`,
+    [workspaceId],
+  );
+
+  const items = catalogRes.rows;
+  if (!items || items.length === 0) {
+    return {
+      matched: false,
+      productId: null,
+      productName: null,
+      confidence: 0,
+      reason: "No active catalog products in workspace inventory",
+    };
+  }
+
+  const captionClean = (post.caption || "").trim();
+  const captionLower = captionClean.toLowerCase();
+
+  // If no caption and no media, cannot match
+  if (!captionClean && !post.media_url) {
+    const emptyResult: PostProductMatchResult = {
+      matched: false,
+      productId: null,
+      productName: null,
+      confidence: 0,
+      reason: "Post has no caption and no media",
+    };
+    await recordMatchResult(post.id, emptyResult);
+    return emptyResult;
+  }
+
+  // 2. Fast Rule-Based Heuristic Matching
+  // A. Check exact SKU match (at least 3 characters)
+  for (const item of items) {
+    const sku = (item.sku || "").trim();
+    if (sku.length >= 3) {
+      const skuRegex = new RegExp(`(?:^|[\\s,#-/])(${escapeRegExp(sku)})(?:[\\s,#-/]|$)`, "i");
+      if (skuRegex.test(captionClean)) {
+        const result: PostProductMatchResult = {
+          matched: true,
+          productId: item.id,
+          productName: item.name,
+          confidence: 0.98,
+          reason: `Matched by product code / SKU (${item.sku}) in post caption`,
+        };
+        await recordMatchResult(post.id, result);
+        return result;
+      }
+    }
+  }
+
+  // B. Check exact product name match (if name is distinctive and >= 6 characters)
+  for (const item of items) {
+    const nameClean = item.name.trim().toLowerCase();
+    if (nameClean.length >= 6 && captionLower.includes(nameClean)) {
+      const result: PostProductMatchResult = {
+        matched: true,
+        productId: item.id,
+        productName: item.name,
+        confidence: 0.95,
+        reason: `Exact product name found in post caption: "${item.name}"`,
+      };
+      await recordMatchResult(post.id, result);
+      return result;
+    }
+  }
+
+  // 3. AI Semantic LLM Matching
+  // Used when heuristics don't give a 100% conclusive match
+  try {
+    const productCandidates = items.slice(0, 70).map((it, idx) => ({
+      index: idx + 1,
+      id: it.id,
+      name: it.name,
+      sku: it.sku || "N/A",
+      price: `${it.price} ${it.currency || "BDT"}`,
+      specs: (it.specification || "").slice(0, 150),
+    }));
+
+    const systemPrompt = [
+      "You are an expert e-commerce catalog matching AI for Facebook & Instagram posts.",
+      "Your objective is to determine if a social media post (its caption, photo description, or media) is advertising, showcasing, or talking about one specific product from the verified inventory list.",
+      "",
+      "STRICT RULES:",
+      "1. If the post is clearly promoting or presenting a product from the list, return matched: true, productId, confidence (0.60 to 1.0), and a concise explanation.",
+      "2. If the post is a general post (e.g. cover photo update, profile picture update, Eid/Puja/holiday greeting, employee update, motivational quote, life event) or about a product NOT in the inventory list, return matched: false, productId: null, confidence: 0.0, and the reason.",
+      "3. NEVER hallucinate or guess a match for unrelated posts.",
+      "4. Output STRICT JSON only. Format:",
+      `{
+  "matched": boolean,
+  "productId": "string (uuid) or null",
+  "confidence": number,
+  "reason": "short explanation"
+}`,
+    ].join("\n");
+
+    const userPrompt = [
+      "POST TO ANALYZE:",
+      `- Platform: ${post.platform || "facebook"}`,
+      `- Caption: "${captionClean || "(No caption)"}"`,
+      `- Media Type: ${post.media_type || "image"}`,
+      `- Media URL: ${post.media_url || "None"}`,
+      "",
+      "AVAILABLE INVENTORY PRODUCTS:",
+      JSON.stringify(productCandidates, null, 2),
+    ].join("\n");
+
+    const res = await aiChat(
+      {
+        model: "brand/gemini",
+        temperature: 0.1,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      },
+      { workspaceId, feature: "comment_reply" },
+    );
+
+    if (res.ok) {
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const rawContent = json.choices?.[0]?.message?.content?.trim() || "";
+      const cleanJson = rawContent.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+      const parsed = JSON.parse(cleanJson);
+
+      if (parsed && typeof parsed.matched === "boolean") {
+        const matchedItem = parsed.matched && parsed.productId
+          ? items.find((i) => i.id === parsed.productId)
+          : null;
+
+        const result: PostProductMatchResult = {
+          matched: Boolean(matchedItem),
+          productId: matchedItem ? matchedItem.id : null,
+          productName: matchedItem ? matchedItem.name : null,
+          confidence: matchedItem ? Number(parsed.confidence) || 0.85 : 0,
+          reason: parsed.reason || (matchedItem ? "AI matched post to product" : "No matching catalog product found"),
+        };
+
+        await recordMatchResult(post.id, result);
+        return result;
+      }
+    }
+  } catch (err) {
+    console.warn("[post-product-matcher] AI semantic matching failed:", err);
+  }
+
+  // Fallback if AI call errors or produces invalid JSON
+  const fallbackResult: PostProductMatchResult = {
+    matched: false,
+    productId: null,
+    productName: null,
+    confidence: 0,
+    reason: "Heuristic and AI matching inconclusive",
+  };
+  await recordMatchResult(post.id, fallbackResult);
+  return fallbackResult;
+}
+
+/**
+ * Persist the match result in the database table `public.social_posts`
+ */
+async function recordMatchResult(postId: string, result: PostProductMatchResult) {
+  try {
+    const metadata = {
+      matched_by: "ai",
+      matched_at: new Date().toISOString(),
+      matched: result.matched,
+      product_name: result.productName,
+      confidence: result.confidence,
+      reason: result.reason,
+    };
+
+    await sql(
+      `UPDATE public.social_posts
+       SET linked_product_id = $1,
+           product_metadata = $2,
+           updated_at = NOW()
+       WHERE id = $3;`,
+      [result.productId, JSON.stringify(metadata), postId],
+    );
+  } catch (err) {
+    console.error("[post-product-matcher] Failed to record match result:", err);
+  }
+}
+
+/**
+ * Background auto-matcher for all unlinked posts in a workspace / integration
+ */
+export async function autoMatchAllUnlinkedPosts(
+  workspaceId: string,
+  integrationId?: string,
+): Promise<{ total: number; matchedCount: number }> {
+  try {
+    const query = integrationId
+      ? `SELECT id, caption, media_url, media_type, platform
+         FROM public.social_posts
+         WHERE workspace_id = $1 
+           AND integration_id = $2
+           AND linked_product_id IS NULL
+           AND (product_metadata->>'matched_by' IS NULL OR product_metadata->>'matched_by' != 'manual')
+         ORDER BY posted_at DESC
+         LIMIT 60;`
+      : `SELECT id, caption, media_url, media_type, platform
+         FROM public.social_posts
+         WHERE workspace_id = $1 
+           AND linked_product_id IS NULL
+           AND (product_metadata->>'matched_by' IS NULL OR product_metadata->>'matched_by' != 'manual')
+         ORDER BY posted_at DESC
+         LIMIT 60;`;
+
+    const params = integrationId ? [workspaceId, integrationId] : [workspaceId];
+    const postsRes = await sql(query, params);
+    const posts = postsRes.rows;
+
+    let matchedCount = 0;
+    for (const p of posts) {
+      const match = await matchPostToCatalog(workspaceId, {
+        id: p.id,
+        caption: p.caption,
+        media_url: p.media_url,
+        media_type: p.media_type,
+        platform: p.platform,
+      });
+      if (match.matched) {
+        matchedCount++;
+      }
+    }
+
+    return { total: posts.length, matchedCount };
+  } catch (err) {
+    console.error("[post-product-matcher] autoMatchAllUnlinkedPosts error:", err);
+    return { total: 0, matchedCount: 0 };
+  }
+}
+
+/**
+ * Manually link or unlink a post to a catalog item by workspace admin
+ */
+export async function manuallyLinkPostToProduct(
+  workspaceId: string,
+  postId: string,
+  productId: string | null,
+): Promise<{ ok: boolean; productName?: string | null }> {
+  try {
+    if (!productId) {
+      const metadata = {
+        matched_by: "manual",
+        matched_at: new Date().toISOString(),
+        matched: false,
+        reason: "Manually unlinked by user",
+      };
+      await sql(
+        `UPDATE public.social_posts
+         SET linked_product_id = NULL,
+             product_metadata = $1,
+             updated_at = NOW()
+         WHERE id = $2 AND workspace_id = $3;`,
+        [JSON.stringify(metadata), postId, workspaceId],
+      );
+      return { ok: true, productName: null };
+    }
+
+    const prodRes = await sql(
+      `SELECT name FROM public.catalog_items WHERE id = $1 AND workspace_id = $2;`,
+      [productId, workspaceId],
+    );
+    const prodName = prodRes.rows[0]?.name || "Unknown Product";
+
+    const metadata = {
+      matched_by: "manual",
+      matched_at: new Date().toISOString(),
+      matched: true,
+      product_name: prodName,
+      confidence: 1.0,
+      reason: "Manually linked by user",
+    };
+
+    await sql(
+      `UPDATE public.social_posts
+       SET linked_product_id = $1,
+           product_metadata = $2,
+           updated_at = NOW()
+       WHERE id = $3 AND workspace_id = $4;`,
+      [productId, JSON.stringify(metadata), postId, workspaceId],
+    );
+
+    return { ok: true, productName: prodName };
+  } catch (err) {
+    console.error("[post-product-matcher] manuallyLinkPostToProduct error:", err);
+    return { ok: false };
+  }
+}

@@ -33,32 +33,47 @@ export async function graphGetJson(path: string, accessToken: string) {
   return { ok: res.ok, body };
 }
 
-/** Sync recent posts and comments for a Facebook Page */
+/** Sync recent posts and comments for a Facebook Page (default 20 posts batch per Meta guidelines) */
 export async function syncFacebookPostsAndComments(opts: {
   workspaceId: string;
   integrationId: string;
   pageId: string;
   pageAccessToken: string;
-}): Promise<{ postsSynced: number; commentsSynced: number }> {
-  let posts: any[] = [];
-  let nextUrl: string | null = `/${opts.pageId}/posts?fields=id,message,story,attachments{title,description,type,media},created_time,full_picture,permalink_url,comments.summary(true)&limit=100`;
-  let pagesCount = 0;
+  cursor?: string | null;
+  untilTimestamp?: number | null;
+  limit?: number;
+}): Promise<{ postsSynced: number; commentsSynced: number; nextCursor: string | null; hasMore: boolean }> {
+  const batchLimit = opts.limit ?? 20;
+  let url = `/${opts.pageId}/posts?fields=id,message,story,attachments{title,description,type,media},created_time,full_picture,permalink_url,comments.summary(true)&limit=${batchLimit}`;
+  if (opts.cursor) {
+    url += `&after=${encodeURIComponent(opts.cursor)}`;
+  } else if (opts.untilTimestamp) {
+    url += `&until=${opts.untilTimestamp}`;
+  }
 
-  while (nextUrl && pagesCount < 2) {
-    const postsRes = await graphGetJson(nextUrl, opts.pageAccessToken);
-    if (!postsRes.ok) {
-      if (pagesCount === 0) {
-        throw new Error(postsRes.body?.error?.message ?? "Failed to fetch Facebook posts");
-      }
-      break;
-    }
-    const data = postsRes.body?.data;
-    if (Array.isArray(data) && data.length > 0) {
-      posts.push(...data);
-      nextUrl = postsRes.body?.paging?.next || null;
-      pagesCount++;
-    } else {
-      break;
+  const postsRes = await graphGetJson(url, opts.pageAccessToken);
+  if (!postsRes.ok) {
+    throw new Error(postsRes.body?.error?.message ?? "Failed to fetch Facebook posts");
+  }
+
+  const posts = Array.isArray(postsRes.body?.data) ? postsRes.body.data : [];
+  const nextCursor = postsRes.body?.paging?.cursors?.after || null;
+  const hasMore = Boolean(postsRes.body?.paging?.next && nextCursor);
+
+  // Update pagination cursor and has_more in integrations metadata
+  if (opts.integrationId) {
+    try {
+      await sql(
+        `UPDATE public.integrations
+         SET metadata = jsonb_set(
+           jsonb_set(COALESCE(metadata, '{}'::jsonb), '{posts_cursor}', to_jsonb($1::text)),
+           '{posts_has_more}', to_jsonb($2::boolean)
+         ), updated_at = NOW()
+         WHERE id = $3;`,
+        [nextCursor || "", hasMore, opts.integrationId],
+      );
+    } catch (err) {
+      console.warn("[comments.server] Failed to update posts_cursor in integration metadata:", err);
     }
   }
 
@@ -203,35 +218,87 @@ export async function syncFacebookPostsAndComments(opts: {
     }
   }
 
-  return { postsSynced: posts.length, commentsSynced: commentsCount };
+  // Auto-match newly synced posts with catalog inventory in the background
+  import("@/lib/post-product-matcher.server")
+    .then((m) => m.autoMatchAllUnlinkedPosts(opts.workspaceId, opts.integrationId))
+    .catch((err) => console.warn("[comments.server] Post auto-matching error:", err));
+
+  return { postsSynced: posts.length, commentsSynced: commentsCount, nextCursor, hasMore };
 }
 
-/** Sync recent posts and comments for an Instagram Business Account */
+/** Fetch next batch of 20 older Facebook posts using cursor / timestamp pagination */
+export async function fetchOlderFacebookPostsAndComments(opts: {
+  workspaceId: string;
+  integrationId: string;
+  pageId: string;
+  pageAccessToken: string;
+}) {
+  const integRes = await sql(
+    `SELECT metadata->>'posts_cursor' AS cursor FROM public.integrations WHERE id = $1;`,
+    [opts.integrationId],
+  );
+  let cursor = integRes.rows[0]?.cursor?.trim() || null;
+  let untilTimestamp: number | null = null;
+
+  if (!cursor) {
+    const oldestRes = await sql(
+      `SELECT posted_at FROM public.social_posts WHERE integration_id = $1 ORDER BY posted_at ASC LIMIT 1;`,
+      [opts.integrationId],
+    );
+    if (oldestRes.rows[0]?.posted_at) {
+      untilTimestamp = Math.floor(new Date(oldestRes.rows[0].posted_at).getTime() / 1000) - 1;
+    }
+  }
+
+  return syncFacebookPostsAndComments({
+    ...opts,
+    cursor,
+    untilTimestamp,
+    limit: 20,
+  });
+}
+
+/** Sync recent posts and comments for an Instagram Business Account (default 20 media batch per Meta guidelines) */
 export async function syncInstagramMediaAndComments(opts: {
   workspaceId: string;
   integrationId: string;
   igBusinessId: string;
   pageAccessToken: string;
-}): Promise<{ postsSynced: number; commentsSynced: number }> {
-  let mediaList: any[] = [];
-  let nextUrl: string | null = `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=100`;
-  let pagesCount = 0;
+  cursor?: string | null;
+  untilTimestamp?: number | null;
+  limit?: number;
+}): Promise<{ postsSynced: number; commentsSynced: number; nextCursor: string | null; hasMore: boolean }> {
+  const batchLimit = opts.limit ?? 20;
+  let url = `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=${batchLimit}`;
+  if (opts.cursor) {
+    url += `&after=${encodeURIComponent(opts.cursor)}`;
+  } else if (opts.untilTimestamp) {
+    url += `&until=${opts.untilTimestamp}`;
+  }
 
-  while (nextUrl && pagesCount < 2) {
-    const mediaRes = await graphGetJson(nextUrl, opts.pageAccessToken);
-    if (!mediaRes.ok) {
-      if (pagesCount === 0) {
-        throw new Error(mediaRes.body?.error?.message ?? "Failed to fetch Instagram media");
-      }
-      break;
-    }
-    const data = mediaRes.body?.data;
-    if (Array.isArray(data) && data.length > 0) {
-      mediaList.push(...data);
-      nextUrl = mediaRes.body?.paging?.next || null;
-      pagesCount++;
-    } else {
-      break;
+  const mediaRes = await graphGetJson(url, opts.pageAccessToken);
+  if (!mediaRes.ok) {
+    throw new Error(mediaRes.body?.error?.message ?? "Failed to fetch Instagram media");
+  }
+
+  const mediaList = Array.isArray(mediaRes.body?.data) ? mediaRes.body.data : [];
+  const nextCursor = mediaRes.body?.paging?.cursors?.after || null;
+  const hasMore = Boolean(mediaRes.body?.paging?.next && nextCursor);
+
+  // Update pagination cursor and has_more in integrations metadata
+  if (opts.integrationId) {
+    try {
+      await sql(
+        `UPDATE public.integrations
+         SET metadata = jsonb_set(
+           jsonb_set(COALESCE(metadata, '{}'::jsonb), '{posts_cursor}', to_jsonb($1::text)),
+           '{posts_has_more}', to_jsonb($2::boolean)
+         ), updated_at = NOW()
+         WHERE id = $3;`,
+        [nextCursor || "", hasMore, opts.integrationId],
+      );
+    } catch (err) {
+      console.warn("[comments.server] Failed to update posts_cursor in integration metadata:", err);
     }
   }
 
@@ -341,7 +408,44 @@ export async function syncInstagramMediaAndComments(opts: {
     }
   }
 
-  return { postsSynced: mediaList.length, commentsSynced: commentsCount };
+  // Auto-match newly synced Instagram posts with catalog inventory in the background
+  import("@/lib/post-product-matcher.server")
+    .then((m) => m.autoMatchAllUnlinkedPosts(opts.workspaceId, opts.integrationId))
+    .catch((err) => console.warn("[comments.server] IG Post auto-matching error:", err));
+
+  return { postsSynced: mediaList.length, commentsSynced: commentsCount, nextCursor, hasMore };
+}
+
+/** Fetch next batch of 20 older Instagram media using cursor / timestamp pagination */
+export async function fetchOlderInstagramMediaAndComments(opts: {
+  workspaceId: string;
+  integrationId: string;
+  igBusinessId: string;
+  pageAccessToken: string;
+}) {
+  const integRes = await sql(
+    `SELECT metadata->>'posts_cursor' AS cursor FROM public.integrations WHERE id = $1;`,
+    [opts.integrationId],
+  );
+  let cursor = integRes.rows[0]?.cursor?.trim() || null;
+  let untilTimestamp: number | null = null;
+
+  if (!cursor) {
+    const oldestRes = await sql(
+      `SELECT posted_at FROM public.social_posts WHERE integration_id = $1 ORDER BY posted_at ASC LIMIT 1;`,
+      [opts.integrationId],
+    );
+    if (oldestRes.rows[0]?.posted_at) {
+      untilTimestamp = Math.floor(new Date(oldestRes.rows[0].posted_at).getTime() / 1000) - 1;
+    }
+  }
+
+  return syncInstagramMediaAndComments({
+    ...opts,
+    cursor,
+    untilTimestamp,
+    limit: 20,
+  });
 }
 
 /** Post a public reply to a Facebook comment */
