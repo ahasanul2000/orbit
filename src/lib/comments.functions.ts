@@ -582,6 +582,35 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
     return { ok: true, settings: res.rows[0] };
   });
 
+/** Quickly toggle comment automation status for an integration without touching other fields */
+export const toggleCommentAutomationAction = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator(
+    (i) =>
+      z
+        .object({
+          workspaceId: z.string().uuid(),
+          integrationId: z.string().uuid(),
+          isEnabled: z.boolean(),
+          agentId: z.string().uuid().optional().nullable(),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const res = await sql(
+      `INSERT INTO public.comment_automation_settings (
+        workspace_id, integration_id, is_enabled, mode, agent_id, updated_at
+      ) VALUES ($1, $2, $3, 'private_dm', $4, NOW())
+      ON CONFLICT (integration_id) DO UPDATE SET
+        is_enabled = EXCLUDED.is_enabled,
+        agent_id = COALESCE(EXCLUDED.agent_id, comment_automation_settings.agent_id),
+        updated_at = NOW()
+      RETURNING *;`,
+      [data.workspaceId, data.integrationId, data.isEnabled, data.agentId || null],
+    );
+    return { ok: true, settings: res.rows[0] };
+  });
+
 /** Manually link or unlink a post with a catalog item */
 export const linkPostProduct = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])

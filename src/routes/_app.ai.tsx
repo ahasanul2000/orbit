@@ -98,6 +98,7 @@ import { ChannelCommentSettings } from "@/components/orbit/channel-comment-setti
 import {
   useCommentAutomationSettings,
   useSaveCommentAutomationSettings,
+  useToggleCommentAutomation,
 } from "@/hooks/use-comments";
 import {
   DEFAULT_COMMENT_AI_INSTRUCTIONS,
@@ -1016,6 +1017,7 @@ function DeploymentRow({
   const isMeta = integ.provider === "messenger" || integ.provider === "instagram";
   const commentSettingsQuery = useCommentAutomationSettings(isMeta ? integ.id : null);
   const saveCommentMutation = useSaveCommentAutomationSettings();
+  const toggleCommentMutation = useToggleCommentAutomation();
 
   const [commentEnabled, setCommentEnabled] = useState<boolean>(true);
   const [commentInstructions, setCommentInstructions] = useState<string>(DEFAULT_COMMENT_AI_INSTRUCTIONS);
@@ -1025,16 +1027,33 @@ function DeploymentRow({
     if (!isMeta) return;
     if (commentSettingsQuery.data) {
       setCommentEnabled(commentSettingsQuery.data.is_enabled !== false);
-      setCommentInstructions(
-        commentSettingsQuery.data.custom_instructions?.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS,
-      );
-      commentLoadedRef.current = true;
+      if (!commentLoadedRef.current) {
+        setCommentInstructions(
+          commentSettingsQuery.data.custom_instructions?.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS,
+        );
+        commentLoadedRef.current = true;
+      }
     } else if (commentSettingsQuery.isSuccess && !commentLoadedRef.current) {
       setCommentEnabled(true);
       setCommentInstructions(DEFAULT_COMMENT_AI_INSTRUCTIONS);
       commentLoadedRef.current = true;
     }
   }, [isMeta, commentSettingsQuery.data, commentSettingsQuery.isSuccess]);
+
+  async function handleCommentToggle(nextVal: boolean) {
+    setCommentEnabled(nextVal);
+    if (!isMeta || !workspaceId) return;
+    try {
+      await toggleCommentMutation.mutateAsync({
+        workspaceId,
+        integrationId: integ.id,
+        isEnabled: nextVal,
+        agentId,
+      });
+    } catch {
+      setCommentEnabled(!nextVal);
+    }
+  }
 
   const [handoffKws, setHandoffKws] = useState<string>(
     (dep?.handoff_keywords ?? ["human", "agent", "representative"]).join(", "),
@@ -1066,6 +1085,27 @@ function DeploymentRow({
     setOohMsg(dep.out_of_hours_message);
     setAlwaysOn(((dep.business_hours as { always?: boolean } | null)?.always ?? true) !== false);
   }, [dep]);
+
+  async function handleAlwaysOnToggle(val: boolean) {
+    setAlwaysOn(val);
+    if (dep && deployedHere) {
+      try {
+        await onSave({
+          agent_id: agentId,
+          integration_id: integ.id,
+          is_enabled: true,
+          business_hours: val ? { always: true, tz: "UTC" } : buildDefaultHours(),
+          handoff_keywords: parseKeywords(handoffKws),
+          handoff_message: handoffMsg,
+          out_of_hours_message: oohMsg,
+        });
+        toast.success(val ? "Always available enabled" : "Business hours schedule enabled");
+      } catch {
+        setAlwaysOn(!val);
+        toast.error("Failed to update availability schedule");
+      }
+    }
+  }
 
   async function toggleDeploy(enable: boolean) {
     await onSave({
@@ -1141,7 +1181,7 @@ function DeploymentRow({
                 Turn off to send an out-of-hours message on weekends
               </div>
             </div>
-            <Switch checked={alwaysOn} onCheckedChange={setAlwaysOn} />
+            <Switch checked={alwaysOn} onCheckedChange={handleAlwaysOnToggle} />
           </div>
           <div>
             <Label className="text-[11px]">Handoff keywords (comma separated)</Label>
@@ -1176,9 +1216,10 @@ function DeploymentRow({
               channelLabel={label}
               channelProvider={integ.provider}
               isEnabled={commentEnabled}
-              onEnabledChange={setCommentEnabled}
+              onEnabledChange={handleCommentToggle}
               instructions={commentInstructions}
               onInstructionsChange={setCommentInstructions}
+              isPending={toggleCommentMutation.isPending}
             />
           )}
           <div className="flex justify-end gap-2">

@@ -609,30 +609,43 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const integ = integRes.rows[0];
         if (!integ) continue;
 
-        const postRes = await sql(
-          `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
-           VALUES ($1, $2, 'facebook', $3, '', $4, NOW())
-           ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
-           RETURNING id;`,
-          [integ.workspace_id, integ.id, postId, createdTime],
-        );
-        const internalPostId = postRes.rows[0]?.id;
-        if (!internalPostId) continue;
-
-        // Asynchronously fetch and enrich full post details from Facebook Graph API
         const pageToken = integ.credentials?.access_token || integ.credentials?.page_access_token;
-        if (pageToken) {
-          import("@/lib/comments.server")
-            .then((m) =>
-              m.fetchAndUpsertSingleFacebookPost({
-                workspaceId: integ.workspace_id,
-                integrationId: integ.id,
-                postId,
-                pageAccessToken: pageToken,
-              }),
-            )
-            .catch(() => {});
+        let internalPostId: string | null = null;
+
+        // 1. Check if post is already tracked in DB
+        const existingPostRes = await sql(
+          `SELECT id FROM public.social_posts WHERE integration_id = $1 AND external_post_id = $2;`,
+          [integ.id, postId],
+        );
+        if (existingPostRes.rows[0]?.id) {
+          internalPostId = existingPostRes.rows[0].id;
+        } else if (pageToken) {
+          // 2. Resolve post via Graph API (checks cover/photo deduplication and retrieves real caption & posted_at)
+          try {
+            const { fetchAndUpsertSingleFacebookPost } = await import("@/lib/comments.server");
+            internalPostId = await fetchAndUpsertSingleFacebookPost({
+              workspaceId: integ.workspace_id,
+              integrationId: integ.id,
+              postId,
+              pageAccessToken: pageToken,
+            });
+          } catch (err) {
+            console.warn("[meta-webhook] Failed to resolve single post on comment webhook:", err);
+          }
         }
+
+        // 3. Fallback: if not yet resolved, insert placeholder
+        if (!internalPostId) {
+          const postRes = await sql(
+            `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
+             VALUES ($1, $2, 'facebook', $3, '', $4, NOW())
+             ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
+             RETURNING id;`,
+            [integ.workspace_id, integ.id, postId, createdTime],
+          );
+          internalPostId = postRes.rows[0]?.id;
+        }
+        if (!internalPostId) continue;
 
         const isFromPage = senderId === externalAccountId;
         const commentRowRes = await sql(
@@ -702,30 +715,44 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const integ = integRes.rows[0];
         if (!integ) continue;
 
-        const postRes = await sql(
-          `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
-           VALUES ($1, $2, 'instagram', $3, '', NOW(), NOW())
-           ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
-           RETURNING id;`,
-          [integ.workspace_id, integ.id, mediaId || commentId],
-        );
-        const internalPostId = postRes.rows[0]?.id;
-        if (!internalPostId) continue;
-
-        // Asynchronously fetch and enrich full media details from Instagram Graph API
         const igToken = integ.credentials?.access_token || integ.credentials?.page_access_token;
-        if (igToken && mediaId) {
-          import("@/lib/comments.server")
-            .then((m) =>
-              m.fetchAndUpsertSingleInstagramMedia({
-                workspaceId: integ.workspace_id,
-                integrationId: integ.id,
-                mediaId,
-                accessToken: igToken,
-              }),
-            )
-            .catch(() => {});
+        const targetMediaId = mediaId || commentId;
+        let internalPostId: string | null = null;
+
+        // 1. Check if post is already in DB
+        const existingIgPostRes = await sql(
+          `SELECT id FROM public.social_posts WHERE integration_id = $1 AND external_post_id = $2;`,
+          [integ.id, targetMediaId],
+        );
+        if (existingIgPostRes.rows[0]?.id) {
+          internalPostId = existingIgPostRes.rows[0].id;
+        } else if (igToken && mediaId) {
+          // 2. Resolve via Instagram Graph API
+          try {
+            const { fetchAndUpsertSingleInstagramMedia } = await import("@/lib/comments.server");
+            internalPostId = await fetchAndUpsertSingleInstagramMedia({
+              workspaceId: integ.workspace_id,
+              integrationId: integ.id,
+              mediaId,
+              accessToken: igToken,
+            });
+          } catch (err) {
+            console.warn("[meta-webhook] Failed to resolve Instagram media on comment webhook:", err);
+          }
         }
+
+        // 3. Fallback: if not yet resolved, insert placeholder
+        if (!internalPostId) {
+          const postRes = await sql(
+            `INSERT INTO public.social_posts (workspace_id, integration_id, platform, external_post_id, caption, posted_at, updated_at)
+             VALUES ($1, $2, 'instagram', $3, '', NOW(), NOW())
+             ON CONFLICT (integration_id, external_post_id) DO UPDATE SET updated_at = NOW()
+             RETURNING id;`,
+            [integ.workspace_id, integ.id, targetMediaId],
+          );
+          internalPostId = postRes.rows[0]?.id;
+        }
+        if (!internalPostId) continue;
 
         const isFromPage = senderId === externalAccountId;
         const commentRowRes = await sql(
