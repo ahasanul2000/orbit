@@ -142,8 +142,9 @@ async function savedPageName(pageId: string): Promise<PageInfo | null> {
 }
 
 /** The Page's public profile on Facebook (name, category, about, phone,
- *  address, website), cached. Falls back to the saved Page name. */
-async function pageInfo(channel: ReplyChannel): Promise<PageInfo | null> {
+ *  address, website), cached. Falls back to the saved Page name. AI Posts
+ *  reads it too, to know what the business is. */
+export async function pageInfo(channel: ReplyChannel): Promise<PageInfo | null> {
   const token = channel.creds?.access_token;
   const pageId = channel.creds?.page_id;
   if (!token || !pageId || (channel.provider !== "messenger" && channel.provider !== "instagram")) {

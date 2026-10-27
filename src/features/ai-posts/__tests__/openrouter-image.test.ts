@@ -58,7 +58,7 @@ describe("AI Posts images through OpenRouter", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     const body = JSON.parse(init.body);
-    expect(body.model).toBe("google/gemini-3.1-flash-image");
+    expect(body.model).toBe("google/gemini-3.1-flash-lite-image");
     expect(body.modalities).toEqual(["image", "text"]);
     expect(init.headers.Authorization).toBe("Bearer sk-or-test");
     expect(saved[0]).toEqual({ bytes: PNG, mime: "image/png" });
@@ -67,9 +67,7 @@ describe("AI Posts images through OpenRouter", () => {
   it("moves on to the next model when one isn't available", async () => {
     fetchMock.mockResolvedValueOnce(fail(404)).mockResolvedValueOnce(withImage());
     await generateImage("ws", "a red bike");
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).model).toBe(
-      "google/gemini-3.1-flash-lite-image",
-    );
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).model).toBe("google/gemini-3.1-flash-image");
   });
 
   it.each([
