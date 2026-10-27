@@ -262,8 +262,8 @@ GUIDELINES:
       } catch (e) {
         console.warn("[comment-automation] SSE emit error:", e);
       }
-    } catch (pubErr) {
-      console.warn("[comment-automation] Public comment reply notice:", pubErr);
+    } catch (pubErr: any) {
+      console.error("[comment-automation] Public comment reply FAILED:", pubErr?.message || pubErr);
     }
 
     // Step 2: Generate & Send Private DM Reply to Customer's Inbox

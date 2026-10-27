@@ -493,7 +493,17 @@ export async function fetchOlderInstagramMediaAndComments(opts: {
 
 /** Post a public reply to a Facebook comment */
 export async function replyFacebookComment(commentId: string, message: string, accessToken: string) {
-  const res = await graphPostJson(`/${commentId}/comments`, accessToken, { message });
+  let res = await graphPostJson(`/${commentId}/comments`, accessToken, { message });
+  // If failed and commentId is compound (e.g. postId_commentId), try raw commentId as fallback
+  if (!res.ok && commentId.includes("_")) {
+    const rawId = commentId.split("_")[1];
+    if (rawId) {
+      const fallbackRes = await graphPostJson(`/${rawId}/comments`, accessToken, { message });
+      if (fallbackRes.ok) {
+        return fallbackRes.body;
+      }
+    }
+  }
   if (!res.ok) {
     throw new Error(res.body?.error?.message ?? "Failed to reply to Facebook comment");
   }

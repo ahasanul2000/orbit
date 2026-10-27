@@ -156,12 +156,20 @@ export function commentRules(input: CommentReplyInput): string {
           "- Reply in the same language as the customer (Bengali or English).",
         ];
 
-  if (productContextBlock) {
-    lines.push(productContextBlock);
-  } else if (caption) {
-    lines.push(`- The post says: "${caption}"`);
+  if (input.kind === "public") {
+    if (caption) {
+      lines.push(`- The post says: "${caption}"`);
+    } else {
+      lines.push("- The post has no text (it may be only a photo or video).");
+    }
   } else {
-    lines.push("- The post has no text (it may be only a photo or video).");
+    if (productContextBlock) {
+      lines.push(productContextBlock);
+    } else if (caption) {
+      lines.push(`- The post says: "${caption}"`);
+    } else {
+      lines.push("- The post has no text (it may be only a photo or video).");
+    }
   }
 
   const extra = quote(input.extraInstructions);

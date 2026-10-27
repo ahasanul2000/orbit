@@ -116,6 +116,8 @@ export function buildAuthorizeUrl(opts: {
       "pages_manage_metadata",
       "pages_show_list",
       "business_management",
+      "pages_read_engagement",
+      "pages_manage_engagement",
     ],
     instagram: [
       "instagram_basic",
@@ -133,7 +135,7 @@ export function buildAuthorizeUrl(opts: {
   // META_REQUEST_POSTING_SCOPES unset and this connection stays exactly as
   // it was.
   if (process.env.META_REQUEST_POSTING_SCOPES === "true") {
-    scopes.messenger.push("pages_manage_posts", "pages_read_engagement", "pages_manage_engagement");
+    scopes.messenger.push("pages_manage_posts");
     scopes.instagram.push("instagram_content_publish");
   }
 
