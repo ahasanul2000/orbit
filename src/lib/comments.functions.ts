@@ -205,6 +205,17 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
       }
     }
 
+    // Deduplicate any overlapping photo/post records for this workspace
+    try {
+      const { deduplicateSocialPosts } = await import("@/lib/comments.server");
+      await deduplicateSocialPosts({
+        integrationId: data.integrationId || undefined,
+        workspaceId: data.workspaceId,
+      });
+    } catch (dedupErr) {
+      console.warn("[sync] Deduplication warning:", dedupErr);
+    }
+
     return { ok: true, postsSynced: totalPosts, commentsSynced: totalComments, errors };
   });
 

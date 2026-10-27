@@ -109,6 +109,8 @@ export async function syncFacebookPostsAndComments(opts: {
       target_url: sub.target?.url,
     }));
 
+    const targetId = firstAttachment?.target?.id || null;
+
     const postMetadata = {
       status_type: p.status_type || null,
       attachment_type: attachmentType,
@@ -117,38 +119,103 @@ export async function syncFacebookPostsAndComments(opts: {
       video_url: videoUrl,
       image_url: imageUrl,
       share_url: shareUrl,
+      target_id: targetId,
       story: story || null,
       subattachments: subattachments.length > 0 ? subattachments : undefined,
     };
 
-    const postRes = await sql(
-      `INSERT INTO public.social_posts (
-        workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
-      ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
-      ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
-        caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
-        media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
-        media_type = EXCLUDED.media_type,
-        permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
-        metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
-        comments_count = EXCLUDED.comments_count,
-        updated_at = NOW()
-      RETURNING id;`,
-      [
-        opts.workspaceId,
-        opts.integrationId,
-        p.id,
-        caption,
-        mediaUrl,
-        mediaType,
-        permalink,
-        JSON.stringify(postMetadata),
-        totalComments,
-        p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString(),
-      ],
-    );
+    const truePostedAt = p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString();
 
-    const internalPostId = postRes.rows[0]?.id;
+    // Check if an existing post is already tracked in DB under an alternate photo ID, target_id, or identical media
+    const existingPostId = await findMatchingExistingFacebookPost({
+      integrationId: opts.integrationId,
+      postId: p.id,
+      imageUrl,
+      targetId,
+      caption,
+      postedAt: truePostedAt,
+    });
+
+    let internalPostId: string | null = null;
+
+    if (existingPostId) {
+      // If the existing post has a different external_post_id, consolidate them and prefer the feed post ID p.id
+      const existingRowRes = await sql(
+        `SELECT id, external_post_id FROM public.social_posts WHERE id = $1;`,
+        [existingPostId],
+      );
+      const existingRow = existingRowRes.rows[0];
+
+      if (existingRow && existingRow.external_post_id !== p.id) {
+        // Consolidate any duplicate post rows
+        await consolidateDuplicatePost(existingPostId, existingPostId, existingRow.external_post_id, {
+          integrationId: opts.integrationId,
+          mediaUrl,
+          permalink,
+        });
+
+        // Update external_post_id to the canonical feed post ID p.id
+        await sql(
+          `UPDATE public.social_posts
+           SET external_post_id = $1,
+               caption = CASE WHEN $2 != '' THEN $2 ELSE caption END,
+               media_url = COALESCE($3, media_url),
+               media_type = $4,
+               permalink = COALESCE($5, permalink),
+               metadata = COALESCE(metadata, '{}'::jsonb) || $6::jsonb,
+               comments_count = $7,
+               posted_at = $8,
+               updated_at = NOW()
+           WHERE id = $9;`,
+          [
+            p.id,
+            caption,
+            mediaUrl,
+            mediaType,
+            permalink,
+            JSON.stringify({
+              ...postMetadata,
+              alt_post_ids: [existingRow.external_post_id, targetId].filter(Boolean),
+            }),
+            totalComments,
+            truePostedAt,
+            existingPostId,
+          ],
+        );
+        internalPostId = existingPostId;
+      }
+    }
+
+    if (!internalPostId) {
+      const postRes = await sql(
+        `INSERT INTO public.social_posts (
+          workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
+        ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+        ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
+          caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
+          media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
+          media_type = EXCLUDED.media_type,
+          permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
+          metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
+          comments_count = EXCLUDED.comments_count,
+          updated_at = NOW()
+        RETURNING id;`,
+        [
+          opts.workspaceId,
+          opts.integrationId,
+          p.id,
+          caption,
+          mediaUrl,
+          mediaType,
+          permalink,
+          JSON.stringify(postMetadata),
+          totalComments,
+          truePostedAt,
+        ],
+      );
+      internalPostId = postRes.rows[0]?.id;
+    }
+
     if (!internalPostId) continue;
 
     // Fetch comments for this post with user profile details
@@ -240,6 +307,11 @@ export async function syncFacebookPostsAndComments(opts: {
       }
     }
   }
+
+  // Deduplicate any overlapping photo/post records for this integration
+  await deduplicateSocialPosts({ integrationId: opts.integrationId }).catch((err) => {
+    console.warn("[comments.server] Post deduplication warning:", err);
+  });
 
   // Auto-match newly synced posts with catalog inventory in the background
   import("@/lib/post-product-matcher.server")
@@ -593,6 +665,294 @@ export async function editSocialComment(opts: {
   }
 }
 
+/**
+ * Extracts a clean media file key from Facebook or Instagram CDN URLs.
+ * Facebook CDN URLs contain signed ephemeral query parameters (&edm=, &oh=, &_nc_gid=)
+ * that change on every API call. However, the filename path
+ * (e.g. 825267008_1614952440643806_1836500588215312587_n.jpg) remains constant
+ * and uniquely identifies the exact same photo/video asset across requests.
+ */
+export function extractCleanMediaKey(urlStr: string | null | undefined): string | null {
+  if (!urlStr || typeof urlStr !== "string") return null;
+  try {
+    const parsed = new URL(urlStr);
+    const filename = parsed.pathname.split("/").pop();
+    if (filename && filename.length >= 8 && filename.includes(".")) {
+      return filename;
+    }
+  } catch {
+    const match = urlStr.match(/([a-zA-Z0-9_\-]{8,}\.(?:jpg|jpeg|png|webp|mp4))/i);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Finds an existing canonical post in public.social_posts for this integration
+ * to prevent duplicates between Facebook feed stories and album/cover/profile photo objects.
+ */
+export async function findMatchingExistingFacebookPost(opts: {
+  integrationId: string;
+  postId: string;
+  imageUrl?: string | null;
+  targetId?: string | null;
+  caption?: string | null;
+  postedAt?: string | null;
+}): Promise<string | null> {
+  const rawPhotoId = opts.postId.includes("_") ? opts.postId.split("_")[1] : opts.postId;
+
+  // 1. Check exact external_post_id or alt_post_ids
+  const directMatch = await sql(
+    `SELECT id FROM public.social_posts
+     WHERE integration_id = $1
+       AND (
+         external_post_id = $2
+         OR external_post_id = $3
+         OR metadata->'alt_post_ids' ? $2
+         OR metadata->'alt_post_ids' ? $3
+       )
+     ORDER BY (CASE WHEN external_post_id = $2 THEN 0 ELSE 1 END) ASC
+     LIMIT 1;`,
+    [opts.integrationId, opts.postId, rawPhotoId],
+  );
+  if (directMatch.rows[0]?.id) return directMatch.rows[0].id;
+
+  // 2. Check target_id, permalink, or share_url matching photoId or targetId
+  const candidateIds = [rawPhotoId, opts.targetId].filter(Boolean) as string[];
+  for (const cid of candidateIds) {
+    const targetMatch = await sql(
+      `SELECT id FROM public.social_posts
+       WHERE integration_id = $1
+         AND external_post_id != $2
+         AND (
+           metadata->>'target_id' = $3
+           OR permalink LIKE '%' || $3 || '%'
+           OR metadata->>'share_url' LIKE '%' || $3 || '%'
+           OR external_post_id LIKE '%' || $3 || '%'
+         )
+       LIMIT 1;`,
+      [opts.integrationId, opts.postId, cid],
+    );
+    if (targetMatch.rows[0]?.id) return targetMatch.rows[0].id;
+  }
+
+  // 3. Check clean media key (Facebook CDN image filename without dynamic signed query params)
+  const cleanKey = extractCleanMediaKey(opts.imageUrl);
+  if (cleanKey) {
+    const mediaMatch = await sql(
+      `SELECT id FROM public.social_posts
+       WHERE integration_id = $1
+         AND external_post_id != $2
+         AND (
+           media_url LIKE '%' || $3 || '%'
+           OR metadata->>'image_url' LIKE '%' || $3 || '%'
+         )
+       LIMIT 1;`,
+      [opts.integrationId, opts.postId, cleanKey],
+    );
+    if (mediaMatch.rows[0]?.id) return mediaMatch.rows[0].id;
+  }
+
+  // 4. Proximity match for cover photo or profile picture updates within 5 minutes
+  const normCap = (opts.caption || "").trim();
+  const isCoverOrProfile =
+    normCap.toLowerCase().includes("cover photo") ||
+    normCap.toLowerCase().includes("profile picture");
+
+  if (normCap && opts.postedAt && isCoverOrProfile) {
+    const proximityMatch = await sql(
+      `SELECT id FROM public.social_posts
+       WHERE integration_id = $1
+         AND external_post_id != $2
+         AND caption = $3
+         AND ABS(EXTRACT(EPOCH FROM (posted_at - $4::timestamptz))) <= 300
+       ORDER BY ABS(EXTRACT(EPOCH FROM (posted_at - $4::timestamptz))) ASC
+       LIMIT 1;`,
+      [opts.integrationId, opts.postId, normCap, opts.postedAt],
+    );
+    if (proximityMatch.rows[0]?.id) return proximityMatch.rows[0].id;
+  }
+
+  return null;
+}
+
+/**
+ * Consolidates comments from a duplicate post row into the canonical post row
+ * and safely deletes the duplicate post row.
+ */
+export async function consolidateDuplicatePost(
+  canonicalPostId: string,
+  duplicatePostId: string,
+  duplicateExternalId: string,
+  opts?: {
+    integrationId?: string;
+    extraMetadata?: any;
+    mediaUrl?: string | null;
+    permalink?: string | null;
+  },
+): Promise<void> {
+  if (canonicalPostId === duplicatePostId) return;
+
+  // Move all comments from duplicate post to canonical post
+  await sql(
+    `UPDATE public.social_comments
+     SET post_id = $1
+     WHERE post_id = $2;`,
+    [canonicalPostId, duplicatePostId],
+  );
+
+  // Delete duplicate post
+  await sql(
+    `DELETE FROM public.social_posts
+     WHERE id = $1;`,
+    [duplicatePostId],
+  );
+
+  // Update canonical post with alternate IDs, comments count, and missing media
+  const altIds = [duplicateExternalId];
+  if (duplicateExternalId.includes("_")) {
+    altIds.push(duplicateExternalId.split("_")[1]);
+  }
+
+  await sql(
+    `UPDATE public.social_posts
+     SET comments_count = (SELECT COUNT(*) FROM public.social_comments WHERE post_id = $1 AND is_deleted = false),
+         media_url = COALESCE(social_posts.media_url, $2),
+         permalink = COALESCE(social_posts.permalink, $3),
+         metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || jsonb_build_object(
+           'alt_post_ids', (
+             SELECT jsonb_agg(DISTINCT elem)
+             FROM jsonb_array_elements_text(
+               COALESCE(social_posts.metadata->'alt_post_ids', '[]'::jsonb) || $4::jsonb
+             ) AS elem
+           )
+         ),
+         updated_at = NOW()
+     WHERE id = $1;`,
+    [canonicalPostId, opts?.mediaUrl || null, opts?.permalink || null, JSON.stringify(altIds)],
+  );
+}
+
+/**
+ * Scans public.social_posts for an integration or workspace and consolidates
+ * any duplicate posts (e.g. cover photo story vs photo object, identical media keys, or proximity timestamps).
+ */
+export async function deduplicateSocialPosts(opts?: {
+  integrationId?: string;
+  workspaceId?: string;
+}): Promise<{ mergedCount: number }> {
+  let query = `
+    SELECT id, integration_id, external_post_id, caption, media_url, permalink, metadata, posted_at, created_at,
+           (SELECT COUNT(*) FROM public.social_comments c WHERE c.post_id = social_posts.id AND c.is_deleted = false) AS comment_count
+    FROM public.social_posts
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+  if (opts?.integrationId) {
+    params.push(opts.integrationId);
+    query += ` AND integration_id = $${params.length}`;
+  } else if (opts?.workspaceId) {
+    params.push(opts.workspaceId);
+    query += ` AND workspace_id = $${params.length}`;
+  }
+  query += ` ORDER BY posted_at DESC, created_at DESC;`;
+
+  const res = await sql(query, params);
+  const posts = res.rows;
+  if (posts.length < 2) return { mergedCount: 0 };
+
+  let mergedCount = 0;
+  const deletedIds = new Set<string>();
+
+  for (let i = 0; i < posts.length; i++) {
+    const p1 = posts[i];
+    if (deletedIds.has(p1.id)) continue;
+
+    const p1PhotoId = p1.external_post_id.includes("_") ? p1.external_post_id.split("_")[1] : p1.external_post_id;
+    const p1CleanKey = extractCleanMediaKey(p1.media_url);
+    const p1TargetId = (p1.metadata as any)?.target_id;
+    const p1Cap = (p1.caption || "").trim();
+    const p1IsCoverOrProfile = p1Cap.toLowerCase().includes("cover photo") || p1Cap.toLowerCase().includes("profile picture");
+
+    for (let j = i + 1; j < posts.length; j++) {
+      const p2 = posts[j];
+      if (deletedIds.has(p2.id)) continue;
+      if (p1.integration_id !== p2.integration_id) continue;
+
+      const p2PhotoId = p2.external_post_id.includes("_") ? p2.external_post_id.split("_")[1] : p2.external_post_id;
+      const p2CleanKey = extractCleanMediaKey(p2.media_url);
+      const p2TargetId = (p2.metadata as any)?.target_id;
+      const p2Cap = (p2.caption || "").trim();
+
+      let isDuplicate = false;
+
+      // Match 1: identical clean media filename
+      if (p1CleanKey && p2CleanKey && p1CleanKey === p2CleanKey) {
+        isDuplicate = true;
+      }
+      // Match 2: target_id matches external_post_id or photo ID
+      else if (
+        (p1TargetId && (p1TargetId === p2PhotoId || p1TargetId === p2.external_post_id)) ||
+        (p2TargetId && (p2TargetId === p1PhotoId || p2TargetId === p1.external_post_id))
+      ) {
+        isDuplicate = true;
+      }
+      // Match 3: permalink contains the other's photo ID
+      else if (
+        (p1.permalink && p2PhotoId && p1.permalink.includes(p2PhotoId)) ||
+        (p2.permalink && p1PhotoId && p2.permalink.includes(p1PhotoId))
+      ) {
+        isDuplicate = true;
+      }
+      // Match 4: cover photo / profile picture with identical caption and posted_at within 300s
+      else if (
+        p1IsCoverOrProfile &&
+        p1Cap === p2Cap &&
+        p1.posted_at &&
+        p2.posted_at &&
+        Math.abs(new Date(p1.posted_at).getTime() - new Date(p2.posted_at).getTime()) <= 300_000
+      ) {
+        isDuplicate = true;
+      }
+
+      if (isDuplicate) {
+        // Decide canonical: prefer the one that already has comments, or the feed story ID (has underscore)
+        const p1Count = Number(p1.comment_count || 0);
+        const p2Count = Number(p2.comment_count || 0);
+
+        let canonical = p1;
+        let duplicate = p2;
+
+        if (p2Count > p1Count) {
+          canonical = p2;
+          duplicate = p1;
+        } else if (p1Count === p2Count) {
+          if (!p1.media_url && p2.media_url) {
+            canonical = p2;
+            duplicate = p1;
+          }
+        }
+
+        await consolidateDuplicatePost(canonical.id, duplicate.id, duplicate.external_post_id, {
+          integrationId: canonical.integration_id,
+          mediaUrl: canonical.media_url || duplicate.media_url,
+          permalink: canonical.permalink || duplicate.permalink,
+        });
+
+        deletedIds.add(duplicate.id);
+        mergedCount++;
+
+        // If p1 was the one deleted, stop checking against p1
+        if (duplicate.id === p1.id) {
+          break;
+        }
+      }
+    }
+  }
+
+  return { mergedCount };
+}
+
 /** Fetch and enrich a single Facebook post with rich media, video, and attachments */
 export async function fetchAndUpsertSingleFacebookPost(opts: {
   workspaceId: string;
@@ -646,66 +1006,61 @@ export async function fetchAndUpsertSingleFacebookPost(opts: {
   };
 
   const truePostedAt = p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString();
+  const rawPhotoId = opts.postId.includes("_") ? opts.postId.split("_")[1] : opts.postId;
 
   // Deduplication check: on Facebook, cover photos, profile pictures, and album photos
   // have both a feed post ID and a photo post ID. If an existing post in this page
-  // already has the same target ID or the same image URL, unify them so comments attach
-  // directly to the original post without creating an orphaned duplicate post.
-  let existingPostId: string | null = null;
-  if (imageUrl) {
-    const matchRes = await sql(
-      `SELECT id FROM public.social_posts
-       WHERE integration_id = $1
-         AND (media_url = $2 OR metadata->>'image_url' = $2)
-         AND external_post_id != $3
-       LIMIT 1;`,
-      [opts.integrationId, imageUrl, p.id],
-    );
-    if (matchRes.rows[0]?.id) {
-      existingPostId = matchRes.rows[0].id;
-    }
-  }
-
-  if (!existingPostId && targetId) {
-    const matchRes = await sql(
-      `SELECT id FROM public.social_posts
-       WHERE integration_id = $1
-         AND (metadata->>'target_id' = $2 OR permalink LIKE $3)
-         AND external_post_id != $4
-       LIMIT 1;`,
-      [opts.integrationId, targetId, `%${targetId}%`, p.id],
-    );
-    if (matchRes.rows[0]?.id) {
-      existingPostId = matchRes.rows[0].id;
-    }
-  }
+  // already has the same target ID, clean media URL key, or same cover timestamp, unify them.
+  const existingPostId = await findMatchingExistingFacebookPost({
+    integrationId: opts.integrationId,
+    postId: p.id || opts.postId,
+    imageUrl,
+    targetId,
+    caption,
+    postedAt: truePostedAt,
+  });
 
   if (existingPostId) {
-    // Merge any comments that were inserted under p.id into existingPostId
-    await sql(
-      `UPDATE public.social_comments
-       SET post_id = $1
-       WHERE post_id IN (
-         SELECT id FROM public.social_posts WHERE integration_id = $2 AND external_post_id = $3
-       );`,
-      [existingPostId, opts.integrationId, p.id],
+    // If any duplicate post row exists under p.id or rawPhotoId, consolidate comments and remove the duplicate row
+    const duplicateRows = await sql(
+      `SELECT id, external_post_id FROM public.social_posts
+       WHERE integration_id = $1
+         AND (external_post_id = $2 OR external_post_id = $3)
+         AND id != $4;`,
+      [opts.integrationId, p.id, rawPhotoId, existingPostId],
     );
 
-    // Remove the duplicate post row if it was previously created
-    await sql(
-      `DELETE FROM public.social_posts
-       WHERE integration_id = $1 AND external_post_id = $2 AND id != $3;`,
-      [opts.integrationId, p.id, existingPostId],
-    );
+    for (const d of duplicateRows.rows) {
+      await consolidateDuplicatePost(existingPostId, d.id, d.external_post_id, {
+        integrationId: opts.integrationId,
+        mediaUrl,
+        permalink,
+      });
+    }
 
-    // Update the existing post's comments_count and metadata
+    // Update canonical post with alternate IDs, latest metadata, and comments count
     await sql(
       `UPDATE public.social_posts
        SET comments_count = (SELECT COUNT(*) FROM public.social_comments WHERE post_id = $1 AND is_deleted = false),
-           metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || $2::jsonb,
+           media_url = COALESCE(social_posts.media_url, $2),
+           permalink = COALESCE(social_posts.permalink, $3),
+           metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || jsonb_build_object(
+             'alt_post_ids', (
+               SELECT jsonb_agg(DISTINCT elem)
+               FROM jsonb_array_elements_text(
+                 COALESCE(social_posts.metadata->'alt_post_ids', '[]'::jsonb) || $4::jsonb
+               ) AS elem
+             )
+           ) || $5::jsonb,
            updated_at = NOW()
        WHERE id = $1;`,
-      [existingPostId, JSON.stringify({ ...postMetadata, alt_post_ids: [p.id] })],
+      [
+        existingPostId,
+        mediaUrl,
+        permalink,
+        JSON.stringify([opts.postId, p.id, rawPhotoId].filter(Boolean)),
+        JSON.stringify(postMetadata),
+      ],
     );
 
     return existingPostId;

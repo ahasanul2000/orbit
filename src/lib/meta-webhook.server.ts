@@ -612,10 +612,24 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const pageToken = integ.credentials?.access_token || integ.credentials?.page_access_token;
         let internalPostId: string | null = null;
 
-        // 1. Check if post is already tracked in DB
+        const rawPhotoId = postId.includes("_") ? postId.split("_")[1] : postId;
+
+        // 1. Check if post is already tracked in DB (by external_post_id, alt_post_ids, target_id, or permalink)
         const existingPostRes = await sql(
-          `SELECT id FROM public.social_posts WHERE integration_id = $1 AND external_post_id = $2;`,
-          [integ.id, postId],
+          `SELECT id FROM public.social_posts 
+           WHERE integration_id = $1 
+             AND (
+               external_post_id = $2 
+               OR external_post_id = $3
+               OR metadata->>'target_id' = $3
+               OR metadata->'alt_post_ids' ? $2
+               OR metadata->'alt_post_ids' ? $3
+               OR permalink LIKE '%' || $3 || '%'
+               OR metadata->>'share_url' LIKE '%' || $3 || '%'
+             )
+           ORDER BY (CASE WHEN external_post_id = $2 THEN 0 ELSE 1 END) ASC
+           LIMIT 1;`,
+          [integ.id, postId, rawPhotoId],
         );
         if (existingPostRes.rows[0]?.id) {
           internalPostId = existingPostRes.rows[0].id;
