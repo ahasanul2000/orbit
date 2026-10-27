@@ -174,15 +174,20 @@ export async function exchangeCodeForToken(opts: {
   redirectUri: string;
   code: string;
 }): Promise<{ ok: true; access_token: string; expires_in?: number } | { ok: false; error: string }> {
-  const url = new URL(`${GRAPH}/oauth/access_token`);
-  url.searchParams.set("client_id", opts.appId);
-  url.searchParams.set("client_secret", opts.appSecret);
-  url.searchParams.set("redirect_uri", opts.redirectUri);
-  url.searchParams.set("code", opts.code);
-  const res = await fetch(url);
-  const body: any = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
-  return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+  try {
+    const url = new URL(`${GRAPH}/oauth/access_token`);
+    url.searchParams.set("client_id", opts.appId);
+    url.searchParams.set("client_secret", opts.appSecret);
+    url.searchParams.set("redirect_uri", opts.redirectUri);
+    url.searchParams.set("code", opts.code);
+    const res = await fetch(url);
+    const body: any = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+    return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+  } catch (err: any) {
+    console.error("[exchangeCodeForToken] Network/fetch error:", err);
+    return { ok: false, error: err?.message || "Network error connecting to Facebook" };
+  }
 }
 
 export async function extendToLongLived(opts: {
@@ -190,33 +195,48 @@ export async function extendToLongLived(opts: {
   appSecret: string;
   shortLivedToken: string;
 }): Promise<{ ok: true; access_token: string; expires_in?: number } | { ok: false; error: string }> {
-  const url = new URL(`${GRAPH}/oauth/access_token`);
-  url.searchParams.set("grant_type", "fb_exchange_token");
-  url.searchParams.set("client_id", opts.appId);
-  url.searchParams.set("client_secret", opts.appSecret);
-  url.searchParams.set("fb_exchange_token", opts.shortLivedToken);
-  const res = await fetch(url);
-  const body: any = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
-  return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+  try {
+    const url = new URL(`${GRAPH}/oauth/access_token`);
+    url.searchParams.set("grant_type", "fb_exchange_token");
+    url.searchParams.set("client_id", opts.appId);
+    url.searchParams.set("client_secret", opts.appSecret);
+    url.searchParams.set("fb_exchange_token", opts.shortLivedToken);
+    const res = await fetch(url);
+    const body: any = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+    return { ok: true, access_token: body.access_token, expires_in: body.expires_in };
+  } catch (err: any) {
+    console.error("[extendToLongLived] Network/fetch error:", err);
+    return { ok: false, error: err?.message || "Network error extending token" };
+  }
 }
 
 export async function graphGet(path: string, accessToken: string) {
-  const res = await fetch(
-    `${GRAPH}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`,
-  );
-  const body: any = await res.json().catch(() => ({}));
-  return { ok: res.ok, body };
+  try {
+    const res = await fetch(
+      `${GRAPH}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`,
+    );
+    const body: any = await res.json().catch(() => ({}));
+    return { ok: res.ok, body };
+  } catch (err: any) {
+    console.error("[graphGet] Network/fetch error:", err);
+    return { ok: false, body: { error: { message: err?.message || "Network request failed" } } };
+  }
 }
 
 export async function graphPost(path: string, accessToken: string, payload: unknown) {
-  const res = await fetch(`${GRAPH}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify(payload),
-  });
-  const body: any = await res.json().catch(() => ({}));
-  return { ok: res.ok, body };
+  try {
+    const res = await fetch(`${GRAPH}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    });
+    const body: any = await res.json().catch(() => ({}));
+    return { ok: res.ok, body };
+  } catch (err: any) {
+    console.error("[graphPost] Network/fetch error:", err);
+    return { ok: false, body: { error: { message: err?.message || "Network request failed" } } };
+  }
 }
 
 /** After OAuth, discover connectable accounts and pick the first sensible one per provider. */
