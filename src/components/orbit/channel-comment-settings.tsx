@@ -18,6 +18,7 @@ type Props = {
   onEnabledChange: (enabled: boolean) => void;
   instructions: string;
   onInstructionsChange: (instructions: string) => void;
+  isPending?: boolean;
 };
 
 export function ChannelCommentSettings({
@@ -27,6 +28,7 @@ export function ChannelCommentSettings({
   onEnabledChange,
   instructions,
   onInstructionsChange,
+  isPending = false,
 }: Props) {
   const isMetaChannel = channelProvider === "messenger" || channelProvider === "instagram";
   if (!isMetaChannel) return null;
@@ -84,7 +86,7 @@ export function ChannelCommentSettings({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-foreground">Enable Comment Automation</span>
               <Badge variant={isEnabled ? "default" : "secondary"} className="text-[9px] h-4 px-1.5 font-normal">
-                {isEnabled ? "Active" : "Off"}
+                {isPending ? "Updating..." : isEnabled ? "Active" : "Off"}
               </Badge>
             </div>
             <p className="text-[10px] text-muted-foreground">
@@ -95,6 +97,7 @@ export function ChannelCommentSettings({
         <Switch
           checked={isEnabled}
           onCheckedChange={onEnabledChange}
+          disabled={isPending}
           aria-label="Toggle Comment Automation"
         />
       </div>

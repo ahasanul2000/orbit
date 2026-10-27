@@ -13,6 +13,7 @@ import {
   editCommentReplyAction,
   getCommentAutomationSettingsAction,
   saveCommentAutomationSettingsAction,
+  toggleCommentAutomationAction,
   linkPostProduct,
   autoMatchPosts,
   fetchOlderSocialPosts,
@@ -213,6 +214,33 @@ export function useSaveCommentAutomationSettings() {
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to save settings");
+    },
+  });
+}
+
+export function useToggleCommentAutomation() {
+  const queryClient = useQueryClient();
+  const toggleFn = useServerFn(toggleCommentAutomationAction);
+
+  return useMutation({
+    mutationFn: (data: {
+      workspaceId: string;
+      integrationId: string;
+      isEnabled: boolean;
+      agentId?: string | null;
+    }) => toggleFn({ data }),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({
+        queryKey: ["comment-automation-settings", vars.integrationId],
+      });
+      toast.success(
+        vars.isEnabled
+          ? "Comment automation enabled for this page"
+          : "Comment automation disabled for this page",
+      );
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update comment automation");
     },
   });
 }
