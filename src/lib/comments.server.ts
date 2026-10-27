@@ -590,12 +590,11 @@ export async function fetchAndUpsertSingleFacebookPost(opts: {
   postId: string;
   pageAccessToken: string;
 }): Promise<string | null> {
-  const url = `/${opts.postId}?fields=id,message,story,status_type,attachments{title,description,type,media{image,source},target,url,unshimmed_url,subattachments},created_time,full_picture,permalink_url,comments.summary(true)`;
+  const url = `/${opts.postId}?fields=id,message,story,status_type,attachments{title,description,type,media{image,source},target,url,unshimmed_url,subattachments},created_time,full_picture,permalink_url`;
   const res = await graphGetJson(url, opts.pageAccessToken);
   if (!res.ok || !res.body?.id) return null;
 
   const p = res.body;
-  const totalComments = p.comments?.summary?.total_count ?? 0;
   const firstAttachment = p.attachments?.data?.[0];
   const attachmentType = firstAttachment?.type || p.status_type || "status";
 
@@ -615,6 +614,7 @@ export async function fetchAndUpsertSingleFacebookPost(opts: {
 
   const permalink = p.permalink_url || (p.id ? `https://www.facebook.com/${p.id}` : null);
   const shareUrl = firstAttachment?.url || firstAttachment?.unshimmed_url || null;
+  const targetId = firstAttachment?.target?.id || null;
 
   const subattachments = (firstAttachment?.subattachments?.data || []).map((sub: any) => ({
     type: sub.type,
@@ -630,21 +630,88 @@ export async function fetchAndUpsertSingleFacebookPost(opts: {
     video_url: videoUrl,
     image_url: imageUrl,
     share_url: shareUrl,
+    target_id: targetId,
     story: story || null,
     subattachments: subattachments.length > 0 ? subattachments : undefined,
   };
 
+  const truePostedAt = p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString();
+
+  // Deduplication check: on Facebook, cover photos, profile pictures, and album photos
+  // have both a feed post ID and a photo post ID. If an existing post in this page
+  // already has the same target ID or the same image URL, unify them so comments attach
+  // directly to the original post without creating an orphaned duplicate post.
+  let existingPostId: string | null = null;
+  if (imageUrl) {
+    const matchRes = await sql(
+      `SELECT id FROM public.social_posts
+       WHERE integration_id = $1
+         AND (media_url = $2 OR metadata->>'image_url' = $2)
+         AND external_post_id != $3
+       LIMIT 1;`,
+      [opts.integrationId, imageUrl, p.id],
+    );
+    if (matchRes.rows[0]?.id) {
+      existingPostId = matchRes.rows[0].id;
+    }
+  }
+
+  if (!existingPostId && targetId) {
+    const matchRes = await sql(
+      `SELECT id FROM public.social_posts
+       WHERE integration_id = $1
+         AND (metadata->>'target_id' = $2 OR permalink LIKE $3)
+         AND external_post_id != $4
+       LIMIT 1;`,
+      [opts.integrationId, targetId, `%${targetId}%`, p.id],
+    );
+    if (matchRes.rows[0]?.id) {
+      existingPostId = matchRes.rows[0].id;
+    }
+  }
+
+  if (existingPostId) {
+    // Merge any comments that were inserted under p.id into existingPostId
+    await sql(
+      `UPDATE public.social_comments
+       SET post_id = $1
+       WHERE post_id IN (
+         SELECT id FROM public.social_posts WHERE integration_id = $2 AND external_post_id = $3
+       );`,
+      [existingPostId, opts.integrationId, p.id],
+    );
+
+    // Remove the duplicate post row if it was previously created
+    await sql(
+      `DELETE FROM public.social_posts
+       WHERE integration_id = $1 AND external_post_id = $2 AND id != $3;`,
+      [opts.integrationId, p.id, existingPostId],
+    );
+
+    // Update the existing post's comments_count and metadata
+    await sql(
+      `UPDATE public.social_posts
+       SET comments_count = (SELECT COUNT(*) FROM public.social_comments WHERE post_id = $1 AND is_deleted = false),
+           metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || $2::jsonb,
+           updated_at = NOW()
+       WHERE id = $1;`,
+      [existingPostId, JSON.stringify({ ...postMetadata, alt_post_ids: [p.id] })],
+    );
+
+    return existingPostId;
+  }
+
   const postRes = await sql(
     `INSERT INTO public.social_posts (
       workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
-    ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+    ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, 0, $9, NOW())
     ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
       caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
       media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
       media_type = EXCLUDED.media_type,
       permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
       metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
-      comments_count = EXCLUDED.comments_count,
+      posted_at = EXCLUDED.posted_at,
       updated_at = NOW()
     RETURNING id;`,
     [
@@ -656,8 +723,7 @@ export async function fetchAndUpsertSingleFacebookPost(opts: {
       mediaType,
       permalink,
       JSON.stringify(postMetadata),
-      totalComments,
-      p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString(),
+      truePostedAt,
     ],
   );
 
