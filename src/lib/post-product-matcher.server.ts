@@ -1,9 +1,64 @@
 // Server-only AI module to match social media posts (Facebook & Instagram)
 // with workspace catalog products, storing links in public.social_posts.
 
+import { createHash } from "node:crypto";
+
 import { sql } from "@/lib/db.server";
 import { aiChat } from "@/lib/ai-provider.server";
 import type { CatalogItem } from "@/lib/inventory.types";
+
+// [POST-MATCH · Ahasanul] A post is matched once. The answer is saved with a
+// fingerprint of the post and the inventory; while neither changes, later
+// syncs and comments reuse it instead of asking the AI again (every sync used
+// to re-ask about every unlinked post, cover photos included). The AI that
+// answers is the Page's own agent's model, billed to that Page.
+
+/** What the answer depends on: the post's text and picture, and which
+ *  products exist (names and codes). A price or stock change doesn't change
+ *  which product a post is about, so it doesn't count. */
+function matchFingerprint(
+  post: { caption?: string | null; media_url?: string | null },
+  items: Array<{ id: string; name: string; sku?: string | null }>,
+): string {
+  const products = items
+    .map((it) => `${it.id}:${it.name}:${it.sku ?? ""}`)
+    .sort()
+    .join(",");
+  return createHash("sha1")
+    .update(`${(post.caption ?? "").trim()}|${post.media_url ?? ""}|${products}`)
+    .digest("hex")
+    .slice(0, 16);
+}
+
+type SavedMatch = {
+  integration_id: string | null;
+  linked_product_id: string | null;
+  product_metadata: {
+    matched_by?: string;
+    fingerprint?: string;
+    matched?: boolean;
+    product_name?: string | null;
+    confidence?: number;
+    reason?: string;
+  } | null;
+};
+
+/** The model of the agent that answers on this Page, else ChatGPT. */
+async function pageAgentModel(workspaceId: string, integrationId: string | null): Promise<string> {
+  try {
+    const { rows } = await sql<{ model: string }>(
+      `select a.model from public.ai_agents a
+        where a.is_active and a.workspace_id = $1
+        order by (a.id in (select d.agent_id from public.agent_deployments d
+                            where d.integration_id = $2 and d.is_enabled)) desc
+        limit 1`,
+      [workspaceId, integrationId],
+    );
+    return rows[0]?.model || "brand/chatgpt";
+  } catch {
+    return "brand/chatgpt";
+  }
+}
 
 export interface PostProductMatchResult {
   matched: boolean;
@@ -63,6 +118,25 @@ export async function matchPostToCatalog(
     };
   }
 
+  // [POST-MATCH · Ahasanul] Already answered for this post and inventory, or
+  // set by a person: reuse it.
+  const fingerprint = matchFingerprint(post, items);
+  const { rows: savedRows } = await sql<SavedMatch>(
+    `SELECT integration_id, linked_product_id, product_metadata FROM public.social_posts WHERE id = $1;`,
+    [post.id],
+  );
+  const saved = savedRows[0];
+  const meta = saved?.product_metadata;
+  if (meta && (meta.matched_by === "manual" || meta.fingerprint === fingerprint)) {
+    return {
+      matched: Boolean(saved.linked_product_id),
+      productId: saved.linked_product_id,
+      productName: meta.product_name ?? null,
+      confidence: meta.confidence ?? 0,
+      reason: meta.reason ?? "Saved match",
+    };
+  }
+
   const captionClean = (post.caption || "").trim();
   const captionLower = captionClean.toLowerCase();
 
@@ -75,7 +149,7 @@ export async function matchPostToCatalog(
       confidence: 0,
       reason: "Post has no caption and no media",
     };
-    await recordMatchResult(post.id, emptyResult);
+    await recordMatchResult(post.id, emptyResult, fingerprint);
     return emptyResult;
   }
 
@@ -93,7 +167,7 @@ export async function matchPostToCatalog(
           confidence: 0.98,
           reason: `Matched by product code / SKU (${item.sku}) in post caption`,
         };
-        await recordMatchResult(post.id, result);
+        await recordMatchResult(post.id, result, fingerprint);
         return result;
       }
     }
@@ -110,7 +184,7 @@ export async function matchPostToCatalog(
         confidence: 0.95,
         reason: `Exact product name found in post caption: "${item.name}"`,
       };
-      await recordMatchResult(post.id, result);
+      await recordMatchResult(post.id, result, fingerprint);
       return result;
     }
   }
@@ -155,16 +229,18 @@ export async function matchPostToCatalog(
       JSON.stringify(productCandidates, null, 2),
     ].join("\n");
 
+    // [POST-MATCH · Ahasanul] The Page's agent's model, billed to that Page.
+    const integrationId = saved?.integration_id ?? null;
     const res = await aiChat(
       {
-        model: "brand/gemini",
+        model: await pageAgentModel(workspaceId, integrationId),
         temperature: 0.1,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
       },
-      { workspaceId, feature: "comment_reply" },
+      { workspaceId, integrationId, feature: "post_matching" },
     );
 
     if (res.ok) {
@@ -188,7 +264,7 @@ export async function matchPostToCatalog(
           reason: parsed.reason || (matchedItem ? "AI matched post to product" : "No matching catalog product found"),
         };
 
-        await recordMatchResult(post.id, result);
+        await recordMatchResult(post.id, result, fingerprint);
         return result;
       }
     }
@@ -211,9 +287,16 @@ export async function matchPostToCatalog(
 /**
  * Persist the match result in the database table `public.social_posts`
  */
-async function recordMatchResult(postId: string, result: PostProductMatchResult) {
+async function recordMatchResult(
+  postId: string,
+  result: PostProductMatchResult,
+  /** [POST-MATCH · Ahasanul] Set when the answer is final for this post and
+   *  inventory; left out when the AI failed, so the next sync tries again. */
+  fingerprint?: string,
+) {
   try {
     const metadata = {
+      fingerprint,
       matched_by: "ai",
       matched_at: new Date().toISOString(),
       matched: result.matched,

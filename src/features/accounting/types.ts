@@ -9,6 +9,7 @@ export const USAGE_FEATURES = [
   "ai_post_image",
   "catalog_import",
   "knowledge_import",
+  "post_matching",
   "other",
 ] as const;
 export type UsageFeature = (typeof USAGE_FEATURES)[number];
@@ -21,6 +22,7 @@ export const FEATURE_LABELS: Record<UsageFeature, string> = {
   ai_post_image: "AI Posts · image",
   catalog_import: "Inventory file import",
   knowledge_import: "Knowledge file import",
+  post_matching: "Post product matching",
   other: "Other",
 };
 
