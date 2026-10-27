@@ -70,6 +70,7 @@ export const listSocialPosts = createServerFn({ method: "POST" })
       SELECT 
         p.id, p.workspace_id, p.integration_id, p.platform, p.external_post_id,
         p.caption, p.media_url, p.media_type, p.permalink, p.comments_count, p.posted_at,
+        p.metadata,
         p.linked_product_id, p.product_metadata,
         prod.name AS linked_product_name,
         prod.price AS linked_product_price,

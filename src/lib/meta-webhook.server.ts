@@ -603,7 +603,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
           : new Date().toISOString();
 
         const integRes = await sql(
-          `SELECT id, workspace_id FROM public.integrations WHERE provider = 'messenger' AND external_account_id = $1 AND status = 'connected';`,
+          `SELECT id, workspace_id, credentials FROM public.integrations WHERE provider = 'messenger' AND external_account_id = $1 AND status = 'connected';`,
           [externalAccountId],
         );
         const integ = integRes.rows[0];
@@ -618,6 +618,21 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         );
         const internalPostId = postRes.rows[0]?.id;
         if (!internalPostId) continue;
+
+        // Asynchronously fetch and enrich full post details from Facebook Graph API
+        const pageToken = integ.credentials?.access_token || integ.credentials?.page_access_token;
+        if (pageToken) {
+          import("@/lib/comments.server")
+            .then((m) =>
+              m.fetchAndUpsertSingleFacebookPost({
+                workspaceId: integ.workspace_id,
+                integrationId: integ.id,
+                postId,
+                pageAccessToken: pageToken,
+              }),
+            )
+            .catch(() => {});
+        }
 
         const isFromPage = senderId === externalAccountId;
         const commentRowRes = await sql(
@@ -681,7 +696,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         const mediaId = val.media?.id;
 
         const integRes = await sql(
-          `SELECT id, workspace_id FROM public.integrations WHERE provider = 'instagram' AND external_account_id = $1 AND status = 'connected';`,
+          `SELECT id, workspace_id, credentials FROM public.integrations WHERE provider = 'instagram' AND external_account_id = $1 AND status = 'connected';`,
           [externalAccountId],
         );
         const integ = integRes.rows[0];
@@ -696,6 +711,21 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
         );
         const internalPostId = postRes.rows[0]?.id;
         if (!internalPostId) continue;
+
+        // Asynchronously fetch and enrich full media details from Instagram Graph API
+        const igToken = integ.credentials?.access_token || integ.credentials?.page_access_token;
+        if (igToken && mediaId) {
+          import("@/lib/comments.server")
+            .then((m) =>
+              m.fetchAndUpsertSingleInstagramMedia({
+                workspaceId: integ.workspace_id,
+                integrationId: integ.id,
+                mediaId,
+                accessToken: igToken,
+              }),
+            )
+            .catch(() => {});
+        }
 
         const isFromPage = senderId === externalAccountId;
         const commentRowRes = await sql(

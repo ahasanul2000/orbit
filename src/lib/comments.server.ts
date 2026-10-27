@@ -44,7 +44,7 @@ export async function syncFacebookPostsAndComments(opts: {
   limit?: number;
 }): Promise<{ postsSynced: number; commentsSynced: number; nextCursor: string | null; hasMore: boolean }> {
   const batchLimit = opts.limit ?? 20;
-  let url = `/${opts.pageId}/posts?fields=id,message,story,attachments{title,description,type,media},created_time,full_picture,permalink_url,comments.summary(true)&limit=${batchLimit}`;
+  let url = `/${opts.pageId}/posts?fields=id,message,story,status_type,attachments{title,description,type,media{image,source},target,url,unshimmed_url,subattachments},created_time,full_picture,permalink_url,comments.summary(true)&limit=${batchLimit}`;
   if (opts.cursor) {
     url += `&after=${encodeURIComponent(opts.cursor)}`;
   } else if (opts.untilTimestamp) {
@@ -81,34 +81,56 @@ export async function syncFacebookPostsAndComments(opts: {
 
   for (const p of posts) {
     const totalComments = p.comments?.summary?.total_count ?? 0;
-    const caption = (
-      p.message ||
-      p.story ||
-      p.attachments?.data?.[0]?.description ||
-      p.attachments?.data?.[0]?.title ||
-      ""
-    ).trim();
+    const firstAttachment = p.attachments?.data?.[0];
+    const attachmentType = firstAttachment?.type || p.status_type || "status";
 
-    const mediaUrl =
-      p.full_picture ||
-      p.attachments?.data?.[0]?.media?.image?.src ||
-      null;
+    const message = (p.message || "").trim();
+    const story = (p.story || "").trim();
+    const attachmentTitle = (firstAttachment?.title || "").trim();
+    const attachmentDesc = (firstAttachment?.description || "").trim();
 
-    const attachmentType = p.attachments?.data?.[0]?.type || "image";
-    const mediaType = attachmentType.includes("video") ? "video" : "image";
+    const caption = message || story || attachmentTitle || attachmentDesc || "";
+
+    const videoUrl = firstAttachment?.media?.source || null;
+    const imageUrl = p.full_picture || firstAttachment?.media?.image?.src || null;
+    const mediaUrl = videoUrl || imageUrl || null;
+
+    const isVideo = Boolean(videoUrl || attachmentType.includes("video") || p.status_type === "added_video");
+    const mediaType = isVideo ? "video" : imageUrl ? "image" : "status";
 
     const permalink =
       p.permalink_url ||
       (p.id ? `https://www.facebook.com/${p.id}` : null);
+    const shareUrl = firstAttachment?.url || firstAttachment?.unshimmed_url || null;
+
+    const subattachments = (firstAttachment?.subattachments?.data || []).map((sub: any) => ({
+      type: sub.type,
+      image_url: sub.media?.image?.src,
+      target_url: sub.target?.url,
+    }));
+
+    const postMetadata = {
+      status_type: p.status_type || null,
+      attachment_type: attachmentType,
+      attachment_title: attachmentTitle || null,
+      attachment_description: attachmentDesc || null,
+      video_url: videoUrl,
+      image_url: imageUrl,
+      share_url: shareUrl,
+      story: story || null,
+      subattachments: subattachments.length > 0 ? subattachments : undefined,
+    };
 
     const postRes = await sql(
       `INSERT INTO public.social_posts (
-        workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, comments_count, posted_at, updated_at
-      ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, NOW())
+        workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
+      ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
       ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
         caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
         media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
+        media_type = EXCLUDED.media_type,
         permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
+        metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
         comments_count = EXCLUDED.comments_count,
         updated_at = NOW()
       RETURNING id;`,
@@ -120,6 +142,7 @@ export async function syncFacebookPostsAndComments(opts: {
         mediaUrl,
         mediaType,
         permalink,
+        JSON.stringify(postMetadata),
         totalComments,
         p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString(),
       ],
@@ -269,7 +292,7 @@ export async function syncInstagramMediaAndComments(opts: {
   limit?: number;
 }): Promise<{ postsSynced: number; commentsSynced: number; nextCursor: string | null; hasMore: boolean }> {
   const batchLimit = opts.limit ?? 20;
-  let url = `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=${batchLimit}`;
+  let url = `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,children{id,media_type,media_url,thumbnail_url}&limit=${batchLimit}`;
   if (opts.cursor) {
     url += `&after=${encodeURIComponent(opts.cursor)}`;
   } else if (opts.untilTimestamp) {
@@ -306,18 +329,37 @@ export async function syncInstagramMediaAndComments(opts: {
 
   for (const m of mediaList) {
     const caption = (m.caption || "").trim();
-    const mediaUrl = m.media_url || m.thumbnail_url || null;
     const mediaType = m.media_type ? m.media_type.toLowerCase() : "image";
+    const isVideo = mediaType === "video";
+    const videoUrl = isVideo ? m.media_url : null;
+    const imageUrl = m.thumbnail_url || (!isVideo ? m.media_url : null);
+    const mediaUrl = videoUrl || imageUrl || null;
     const permalink = m.permalink || null;
+
+    const children = (m.children?.data || []).map((c: any) => ({
+      id: c.id,
+      media_type: c.media_type,
+      media_url: c.media_url,
+      thumbnail_url: c.thumbnail_url,
+    }));
+
+    const postMetadata = {
+      media_type: m.media_type,
+      video_url: videoUrl,
+      image_url: imageUrl,
+      children: children.length > 0 ? children : undefined,
+    };
 
     const postRes = await sql(
       `INSERT INTO public.social_posts (
-        workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, comments_count, posted_at, updated_at
-      ) VALUES ($1, $2, 'instagram', $3, $4, $5, $6, $7, $8, $9, NOW())
+        workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
+      ) VALUES ($1, $2, 'instagram', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
       ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
         caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
         media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
+        media_type = EXCLUDED.media_type,
         permalink = EXCLUDED.permalink,
+        metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
         comments_count = EXCLUDED.comments_count,
         updated_at = NOW()
       RETURNING id;`,
@@ -329,6 +371,7 @@ export async function syncInstagramMediaAndComments(opts: {
         mediaUrl,
         mediaType,
         permalink,
+        JSON.stringify(postMetadata),
         m.comments_count || 0,
         m.timestamp ? new Date(m.timestamp).toISOString() : new Date().toISOString(),
       ],
@@ -539,3 +582,149 @@ export async function editSocialComment(opts: {
     throw new Error("Instagram Graph API does not support editing comments. You can delete and reply again.");
   }
 }
+
+/** Fetch and enrich a single Facebook post with rich media, video, and attachments */
+export async function fetchAndUpsertSingleFacebookPost(opts: {
+  workspaceId: string;
+  integrationId: string;
+  postId: string;
+  pageAccessToken: string;
+}): Promise<string | null> {
+  const url = `/${opts.postId}?fields=id,message,story,status_type,attachments{title,description,type,media{image,source},target,url,unshimmed_url,subattachments},created_time,full_picture,permalink_url,comments.summary(true)`;
+  const res = await graphGetJson(url, opts.pageAccessToken);
+  if (!res.ok || !res.body?.id) return null;
+
+  const p = res.body;
+  const totalComments = p.comments?.summary?.total_count ?? 0;
+  const firstAttachment = p.attachments?.data?.[0];
+  const attachmentType = firstAttachment?.type || p.status_type || "status";
+
+  const message = (p.message || "").trim();
+  const story = (p.story || "").trim();
+  const attachmentTitle = (firstAttachment?.title || "").trim();
+  const attachmentDesc = (firstAttachment?.description || "").trim();
+
+  const caption = message || story || attachmentTitle || attachmentDesc || "";
+
+  const videoUrl = firstAttachment?.media?.source || null;
+  const imageUrl = p.full_picture || firstAttachment?.media?.image?.src || null;
+  const mediaUrl = videoUrl || imageUrl || null;
+
+  const isVideo = Boolean(videoUrl || attachmentType.includes("video") || p.status_type === "added_video");
+  const mediaType = isVideo ? "video" : imageUrl ? "image" : "status";
+
+  const permalink = p.permalink_url || (p.id ? `https://www.facebook.com/${p.id}` : null);
+  const shareUrl = firstAttachment?.url || firstAttachment?.unshimmed_url || null;
+
+  const subattachments = (firstAttachment?.subattachments?.data || []).map((sub: any) => ({
+    type: sub.type,
+    image_url: sub.media?.image?.src,
+    target_url: sub.target?.url,
+  }));
+
+  const postMetadata = {
+    status_type: p.status_type || null,
+    attachment_type: attachmentType,
+    attachment_title: attachmentTitle || null,
+    attachment_description: attachmentDesc || null,
+    video_url: videoUrl,
+    image_url: imageUrl,
+    share_url: shareUrl,
+    story: story || null,
+    subattachments: subattachments.length > 0 ? subattachments : undefined,
+  };
+
+  const postRes = await sql(
+    `INSERT INTO public.social_posts (
+      workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
+    ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+    ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
+      caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
+      media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
+      media_type = EXCLUDED.media_type,
+      permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
+      metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
+      comments_count = EXCLUDED.comments_count,
+      updated_at = NOW()
+    RETURNING id;`,
+    [
+      opts.workspaceId,
+      opts.integrationId,
+      p.id,
+      caption,
+      mediaUrl,
+      mediaType,
+      permalink,
+      JSON.stringify(postMetadata),
+      totalComments,
+      p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString(),
+    ],
+  );
+
+  return postRes.rows[0]?.id || null;
+}
+
+/** Fetch and enrich a single Instagram media post with video and carousel children */
+export async function fetchAndUpsertSingleInstagramMedia(opts: {
+  workspaceId: string;
+  integrationId: string;
+  mediaId: string;
+  accessToken: string;
+}): Promise<string | null> {
+  const url = `/${opts.mediaId}?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,children{id,media_type,media_url,thumbnail_url}`;
+  const res = await graphGetJson(url, opts.accessToken);
+  if (!res.ok || !res.body?.id) return null;
+
+  const m = res.body;
+  const caption = (m.caption || "").trim();
+  const mediaType = m.media_type ? m.media_type.toLowerCase() : "image";
+  const isVideo = mediaType === "video";
+  const videoUrl = isVideo ? m.media_url : null;
+  const imageUrl = m.thumbnail_url || (!isVideo ? m.media_url : null);
+  const mediaUrl = videoUrl || imageUrl || null;
+  const permalink = m.permalink || null;
+
+  const children = (m.children?.data || []).map((c: any) => ({
+    id: c.id,
+    media_type: c.media_type,
+    media_url: c.media_url,
+    thumbnail_url: c.thumbnail_url,
+  }));
+
+  const postMetadata = {
+    media_type: m.media_type,
+    video_url: videoUrl,
+    image_url: imageUrl,
+    children: children.length > 0 ? children : undefined,
+  };
+
+  const postRes = await sql(
+    `INSERT INTO public.social_posts (
+      workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, metadata, comments_count, posted_at, updated_at
+    ) VALUES ($1, $2, 'instagram', $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+    ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
+      caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
+      media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
+      media_type = EXCLUDED.media_type,
+      permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
+      metadata = COALESCE(social_posts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
+      comments_count = EXCLUDED.comments_count,
+      updated_at = NOW()
+    RETURNING id;`,
+    [
+      opts.workspaceId,
+      opts.integrationId,
+      m.id,
+      caption,
+      mediaUrl,
+      mediaType,
+      permalink,
+      JSON.stringify(postMetadata),
+      m.comments_count || 0,
+      m.timestamp ? new Date(m.timestamp).toISOString() : new Date().toISOString(),
+    ],
+  );
+
+  return postRes.rows[0]?.id || null;
+}
+

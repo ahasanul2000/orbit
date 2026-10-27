@@ -21,6 +21,14 @@ import {
   Pencil,
   Package,
   Sparkles,
+  GraduationCap,
+  Briefcase,
+  MapPin,
+  Play,
+  Video,
+  Image as ImageIcon,
+  Share2,
+  FileText,
 } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -77,6 +85,100 @@ function initialsOf(name: string) {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+}
+
+function getPostTypeInfo(post: {
+  caption?: string | null;
+  media_type?: string | null;
+  media_url?: string | null;
+  metadata?: any;
+}) {
+  const cap = (post.caption || "").toLowerCase();
+  const attType = (post.metadata?.attachment_type || "").toLowerCase();
+  const isVideo =
+    post.media_type === "video" ||
+    Boolean(post.metadata?.video_url) ||
+    attType.includes("video");
+
+  if (isVideo) {
+    return {
+      type: "video" as const,
+      label: "Video",
+      icon: Play,
+      badgeColor: "border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/5",
+      bgGradient: "from-purple-950/80 to-indigo-950/80 text-purple-300",
+    };
+  }
+
+  if (
+    cap.includes("graduated") ||
+    cap.includes("studied at") ||
+    cap.includes("started at") ||
+    cap.includes("school") ||
+    cap.includes("university") ||
+    cap.includes("institute")
+  ) {
+    return {
+      type: "education" as const,
+      label: "Education",
+      icon: GraduationCap,
+      badgeColor: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5",
+      bgGradient: "from-emerald-950/80 to-teal-950/80 text-emerald-300",
+    };
+  }
+
+  if (
+    cap.includes("started new job") ||
+    cap.includes("works at") ||
+    cap.includes("joined") ||
+    cap.includes("promoted")
+  ) {
+    return {
+      type: "work" as const,
+      label: "Work & Career",
+      icon: Briefcase,
+      badgeColor: "border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/5",
+      bgGradient: "from-amber-950/80 to-orange-950/80 text-amber-300",
+    };
+  }
+
+  if (cap.includes("is in ") || cap.includes("traveling to") || cap.includes("at ")) {
+    return {
+      type: "location" as const,
+      label: "Location",
+      icon: MapPin,
+      badgeColor: "border-sky-500/40 text-sky-600 dark:text-sky-400 bg-sky-500/5",
+      bgGradient: "from-sky-950/80 to-blue-950/80 text-sky-300",
+    };
+  }
+
+  if (attType === "share" || attType === "link" || post.metadata?.share_url) {
+    return {
+      type: "share" as const,
+      label: "Shared Link",
+      icon: Share2,
+      badgeColor: "border-blue-500/40 text-blue-600 dark:text-blue-400 bg-blue-500/5",
+      bgGradient: "from-blue-950/80 to-cyan-950/80 text-blue-300",
+    };
+  }
+
+  if (post.media_url || post.metadata?.image_url) {
+    return {
+      type: "photo" as const,
+      label: "Photo",
+      icon: ImageIcon,
+      badgeColor: "border-zinc-500/40 text-zinc-600 dark:text-zinc-400 bg-zinc-500/5",
+      bgGradient: "from-zinc-900 to-zinc-950 text-zinc-300",
+    };
+  }
+
+  return {
+    type: "status" as const,
+    label: "Status",
+    icon: FileText,
+    badgeColor: "border-zinc-500/40 text-zinc-600 dark:text-zinc-400 bg-zinc-500/5",
+    bgGradient: "from-zinc-900 to-zinc-950 text-zinc-300",
+  };
 }
 
 function CommentsPage() {
@@ -264,6 +366,9 @@ function CommentsPage() {
                   const isSelected = post.id === activePostId;
                   const isHighlighted = highlightedPostIds.has(post.id);
                   const isFb = post.platform === "facebook";
+                  const typeInfo = getPostTypeInfo(post);
+                  const isVideo = typeInfo.type === "video";
+                  const displayMediaUrl = post.media_url || post.metadata?.image_url;
 
                   return (
                     <Card
@@ -287,25 +392,33 @@ function CommentsPage() {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        {post.media_url ? (
-                          <img
-                            src={post.media_url}
-                            alt=""
-                            className="h-14 w-14 shrink-0 rounded-md object-cover border border-border/50"
-                          />
-                        ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                            {isFb ? (
-                              <Facebook className="h-5 w-5 text-blue-500" />
-                            ) : (
-                              <Instagram className="h-5 w-5 text-pink-500" />
+                        {displayMediaUrl ? (
+                          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md border border-border/50 bg-muted/40">
+                            <img
+                              src={displayMediaUrl}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                            {isVideo && (
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[1px]">
+                                <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white/90 shadow-sm">
+                                  <Play className="h-2.5 w-2.5 fill-black text-black translate-x-0.5" />
+                                </div>
+                              </div>
                             )}
+                          </div>
+                        ) : (
+                          <div
+                            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-border/40 bg-gradient-to-br ${typeInfo.bgGradient} shadow-inner`}
+                            title={typeInfo.label}
+                          >
+                            <typeInfo.icon className="h-6 w-6 drop-shadow-sm" />
                           </div>
                         )}
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <Badge
                                 variant="outline"
                                 className={`text-[9px] px-1.5 py-0 ${
@@ -316,13 +429,19 @@ function CommentsPage() {
                               >
                                 {isFb ? "Facebook" : "Instagram"}
                               </Badge>
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] px-1.5 py-0 ${typeInfo.badgeColor}`}
+                              >
+                                {typeInfo.label}
+                              </Badge>
                               {isHighlighted && (
                                 <Badge className="bg-amber-500 hover:bg-amber-500 text-white text-[9px] px-1.5 py-0 font-semibold animate-pulse shadow-sm">
                                   New Comment
                                 </Badge>
                               )}
                             </div>
-                            <span className="text-[10px] text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground shrink-0">
                               {post.posted_at
                                 ? formatDistanceToNowStrict(new Date(post.posted_at), {
                                     addSuffix: true,
@@ -333,7 +452,9 @@ function CommentsPage() {
 
                           <p className="line-clamp-2 text-xs font-medium text-foreground">
                             {post.caption?.trim() ||
-                              (post.media_url ? "Photo Post" : isFb ? "Facebook Post" : "Instagram Post")}
+                              post.metadata?.story ||
+                              post.metadata?.attachment_title ||
+                              (isVideo ? "Video Post" : displayMediaUrl ? "Photo Post" : isFb ? "Facebook Post" : "Instagram Post")}
                           </p>
 
                           {post.linked_product_name && (
@@ -366,38 +487,40 @@ function CommentsPage() {
                   );
                 })}
 
-                {/* See More Posts Button */}
-                <div className="pt-2 pb-1 text-center">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-xs h-8.5 border-dashed border-border/80 hover:border-primary/60 hover:bg-primary/5 transition-all flex items-center justify-center gap-1.5"
-                    disabled={fetchOlderMutation.isPending || !workspaceId}
-                    onClick={async () => {
-                      if (!workspaceId) return;
-                      await fetchOlderMutation.mutateAsync({
-                        workspaceId,
-                        integrationId: filterIntegrationId,
-                      });
-                      setDisplayLimit((prev) => prev + 20);
-                    }}
-                  >
-                    {fetchOlderMutation.isPending ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                        <span>পূর্বের ২০টি পোষ্ট আনা হচ্ছে...</span>
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span>See more (পূর্বের আরো ২০টি পোষ্ট আনুন)</span>
-                      </>
-                    )}
-                  </Button>
-                  <p className="mt-1 text-[10px] text-muted-foreground">
-                    বর্তমানে {posts.length}টি পোষ্ট প্রদর্শিত হচ্ছে (মেটা পেজ থেকে ২০টি করে লোড হবে)
-                  </p>
-                </div>
+                {/* Load More Posts Button - Only shown when at least 20 posts exist */}
+                {posts.length >= 20 && (
+                  <div className="pt-2 pb-1 text-center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full text-xs h-8.5 border-dashed border-border/80 hover:border-primary/60 hover:bg-primary/5 transition-all flex items-center justify-center gap-1.5"
+                      disabled={fetchOlderMutation.isPending || !workspaceId}
+                      onClick={async () => {
+                        if (!workspaceId) return;
+                        await fetchOlderMutation.mutateAsync({
+                          workspaceId,
+                          integrationId: filterIntegrationId,
+                        });
+                        setDisplayLimit((prev) => prev + 20);
+                      }}
+                    >
+                      {fetchOlderMutation.isPending ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                          <span>Loading older posts...</span>
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Load Older Posts (20)</span>
+                        </>
+                      )}
+                    </Button>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      Showing {posts.length} posts • Loads 20 older posts per batch from Meta
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -407,40 +530,174 @@ function CommentsPage() {
             {selectedPost ? (
               <Card className="flex flex-col rounded-xl border border-border bg-card p-5">
                 {/* Post Summary Header */}
-                <div className="flex items-start justify-between border-b border-border pb-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-foreground">
-                        {selectedPost.account_name || "Social Post"}
-                      </span>
-                      <Badge variant="secondary" className="text-[10px] capitalize">
-                        {selectedPost.platform}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                      {selectedPost.caption?.trim() ||
-                        (selectedPost.media_url
-                          ? "Photo Post"
-                          : selectedPost.platform === "facebook"
-                          ? "Facebook Post"
-                          : "Instagram Post")}
-                    </p>
-                  </div>
+                {(() => {
+                  const activeTypeInfo = getPostTypeInfo(selectedPost);
+                  const isFb = selectedPost.platform === "facebook";
+                  const mediaSrc = selectedPost.media_url || selectedPost.metadata?.image_url;
+                  const videoSrc = selectedPost.metadata?.video_url;
 
-                  {selectedPost.permalink && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      asChild
-                      className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      <a href={selectedPost.permalink} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="mr-1 h-3.5 w-3.5" />
-                        View on {selectedPost.platform === "facebook" ? "Facebook" : "Instagram"}
-                      </a>
-                    </Button>
-                  )}
-                </div>
+                  return (
+                    <div className="space-y-3 border-b border-border pb-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <Avatar className="h-9 w-9 shrink-0 border border-border/60">
+                            <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">
+                              {initialsOf(selectedPost.account_name || "Page")}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-semibold text-foreground truncate">
+                                {selectedPost.account_name || "Social Post"}
+                              </span>
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] px-1.5 py-0 ${
+                                  isFb
+                                    ? "border-blue-500/40 text-blue-600 dark:text-blue-400"
+                                    : "border-pink-500/40 text-pink-600 dark:text-pink-400"
+                                }`}
+                              >
+                                {isFb ? "Facebook" : "Instagram"}
+                              </Badge>
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] px-1.5 py-0 ${activeTypeInfo.badgeColor}`}
+                              >
+                                {activeTypeInfo.label}
+                              </Badge>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              {selectedPost.posted_at
+                                ? formatDistanceToNowStrict(new Date(selectedPost.posted_at), { addSuffix: true })
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+
+                        {selectedPost.permalink && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            asChild
+                            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground gap-1"
+                          >
+                            <a href={selectedPost.permalink} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="h-3 w-3" />
+                              View on {isFb ? "Facebook" : "Instagram"}
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+
+                      {/* Post Caption / Story Text */}
+                      {(selectedPost.caption?.trim() || selectedPost.metadata?.story) && (
+                        <div className="space-y-1">
+                          {selectedPost.metadata?.story && selectedPost.caption?.trim() !== selectedPost.metadata.story && (
+                            <p className="text-xs text-muted-foreground italic">
+                              {selectedPost.metadata.story}
+                            </p>
+                          )}
+                          {selectedPost.caption?.trim() && (
+                            <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                              {selectedPost.caption.trim()}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Rich Media Player or Preview */}
+                      {activeTypeInfo.type === "video" ? (
+                        <div className="overflow-hidden rounded-xl border border-border/80 bg-black/95 shadow-sm">
+                          {videoSrc ? (
+                            <video
+                              src={videoSrc}
+                              poster={mediaSrc}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="max-h-[380px] w-full object-contain"
+                            />
+                          ) : mediaSrc ? (
+                            <div className="relative group">
+                              <img
+                                src={mediaSrc}
+                                alt=""
+                                className="max-h-[360px] w-full object-contain"
+                              />
+                              {selectedPost.permalink && (
+                                <a
+                                  href={selectedPost.permalink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 hover:bg-black/55 transition-colors text-white"
+                                >
+                                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/20 backdrop-blur-md shadow-xl ring-2 ring-white/50 group-hover:scale-105 transition-transform">
+                                    <Play className="h-7 w-7 fill-white text-white translate-x-0.5" />
+                                  </div>
+                                  <span className="mt-2.5 text-xs font-semibold tracking-wide bg-black/60 px-3 py-1 rounded-full backdrop-blur-sm">
+                                    Watch Video on {isFb ? "Facebook" : "Instagram"}
+                                  </span>
+                                </a>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : mediaSrc ? (
+                        <div className="overflow-hidden rounded-xl border border-border/80 bg-muted/20 shadow-sm flex items-center justify-center">
+                          <img
+                            src={mediaSrc}
+                            alt={selectedPost.caption || "Post media"}
+                            className="max-h-[400px] w-auto max-w-full object-contain mx-auto"
+                          />
+                        </div>
+                      ) : activeTypeInfo.type === "share" || selectedPost.metadata?.share_url ? (
+                        <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/40 p-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-blue-500/10 text-blue-600">
+                            <Share2 className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            {selectedPost.metadata?.attachment_title && (
+                              <h4 className="text-xs font-semibold text-foreground">
+                                {selectedPost.metadata.attachment_title}
+                              </h4>
+                            )}
+                            {selectedPost.metadata?.attachment_description && (
+                              <p className="text-[11px] text-muted-foreground line-clamp-2">
+                                {selectedPost.metadata.attachment_description}
+                              </p>
+                            )}
+                            {selectedPost.metadata?.share_url && (
+                              <a
+                                href={selectedPost.metadata.share_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Visit shared link
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      ) : (activeTypeInfo.type === "education" || activeTypeInfo.type === "work" || activeTypeInfo.type === "location") ? (
+                        <div className={`flex items-center gap-3 rounded-lg border border-border/60 p-3 bg-gradient-to-r ${activeTypeInfo.bgGradient}/20`}>
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-card shadow-sm border border-border/40">
+                            <activeTypeInfo.icon className="h-5 w-5 text-foreground" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {activeTypeInfo.label}
+                            </div>
+                            <p className="text-xs font-medium text-foreground">
+                              {selectedPost.caption || selectedPost.metadata?.story}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 {/* Linked Inventory Product Bar */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 p-2.5 text-xs">
