@@ -12,7 +12,7 @@
 import { sql } from "@/lib/db.server";
 import { graphGet, graphPost } from "@/lib/meta.server";
 
-import { DEFAULT_HUMAN_TOUCH, splitReply, typingPause, type HumanTouch } from "./types";
+import { DEFAULT_HUMAN_TOUCH, plainText, splitReply, typingPause, type HumanTouch } from "./types";
 
 export type ReplyChannel = {
   provider: "messenger" | "instagram" | "whatsapp" | "webchat";
@@ -280,7 +280,8 @@ export async function deliverWithHumanTouch(
   reply: string,
   send: (text: string) => Promise<unknown>,
 ): Promise<void> {
-  const parts = turn.settings.split_messages ? splitReply(reply) : [reply];
+  const text = plainText(reply);
+  const parts = turn.settings.split_messages ? splitReply(text) : [text];
   const pausing = turn.settings.typing_delay && showsTyping(turn.channel);
   let budget = MAX_TOTAL_WAIT;
   for (const [i, part] of parts.entries()) {

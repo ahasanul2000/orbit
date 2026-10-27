@@ -376,7 +376,7 @@ describe("brands", () => {
       model: "anthropic/claude-opus-5.5",
     });
     await expect((await fresh()).resolveAiModel("brand/chatgpt")).resolves.toMatchObject({
-      model: "openai/gpt-5.6-sol",
+      model: "openai/gpt-5.6-luna",
     });
     await expect((await fresh()).resolveAiModel("brand/openrouter")).resolves.toMatchObject({
       model: "openrouter/auto",

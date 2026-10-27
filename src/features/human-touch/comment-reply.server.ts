@@ -11,6 +11,7 @@ import { sql } from "@/lib/db.server";
 import { graphGet } from "@/lib/meta.server";
 
 import { humanTouchPrompt, prepareHumanTouch } from "./human-touch.server";
+import { plainText } from "./types";
 
 type Agent = { id: string; model: string; temperature: number | string; system_prompt: string };
 
@@ -209,5 +210,5 @@ export async function agentCommentReply(input: CommentReplyInput): Promise<strin
     },
     orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
   });
-  return (result.content ?? "").trim();
+  return plainText(result.content ?? "").trim();
 }

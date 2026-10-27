@@ -384,9 +384,12 @@ export const BRAND_CHAINS: Record<
   Exclude<Brand, "openrouter">,
   { provider: RemoteProvider; models: string[] }
 > = {
+  // [MODEL-BRANDS · Ahasanul] ChatGPT's small model first: on ACI's agent it gave
+  // the same prices and numbers as sol at about a thirtieth of the cost. The
+  // larger ones answer only when it can't.
   chatgpt: {
     provider: "openai",
-    models: ["openai/gpt-5.6-sol", "openai/gpt-5.6-terra", "openai/gpt-5.6-luna"],
+    models: ["openai/gpt-5.6-luna", "openai/gpt-5.6-terra", "openai/gpt-5.6-sol"],
   },
   claude: {
     provider: "anthropic",

@@ -60,6 +60,17 @@ function sentences(text: string): string[] {
   return out;
 }
 
+/** The reply without the markdown an AI likes to add (**bold**, __bold__,
+ *  # headings, `code`): Messenger, Instagram, WhatsApp and comments show it as
+ *  raw symbols. The words and numbers stay. */
+export function plainText(text: string): string {
+  return text
+    .replace(/\*\*([^*]+?)\*\*/g, "$1")
+    .replace(/__([^_]+?)__/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`\n]+)`/g, "$1");
+}
+
 /** A reply as 1–3 messages, the way people text. Paragraphs split first; a
  *  list stays whole, together with the line that introduces it; one long
  *  paragraph splits between sentences. */

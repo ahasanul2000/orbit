@@ -15,7 +15,13 @@ import {
   type HumanTouchTurn,
 } from "../human-touch.server";
 import { STICKER_TEXT, stickerText } from "../sticker";
-import { DEFAULT_HUMAN_TOUCH, SPLIT_MIN_LENGTH, splitReply, typingPause } from "../types";
+import {
+  DEFAULT_HUMAN_TOUCH,
+  plainText,
+  SPLIT_MIN_LENGTH,
+  splitReply,
+  typingPause,
+} from "../types";
 
 const long = (n: number, word = "dam") => Array.from({ length: n }, () => word).join(" ");
 
@@ -214,5 +220,31 @@ describe("Page info in the prompt", () => {
     expect(out).toContain('Facebook Page "Balashpur Mymensingh" (Local business)');
     expect(out).toContain("- Phone: 017");
     expect(out).not.toContain("- About:");
+  });
+});
+
+describe("plainText", () => {
+  it("drops markdown but keeps the words and numbers", () => {
+    expect(plainText("স্যার, মোবাইল নাম্বার: **01329-728028**।")).toBe(
+      "স্যার, মোবাইল নাম্বার: 01329-728028।",
+    );
+    expect(plainText("## Supro\n__13,30,000__ টাকা, `T4`")).toBe("Supro\n13,30,000 টাকা, T4");
+  });
+
+  it("leaves a lone star or underscore alone", () => {
+    expect(plainText("2 * 3 = 6, file_name")).toBe("2 * 3 = 6, file_name");
+  });
+});
+
+describe("deliverWithHumanTouch without markdown", () => {
+  it("sends the reply without ** stars", async () => {
+    const sent: string[] = [];
+    const turn = {
+      settings: { ...DEFAULT_HUMAN_TOUCH, split_messages: false, typing_delay: false },
+      channel: null,
+      startedAt: Date.now(),
+    } as unknown as HumanTouchTurn;
+    await deliverWithHumanTouch(turn, "নম্বর: **01700-767927**", async (t) => sent.push(t));
+    expect(sent).toEqual(["নম্বর: 01700-767927"]);
   });
 });
