@@ -130,25 +130,27 @@ export function buildAuthorizeUrl(opts: {
   };
 
   // [AI-POSTS · Ahasanul] AI Posts publishes through the Page connected here,
-  // so one connection covers both the inbox and posting. The posting
-  // permissions need Meta App Review; until they are approved, leave
-  // META_REQUEST_POSTING_SCOPES unset and this connection stays exactly as
-  // it was.
-  if (process.env.META_REQUEST_POSTING_SCOPES === "true") {
-    scopes.messenger.push("pages_manage_posts");
-    scopes.instagram.push("instagram_content_publish");
+  // so one connection covers both the inbox and posting.
+  // Enabled by default unless explicitly set to "false" via META_REQUEST_POSTING_SCOPES="false".
+  if (process.env.META_REQUEST_POSTING_SCOPES !== "false") {
+    if (!scopes.messenger.includes("pages_manage_posts")) {
+      scopes.messenger.push("pages_manage_posts");
+    }
+    if (!scopes.instagram.includes("instagram_content_publish")) {
+      scopes.instagram.push("instagram_content_publish");
+    }
   }
 
   // [POST-ANALYTICS · Ahasanul] The Analytics tab in AI Posts shows each post's
-  // reach and views, which Meta only gives with these insights permissions.
-  // They need to be enabled on the Meta app first (App Review), so they stay
-  // off until META_REQUEST_INSIGHTS_SCOPES=true is set in .env. Off, this
-  // connection is exactly as before, and Analytics still shows likes, comments
-  // and shares. After turning it on, reconnect the Page in Settings →
-  // Integrations so the new permissions are granted.
-  if (process.env.META_REQUEST_INSIGHTS_SCOPES === "true") {
-    scopes.messenger.push("read_insights");
-    scopes.instagram.push("instagram_manage_insights");
+  // reach and views, which Meta gives with insights permissions.
+  // Enabled by default unless explicitly set to "false" via META_REQUEST_INSIGHTS_SCOPES="false".
+  if (process.env.META_REQUEST_INSIGHTS_SCOPES !== "false") {
+    if (!scopes.messenger.includes("read_insights")) {
+      scopes.messenger.push("read_insights");
+    }
+    if (!scopes.instagram.includes("instagram_manage_insights")) {
+      scopes.instagram.push("instagram_manage_insights");
+    }
   }
 
   const params = new URLSearchParams({
