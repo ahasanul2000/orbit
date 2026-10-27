@@ -6,7 +6,6 @@
 // draw, which none of the chat models can: through OpenRouter when it is on,
 // otherwise straight to Gemini's image models on the Gemini key saved for chat.
 
-import { sql } from "@/lib/db.server";
 import {
   AiModelUnavailableError,
   REMOTE_MODELS,
@@ -24,6 +23,7 @@ import type { AiUsageContext } from "@/features/accounting/types";
 import { getAiAccess } from "@/features/byok/access.server";
 import { ownCredentials, type OwnCredentials } from "@/features/byok/keys.server";
 
+import { businessProfile } from "./business.server";
 import { draftForHistory, parseModelAnswer, type ModelAnswer } from "./parse";
 import { saveImage } from "./storage.server";
 import type { ChatMessage } from "./types";
@@ -49,9 +49,11 @@ const TEXT_MODEL_PREFERENCE = [
 // key, asked by exact name: no free-tier key in front, no stepping down a
 // brand's chain. Best first; the next answers when one is busy.
 const OPENROUTER_TEXT_MODELS = [
+  // [AI-POSTS · Ahasanul] Gemini first: on ACI's posts it wrote as well as sol
+  // at about half the cost.
+  "google/gemini-3.8-flash",
   "openai/gpt-5.6-sol",
   "anthropic/claude-opus-5.5",
-  "google/gemini-3.8-flash",
 ];
 
 // A model that hasn't answered by then is treated as busy and the next is
@@ -123,41 +125,6 @@ function worthRetrying(status: number): boolean {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Business context                                                   */
-/* ------------------------------------------------------------------ */
-
-const KNOWLEDGE_BUDGET = 6000;
-const PER_SOURCE_LIMIT = 1500;
-
-/** What the workspace has taught Orbit about itself, trimmed to fit. Plain
- *  text rather than a vector search: a post needs the gist of the business
- *  (offers, products, tone), not the answer to one question. */
-async function businessContext(workspaceId: string): Promise<string> {
-  const [{ rows: ws }, { rows: sources }] = await Promise.all([
-    sql<{ name: string }>(`select name from public.workspaces where id = $1`, [workspaceId]),
-    sql<{ title: string; content: string | null }>(
-      `select title, content from public.knowledge_sources
-       where workspace_id = $1 and status = 'ready' and coalesce(content, '') <> ''
-       order by updated_at desc limit 20`,
-      [workspaceId],
-    ),
-  ]);
-
-  const parts: string[] = [];
-  if (ws[0]?.name) parts.push(`Business name: ${ws[0].name}`);
-
-  let used = 0;
-  for (const s of sources) {
-    if (used >= KNOWLEDGE_BUDGET) break;
-    const text = (s.content ?? "").replace(/\s+/g, " ").trim().slice(0, PER_SOURCE_LIMIT);
-    const piece = `## ${s.title}\n${text}`;
-    parts.push(piece.slice(0, KNOWLEDGE_BUDGET - used));
-    used += piece.length;
-  }
-  return parts.join("\n\n");
-}
-
-/* ------------------------------------------------------------------ */
 /*  Writing the post                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -185,15 +152,18 @@ Rules:
 - Write the caption in the language the user asks for; if they don't say, use the language of their message. Bangla, English or a mix are all fine.
 - Keep it natural for social media: a hook in the first line, short paragraphs, a clear call to action, a few relevant emojis and 3-6 hashtags at the end.
 - Use only facts from the user's message and the business information below. Never invent prices, discounts, dates, phone numbers or addresses. If something important is missing, write around it or ask in "reply".
+- The business information says what the business is and sells (its Facebook Page, products, knowledge). When the request is open, like "a post for my business", pick a topic from it yourself (one product, a service, or the business itself) and say in "reply" which one you chose. Only if the business information is empty, ask in "reply" what the business is about.
+- The Page's latest posts show its usual topics and voice: write in a similar style, but never copy them, and choose a fresh angle rather than repeating a recent topic.
 - image: "new" to generate a picture, "keep" to reuse the current draft's picture, "uploaded" to use the photo the user attached, "none" for a text-only post. Posts do better with a picture, so prefer "new" or "uploaded" unless they ask for text only.
 - image_prompt: describe a clean, eye-catching square image — subject, setting, style, colours, mood. Avoid words or letters inside the image unless the user asks for them. Don't include real people's faces or logos you haven't been given.
+- In image_prompt, name the real product the post is about, as the business information calls it (e.g. "a Mahindra Supro mini pickup truck", not "a mini pickup truck"), so the picture shows that product and not another brand's. Never show another company's name or brand.
 - platforms: both by default. Instagram cannot post without an image, so if image is "none" use ["facebook"].
 - scheduled_at: if the user names a time, use it. Otherwise suggest a good time in the next 1-7 days, usually 11:00-13:00 or 19:00-21:00 local time. Must be in the future.
 
 Current time: ${localNow} (${timeZone}).
 
 Business information:
-${context || "(The business has not added anything to its Knowledge Base yet.)"}`;
+${context || "(Nothing is known about the business yet: no Facebook Page, products or Knowledge Base.)"}`;
 }
 
 type OpenAiMessage = {
@@ -255,7 +225,7 @@ export async function writePost(params: {
 }): Promise<ModelAnswer> {
   const [orbitCandidates, context, orbitGateway, access] = await Promise.all([
     textModelCandidates(),
-    businessContext(params.workspaceId),
+    businessProfile(params.workspaceId),
     openRouterGateway(),
     getAiAccess(params.workspaceId),
   ]);
@@ -332,9 +302,11 @@ export async function writePost(params: {
 /* ------------------------------------------------------------------ */
 
 // Cheapest first. AI_POSTS_IMAGE_MODEL puts a specific one in front.
+// [AI-POSTS · Ahasanul] Flash Lite first: half the price of Flash, twice as
+// fast, and its pickup truck looked more like a Mahindra.
 const IMAGE_MODELS = [
-  "gemini-3.1-flash-image",
   "gemini-3.1-flash-lite-image",
+  "gemini-3.1-flash-image",
   "gemini-2.5-flash-image",
 ];
 
@@ -382,8 +354,8 @@ const IMAGE_TIMEOUT_MS = 60_000;
 
 // OpenRouter's ids for the same image models, cheapest first.
 const OPENROUTER_IMAGE_MODELS = [
-  "google/gemini-3.1-flash-image",
   "google/gemini-3.1-flash-lite-image",
+  "google/gemini-3.1-flash-image",
   "google/gemini-2.5-flash-image",
 ];
 

@@ -60,7 +60,7 @@ describe("writePost with OpenRouter on", () => {
     const models = fakeOpenRouter([answer("Here you go")]);
     const result = await writePost(params);
     expect(result.reply).toBe("Here you go");
-    expect(models).toEqual(["openai/gpt-5.6-sol"]);
+    expect(models).toEqual(["google/gemini-3.8-flash"]);
     expect(aiChat).not.toHaveBeenCalled();
   });
 
@@ -68,14 +68,14 @@ describe("writePost with OpenRouter on", () => {
     const models = fakeOpenRouter([
       new Response("busy", { status: 429 }),
       new DOMException("The operation was aborted due to timeout", "TimeoutError"),
-      answer("Gemini wrote it"),
+      answer("Claude wrote it"),
     ]);
     const result = await writePost(params);
-    expect(result.reply).toBe("Gemini wrote it");
+    expect(result.reply).toBe("Claude wrote it");
     expect(models).toEqual([
+      "google/gemini-3.8-flash",
       "openai/gpt-5.6-sol",
       "anthropic/claude-opus-5.5",
-      "google/gemini-3.8-flash",
     ]);
   });
 });
