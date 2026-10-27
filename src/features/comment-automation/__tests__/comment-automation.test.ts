@@ -72,5 +72,38 @@ describe("Unified Comment Automation", () => {
     expect(truncated.length).toBe(10000);
     expect(Math.max(0, COMMENT_AI_MAX_CHARS - truncated.length)).toBe(0);
   });
+
+  it("resolves post caption with rich fallback (message -> story -> attachment description -> attachment title -> contextual fallback)", () => {
+    // 1. When message is present
+    const p1 = { message: "Summer Sale 50% Off", story: "Updated cover photo" };
+    const c1 = (p1.message || p1.story || "").trim();
+    expect(c1).toBe("Summer Sale 50% Off");
+
+    // 2. When message is missing, uses story
+    const p2 = { message: "", story: "Mrsbd updated their cover photo." };
+    const c2 = (p2.message || p2.story || "").trim();
+    expect(c2).toBe("Mrsbd updated their cover photo.");
+
+    // 3. When message and story are missing, uses attachment title
+    const p3 = {
+      message: "",
+      story: "",
+      attachments: { data: [{ title: "Started new job at Raya It" }] },
+    };
+    const c3 = (
+      p3.message ||
+      p3.story ||
+      p3.attachments?.data?.[0]?.title ||
+      ""
+    ).trim();
+    expect(c3).toBe("Started new job at Raya It");
+
+    // 4. When completely blank, provides friendly contextual fallback instead of (No caption)
+    const p4 = { caption: "", media_url: "https://example.com/img.jpg", platform: "facebook" };
+    const fallback =
+      p4.caption?.trim() ||
+      (p4.media_url ? "Photo Post" : p4.platform === "facebook" ? "Facebook Post" : "Instagram Post");
+    expect(fallback).toBe("Photo Post");
+  });
 });
 

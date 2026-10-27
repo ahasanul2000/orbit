@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
   MessageSquare,
@@ -122,13 +122,28 @@ function CommentsPage() {
 
   const syncMutation = useSyncSocialPosts();
 
-  function handleSync() {
+  function handleSync(targetIntegrationId = filterIntegrationId, isManual = true) {
     if (!workspaceId) return;
     syncMutation.mutate({
       workspaceId,
-      integrationId: filterIntegrationId,
+      integrationId: targetIntegrationId,
+      silent: !isManual,
     });
   }
+
+  // Auto Sync Posts when a page is selected or changed
+  const lastSyncedAccountId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!workspaceId || accounts.length === 0) return;
+    if (lastSyncedAccountId.current !== selectedAccountId) {
+      lastSyncedAccountId.current = selectedAccountId;
+      handleSync(filterIntegrationId, false);
+    }
+  }, [workspaceId, selectedAccountId, accounts.length]);
+
+  const handleAccountChange = (val: string) => {
+    setSelectedAccountId(val);
+  };
 
   return (
     <PageShell
@@ -137,7 +152,7 @@ function CommentsPage() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {accounts.length > 0 && (
-            <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
+            <Select value={selectedAccountId} onValueChange={handleAccountChange}>
               <SelectTrigger className="h-8 w-[190px] text-xs">
                 <SelectValue placeholder="All Accounts" />
               </SelectTrigger>
@@ -158,9 +173,10 @@ function CommentsPage() {
           <Button
             size="sm"
             variant="outline"
-            onClick={handleSync}
+            onClick={() => handleSync(filterIntegrationId, true)}
             disabled={syncMutation.isPending || !workspaceId || accounts.length === 0}
             className="h-8 text-xs"
+            title="Sync posts and latest comments from Facebook / Instagram"
           >
             <RefreshCw
               className={`mr-1.5 h-3.5 w-3.5 ${syncMutation.isPending ? "animate-spin" : ""}`}
@@ -219,10 +235,14 @@ function CommentsPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={handleSync}
+                  onClick={() => handleSync(filterIntegrationId, true)}
+                  disabled={syncMutation.isPending || !workspaceId}
                   className="mt-3 h-7 text-xs"
                 >
-                  Sync from Facebook / Instagram
+                  <RefreshCw
+                    className={`mr-1.5 h-3 w-3 ${syncMutation.isPending ? "animate-spin" : ""}`}
+                  />
+                  {syncMutation.isPending ? "Syncing..." : "Sync from Facebook / Instagram"}
                 </Button>
               </Card>
             ) : (
@@ -299,7 +319,8 @@ function CommentsPage() {
                           </div>
 
                           <p className="line-clamp-2 text-xs font-medium text-foreground">
-                            {post.caption || "(No caption)"}
+                            {post.caption?.trim() ||
+                              (post.media_url ? "Photo Post" : isFb ? "Facebook Post" : "Instagram Post")}
                           </p>
 
                           <div className="flex items-center gap-2 pt-0.5 text-[11px] text-muted-foreground">
@@ -339,7 +360,12 @@ function CommentsPage() {
                       </Badge>
                     </div>
                     <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                      {selectedPost.caption || "(No caption text)"}
+                      {selectedPost.caption?.trim() ||
+                        (selectedPost.media_url
+                          ? "Photo Post"
+                          : selectedPost.platform === "facebook"
+                          ? "Facebook Post"
+                          : "Instagram Post")}
                     </p>
                   </div>
 

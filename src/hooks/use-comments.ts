@@ -28,16 +28,18 @@ export function useSocialPosts(opts: {
   workspaceId?: string;
   integrationId?: string | null;
   search?: string;
+  limit?: number;
 }) {
   const listPostsFn = useServerFn(listSocialPosts);
   return useQuery({
-    queryKey: ["social-posts", opts.workspaceId, opts.integrationId, opts.search],
+    queryKey: ["social-posts", opts.workspaceId, opts.integrationId, opts.search, opts.limit],
     queryFn: () =>
       listPostsFn({
         data: {
           workspaceId: opts.workspaceId!,
           integrationId: opts.integrationId || null,
           search: opts.search || undefined,
+          limit: opts.limit ?? 100,
         },
       }),
     enabled: !!opts.workspaceId,
@@ -59,14 +61,23 @@ export function useSyncSocialPosts() {
   const syncFn = useServerFn(syncSocialAccountPosts);
 
   return useMutation({
-    mutationFn: (data: { workspaceId: string; integrationId?: string | null }) =>
-      syncFn({ data }),
+    mutationFn: (data: {
+      workspaceId: string;
+      integrationId?: string | null;
+      silent?: boolean;
+    }) =>
+      syncFn({
+        data: {
+          workspaceId: data.workspaceId,
+          integrationId: data.integrationId,
+        },
+      }).then((res) => ({ ...res, silent: data.silent })),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["social-posts"] });
       queryClient.invalidateQueries({ queryKey: ["social-comments"] });
       if (res.errors && res.errors.length > 0) {
         toast.warning(res.errors[0]);
-      } else {
+      } else if (!res.silent) {
         toast.success(
           `Synced successfully! (${res.postsSynced} posts, ${res.commentsSynced} comments)`,
         );

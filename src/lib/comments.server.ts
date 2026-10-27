@@ -24,7 +24,10 @@ export async function graphPostJson(path: string, accessToken: string, payload: 
 }
 
 export async function graphGetJson(path: string, accessToken: string) {
-  const url = `${GRAPH}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`;
+  let url = path.startsWith("http") ? path : `${GRAPH}${path}`;
+  if (!url.includes("access_token=")) {
+    url += `${url.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`;
+  }
   const res = await fetch(url);
   const body: any = await res.json().catch(() => ({}));
   return { ok: res.ok, body };
@@ -37,28 +40,60 @@ export async function syncFacebookPostsAndComments(opts: {
   pageId: string;
   pageAccessToken: string;
 }): Promise<{ postsSynced: number; commentsSynced: number }> {
-  const postsRes = await graphGetJson(
-    `/${opts.pageId}/posts?fields=id,message,created_time,full_picture,permalink_url,comments.summary(true)&limit=20`,
-    opts.pageAccessToken,
-  );
+  let posts: any[] = [];
+  let nextUrl: string | null = `/${opts.pageId}/posts?fields=id,message,story,attachments{title,description,type,media},created_time,full_picture,permalink_url,comments.summary(true)&limit=100`;
+  let pagesCount = 0;
 
-  if (!postsRes.ok) {
-    throw new Error(postsRes.body?.error?.message ?? "Failed to fetch Facebook posts");
+  while (nextUrl && pagesCount < 2) {
+    const postsRes = await graphGetJson(nextUrl, opts.pageAccessToken);
+    if (!postsRes.ok) {
+      if (pagesCount === 0) {
+        throw new Error(postsRes.body?.error?.message ?? "Failed to fetch Facebook posts");
+      }
+      break;
+    }
+    const data = postsRes.body?.data;
+    if (Array.isArray(data) && data.length > 0) {
+      posts.push(...data);
+      nextUrl = postsRes.body?.paging?.next || null;
+      pagesCount++;
+    } else {
+      break;
+    }
   }
 
-  const posts = postsRes.body?.data ?? [];
   let commentsCount = 0;
 
   for (const p of posts) {
     const totalComments = p.comments?.summary?.total_count ?? 0;
+    const caption = (
+      p.message ||
+      p.story ||
+      p.attachments?.data?.[0]?.description ||
+      p.attachments?.data?.[0]?.title ||
+      ""
+    ).trim();
+
+    const mediaUrl =
+      p.full_picture ||
+      p.attachments?.data?.[0]?.media?.image?.src ||
+      null;
+
+    const attachmentType = p.attachments?.data?.[0]?.type || "image";
+    const mediaType = attachmentType.includes("video") ? "video" : "image";
+
+    const permalink =
+      p.permalink_url ||
+      (p.id ? `https://www.facebook.com/${p.id}` : null);
+
     const postRes = await sql(
       `INSERT INTO public.social_posts (
         workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, comments_count, posted_at, updated_at
-      ) VALUES ($1, $2, 'facebook', $3, $4, $5, 'image', $6, $7, $8, NOW())
+      ) VALUES ($1, $2, 'facebook', $3, $4, $5, $6, $7, $8, $9, NOW())
       ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
-        caption = EXCLUDED.caption,
+        caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
         media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
-        permalink = EXCLUDED.permalink,
+        permalink = COALESCE(EXCLUDED.permalink, social_posts.permalink),
         comments_count = EXCLUDED.comments_count,
         updated_at = NOW()
       RETURNING id;`,
@@ -66,9 +101,10 @@ export async function syncFacebookPostsAndComments(opts: {
         opts.workspaceId,
         opts.integrationId,
         p.id,
-        p.message || "",
-        p.full_picture || null,
-        p.permalink_url || null,
+        caption,
+        mediaUrl,
+        mediaType,
+        permalink,
         totalComments,
         p.created_time ? new Date(p.created_time).toISOString() : new Date().toISOString(),
       ],
@@ -177,25 +213,42 @@ export async function syncInstagramMediaAndComments(opts: {
   igBusinessId: string;
   pageAccessToken: string;
 }): Promise<{ postsSynced: number; commentsSynced: number }> {
-  const mediaRes = await graphGetJson(
-    `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=20`,
-    opts.pageAccessToken,
-  );
+  let mediaList: any[] = [];
+  let nextUrl: string | null = `/${opts.igBusinessId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=100`;
+  let pagesCount = 0;
 
-  if (!mediaRes.ok) {
-    throw new Error(mediaRes.body?.error?.message ?? "Failed to fetch Instagram media");
+  while (nextUrl && pagesCount < 2) {
+    const mediaRes = await graphGetJson(nextUrl, opts.pageAccessToken);
+    if (!mediaRes.ok) {
+      if (pagesCount === 0) {
+        throw new Error(mediaRes.body?.error?.message ?? "Failed to fetch Instagram media");
+      }
+      break;
+    }
+    const data = mediaRes.body?.data;
+    if (Array.isArray(data) && data.length > 0) {
+      mediaList.push(...data);
+      nextUrl = mediaRes.body?.paging?.next || null;
+      pagesCount++;
+    } else {
+      break;
+    }
   }
 
-  const mediaList = mediaRes.body?.data ?? [];
   let commentsCount = 0;
 
   for (const m of mediaList) {
+    const caption = (m.caption || "").trim();
+    const mediaUrl = m.media_url || m.thumbnail_url || null;
+    const mediaType = m.media_type ? m.media_type.toLowerCase() : "image";
+    const permalink = m.permalink || null;
+
     const postRes = await sql(
       `INSERT INTO public.social_posts (
         workspace_id, integration_id, platform, external_post_id, caption, media_url, media_type, permalink, comments_count, posted_at, updated_at
       ) VALUES ($1, $2, 'instagram', $3, $4, $5, $6, $7, $8, $9, NOW())
       ON CONFLICT (integration_id, external_post_id) DO UPDATE SET
-        caption = EXCLUDED.caption,
+        caption = CASE WHEN EXCLUDED.caption != '' THEN EXCLUDED.caption ELSE social_posts.caption END,
         media_url = COALESCE(EXCLUDED.media_url, social_posts.media_url),
         permalink = EXCLUDED.permalink,
         comments_count = EXCLUDED.comments_count,
@@ -205,10 +258,10 @@ export async function syncInstagramMediaAndComments(opts: {
         opts.workspaceId,
         opts.integrationId,
         m.id,
-        m.caption || "",
-        m.media_url || m.thumbnail_url || null,
-        m.media_type ? m.media_type.toLowerCase() : "image",
-        m.permalink || null,
+        caption,
+        mediaUrl,
+        mediaType,
+        permalink,
         m.comments_count || 0,
         m.timestamp ? new Date(m.timestamp).toISOString() : new Date().toISOString(),
       ],

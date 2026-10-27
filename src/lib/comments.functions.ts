@@ -59,7 +59,7 @@ export const listSocialPosts = createServerFn({ method: "POST" })
           workspaceId: z.string().uuid(),
           integrationId: z.string().uuid().optional().nullable(),
           search: z.string().optional(),
-          limit: z.number().min(1).max(100).default(30),
+          limit: z.number().min(1).max(200).default(100),
           offset: z.number().min(0).default(0),
         })
         .parse(i),
