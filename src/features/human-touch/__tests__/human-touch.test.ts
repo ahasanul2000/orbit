@@ -16,6 +16,7 @@ import {
 } from "../human-touch.server";
 import { STICKER_TEXT, stickerText } from "../sticker";
 import {
+  callableNumbers,
   DEFAULT_HUMAN_TOUCH,
   plainText,
   SPLIT_MIN_LENGTH,
@@ -246,5 +247,17 @@ describe("deliverWithHumanTouch without markdown", () => {
     } as unknown as HumanTouchTurn;
     await deliverWithHumanTouch(turn, "নম্বর: **01700-767927**", async (t) => sent.push(t));
     expect(sent).toEqual(["নম্বর: 01700-767927"]);
+  });
+});
+
+describe("callableNumbers", () => {
+  it("writes a phone number in English digits so it can be tapped", () => {
+    expect(callableNumbers("মোবাইল নম্বর: ০১৭০০-৭৬৭৯২৭।")).toBe("মোবাইল নম্বর: 01700-767927।");
+    expect(callableNumbers("নম্বর: ০১৭১৩০৫৩০৩৬")).toBe("নম্বর: 01713053036");
+  });
+
+  it("leaves prices, short numbers and English digits alone", () => {
+    const text = "দাম ১৩,৩০,০০০ টাকা, ১৮/৪৮ মাস, ৯০০ কেজি, 01322-845194";
+    expect(callableNumbers(text)).toBe(text);
   });
 });

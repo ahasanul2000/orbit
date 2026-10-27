@@ -71,6 +71,19 @@ export function plainText(text: string): string {
     .replace(/`([^`\n]+)`/g, "$1");
 }
 
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+
+/** Phone numbers written in Bangla digits ("০১৭০০-৭৬৭৯২৭") in English digits, so
+ *  Messenger and WhatsApp make them tappable to call. Only phone-like runs of
+ *  10 or more digits change; a price like "১৩,৩০,০০০" stays as written. */
+export function callableNumbers(text: string): string {
+  return text.replace(/[০-৯][০-৯ -]{8,}[০-৯]/g, (run) =>
+    run.replace(/[^০-৯]/g, "").length >= 10
+      ? run.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)))
+      : run,
+  );
+}
+
 /** A reply as 1–3 messages, the way people text. Paragraphs split first; a
  *  list stays whole, together with the line that introduces it; one long
  *  paragraph splits between sentences. */
