@@ -79,7 +79,7 @@ describe("parseModelAnswer", () => {
       caption: "Eid Mubarak! 20% off 🌙",
       imageAction: "new",
       imagePrompt: "crescent moon over a motorbike",
-      platforms: ["facebook", "instagram"],
+      platforms: ["facebook"],
       scheduledAt: "2026-10-03T13:00:00.000Z",
     });
   });
@@ -112,9 +112,12 @@ describe("parseModelAnswer", () => {
     expect(answer.draft?.imageAction).toBe("uploaded");
   });
 
-  it("falls back to Facebook for unknown platforms and trims long captions", () => {
+  it("posts drafts to Facebook only and trims long captions", () => {
     const answer = parseModelAnswer(
-      JSON.stringify({ reply: "ok", draft: { caption: "a".repeat(3000), platforms: ["tiktok"] } }),
+      JSON.stringify({
+        reply: "ok",
+        draft: { caption: "a".repeat(3000), platforms: ["instagram"] },
+      }),
       opts,
     );
     expect(answer.draft?.platforms).toEqual(["facebook"]);

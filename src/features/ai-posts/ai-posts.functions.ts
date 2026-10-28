@@ -147,20 +147,12 @@ export const sendPostChat = createServerFn({ method: "POST" })
         imageUrl = latestUpload;
       }
 
-      // A deliberate text-only post can't go to Instagram; a failed image
-      // leaves the choice alone so the user can retry the picture.
-      let chosen = d.platforms;
-      if (d.imageAction === "none") {
-        chosen = chosen.filter((p) => p !== "instagram");
-        if (chosen.length === 0) chosen = ["facebook"];
-      }
-
       draft = {
         caption: d.caption,
         image_url: imageUrl,
         image_prompt: imagePrompt,
         image_error: imageError,
-        platforms: chosen,
+        platforms: d.platforms,
         // The assistant is meant to suggest a time; if it gave none we still do.
         scheduled_at: d.scheduledAt ?? defaultPostTime(new Date(), timeZone),
       };

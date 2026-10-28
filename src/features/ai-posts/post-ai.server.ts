@@ -141,7 +141,6 @@ ALWAYS answer with one JSON object and nothing else:
     "caption": "the full post text, ready to publish",
     "image": "new" | "keep" | "uploaded" | "none",
     "image_prompt": "English description of the picture to generate (only when image is \\"new\\")",
-    "platforms": ["facebook", "instagram"],
     "scheduled_at": "ISO 8601 date-time with offset"
   }
 }
@@ -157,7 +156,6 @@ Rules:
 - image: "new" to generate a picture, "keep" to reuse the current draft's picture, "uploaded" to use the photo the user attached, "none" for a text-only post. Posts do better with a picture, so prefer "new" or "uploaded" unless they ask for text only.
 - image_prompt: describe a clean, eye-catching square image — subject, setting, style, colours, mood. Avoid words or letters inside the image unless the user asks for them. Don't include real people's faces or logos you haven't been given.
 - In image_prompt, name the real product the post is about, as the business information calls it (e.g. "a Mahindra Supro mini pickup truck", not "a mini pickup truck"), so the picture shows that product and not another brand's. Never show another company's name or brand.
-- platforms: both by default. Instagram cannot post without an image, so if image is "none" use ["facebook"].
 - scheduled_at: if the user names a time, use it. Otherwise suggest a good time in the next 1-7 days, usually 11:00-13:00 or 19:00-21:00 local time. Must be in the future.
 
 Current time: ${localNow} (${timeZone}).

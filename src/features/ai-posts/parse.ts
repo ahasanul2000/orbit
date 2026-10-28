@@ -1,7 +1,7 @@
 // Turning the model's answer into something the page can trust. Pure functions
 // only, so they can be tested without a model or a database.
 
-import { MAX_CAPTION_LENGTH, PLATFORMS, type Platform, type PostDraft } from "./types";
+import { MAX_CAPTION_LENGTH, type Platform, type PostDraft } from "./types";
 
 /** What to do about the image for this draft. */
 export type ImageAction = "new" | "keep" | "uploaded" | "none";
@@ -37,14 +37,6 @@ export function extractJsonObject(text: string): unknown {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function normalizePlatforms(value: unknown): Platform[] {
-  if (!Array.isArray(value)) return ["facebook"];
-  const picked = PLATFORMS.filter((p) =>
-    value.some((v) => typeof v === "string" && v.toLowerCase().includes(p)),
-  );
-  return picked.length ? picked : ["facebook"];
 }
 
 /** A suggested time is only useful if it is real and still ahead of us. */
@@ -124,7 +116,8 @@ export function parseModelAnswer(
       caption: caption.slice(0, MAX_CAPTION_LENGTH),
       imageAction,
       imagePrompt: imageAction === "new" ? asString(rawDraft.image_prompt) : null,
-      platforms: normalizePlatforms(rawDraft.platforms),
+      // Drafts go to Facebook only; the user ticks Instagram in Edit if they want it.
+      platforms: ["facebook"],
       scheduledAt: normalizeScheduledAt(rawDraft.scheduled_at, opts.now),
     },
   };
