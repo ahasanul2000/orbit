@@ -271,6 +271,7 @@ export async function runAgentTurn(params: {
     const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText, {
       hasAttachments: Boolean(params.attachments && params.attachments.length > 0),
       attachmentKinds: params.attachments?.map((a) => a.type),
+      channelId: params.usage?.integrationId,
     });
     // [KNOWLEDGE-CONTEXT · Ahasanul]
     const { KNOWLEDGE_FIRST, addAfterInstructions } = await import(

@@ -84,6 +84,7 @@ export async function matchPostToCatalog(
     media_url?: string | null;
     media_type?: string | null;
     platform?: string | null;
+    channelId?: string | null;
   },
 ): Promise<PostProductMatchResult> {
   if (!workspaceId || !post.id) {
@@ -96,16 +97,21 @@ export async function matchPostToCatalog(
     };
   }
 
-  // 1. Fetch active catalog items for this workspace
-  const catalogRes = await sql<CatalogItem>(
-    `SELECT id, name, sku, price, compare_at_price, currency, status,
-            specification, warranty, attributes, tags, action_url, stock_quantity, track_stock
-     FROM public.catalog_items
-     WHERE workspace_id = $1 AND status = 'active'
-     ORDER BY updated_at DESC
-     LIMIT 200;`,
-    [workspaceId],
-  );
+  // 1. Fetch active catalog items for this workspace (filtered by channel if provided)
+  let queryText = `
+    SELECT id, name, sku, price, compare_at_price, currency, status,
+           specification, warranty, attributes, tags, action_url, stock_quantity, track_stock, assigned_channels
+    FROM public.catalog_items
+    WHERE workspace_id = $1 AND status = 'active'
+  `;
+  const queryParams: unknown[] = [workspaceId];
+  if (post.channelId) {
+    queryText += ` AND (assigned_channels IS NULL OR assigned_channels = '[]'::jsonb OR assigned_channels ? $2)`;
+    queryParams.push(post.channelId);
+  }
+  queryText += ` ORDER BY updated_at DESC LIMIT 200;`;
+
+  const catalogRes = await sql<CatalogItem>(queryText, queryParams);
 
   const items = catalogRes.rows;
   if (!items || items.length === 0) {

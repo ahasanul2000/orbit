@@ -167,6 +167,16 @@ export function InventoryItemCard({
                   <ShieldCheck className="h-2.5 w-2.5 text-blue-600" /> {item.warranty}
                 </Badge>
               )}
+              {/* Channel Availability Badge */}
+              {!item.assigned_channels || item.assigned_channels.length === 0 ? (
+                <Badge variant="outline" className="text-[10px] text-muted-foreground border-dashed font-normal">
+                  All Channels
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/5 font-normal">
+                  {item.assigned_channels.length} {item.assigned_channels.length === 1 ? "Channel" : "Channels"}
+                </Badge>
+              )}
             </div>
 
             <DropdownMenu>

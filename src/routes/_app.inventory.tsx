@@ -31,6 +31,8 @@ import {
   useCatalogItems,
 } from "@/hooks/use-inventory";
 import { usePlanSnapshot } from "@/hooks/use-billing";
+import { useOrbit } from "@/lib/orbit-context";
+import { useWorkspaceChannels } from "@/features/users/hooks";
 import type { CatalogItem } from "@/lib/inventory.types";
 import { InventoryItemCard } from "@/components/orbit/inventory/inventory-item-card";
 import { InventoryItemDialog } from "@/components/orbit/inventory/inventory-item-dialog";
@@ -47,12 +49,22 @@ function InventoryPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "product" | "service">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [channelFilter, setChannelFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+
+  const { isOwner, assignedChannels } = useOrbit();
+  const { data: allChannels = [] } = useWorkspaceChannels();
+
+  const availableChannels = useMemo(() => {
+    if (isOwner) return allChannels;
+    if (!assignedChannels || assignedChannels.length === 0) return [];
+    return allChannels.filter((c) => assignedChannels.includes(c.id));
+  }, [isOwner, assignedChannels, allChannels]);
 
   const { data: categories = [] } = useCatalogCategories();
   const { data: snapshot } = usePlanSnapshot();
@@ -61,6 +73,7 @@ function InventoryPage() {
     type: typeFilter,
     status: statusFilter === "all" ? undefined : statusFilter,
     categoryId: categoryFilter === "all" ? undefined : categoryFilter,
+    channelId: channelFilter === "all" ? undefined : channelFilter,
     search: search.trim() || undefined,
   });
 
@@ -243,6 +256,22 @@ function InventoryPage() {
               {categories.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Channel Filter Dropdown */}
+          <Select value={channelFilter} onValueChange={setChannelFilter}>
+            <SelectTrigger className="h-9 w-36 text-xs">
+              <SelectValue placeholder="Channel" />
+            </SelectTrigger>
+            <SelectContent className="text-xs">
+              <SelectItem value="all">All Channels</SelectItem>
+              <SelectItem value="common">Common (All Pages)</SelectItem>
+              {availableChannels.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.display_name}
                 </SelectItem>
               ))}
             </SelectContent>

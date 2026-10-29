@@ -20,6 +20,7 @@ export function useCatalogItems(filters: {
   type?: "all" | "product" | "service";
   status?: string;
   categoryId?: string;
+  channelId?: string;
   search?: string;
 } = {}) {
   const workspaceId = useWorkspaceId();
@@ -34,6 +35,7 @@ export function useCatalogItems(filters: {
           type: filters.type || "all",
           status: filters.status,
           categoryId: filters.categoryId,
+          channelId: filters.channelId,
           search: filters.search,
         },
       }),

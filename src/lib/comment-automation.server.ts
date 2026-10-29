@@ -101,6 +101,7 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
           media_url: comment.media_url,
           media_type: comment.media_type,
           platform: comment.platform,
+              channelId: comment.integration_id,
         });
         if (matchResult.matched && matchResult.productId) {
           linkedProductId = matchResult.productId;
@@ -257,6 +258,7 @@ GUIDELINES:
           senderName: "Page AI",
           message: publicReplyText,
           platform: comment.platform,
+              channelId: comment.integration_id,
           isFromPage: true,
         });
       } catch (e) {
@@ -335,6 +337,7 @@ GUIDELINES:
               senderName: "Page AI",
               message: dmText,
               platform: comment.platform,
+              channelId: comment.integration_id,
               isFromPage: true,
             });
           } catch (e) {

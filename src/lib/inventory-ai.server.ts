@@ -8,6 +8,8 @@ import type { CatalogItem } from "./inventory.types";
 export interface CatalogAiOptions {
   hasAttachments?: boolean;
   attachmentKinds?: string[];
+  channelId?: string | null;
+  channelName?: string | null;
 }
 
 function convertBengaliDigitsToAscii(str: string): string {
@@ -74,7 +76,7 @@ export async function getCatalogContextForAi(
   try {
     const { data: rows, error } = await orbitAdmin
       .from("catalog_items")
-      .select("id, name, type, sku, description, specification, warranty, status, price, compare_at_price, currency, pricing_type, track_stock, stock_quantity, unit, duration_minutes, service_type, deliverables, attributes, variants, tags, action_url")
+      .select("id, name, type, sku, description, specification, warranty, status, price, compare_at_price, currency, pricing_type, track_stock, stock_quantity, unit, duration_minutes, service_type, deliverables, attributes, variants, tags, action_url, assigned_channels")
       .eq("workspace_id", workspaceId)
       .eq("status", "active")
       .limit(500);
@@ -86,7 +88,27 @@ export async function getCatalogContextForAi(
       ].join("\n\n");
     }
 
-    const items = rows as unknown as CatalogItem[];
+    let items = rows as unknown as CatalogItem[];
+
+    // Channel-level isolation: If this turn is for a specific channel/page,
+    // only include Common products (empty assigned_channels) or products explicitly assigned to this channel.
+    if (options?.channelId) {
+      const chId = options.channelId;
+      items = items.filter((it) => {
+        const assigned = it.assigned_channels;
+        if (!assigned || !Array.isArray(assigned) || assigned.length === 0) {
+          return true; // Common/global product available across all channels
+        }
+        return assigned.includes(chId);
+      });
+    }
+
+    if (items.length === 0) {
+      return [
+        "INVENTORY & SERVICES CATALOG STATUS: No verified products or services currently assigned to this channel/page.",
+        "SMART MARKETING OFFICER PROTOCOL: If the customer asks about any product, handle them like a skilled marketing officer. Politely inform them that this page's product collection is currently being updated with fresh arrivals. Warmly offer to note their requirement and contact phone number so our sales team can immediately connect with them. Never fabricate fake prices, cross-brand data, or unverified specs.",
+      ].join("\n\n");
+    }
     const normalizedUserText = convertBengaliDigitsToAscii(userText || "").toLowerCase().trim();
     const hasImage = Boolean(options?.hasAttachments);
 
@@ -228,13 +250,14 @@ export async function getCatalogContextForAi(
 
     const notFoundWarning =
       isAskingAboutProduct && !isSpecificMatchFound && !hasImage
-        ? `[SMART MARKETING OFFICER ALERT: The customer appears to be inquiring about a product, model, or specification that is NOT currently listed in your verified inventory catalog!
+        ? `[SMART MARKETING OFFICER ALERT: The customer appears to be inquiring about a product, model, or specification that is NOT currently listed in this channel's verified inventory catalog!
 Act like a skilled, proactive marketing and sales officer:
-1. Politely acknowledge their query and inform them that this specific model/product is currently not in our catalog.
-2. DO NOT make up fake prices, specifications, or false promises for the unlisted product.
-3. Proactively recommend the best available alternative(s) from our active catalog listed above, highlighting their features, MRP TAKA, and warranty (e.g., 'তবে আপনার এই কাজের জন্য আমাদের [Product Name] দেখতে পারেন, যার মূল্য...').
-4. If no direct alternative is suitable, warmly offer to note down their requirement and phone number so the sales team can notify them if it can be arranged.
-5. Keep the conversation engaging, persuasive, and courteous—never leave the customer with an abrupt or dead-end 'no'.]`
+1. CHANNEL & BRAND SPECIALIZATION: This page/channel specifically focuses on the verified catalog items listed above. If the customer asks about products from an unrelated brand or category (e.g. asking about pickups on a motorcycle page, or vice versa), politely inform them that this page specializes in our catalog offerings above and does not carry that item.
+2. Politely acknowledge their query and confirm that this specific model/product is currently not in this page's catalog.
+3. DO NOT make up fake prices, specifications, or false promises for unlisted products or out-of-channel brands.
+4. PROACTIVE RELEVANT SUGGESTIONS: Warmly recommend the best available products from THIS page's verified catalog listed above, highlighting their key features, MRP TAKA, and warranty benefits (e.g., 'আমাদের এই পেজে মূলত [Category/Collection] রয়েছে। তবে আপনার সুবিধার জন্য আমাদের জনপ্রিয় [Product Name] দেখতে পারেন, যার মূল্য... আপনি কি এই বিষয়ে জানতে চান?').
+5. If no direct alternative is suitable, warmly offer to note down their requirement and phone number so the sales team can connect if relevant.
+6. Keep the conversation engaging, persuasive, and courteous—never leave the customer with an abrupt or dead-end 'no'.]`
         : null;
 
     let recentPostsSection = "";
@@ -307,12 +330,12 @@ Act like a skilled, proactive marketing and sales officer:
       "   - INFORM OUT-OF-STOCK & PROMISE QUICK STOCK UPDATE: Clearly inform the customer that while this product is in our collection, it is currently showing out of stock in the system, and that our team will quickly check warehouse availability and notify them as soon as possible (e.g. 'পণ্যটির বিস্তারিত স্পেসিফিকেশন ও মূল্য উপরে দেওয়া হলো। বর্তমানে এটি স্টকে শেষ দেখাচ্ছে, তবে স্টক আছে কিনা বা কখন পাওয়া যাবে—তা আমাদের টিম দ্রুত যাচাই করে আপনাকে খুব শীঘ্রই জানিয়ে দেবে।').",
       "   - WARM FOLLOW-UP: Warmly offer to note their phone number so the sales team can immediately notify them once stock is confirmed.",
       "",
-      "3. WHEN INVENTORY DOES NOT HAVE THE PRODUCT AT ALL (UNLISTED PRODUCT):",
+      "3. WHEN INVENTORY DOES NOT HAVE THE PRODUCT AT ALL (UNLISTED OR DIFFERENT CHANNEL'S ITEM):",
       "   - Handle the customer like a smart, proactive marketing officer—never give an abrupt or negative dead-end answer.",
-      "   - Politely explain that this exact model/product is currently not listed in our catalog.",
-      "   - NEVER fabricate fake specs or guess prices for unlisted items.",
-      "   - SMART CROSS-SELL / ALTERNATIVE RECOMMENDATION: Proactively suggest the closest relevant product(s) from our available inventory that can fulfill their needs, highlighting their specifications, price (MRP) in TAKA, and warranty benefits.",
-      "   - LEAD CAPTURE & COURTEOUS FOLLOW-UP: Offer to note down their requirement and contact phone number so our sales/marketing team can arrange it or inform them if available.",
+      "   - BRAND & CHANNEL SPECIALIZATION: This page/channel only offers products from its verified catalog above. If asked about an unrelated brand or category (e.g. asking for pickups on a bike page, or vice versa), politely explain that this page is dedicated to our verified collection above and does not offer that product.",
+      "   - NEVER fabricate fake specs or guess prices for unlisted items or out-of-channel brands.",
+      "   - SMART CROSS-SELL / RELEVANT SUGGESTIONS: Proactively suggest the most popular, relevant product(s) from THIS page's available inventory above, highlighting their specifications, price (MRP) in TAKA, and warranty benefits.",
+      "   - LEAD CAPTURE & COURTEOUS FOLLOW-UP: Offer to note down their requirement and contact phone number so our sales/marketing team can assist.",
       "",
       "4. UNDERSTAND PRODUCT SPECIFICATIONS BEFORE REPLYING:",
       "   - Deeply understand the product context (model number, capacity, horsepower, speed/RPM, tray type, material, warranty) before formulating your reply.",

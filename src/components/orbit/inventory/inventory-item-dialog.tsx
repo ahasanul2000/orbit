@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ import {
   useCreateCatalogItem,
   useUpdateCatalogItem,
 } from "@/hooks/use-inventory";
+import { useWorkspaceChannels } from "@/features/users/hooks";
 import type { CatalogItem, CatalogItemInput, CatalogVariant } from "@/lib/inventory.types";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +58,7 @@ const EMPTY_ITEM: CatalogItemInput = {
   media: [],
   tags: [],
   action_url: "",
+  assigned_channels: [],
 };
 
 export function InventoryItemDialog({
@@ -68,6 +71,7 @@ export function InventoryItemDialog({
   initialItem?: CatalogItem | null;
 }) {
   const { data: categories = [] } = useCatalogCategories();
+  const { data: channels = [] } = useWorkspaceChannels();
   const createMut = useCreateCatalogItem();
   const updateMut = useUpdateCatalogItem();
 
@@ -112,6 +116,7 @@ export function InventoryItemDialog({
           media: Array.isArray(initialItem.media) ? initialItem.media : [],
           tags: Array.isArray(initialItem.tags) ? initialItem.tags : [],
           action_url: initialItem.action_url || "",
+          assigned_channels: Array.isArray(initialItem.assigned_channels) ? initialItem.assigned_channels : [],
         });
 
         // Parse attributes to array for easy UI editing
@@ -222,6 +227,7 @@ export function InventoryItemDialog({
       media: Array.isArray(form.media) ? form.media : [],
       tags: Array.isArray(form.tags) ? form.tags : [],
       action_url: form.action_url?.trim() || null,
+      assigned_channels: Array.isArray(form.assigned_channels) ? form.assigned_channels : [],
     };
 
     try {
@@ -571,6 +577,100 @@ export function InventoryItemDialog({
               </div>
             </div>
           )}
+
+          {/* Channel Availability (Multi-Channel Isolation) */}
+          <div className="rounded-lg border p-3 bg-muted/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-semibold flex items-center gap-2">
+                  <span>Channel Availability</span>
+                  <Badge variant="outline" className="text-[10px] font-normal">
+                    {!form.assigned_channels || form.assigned_channels.length === 0
+                      ? "All Channels (Common)"
+                      : `${form.assigned_channels.length} Channel(s) Selected`}
+                  </Badge>
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  Assign this item to specific channels or pages. When empty, it is available across all channels.
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div
+                className={cn(
+                  "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer",
+                  !form.assigned_channels || form.assigned_channels.length === 0
+                    ? "border-primary/50 bg-primary/5"
+                    : "bg-background",
+                )}
+                onClick={() => setForm((f) => ({ ...f, assigned_channels: [] }))}
+              >
+                <Checkbox
+                  id="item-channel-all"
+                  checked={!form.assigned_channels || form.assigned_channels.length === 0}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      setForm((f) => ({ ...f, assigned_channels: [] }));
+                    }
+                  }}
+                />
+                <Label htmlFor="item-channel-all" className="cursor-pointer font-medium flex-1">
+                  All Channels (Common Product)
+                  <span className="block text-[10px] text-muted-foreground font-normal">
+                    Available to all connected pages, auto-replies, and team members
+                  </span>
+                </Label>
+              </div>
+
+              {channels && channels.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {channels.map((ch) => {
+                    const isChecked = form.assigned_channels?.includes(ch.id);
+                    return (
+                      <div
+                        key={ch.id}
+                        className={cn(
+                          "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer",
+                          isChecked ? "border-primary/50 bg-primary/5" : "bg-background",
+                        )}
+                        onClick={() => {
+                          const cur = form.assigned_channels || [];
+                          const next = cur.includes(ch.id)
+                            ? cur.filter((id) => id !== ch.id)
+                            : [...cur, ch.id];
+                          setForm((f) => ({ ...f, assigned_channels: next }));
+                        }}
+                      >
+                        <Checkbox
+                          id={`item-channel-${ch.id}`}
+                          checked={isChecked}
+                          onCheckedChange={(checked) => {
+                            const cur = form.assigned_channels || [];
+                            const next = checked
+                              ? [...cur, ch.id]
+                              : cur.filter((id) => id !== ch.id);
+                            setForm((f) => ({ ...f, assigned_channels: next }));
+                          }}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <Label
+                            htmlFor={`item-channel-${ch.id}`}
+                            className="cursor-pointer truncate font-medium block"
+                          >
+                            {ch.display_name}
+                          </Label>
+                          <span className="text-[10px] text-muted-foreground capitalize">
+                            {ch.type}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Specification (All Product Info) */}
           <div className="rounded-lg border p-3 bg-muted/10 space-y-2">

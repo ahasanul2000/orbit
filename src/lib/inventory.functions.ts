@@ -18,43 +18,90 @@ export const listCatalogItems = createServerFn({ method: "POST" })
         type: z.enum(["all", "product", "service"]).optional().default("all"),
         status: z.string().optional(),
         categoryId: z.string().uuid().optional(),
+        channelId: z.string().optional(),
         search: z.string().optional(),
       })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    let query = context.orbit
-      .from("catalog_items")
-      .select(
-        "*, catalog_categories(name)",
-      )
-      .eq("workspace_id", data.workspaceId)
-      .order("created_at", { ascending: false });
+    const userId = context.user.id;
+
+    // Check membership to enforce helper user channel restrictions
+    const { rows: memRows } = await sql<{ role: string; assigned_channels: string[] | null }>(
+      `SELECT role, assigned_channels 
+       FROM public.workspace_members 
+       WHERE workspace_id = $1 AND user_id = $2 
+       LIMIT 1`,
+      [data.workspaceId, userId],
+    );
+
+    const mem = memRows[0];
+    const isOwner = mem?.role === "owner";
+    const userPermittedChannels =
+      isOwner || !mem
+        ? null
+        : Array.isArray(mem.assigned_channels)
+          ? mem.assigned_channels
+          : [];
+
+    let queryText = `
+      SELECT 
+        c.*, 
+        cat.name as category_name
+      FROM public.catalog_items c
+      LEFT JOIN public.catalog_categories cat ON cat.id = c.category_id
+      WHERE c.workspace_id = $1
+    `;
+    const params: unknown[] = [data.workspaceId];
+    let paramIdx = 2;
 
     if (data.type && data.type !== "all") {
-      query = query.eq("type", data.type);
+      queryText += ` AND c.type = $${paramIdx++}`;
+      params.push(data.type);
     }
+
     if (data.status) {
-      query = query.eq("status", data.status);
+      queryText += ` AND c.status = $${paramIdx++}`;
+      params.push(data.status);
     }
+
     if (data.categoryId) {
-      query = query.eq("category_id", data.categoryId);
+      queryText += ` AND c.category_id = $${paramIdx++}`;
+      params.push(data.categoryId);
     }
+
     if (data.search?.trim()) {
       const term = `%${data.search.trim().replace(/[%_]/g, "")}%`;
-      query = query.or(`name.ilike.${term},sku.ilike.${term},description.ilike.${term},specification.ilike.${term},warranty.ilike.${term}`);
+      queryText += ` AND (c.name ILIKE $${paramIdx} OR c.sku ILIKE $${paramIdx} OR c.description ILIKE $${paramIdx} OR c.specification ILIKE $${paramIdx} OR c.warranty ILIKE $${paramIdx})`;
+      params.push(term);
+      paramIdx++;
     }
 
-    const { data: rows, error } = await query;
-    if (error) throw new Error(error.message);
+    // Helper user permission guard:
+    // Helper user can ONLY see Common items (assigned_channels is empty/null) OR items assigned to their permitted channels.
+    if (userPermittedChannels !== null) {
+      if (userPermittedChannels.length === 0) {
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb)`;
+      } else {
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb OR c.assigned_channels ?| $${paramIdx++})`;
+        params.push(userPermittedChannels);
+      }
+    }
 
-    return ((rows ?? []) as Array<Record<string, unknown>>).map((r) => {
-      const cat = r.catalog_categories as { name?: string } | null;
-      return {
-        ...r,
-        category_name: cat?.name ?? null,
-      } as unknown as CatalogItem;
-    });
+    // Explicit channel filter
+    if (data.channelId && data.channelId !== "all") {
+      if (data.channelId === "common") {
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb)`;
+      } else {
+        queryText += ` AND (c.assigned_channels ? $${paramIdx++})`;
+        params.push(data.channelId);
+      }
+    }
+
+    queryText += ` ORDER BY c.created_at DESC`;
+
+    const { rows } = await sql(queryText, params);
+    return (rows as unknown as CatalogItem[]);
   });
 
 export const getCatalogItem = createServerFn({ method: "POST" })
@@ -67,6 +114,25 @@ export const getCatalogItem = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .single();
     if (error) throw new Error(error.message);
+
+    const userId = context.user.id;
+    const { rows: memRows } = await sql<{ role: string; assigned_channels: string[] | null }>(
+      `SELECT role, assigned_channels 
+       FROM public.workspace_members 
+       WHERE workspace_id = $1 AND user_id = $2 
+       LIMIT 1`,
+      [row.workspace_id, userId],
+    );
+    const mem = memRows[0];
+    const isOwner = mem?.role === "owner";
+    if (!isOwner && mem && Array.isArray(row.assigned_channels) && row.assigned_channels.length > 0) {
+      const userPerms = Array.isArray(mem.assigned_channels) ? mem.assigned_channels : [];
+      const hasAccess = row.assigned_channels.some((ch: string) => userPerms.includes(ch));
+      if (!hasAccess) {
+        throw new Error("You do not have permission to access this product.");
+      }
+    }
+
     const cat = row.catalog_categories as { name?: string } | null;
     return {
       ...row,
@@ -113,6 +179,7 @@ export const createCatalogItem = createServerFn({ method: "POST" })
     const payload = {
       ...data.item,
       workspace_id: data.workspaceId,
+      assigned_channels: Array.isArray(data.item.assigned_channels) ? data.item.assigned_channels : [],
       action_url: data.item.action_url || null,
       sku: data.item.sku || null,
       description: data.item.description || null,

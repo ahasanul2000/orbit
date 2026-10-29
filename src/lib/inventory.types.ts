@@ -49,6 +49,7 @@ export interface CatalogItem {
   media: string[];
   tags: string[];
   action_url: string | null;
+  assigned_channels?: string[];
 
   created_at: string;
   updated_at: string;
@@ -130,6 +131,7 @@ export const catalogItemInputSchema = z.object({
   variants: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(catalogVariantSchema).default([])),
   media: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
   tags: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
+  assigned_channels: z.preprocess((val) => (Array.isArray(val) ? val : []), z.array(z.string()).default([])),
   action_url: z.preprocess((val) => {
     if (typeof val !== "string" || !val.trim()) return null;
     const trimmed = val.trim();
