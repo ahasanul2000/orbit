@@ -1,3 +1,4 @@
+import { useDeleteMyAccount } from "@/features/users/hooks";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -54,12 +55,15 @@ const OTHER_INTEGRATIONS = [
 
 function SettingsPage() {
   const search = Route.useSearch();
-  const { profile, workspace, user } = useOrbit();
+  const { profile, workspace, user, isOwner, roleTitle, canAccess } = useOrbit();
   const { data: snapshot } = usePlanSnapshot();
   const [tab, setTab] = useState(search?.tab || "general");
   const [name, setName] = useState(profile?.full_name ?? "");
   const [wsName, setWsName] = useState(workspace?.name ?? "");
   const [saving, setSaving] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const deleteMyAccount = useDeleteMyAccount();
 
   const isSubMode = workspace?.active_billing_mode === "subscription";
   const displayPlanName = isSubMode
@@ -118,9 +122,11 @@ function SettingsPage() {
           <TabsTrigger value="security">
             <Shield className="mr-1.5 h-3.5 w-3.5" /> Security
           </TabsTrigger>
-          <TabsTrigger value="integrations">
-            <Plug className="mr-1.5 h-3.5 w-3.5" /> Integrations
-          </TabsTrigger>
+          {(isOwner || canAccess("integrations")) && (
+            <TabsTrigger value="integrations">
+              <Plug className="mr-1.5 h-3.5 w-3.5" /> Integrations
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="general" className="mt-4 space-y-6">
@@ -145,6 +151,26 @@ function SettingsPage() {
               {saving ? "Saving…" : "Save changes"}
             </Button>
           </Card>
+            {!isOwner && (
+              <Card className="p-6 max-w-2xl border-destructive/30 bg-destructive/5 space-y-4">
+                <div>
+                  <h3 className="text-base font-semibold leading-none text-destructive">Delete My Account</h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Permanently delete your login account and access to this workspace.
+                  </p>
+                </div>
+                <div className="p-3 bg-background rounded-md text-xs text-muted-foreground space-y-1 border">
+                  <p className="font-semibold text-foreground">Safe Business Preservation Note:</p>
+                  <p>• Only your personal user login and access will be removed.</p>
+                  <p>• All previous messages, replies, comments, and posts created by you will remain safely preserved with this workspace.</p>
+                  <p>• Your email address will be released so you can register fresh or be re-invited in the future.</p>
+                </div>
+                <Button variant="destructive" size="sm" onClick={() => setDeleteAccountOpen(true)}>
+                  Delete My Account
+                </Button>
+              </Card>
+            )}
+
         </TabsContent>
 
         <TabsContent value="workspace" className="mt-4">
@@ -173,12 +199,17 @@ function SettingsPage() {
 
             <div className="space-y-1.5">
               <Label>Workspace name</Label>
-              <Input value={wsName} onChange={(e) => setWsName(e.target.value)} />
+              <Input value={wsName} onChange={(e) => setWsName(e.target.value)} disabled={!isOwner} />
+              {!isOwner && (
+                <p className="text-[11px] text-muted-foreground">Workspace settings can only be managed by the workspace owner.</p>
+              )}
             </div>
 
-            <Button onClick={saveWorkspace} disabled={saving}>
+            {isOwner && (
+              <Button onClick={saveWorkspace} disabled={saving}>
               {saving ? "Saving…" : "Save changes"}
             </Button>
+            )}
           </Card>
         </TabsContent>
 
@@ -253,6 +284,44 @@ function SettingsPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Helper User Self-Deletion Modal */}
+      <Dialog open={deleteAccountOpen} onOpenChange={setDeleteAccountOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Delete My Account</DialogTitle>
+            <DialogDescription className="space-y-2 text-sm pt-2">
+              <p>Are you sure you want to permanently delete your account?</p>
+              <p className="text-xs text-muted-foreground">
+                Your login will be removed immediately and your email will be released. All business records (messages, replies, and posts) created by you will be safely retained in the workspace.
+              </p>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="del-pass">Confirm your password to proceed *</Label>
+            <Input
+              id="del-pass"
+              type="password"
+              placeholder="Enter current password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setDeleteAccountOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!deletePassword || deleteMyAccount.isPending}
+              onClick={() => deleteMyAccount.mutate(deletePassword)}
+            >
+              {deleteMyAccount.isPending ? "Deleting..." : "Permanently Delete Account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageShell>
+
   );
 }

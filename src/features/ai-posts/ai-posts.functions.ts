@@ -36,7 +36,7 @@ export const listPostTargets = createServerFn({ method: "POST" })
     const db = await import("./ai-posts.server");
     const targets = await import("./targets.server");
     await db.requireMember(context.userId, data.workspaceId);
-    return targets.listTargets(data.workspaceId);
+    return targets.listTargets(data.workspaceId, context.userId);
   });
 
 /** [POST-ANALYTICS · Ahasanul] Reach and engagement of the latest posts on the

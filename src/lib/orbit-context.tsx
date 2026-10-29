@@ -1,3 +1,4 @@
+import type { HelperUserPermissions } from "@/features/users/types";
 import {
   createContext,
   useCallback,
@@ -61,6 +62,11 @@ type Ctx = {
   workspaces: Workspace[];
   workspace: Workspace | null;
   role: "owner" | "admin" | "member" | "viewer" | null;
+  roleTitle: string | null;
+  permissions: HelperUserPermissions | null;
+  assignedChannels: string[] | null;
+  isOwner: boolean;
+  canAccess: (perm: keyof HelperUserPermissions) => boolean;
   setWorkspace: (id: string) => void;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -87,6 +93,9 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     return localStorage.getItem(WS_KEY);
   });
   const [role, setRole] = useState<Ctx["role"]>(null);
+  const [roleTitle, setRoleTitle] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<HelperUserPermissions | null>(null);
+  const [assignedChannels, setAssignedChannels] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const inFlightUser = useRef<string | null>(null);
@@ -108,7 +117,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       // 2. Fetch Memberships with Workspace details
       const { data: mems } = await orbit
         .from('workspace_members')
-        .select('role, workspace:workspaces(*)')
+        .select('role, role_title, permissions, assigned_channels, workspace:workspaces(*)')
         .eq('user_id', uid);
 
       let ws = (mems ?? [])
@@ -154,10 +163,12 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem(WS_KEY);
         }
       }
-      const activeRole = (mems ?? []).find(
-        (m: any) => m.workspace?.id === active?.id,
-      )?.role as Ctx["role"] || (active?.owner_id === uid ? 'owner' : null);
+      const activeMem = (mems ?? []).find((m: any) => m.workspace?.id === active?.id);
+      const activeRole = (activeMem?.role as Ctx["role"]) || (active?.owner_id === uid ? 'owner' : null);
       setRole(activeRole ?? null);
+      setRoleTitle(activeRole === 'owner' ? 'Owner' : (activeMem?.role_title || 'Member'));
+      setPermissions(activeRole === 'owner' ? null : (activeMem?.permissions as HelperUserPermissions) || null);
+      setAssignedChannels(Array.isArray(activeMem?.assigned_channels) ? activeMem.assigned_channels : null);
     } catch (err) {
       console.error("Error loading user data:", err);
     } finally {
@@ -325,12 +336,20 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       workspaces,
       workspace,
       role,
+      roleTitle,
+      permissions,
+      assignedChannels,
+      isOwner: role === "owner",
+      canAccess: (perm: keyof HelperUserPermissions) => {
+        if (role === "owner") return true;
+        return Boolean(permissions?.[perm]);
+      },
       setWorkspace,
       refresh,
       signOut,
       createWorkspace,
     };
-  }, [isActuallyLoading, workspacesLoaded, session, profile, workspaces, currentId, role, setWorkspace, refresh, signOut, createWorkspace]);
+  }, [isActuallyLoading, workspacesLoaded, session, profile, workspaces, currentId, role, roleTitle, permissions, assignedChannels, setWorkspace, refresh, signOut, createWorkspace]);
 
   return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>;
 }

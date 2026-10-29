@@ -100,8 +100,19 @@ async function grantedScopes(token: string): Promise<Set<string> | null> {
   }
 }
 
-export async function listTargets(workspaceId: string): Promise<PostTarget[]> {
-  const rows = await connectedRows(workspaceId);
+export async function listTargets(workspaceId: string, userId?: string): Promise<PostTarget[]> {
+  let rows = await connectedRows(workspaceId);
+  if (userId) {
+    const memberRes = await sql(
+      `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+      [workspaceId, userId],
+    );
+    const member = memberRes.rows[0];
+    if (member && member.role !== 'owner') {
+      const assigned = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
+      rows = rows.filter((r) => assigned.includes(r.id));
+    }
+  }
   const byPage = new Map<string, { fb?: IntegrationRow; ig?: IntegrationRow }>();
   for (const row of rows) {
     const pageId = pageIdOf(row);

@@ -73,6 +73,23 @@ export const listInboxThreads = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // Verify helper user channel permissions
+    const memberRes = await sql(
+      `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+      [data.workspaceId, context.userId],
+    );
+    const member = memberRes.rows[0];
+    let channelFilterClause = "";
+    const queryParams: any[] = [data.workspaceId];
+    if (member && member.role !== "owner") {
+      const perms = member.permissions || {};
+      if (perms.inbox === false) return { conversations: [], messagesByConv: {} };
+      const assigned: string[] = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
+      if (assigned.length === 0) return { conversations: [], messagesByConv: {} };
+      queryParams.push(assigned);
+      channelFilterClause = ` AND (c.integration_id = ANY($2::uuid[]) OR (c.channel = 'webchat' AND EXISTS (SELECT 1 FROM public.integrations wi WHERE wi.id = ANY($2::uuid[]) AND wi.provider = 'webchat' AND wi.workspace_id = c.workspace_id)))`;
+    }
+
     // Only return conversations belonging to currently connected channels
     const convsRes = await sql(
       `
@@ -106,7 +123,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         END AS contact
       FROM public.conversations c
       LEFT JOIN public.contacts ct ON ct.id = c.contact_id
-      WHERE c.workspace_id = $1
+      WHERE c.workspace_id = $1 ${channelFilterClause}
         AND EXISTS (
           SELECT 1 FROM public.integrations i
           WHERE i.workspace_id = c.workspace_id
@@ -132,7 +149,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
       ORDER BY COALESCE(c.last_message_at, c.created_at) DESC NULLS LAST
       LIMIT 100;
       `,
-      [data.workspaceId],
+      queryParams,
     );
 
     const rows = convsRes.rows ?? [];

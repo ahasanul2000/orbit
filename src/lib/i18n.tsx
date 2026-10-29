@@ -14,6 +14,8 @@ const DICT: Record<string, string> = {
   "nav.Analytics": "Analytics",
   "nav.Knowledge Base": "Knowledge Base",
   "nav.Team": "Team",
+  "nav.Users": "Users",
+  "nav.Users Activities": "Users Activities",
   "nav.Settings": "Settings",
   "nav.Billing": "Billing",
   "nav.Help": "Help",

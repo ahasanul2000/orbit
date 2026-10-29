@@ -1,3 +1,4 @@
+import { canAccessNavItem } from "@/features/users/permissions";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDown, Lock, Plus, Search, X } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
@@ -29,7 +30,7 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, profile, user } = useOrbit();
+  const { workspace, profile, user, roleTitle, isOwner, canAccess } = useOrbit();
 
   const isSubMode = workspace?.active_billing_mode === "subscription";
   const subValidUntil = workspace?.sub_system_valid_until;
@@ -60,7 +61,7 @@ export function AppSidebar() {
   const filteredItems = useMemo(() => {
     if (!isSearching) return [];
     return NAV_ITEMS.filter((item) => {
-      if (item.hidden) return false;
+      if (!canAccessNavItem(item, isOwner, canAccess)) return false;
       const title = item.title.toLowerCase();
       const translated = t("nav." + item.title, item.title).toLowerCase();
       const section = t("section." + item.section).toLowerCase();
@@ -202,7 +203,7 @@ export function AppSidebar() {
           </SidebarGroup>
         ) : (
           SECTION_KEYS.map((sectionKey) => {
-            const items = NAV_ITEMS.filter((i) => i.section === sectionKey && !i.hidden);
+            const items = NAV_ITEMS.filter((i) => i.section === sectionKey && canAccessNavItem(i, isOwner, canAccess));
             if (items.length === 0) return null;
             return (
               <SidebarGroup key={sectionKey} className="py-0.5 first:pt-0">

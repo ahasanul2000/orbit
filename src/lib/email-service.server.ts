@@ -183,3 +183,49 @@ export async function sendMagicLinkEmail(params: {
   });
 }
 
+export async function sendUserCredentialsEmail(params: {
+  to: string;
+  fullName: string;
+  roleTitle: string;
+  workspaceName: string;
+  password: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const loginUrl = `${APP_URL}/login`;
+  const greeting = params.fullName ? `Hello ${params.fullName},` : "Hello,";
+
+  const bodyHtml = `
+    <h2 style="margin:0 0 16px 0;font-size:22px;font-weight:600;color:#111827;letter-spacing:-0.02em;">
+      You've been invited to ${params.workspaceName}
+    </h2>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:24px;color:#374151;">
+      ${greeting}
+    </p>
+    <p style="margin:0 0 20px 0;font-size:15px;line-height:24px;color:#374151;">
+      You have been added as <strong>${params.roleTitle}</strong> to <strong>${params.workspaceName}</strong> on Orbit Chatbot.
+    </p>
+    <div style="background-color:#f3f4f6;border-radius:8px;padding:20px;margin:20px 0;border:1px solid #e5e7eb;">
+      <p style="margin:0 0 8px 0;font-size:14px;color:#4b5563;">Your login credentials:</p>
+      <p style="margin:4px 0;font-size:15px;color:#111827;"><strong>Email:</strong> ${params.to}</p>
+      <p style="margin:4px 0;font-size:15px;color:#111827;"><strong>Password:</strong> <code style="background:#e5e7eb;padding:2px 6px;border-radius:4px;font-family:monospace;font-size:14px;">${params.password}</code></p>
+    </div>
+    <div style="margin:28px 0;text-align:center;">
+      <a href="${loginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#2563eb;color:#ffffff;font-size:15px;font-weight:600;line-height:44px;text-align:center;text-decoration:none;padding:0 28px;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+        Sign In to Dashboard
+      </a>
+    </div>
+    <p style="margin:24px 0 8px 0;font-size:13px;line-height:20px;color:#6b7280;">
+      Or navigate to: <a href="${loginUrl}" style="color:#2563eb;text-decoration:underline;">${loginUrl}</a>
+    </p>
+    <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
+    <p style="margin:0;font-size:12px;line-height:18px;color:#9ca3af;">
+      We recommend changing your password after signing in under Settings.
+    </p>
+  `;
+
+  return sendSystemMail({
+    to: params.to,
+    subject: `You've been added to ${params.workspaceName} — Orbit Chatbot`,
+    html: bodyHtml,
+  });
+}
+

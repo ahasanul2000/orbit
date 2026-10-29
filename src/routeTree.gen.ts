@@ -18,6 +18,8 @@ import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
+import { Route as AppUsersActivitiesRouteImport } from './routes/_app.users-activities'
+import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
@@ -119,6 +121,16 @@ const UploadsSplatRoute = UploadsSplatRouteImport.update({
   id: '/uploads/$',
   path: '/uploads/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppUsersActivitiesRoute = AppUsersActivitiesRouteImport.update({
+  id: '/users-activities',
+  path: '/users-activities',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppTeamRoute = AppTeamRouteImport.update({
   id: '/team',
@@ -453,6 +465,8 @@ export interface FileRoutesByFullPath {
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/users': typeof AppUsersRoute
+  '/users-activities': typeof AppUsersActivitiesRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -520,6 +534,8 @@ export interface FileRoutesByTo {
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/users': typeof AppUsersRoute
+  '/users-activities': typeof AppUsersActivitiesRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -589,6 +605,8 @@ export interface FileRoutesById {
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
+  '/_app/users': typeof AppUsersRoute
+  '/_app/users-activities': typeof AppUsersActivitiesRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -658,6 +676,8 @@ export interface FileRouteTypes {
     | '/segments'
     | '/settings'
     | '/team'
+    | '/users'
+    | '/users-activities'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -725,6 +745,8 @@ export interface FileRouteTypes {
     | '/segments'
     | '/settings'
     | '/team'
+    | '/users'
+    | '/users-activities'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -793,6 +815,8 @@ export interface FileRouteTypes {
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
+    | '/_app/users'
+    | '/_app/users-activities'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -941,6 +965,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/uploads/$'
       preLoaderRoute: typeof UploadsSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/users-activities': {
+      id: '/_app/users-activities'
+      path: '/users-activities'
+      fullPath: '/users-activities'
+      preLoaderRoute: typeof AppUsersActivitiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/team': {
       id: '/_app/team'
@@ -1367,6 +1405,8 @@ interface AppRouteChildren {
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
+  AppUsersRoute: typeof AppUsersRoute
+  AppUsersActivitiesRoute: typeof AppUsersActivitiesRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1392,6 +1432,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
+  AppUsersRoute: AppUsersRoute,
+  AppUsersActivitiesRoute: AppUsersActivitiesRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

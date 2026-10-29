@@ -1,3 +1,4 @@
+import { canAccessNavItem } from "@/features/users/permissions";
 import { Bell, BellOff, Check, ChevronsUpDown, LogOut, Plus, Search, Settings2, User as UserIcon } from "lucide-react";
 import { useRouterState, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -26,7 +27,7 @@ import { useI18n } from "@/lib/i18n";
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, workspaces, setWorkspace, profile, user, signOut } = useOrbit();
+  const { workspace, workspaces, setWorkspace, profile, user, roleTitle, isOwner, canAccess, signOut } = useOrbit();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { t } = useI18n();
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -267,7 +268,7 @@ export function AppTopbar() {
         <CommandList>
           <CommandEmpty>{t("top.noResults")}</CommandEmpty>
           <CommandGroup heading={t("top.jumpTo")}>
-            {NAV_ITEMS.filter((n) => !n.hidden).map((n) => (
+            {NAV_ITEMS.filter((n) => canAccessNavItem(n, isOwner, canAccess)).map((n) => (
               <CommandItem key={n.to} onSelect={() => { setCmdOpen(false); navigate({ to: n.to }); }}>
                 <n.icon className="mr-2 h-4 w-4" /> {t("nav." + n.title, n.title)}
                 <Badge variant="secondary" className="ml-auto text-[10px]">Page</Badge>

@@ -28,7 +28,22 @@ export interface ConnectedAccount {
 export const getConnectedSocialAccounts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const memberRes = await sql(
+      `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+      [data.workspaceId, context.userId],
+    );
+    const member = memberRes.rows[0];
+    let channelFilter = "";
+    const params: any[] = [data.workspaceId];
+    if (member && member.role !== 'owner') {
+      const perms = member.permissions || {};
+      if (perms.comments === false) return [];
+      const assigned: string[] = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
+      if (assigned.length === 0) return [];
+      params.push(assigned);
+      channelFilter = " AND id = ANY($2::uuid[])";
+    }
     const res = await sql(
       `SELECT id, provider, external_account_id, metadata, status, credentials
        FROM public.integrations

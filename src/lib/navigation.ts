@@ -20,6 +20,8 @@ import {
   Calculator, // [ACCOUNTING · Ahasanul] icon for the Accounting menu item
   MessageSquareReply, // [COMMON-REPLIES · Ahasanul] icon for the Common replies menu item
   KeyRound, // [BYOK · Ahasanul] icon for the My API keys menu item
+  Users,
+  History,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -53,6 +55,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Analytics", to: "/analytics", icon: BarChart3, section: "growth", hidden: true },
   { title: "Team", to: "/team", icon: UserRound, section: "growth", hidden: true },
 
+  { title: "Users", to: "/users", icon: Users, section: "system" },
+  { title: "Users Activities", to: "/users-activities", icon: History, section: "system" },
   { title: "Settings", to: "/settings", icon: Settings, section: "system" },
   { title: "Billing", to: "/billing", icon: CreditCard, section: "system" },
   // [ACCOUNTING · Ahasanul] Each user's own AI cost; owners and admins see the team (src/features/accounting)
