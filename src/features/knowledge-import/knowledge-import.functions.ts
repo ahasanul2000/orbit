@@ -25,7 +25,8 @@ export type ExtractedFile = {
  *  (none for a file too long to organize, with a warning saying so). */
 export type ReadFile = Omit<ExtractedFile, "organized"> & { parts: string[] };
 
-async function assertCanAdd(workspaceId: string, userId: string) {
+// [KNOWLEDGE-IMAGES · Ahasanul] Exported: photo uploads check the same.
+export async function assertCanAdd(workspaceId: string, userId: string) {
   const { sql } = await import("@/lib/db.server");
   const { rows } = await sql<{ role: string }>(
     `select role from public.workspace_members where workspace_id = $1 and user_id = $2 limit 1`,

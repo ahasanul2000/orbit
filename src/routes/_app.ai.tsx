@@ -78,6 +78,7 @@ import { useAgentSources, useKnowledgeSources, useSetAgentSources } from "@/hook
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { modelLabel } from "@/lib/ai-models"; // [MODEL-BRANDS · Ahasanul]
+import { ReplyWithPhotos } from "@/features/knowledge-images/components/reply-with-photos"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import { AiSourceSwitch } from "@/features/byok/components/ai-source-switch"; // [BYOK · Ahasanul]
 // [AGENT-DEFAULTS · Ahasanul]
 import { useHandoffStart, useNewAgentStart } from "@/features/agent-defaults/use-starting-values";
@@ -612,7 +613,18 @@ function Playground({
                     : "border bg-secondary/40",
                 )}
               >
-                {m.text || (streaming && i === messages.length - 1 ? "…" : "")}
+                {/* [KNOWLEDGE-IMAGES · Ahasanul] with the photos a reply sends */}
+                {m.text ? (
+                  m.role === "assistant" ? (
+                    <ReplyWithPhotos text={m.text} />
+                  ) : (
+                    m.text
+                  )
+                ) : streaming && i === messages.length - 1 ? (
+                  "…"
+                ) : (
+                  ""
+                )}
               </div>
             </div>
           ))}

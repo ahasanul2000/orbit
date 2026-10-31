@@ -13,6 +13,7 @@
 // limit, at least one from every source. The search also reads the customer's
 // last few messages, so a short follow-up ("credit price?") knows its product.
 
+import { PHOTO_RULES } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import { searchChunks } from "@/lib/embedding.server";
 
 /** Up to this many characters of knowledge are given whole. A list like a
@@ -184,9 +185,12 @@ export const KNOWLEDGE_FIRST =
   "KNOWLEDGE BASE FIRST: If the knowledge base passages contain the product, price, offer or contact the customer asks about, answer from them exactly. The catalog notices above (catalog being updated, product not listed) apply only to what the knowledge base doesn't cover.";
 
 /** The system note that gives the AI the knowledge, the same in live replies
- *  and the playground. */
-export const knowledgeNote = (text: string) =>
-  `Relevant knowledge base passages:\n\n${text}\n\nAnswer from these passages in your own words. Never show the customer file names, headings or reference numbers like [1].`;
+ *  and the playground. [KNOWLEDGE-IMAGES · Ahasanul] With `photos`, where the
+ *  reply can carry photos, the knowledge's photos come with how to send them. */
+export const knowledgeNote = (text: string, photos = false) =>
+  `Relevant knowledge base passages:\n\n${text}\n\nAnswer from these passages in your own words. Never show the customer file names, headings or reference numbers like [1].${
+    photos && text.includes("[photo:") ? `\n\n${PHOTO_RULES}` : ""
+  }`;
 
 /** Puts a system note after the instructions (the leading system messages),
  *  just before the conversation. Notes that change from message to message,
@@ -207,6 +211,9 @@ export async function knowledgeContext(params: {
   query: string;
   recent?: string[];
   apiKey?: string;
+  /** [KNOWLEDGE-IMAGES · Ahasanul] Words naming what the customer's photo shows,
+   *  asked for only when the knowledge base is searched. */
+  photoWords?: () => Promise<string>;
 }): Promise<{ text: string; whole: boolean } | null> {
   const { sources, chunks } = await linkedKnowledge(params.orbit, params.agentId);
   if (chunks.length === 0) return null;
@@ -215,15 +222,18 @@ export async function knowledgeContext(params: {
   if (total <= FULL_CONTEXT_CHARS) return { text: wholeKnowledge(sources, chunks), whole: true };
 
   const recent = (params.recent ?? []).slice(-2);
+  // [KNOWLEDGE-IMAGES · Ahasanul] "Price?" under a photo is searched with what the photo shows.
+  const photo = params.photoWords ? await params.photoWords() : "";
+  const query = [params.query, photo].filter(Boolean).join("\n");
   const meaning = await searchChunks({
     orbit: params.orbit,
     agentId: params.agentId,
-    query: [...recent, params.query].filter(Boolean).join("\n"),
+    query: [...recent, query].filter(Boolean).join("\n"),
     limit: 1000,
     apiKey: params.apiKey,
   });
   const title = new Map(sources.map((s) => [s.id, s.title]));
-  const picked = pickForQuestion<Ranked>({ chunks, meaning, query: params.query, recent });
+  const picked = pickForQuestion<Ranked>({ chunks, meaning, query, recent });
   if (picked.length === 0) return null;
   // Headed like the whole knowledge base, not numbered: a number invites the
   // AI to cite it ("[1]") in the reply.

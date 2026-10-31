@@ -10,6 +10,7 @@ import {
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 import { buildMediaContent, type MediaAttachment } from "@/lib/media.server";
+import type { KnowledgePhoto } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 
 type Msg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -28,6 +29,8 @@ export type AgentRunResult = {
   escalate: boolean;
   escalate_reason: string | null;
   toolsUsed: string[];
+  /** [KNOWLEDGE-IMAGES · Ahasanul] Knowledge base photos to send after the text. */
+  photos: KnowledgePhoto[];
 };
 
 type ExecuteCtx = {
@@ -50,12 +53,13 @@ async function retrieveKnowledge(
   query: string,
   apiKey: string,
   recent: string[] = [],
+  photoWords?: () => Promise<string>, // [KNOWLEDGE-IMAGES · Ahasanul]
 ): Promise<{ text: string; whole: boolean } | null> {
   try {
     // [KNOWLEDGE-CONTEXT · Ahasanul] A small knowledge base is read whole; a large one
     // is searched with the recent messages, keeping every source's best match.
     const { knowledgeContext } = await import("@/features/knowledge-context/context.server");
-    return await knowledgeContext({ orbit, agentId, query, recent, apiKey });
+    return await knowledgeContext({ orbit, agentId, query, recent, apiKey, photoWords });
   } catch (e) {
     console.warn("[retrieveKnowledge] retrieval failed", e);
     return null;
@@ -164,6 +168,9 @@ export async function runAgentTurn(params: {
   orbit: ExecuteCtx["orbit"];
   /** [ACCOUNTING · Ahasanul] Who the reply is billed to (its Page or channel). */
   usage?: AiUsageContext;
+  /** [KNOWLEDGE-IMAGES · Ahasanul] True where the caller sends `photos` after
+   *  the text, so the AI is told how to send knowledge base photos. */
+  sendsPhotos?: boolean;
 }): Promise<AgentRunResult> {
   // [COMMON-REPLIES · Ahasanul] A common question with a fixed answer goes out
   // at once, without the AI. Any problem here returns null and the AI answers.
@@ -173,7 +180,8 @@ export async function runAgentTurn(params: {
     workspaceId: params.workspaceId,
     text: params.userText,
   });
-  if (common) return { content: common, escalate: false, escalate_reason: null, toolsUsed: [] };
+  if (common)
+    return { content: common, escalate: false, escalate_reason: null, toolsUsed: [], photos: [] };
 
   const resolvedModel = await resolveAiModel(params.model);
   const apiKey = resolvedModel.apiKey ?? "";
@@ -206,6 +214,17 @@ export async function runAgentTurn(params: {
     { role: "user", content: userContent as unknown as string },
   ];
 
+  // [KNOWLEDGE-IMAGES · Ahasanul] The customer's photo, as the model sees it.
+  const photoParts = Array.isArray(userContent)
+    ? userContent.filter((p) => p.type === "image_url")
+    : [];
+  const knowledgeImages = await import("@/features/knowledge-images/reply.server");
+  if (photoParts.length > 0) {
+    const { PHOTO_TURN_RULES } = await import("@/features/knowledge-images/types");
+    const { addAfterInstructions } = await import("@/features/knowledge-context/context.server");
+    addAfterInstructions(convo, { role: "system", content: PHOTO_TURN_RULES });
+  }
+
   // Implicit RAG when no search_knowledge tool is enabled
   let hasKnowledge = false; // [KNOWLEDGE-CONTEXT · Ahasanul]
   if (!params.toolIds.includes("search_knowledge")) {
@@ -216,13 +235,25 @@ export async function runAgentTurn(params: {
       apiKey || "",
       // [KNOWLEDGE-CONTEXT · Ahasanul] the customer's earlier messages, for short follow-ups
       (params.history ?? []).filter((h) => h.role === "user").map((h) => h.content),
+      // [KNOWLEDGE-IMAGES · Ahasanul] a large knowledge base is also searched for what the photo shows
+      photoParts.length > 0
+        ? () =>
+            knowledgeImages.photoSearchWords({
+              model: params.model,
+              images: photoParts,
+              usage: params.usage,
+            })
+        : undefined,
     );
     if (knowledge) {
       hasKnowledge = true;
       const { addAfterInstructions, knowledgeNote } = await import(
         "@/features/knowledge-context/context.server"
       );
-      const note: Msg = { role: "system", content: knowledgeNote(knowledge.text) };
+      const note: Msg = {
+        role: "system",
+        content: knowledgeNote(knowledge.text, params.sendsPhotos), // [KNOWLEDGE-IMAGES · Ahasanul]
+      };
       // [KNOWLEDGE-CONTEXT · Ahasanul] The whole knowledge base is the same every
       // reply, so it goes first and the AI provider caches it; search results
       // change with the question, so they go after the instructions.
@@ -319,11 +350,23 @@ export async function runAgentTurn(params: {
       continue;
     }
 
+    // [KNOWLEDGE-IMAGES · Ahasanul] Photo and handover tags come out of the text.
+    // A photo the AI can't answer about (it asked for the team, or said
+    // nothing) goes to the team instead of leaving the customer unanswered.
+    const reply = await knowledgeImages.finishReply(msg.content ?? "", {
+      agentId: params.agentId,
+      sendsPhotos: Boolean(params.sendsPhotos),
+    });
+    if (!escalate && (reply.handover || (photoParts.length > 0 && !reply.text && !reply.photos.length))) {
+      escalate = true;
+      escalateReason = "photo the AI couldn't answer";
+    }
     return {
-      content: msg.content ?? "",
+      content: reply.text,
       escalate,
       escalate_reason: escalateReason,
       toolsUsed,
+      photos: reply.photos,
     };
   }
 

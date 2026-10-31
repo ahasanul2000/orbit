@@ -72,6 +72,13 @@ export async function reindexSourceById(orbit: any, sourceId: string) {
     throw new Error(msg);
   }
 
+  // [KNOWLEDGE-IMAGES · Ahasanul] A photo's description is indexed under its tag,
+  // which the AI writes to send it.
+  if (source.kind === "image" && text.trim()) {
+    const { photoTag } = await import("@/features/knowledge-images/types");
+    text = `Photo to send: ${photoTag(source.id)}\n${text}`;
+  }
+
   const chunks = chunkText(text);
   if (chunks.length === 0) {
     await orbit.from("knowledge_sources").update({
@@ -186,8 +193,18 @@ export const deleteSource = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [KNOWLEDGE-IMAGES · Ahasanul] A photo's file goes with it.
+    const { data: source } = await context.orbit
+      .from("knowledge_sources")
+      .select("workspace_id, kind, url")
+      .eq("id", data.id)
+      .maybeSingle();
     const { error } = await context.orbit.from("knowledge_sources").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (source?.kind === "image" && source.url) {
+      const { deleteKnowledgeImage } = await import("@/features/knowledge-images/storage.server");
+      await deleteKnowledgeImage(source.workspace_id, source.url);
+    }
     return { ok: true };
   });
 

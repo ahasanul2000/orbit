@@ -5,6 +5,7 @@ import {
   FileText,
   Globe,
   HelpCircle,
+  Image as ImageIcon,
   Loader2,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { FileDropzone } from "@/features/knowledge-import/components/file-dropzone"; // [KNOWLEDGE-UPLOAD · Ahasanul]
+import { PhotoSourcesForm } from "@/features/knowledge-images/components/photo-sources-form"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import {
   useCreateSource,
   useDeleteSource,
@@ -56,13 +58,14 @@ export const Route = createFileRoute("/_app/knowledge")({
   component: KnowledgePage,
 });
 
-type Kind = "text" | "website" | "faq" | "document";
+type Kind = "text" | "website" | "faq" | "document" | "image"; // [KNOWLEDGE-IMAGES · Ahasanul] image
 
 const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   website: Globe,
   text: FileText,
   faq: HelpCircle,
   document: FileText,
+  image: ImageIcon, // [KNOWLEDGE-IMAGES · Ahasanul]
 };
 
 function KnowledgePage() {
@@ -83,12 +86,14 @@ function KnowledgePage() {
         </Button>
       }
     >
-      <div className="grid gap-4 md:grid-cols-4">
+      {/* [KNOWLEDGE-IMAGES · Ahasanul] five cards, with Photos */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
           { icon: FileText, label: "Paste text", hint: "Docs, policies, guides", kind: "text" as Kind },
           { icon: Globe, label: "Add website", hint: "A web page, Google Sheet or Drive link", kind: "website" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
           { icon: HelpCircle, label: "Create FAQ", hint: "Question / answer pairs", kind: "faq" as Kind },
           { icon: Upload, label: "Document", hint: "Upload PDF, Word, Excel or CSV", kind: "document" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
+          { icon: ImageIcon, label: "Photos", hint: "Product photos the AI reads and sends", kind: "image" as Kind }, // [KNOWLEDGE-IMAGES · Ahasanul]
         ].map((a) => (
           <Card
             key={a.label}
@@ -192,13 +197,24 @@ function SourceRow({ source, onDelete }: { source: KnowledgeSource; onDelete: ()
 
   return (
     <div className="flex items-center gap-4 border-t p-4 first:border-0">
-      <div className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-lg bg-secondary text-primary">
-        <Icon className="h-4 w-4" />
-      </div>
+      {/* [KNOWLEDGE-IMAGES · Ahasanul] a photo shows itself */}
+      {source.kind === "image" && source.url ? (
+        <img
+          src={source.url}
+          alt={source.title}
+          className="h-9 w-9 flex-shrink-0 rounded-lg border object-cover"
+        />
+      ) : (
+        <div className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-lg bg-secondary text-primary">
+          <Icon className="h-4 w-4" />
+        </div>
+      )}
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{source.title}</div>
         <div className="truncate text-xs text-muted-foreground">
-          {source.url ?? `${(source.size_bytes / 1024).toFixed(1)} KB`}
+          {source.kind === "image"
+            ? "Photo · the agent answers from it and can send it"
+            : (source.url ?? `${(source.size_bytes / 1024).toFixed(1)} KB`)}
         </div>
         {source.error && (
           <div className="mt-1 truncate text-[11px] text-destructive">⚠ {source.error}</div>
@@ -331,6 +347,7 @@ function CreateSourceDialog({
   }, [open, initialKind]);
 
   async function submit() {
+    if (kind === "image") return; // [KNOWLEDGE-IMAGES · Ahasanul] saved by PhotoSourcesForm
     if (!title.trim()) {
       toast.error("Give it a title");
       return;
@@ -373,8 +390,9 @@ function CreateSourceDialog({
         <div className="space-y-4">
           <div>
             <Label>Type</Label>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {(["text", "website", "faq", "document"] as Kind[]).map((k) => {
+            <div className="mt-2 grid grid-cols-5 gap-2">
+              {/* [KNOWLEDGE-IMAGES · Ahasanul] image */}
+              {(["text", "website", "faq", "document", "image"] as Kind[]).map((k) => {
                 const Icon = KIND_ICON[k] ?? BookOpen;
                 return (
                   <button
@@ -394,12 +412,17 @@ function CreateSourceDialog({
             </div>
           </div>
 
-          <div>
-            <Label>Title</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Pricing FAQ" />
-          </div>
+          {/* [KNOWLEDGE-IMAGES · Ahasanul] Photos have their own form, with names per photo. */}
+          {kind === "image" ? (
+            <PhotoSourcesForm onDone={() => onOpenChange(false)} onCancel={() => onOpenChange(false)} />
+          ) : (
+            <div>
+              <Label>Title</Label>
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Pricing FAQ" />
+            </div>
+          )}
 
-          {kind === "website" ? (
+          {kind === "image" ? null : kind === "website" ? (
             <div>
               <Label>URL</Label>
               <Input
@@ -446,15 +469,17 @@ function CreateSourceDialog({
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={createMut.isPending}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={createMut.isPending}>
-            {createMut.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Add & index
-          </Button>
-        </DialogFooter>
+        {kind !== "image" && (
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={createMut.isPending}>
+              Cancel
+            </Button>
+            <Button onClick={submit} disabled={createMut.isPending}>
+              {createMut.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Add & index
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

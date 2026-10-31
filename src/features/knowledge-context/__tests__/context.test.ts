@@ -98,6 +98,25 @@ describe("knowledgeContext", () => {
     expect(knowledge?.text).not.toMatch(/\[\d+\]/);
   });
 
+  // [KNOWLEDGE-IMAGES · Ahasanul]
+  it("searches a large one for what the customer's photo shows", async () => {
+    searchChunks.mockResolvedValue([]);
+    const photoWords = vi.fn().mockResolvedValue("Mahindra Maximo pickup");
+    await knowledgeContext({
+      orbit: orbit(FULL_CONTEXT_CHARS),
+      agentId: "ag",
+      query: "দাম কত?",
+      photoWords,
+    });
+    expect(searchChunks.mock.calls[0][0].query).toBe("দাম কত?\nMahindra Maximo pickup");
+  });
+
+  it("doesn't ask what the photo shows when the knowledge base is read whole", async () => {
+    const photoWords = vi.fn();
+    await knowledgeContext({ orbit: orbit(), agentId: "ag", query: "দাম কত?", photoWords });
+    expect(photoWords).not.toHaveBeenCalled();
+  });
+
   it("returns null without linked knowledge", async () => {
     expect(await knowledgeContext({ orbit: fakeOrbit({}), agentId: "ag", query: "x" })).toBeNull();
   });

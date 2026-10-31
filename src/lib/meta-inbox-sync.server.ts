@@ -576,6 +576,7 @@ async function runAutoReplyForSyncedInbound(
       // [ACCOUNTING · Ahasanul] Billed to this Page or channel's owner.
       usage: { workspaceId: integration.workspace_id, integrationId: integration.id, feature: "agent_reply" },
       orbit: orbitAdmin,
+      sendsPhotos: true, // [KNOWLEDGE-IMAGES · Ahasanul]
     });
 
     if (result.escalate) {
@@ -589,6 +590,22 @@ async function runAutoReplyForSyncedInbound(
       await deliverWithHumanTouch(touch, reply, (part) =>
         sendSyncedReply(orbitAdmin, integration, ev, conversationId, part),
       );
+    }
+    // [KNOWLEDGE-IMAGES · Ahasanul] Knowledge base photos the reply asked for, after the text.
+    if (credentials.access_token) {
+      const { sendKnowledgePhotos } = await import("@/features/knowledge-images/send.server");
+      await sendKnowledgePhotos({
+        photos: result.photos,
+        provider: ev.provider,
+        creds: {
+          access_token: credentials.access_token,
+          page_id: credentials.page_id ?? integration.external_account_id ?? undefined,
+          ig_business_id: credentials.ig_business_id,
+        },
+        recipient: ev.externalThreadId,
+        workspaceId: integration.workspace_id,
+        conversationId,
+      });
     }
   } catch (error) {
     console.error("[meta inbox sync] auto-reply failed", error);

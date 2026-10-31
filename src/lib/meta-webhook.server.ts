@@ -464,6 +464,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         // [ACCOUNTING · Ahasanul] Billed to this Page or channel's owner.
         usage: { workspaceId: integ.workspace_id, integrationId: integ.id, feature: "agent_reply" },
         orbit: orbitAdmin as unknown as Parameters<typeof runAgentTurn>[0]["orbit"],
+        sendsPhotos: true, // [KNOWLEDGE-IMAGES · Ahasanul]
       });
 
       if (result.escalate) {
@@ -478,6 +479,16 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
           sendAndLog(integ, ev, conversationId, part),
         );
       }
+      // [KNOWLEDGE-IMAGES · Ahasanul] Knowledge base photos the reply asked for, after the text.
+      const { sendKnowledgePhotos } = await import("@/features/knowledge-images/send.server");
+      await sendKnowledgePhotos({
+        photos: result.photos,
+        provider: ev.provider,
+        creds: (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1],
+        recipient: ev.externalThreadId,
+        workspaceId: integ.workspace_id,
+        conversationId,
+      });
     } catch (err) {
       console.error("[auto-reply] failed", err);
     }

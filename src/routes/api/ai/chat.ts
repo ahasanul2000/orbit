@@ -65,7 +65,8 @@ async function retrieveContext(
     if (!knowledge) return null;
     // [KNOWLEDGE-CONTEXT · Ahasanul] Worded as in live replies, so the playground
     // answers as customers will see; no "[1]" source numbers.
-    return knowledgeNote(knowledge.text);
+    // [KNOWLEDGE-IMAGES · Ahasanul] The playground shows the photos a reply sends.
+    return knowledgeNote(knowledge.text, true);
   } catch (e) {
     console.error("[chat] retrieval failed", e);
     return null;
