@@ -2,8 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-import { generateEmbeddings, searchChunks } from "@/lib/embedding.server";
-
 function chunkText(text: string, target = 1000, overlap = 120): string[] {
   const clean = text.replace(/\r\n/g, "\n").trim();
   if (!clean) return [];
@@ -87,6 +85,8 @@ export async function reindexSourceById(orbit: any, sourceId: string) {
     return { chunks: 0 };
   }
 
+  // Loaded here so this exported function doesn't pull server code into the browser.
+  const { generateEmbeddings } = await import("@/lib/embedding.server");
   const BATCH = 96;
   const vectors: number[][] = [];
   try {
@@ -177,15 +177,29 @@ export const updateSourceContent = createServerFn({ method: "POST" })
   .inputValidator((i) => z.object({
     id: z.string().uuid(),
     title: z.string().min(1).max(200).optional(),
+    url: z.string().url().optional(), // [KNOWLEDGE-TABLE · Ahasanul]
     content: z.string().max(200000).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
-    const patch: { title?: string; content?: string } = {};
+    const patch: { title?: string; url?: string; content?: string } = {};
     if (data.title !== undefined) patch.title = data.title;
+    // [KNOWLEDGE-TABLE · Ahasanul] Only a link's URL can change: a photo's url is its file.
+    if (data.url !== undefined) {
+      const { data: row, error: readError } = await context.orbit
+        .from("knowledge_sources")
+        .select("kind")
+        .eq("id", data.id)
+        .single();
+      if (readError || !row) throw new Error(readError?.message ?? "Source not found");
+      if (row.kind !== "website") throw new Error("Only a link's URL can be changed.");
+      patch.url = data.url;
+    }
     if (data.content !== undefined) patch.content = data.content;
     const { error } = await context.orbit.from("knowledge_sources").update(patch).eq("id", data.id);
     if (error) throw new Error(error.message);
-    if (data.content !== undefined) await reindexSourceById(context.orbit, data.id);
+    if (data.content !== undefined || data.url !== undefined) {
+      await reindexSourceById(context.orbit, data.id);
+    }
     return { ok: true };
   });
 
@@ -216,6 +230,7 @@ export const searchKnowledge = createServerFn({ method: "POST" })
     limit: z.number().int().min(1).max(20).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
+    const { searchChunks } = await import("@/lib/embedding.server");
     return searchChunks({
       orbit: context.orbit,
       workspaceId: data.workspaceId,

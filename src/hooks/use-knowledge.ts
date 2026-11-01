@@ -81,8 +81,9 @@ export function useUpdateSource() {
   const qc = useQueryClient();
   const fn = useServerFn(updateSourceContent);
   return useMutation({
-    mutationFn: (p: { id: string; title?: string; content?: string }) => fn({ data: p }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["knowledge", ws] }),
+    // [KNOWLEDGE-TABLE · Ahasanul] url; onSettled so a failed re-index shows its error in the list.
+    mutationFn: (p: { id: string; title?: string; url?: string; content?: string }) => fn({ data: p }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["knowledge", ws] }),
   });
 }
 

@@ -8,9 +8,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Plus,
-  RefreshCw,
   Search,
-  Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,13 +42,12 @@ import {
 import { cn } from "@/lib/utils";
 import { FileDropzone } from "@/features/knowledge-import/components/file-dropzone"; // [KNOWLEDGE-UPLOAD · Ahasanul]
 import { PhotoSourcesForm } from "@/features/knowledge-images/components/photo-sources-form"; // [KNOWLEDGE-IMAGES · Ahasanul]
+import { KIND_ICON, SourcesTable } from "@/features/knowledge-table/components/sources-table"; // [KNOWLEDGE-TABLE · Ahasanul]
 import {
   useCreateSource,
   useDeleteSource,
   useKnowledgeSearch,
   useKnowledgeSources,
-  useReindexSource,
-  type KnowledgeSource,
 } from "@/hooks/use-knowledge";
 
 export const Route = createFileRoute("/_app/knowledge")({
@@ -60,17 +57,28 @@ export const Route = createFileRoute("/_app/knowledge")({
 
 type Kind = "text" | "website" | "faq" | "document" | "image"; // [KNOWLEDGE-IMAGES · Ahasanul] image
 
-const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
-  website: Globe,
-  text: FileText,
-  faq: HelpCircle,
-  document: FileText,
-  image: ImageIcon, // [KNOWLEDGE-IMAGES · Ahasanul]
-};
+// [KNOWLEDGE-TABLE · Ahasanul] Shared by the cards and the add dialog's title.
+const ADD_CARDS: Array<{
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  hint: string;
+  kind: Kind;
+}> = [
+  { icon: FileText, label: "Paste text", hint: "Docs, policies, guides", kind: "text" },
+  { icon: Globe, label: "Add website", hint: "A web page, Google Sheet or Drive link", kind: "website" }, // [KNOWLEDGE-UPLOAD · Ahasanul]
+  { icon: HelpCircle, label: "Create FAQ", hint: "Question / answer pairs", kind: "faq" },
+  { icon: Upload, label: "Document", hint: "Upload PDF, Word, Excel or CSV", kind: "document" }, // [KNOWLEDGE-UPLOAD · Ahasanul]
+  { icon: ImageIcon, label: "Photos", hint: "Product photos the AI reads and sends", kind: "image" }, // [KNOWLEDGE-IMAGES · Ahasanul]
+];
 
 function KnowledgePage() {
   const { data: sources = [], isLoading } = useKnowledgeSources();
-  const [createOpen, setCreateOpen] = useState<{ open: boolean; kind: Kind }>({ open: false, kind: "text" });
+  // [KNOWLEDGE-TABLE · Ahasanul] chooseType: only "Add source" asks; a card already says which type.
+  const [createOpen, setCreateOpen] = useState<{ open: boolean; kind: Kind; chooseType: boolean }>({
+    open: false,
+    kind: "text",
+    chooseType: false,
+  });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteMut = useDeleteSource();
 
@@ -81,23 +89,17 @@ function KnowledgePage() {
       title="Knowledge Base"
       description="Everything your AI agents know about your business."
       actions={
-        <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen({ open: true, kind: "text" })}>
+        <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen({ open: true, kind: "text", chooseType: true })}>
           <Plus className="h-4 w-4" /> Add source
         </Button>
       }
     >
       {/* [KNOWLEDGE-IMAGES · Ahasanul] five cards, with Photos */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {[
-          { icon: FileText, label: "Paste text", hint: "Docs, policies, guides", kind: "text" as Kind },
-          { icon: Globe, label: "Add website", hint: "A web page, Google Sheet or Drive link", kind: "website" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
-          { icon: HelpCircle, label: "Create FAQ", hint: "Question / answer pairs", kind: "faq" as Kind },
-          { icon: Upload, label: "Document", hint: "Upload PDF, Word, Excel or CSV", kind: "document" as Kind }, // [KNOWLEDGE-UPLOAD · Ahasanul]
-          { icon: ImageIcon, label: "Photos", hint: "Product photos the AI reads and sends", kind: "image" as Kind }, // [KNOWLEDGE-IMAGES · Ahasanul]
-        ].map((a) => (
+        {ADD_CARDS.map((a) => (
           <Card
             key={a.label}
-            onClick={() => setCreateOpen({ open: true, kind: a.kind })}
+            onClick={() => setCreateOpen({ open: true, kind: a.kind, chooseType: false })}
             className="cursor-pointer p-5 transition hover:border-primary/40 hover:shadow-elevated"
           >
             <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -138,11 +140,7 @@ function KnowledgePage() {
               </div>
             </Card>
           ) : (
-            <Card>
-              {sources.map((s) => (
-                <SourceRow key={s.id} source={s} onDelete={() => setDeleteId(s.id)} />
-              ))}
-            </Card>
+            <SourcesTable sources={sources} onDelete={setDeleteId} />
           )}
         </TabsContent>
 
@@ -154,6 +152,7 @@ function KnowledgePage() {
       <CreateSourceDialog
         open={createOpen.open}
         initialKind={createOpen.kind}
+        chooseType={createOpen.chooseType}
         onOpenChange={(o) => setCreateOpen((c) => ({ ...c, open: o }))}
       />
 
@@ -187,80 +186,6 @@ function KnowledgePage() {
         </AlertDialogContent>
       </AlertDialog>
     </PageShell>
-  );
-}
-
-function SourceRow({ source, onDelete }: { source: KnowledgeSource; onDelete: () => void }) {
-  const Icon = KIND_ICON[source.kind] ?? BookOpen;
-  const reindex = useReindexSource();
-  const isBusy = source.status === "indexing" || source.status === "pending" || reindex.isPending;
-
-  return (
-    <div className="flex items-center gap-4 border-t p-4 first:border-0">
-      {/* [KNOWLEDGE-IMAGES · Ahasanul] a photo shows itself */}
-      {source.kind === "image" && source.url ? (
-        <img
-          src={source.url}
-          alt={source.title}
-          className="h-9 w-9 flex-shrink-0 rounded-lg border object-cover"
-        />
-      ) : (
-        <div className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-lg bg-secondary text-primary">
-          <Icon className="h-4 w-4" />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">{source.title}</div>
-        <div className="truncate text-xs text-muted-foreground">
-          {source.kind === "image"
-            ? "Photo · the agent answers from it and can send it"
-            : (source.url ?? `${(source.size_bytes / 1024).toFixed(1)} KB`)}
-        </div>
-        {source.error && (
-          <div className="mt-1 truncate text-[11px] text-destructive">⚠ {source.error}</div>
-        )}
-      </div>
-      <Badge
-        variant={source.status === "ready" ? "secondary" : source.status === "error" ? "destructive" : "outline"}
-        className="text-[10px]"
-      >
-        {isBusy ? (
-          <>
-            <Loader2 className="mr-1 h-3 w-3 animate-spin" /> indexing
-          </>
-        ) : (
-          source.status
-        )}
-      </Badge>
-      <Badge variant="secondary" className="text-[10px]">
-        {source.chunk_count} chunks
-      </Badge>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="h-8 w-8"
-        onClick={async () => {
-          try {
-            await reindex.mutateAsync(source.id);
-            toast.success("Re-indexed");
-          } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed");
-          }
-        }}
-        disabled={isBusy}
-        title="Re-index"
-      >
-        <RefreshCw className={cn("h-3.5 w-3.5", reindex.isPending && "animate-spin")} />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="h-8 w-8 text-destructive hover:text-destructive"
-        onClick={onDelete}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </Button>
-    </div>
   );
 }
 
@@ -329,10 +254,12 @@ function SearchPanel() {
 function CreateSourceDialog({
   open,
   initialKind,
+  chooseType,
   onOpenChange,
 }: {
   open: boolean;
   initialKind: Kind;
+  chooseType: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
@@ -381,36 +308,41 @@ function CreateSourceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add knowledge source</DialogTitle>
+          {/* [KNOWLEDGE-TABLE · Ahasanul] */}
+          <DialogTitle>
+            {chooseType ? "Add knowledge source" : ADD_CARDS.find((c) => c.kind === kind)?.label}
+          </DialogTitle>
           <DialogDescription>
             Content is chunked and embedded so agents can retrieve it during conversations.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div>
-            <Label>Type</Label>
-            <div className="mt-2 grid grid-cols-5 gap-2">
-              {/* [KNOWLEDGE-IMAGES · Ahasanul] image */}
-              {(["text", "website", "faq", "document", "image"] as Kind[]).map((k) => {
-                const Icon = KIND_ICON[k] ?? BookOpen;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setKind(k)}
-                    className={cn(
-                      "flex flex-col items-center gap-1 rounded-lg border p-2 text-xs capitalize transition",
-                      kind === k ? "border-primary bg-primary/5" : "hover:bg-secondary/40",
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {k}
-                  </button>
-                );
-              })}
+          {chooseType && (
+            <div>
+              <Label>Type</Label>
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {/* [KNOWLEDGE-IMAGES · Ahasanul] image */}
+                {(["text", "website", "faq", "document", "image"] as Kind[]).map((k) => {
+                  const Icon = KIND_ICON[k] ?? BookOpen;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setKind(k)}
+                      className={cn(
+                        "flex flex-col items-center gap-1 rounded-lg border p-2 text-xs capitalize transition",
+                        kind === k ? "border-primary bg-primary/5" : "hover:bg-secondary/40",
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {k}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* [KNOWLEDGE-IMAGES · Ahasanul] Photos have their own form, with names per photo. */}
           {kind === "image" ? (
