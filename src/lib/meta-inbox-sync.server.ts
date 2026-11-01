@@ -1,5 +1,6 @@
 import { sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
+import { PHOTO_HANDOVER_REASON } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 // [HUMAN-TOUCH · Ahasanul]
 import {
   deliverWithHumanTouch,
@@ -580,6 +581,10 @@ async function runAutoReplyForSyncedInbound(
     });
 
     if (result.escalate) {
+      // [KNOWLEDGE-IMAGES · Ahasanul] What the customer's photo shows, before the team's message.
+      if (result.escalate_reason === PHOTO_HANDOVER_REASON && result.content.trim()) {
+        await sendSyncedReply(orbitAdmin, integration, ev, conversationId, result.content.trim());
+      }
       await sendSyncedHandoff(orbitAdmin, integration, ev, conversationId, dep, `agent:${result.escalate_reason ?? "requested"}`);
       return;
     }

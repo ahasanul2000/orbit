@@ -61,4 +61,9 @@ export const PHOTO_RULES = `PHOTOS: Some knowledge base passages are photos, mar
 /** Added when the customer sent a photo. */
 export const PHOTO_TURN_RULES = `THE CUSTOMER SENT A PHOTO.
 - If you can't make out what it shows (blurry, dark, too far, cut off), politely ask for a clearer, closer photo. Don't guess.
-- If you can see what it is, but the knowledge base and catalog don't have what they're asking, reply with only [handover]. A team member will then be told to check and reply, and the customer is told so.`;
+- If you can see it, say briefly what it is: the product or part, and any words on it that matter. Only what the photo clearly shows; if you aren't sure of the exact model, say what you see and don't name one.
+- Prices, stock, offers, delivery and other business facts come only from the knowledge base and catalog. If what they ask isn't there, say what the photo shows, then put [handover] on its own line at the end. Don't guess or promise the answer: a team member is told to reply, and the customer gets the team's message right after yours.`;
+
+/** escalate_reason of a reply about the customer's photo that goes to the team.
+ *  Its text (what the photo shows) is sent before the handoff message. */
+export const PHOTO_HANDOVER_REASON = "photo the AI couldn't answer";

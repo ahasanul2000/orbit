@@ -38,11 +38,15 @@ Deleting it deletes the file. No database change was needed.
 ## When the customer sends a photo
 
 - The AI is told: if it can't make out the photo, ask for a clearer, closer
-  one; if it can see it but the knowledge base and catalog don't have the
-  answer, reply `[handover]`.
+  one. If it can, say what it shows (the product or part, the words on it),
+  naming a model only when it is sure. Prices, stock, offers and delivery
+  come only from the knowledge base and catalog; when the answer isn't there,
+  it says what the photo shows and adds `[handover]`.
 - `[handover]`, or no reply at all to a photo, hands the chat to the team the
   usual way: the Page's handoff message, the conversation marked pending and
-  tagged `ai_handoff`. It works without the agent's "Escalate to human" tool.
+  tagged `ai_handoff`. What the AI said about the photo is sent first, e.g.
+  "This is a Supro Maxi Truck T4." then the handoff message. It works without
+  the agent's "Escalate to human" tool.
 - A large knowledge base (searched, not read whole) is also searched for a few
   words naming what the photo shows, so "price?" under a photo finds the
   product. That is one small extra AI call, only for photo messages, and only
@@ -53,7 +57,8 @@ Deleting it deletes the file. No database change was needed.
 - `src/lib/agent-runtime.server.ts`: the photo rules, the photo search, and
   taking tags out of every reply (`photos` in the result, `sendsPhotos` param).
 - `src/lib/meta-webhook.server.ts`, `src/lib/meta-inbox-sync.server.ts`: send
-  the photos after the text.
+  the photos after the text, and on a photo handover the AI's text before the
+  handoff message.
 - `src/features/knowledge-context/context.server.ts`: `knowledgeNote(text, photos)`
   and `photoWords` for the search.
 - `src/lib/knowledge.functions.ts`: a photo is indexed under its tag; deleting

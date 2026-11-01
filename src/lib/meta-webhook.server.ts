@@ -12,6 +12,7 @@ import {
   type ReplyChannel,
 } from "@/features/human-touch/human-touch.server";
 import { stickerText } from "@/features/human-touch/sticker"; // [HUMAN-TOUCH · Ahasanul]
+import { PHOTO_HANDOVER_REASON } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
 import {
   describeAttachments,
@@ -468,6 +469,10 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       });
 
       if (result.escalate) {
+        // [KNOWLEDGE-IMAGES · Ahasanul] What the customer's photo shows, before the team's message.
+        if (result.escalate_reason === PHOTO_HANDOVER_REASON && result.content.trim()) {
+          await sendAndLog(integ, ev, conversationId, result.content.trim());
+        }
         await handoff(integ, dep, ev, conversationId, `agent:${result.escalate_reason ?? "requested"}`);
         continue;
       }

@@ -43,6 +43,14 @@ describe("readReplyTags", () => {
     expect(readReplyTags("[handover]")).toEqual({ text: "", codes: [], handover: true });
   });
 
+  it("keeps what the photo shows when it hands over", () => {
+    expect(readReplyTags("এটি সুপ্রোর সাইড মিরর।\n[handover]")).toEqual({
+      text: "এটি সুপ্রোর সাইড মিরর।",
+      codes: [],
+      handover: true,
+    });
+  });
+
   it("leaves a reply without tags alone", () => {
     expect(readReplyTags("জি, [বিস্তারিত] জানাচ্ছি").text).toBe("জি, [বিস্তারিত] জানাচ্ছি");
   });

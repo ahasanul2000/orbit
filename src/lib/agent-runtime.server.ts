@@ -10,7 +10,11 @@ import {
   resolveAiModel,
 } from "@/lib/ai-provider.server";
 import { buildMediaContent, type MediaAttachment } from "@/lib/media.server";
-import type { KnowledgePhoto } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
+import {
+  PHOTO_HANDOVER_REASON,
+  PHOTO_TURN_RULES,
+  type KnowledgePhoto,
+} from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 
 type Msg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -220,7 +224,6 @@ export async function runAgentTurn(params: {
     : [];
   const knowledgeImages = await import("@/features/knowledge-images/reply.server");
   if (photoParts.length > 0) {
-    const { PHOTO_TURN_RULES } = await import("@/features/knowledge-images/types");
     const { addAfterInstructions } = await import("@/features/knowledge-context/context.server");
     addAfterInstructions(convo, { role: "system", content: PHOTO_TURN_RULES });
   }
@@ -359,7 +362,7 @@ export async function runAgentTurn(params: {
     });
     if (!escalate && (reply.handover || (photoParts.length > 0 && !reply.text && !reply.photos.length))) {
       escalate = true;
-      escalateReason = "photo the AI couldn't answer";
+      escalateReason = PHOTO_HANDOVER_REASON;
     }
     return {
       content: reply.text,
