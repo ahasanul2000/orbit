@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessNavItem } from "../permissions";
+import { canAccessNavItem, getDefaultRouteForUser } from "../permissions";
 import { DEFAULT_HELPER_PERMISSIONS, type HelperUserPermissions } from "../types";
 import { Users, History } from "lucide-react";
 
@@ -108,6 +108,25 @@ describe("Users feature & permissions", () => {
       };
       expect(canAccessNavItem(hiddenItem, owner, () => true)).toBe(false);
       expect(canAccessNavItem(hiddenItem, helper, () => true)).toBe(false);
+    });
+
+    it("hides dashboard from helper users but allows owner", () => {
+      const navItemDashboard = {
+        title: "Dashboard",
+        to: "/dashboard",
+        icon: Users,
+        section: "workspace" as const,
+      };
+      expect(canAccessNavItem(navItemDashboard, owner, () => true)).toBe(true);
+      expect(canAccessNavItem(navItemDashboard, helper, () => true)).toBe(false);
+    });
+
+    it("resolves default route correctly based on user role and permissions", () => {
+      expect(getDefaultRouteForUser(true, () => true)).toBe("/dashboard");
+      expect(getDefaultRouteForUser(false, (k) => k === "inbox")).toBe("/inbox");
+      expect(getDefaultRouteForUser(false, (k) => k === "comments")).toBe("/comments");
+      expect(getDefaultRouteForUser(false, (k) => k === "inventory")).toBe("/inventory");
+      expect(getDefaultRouteForUser(false, () => false)).toBe("/settings");
     });
   });
 });

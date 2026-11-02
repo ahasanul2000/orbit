@@ -1,3 +1,11 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useDeleteMyAccount } from "@/features/users/hooks";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -75,9 +83,19 @@ function SettingsPage() {
 
   useEffect(() => {
     if (search?.tab) {
-      setTab(search.tab);
+      if (!isOwner && (search.tab === "workspace" || search.tab === "branding")) {
+        setTab("general");
+      } else {
+        setTab(search.tab);
+      }
     }
-  }, [search?.tab]);
+  }, [search?.tab, isOwner]);
+
+  useEffect(() => {
+    if (!isOwner && (tab === "workspace" || tab === "branding")) {
+      setTab("general");
+    }
+  }, [isOwner, tab]);
 
   async function saveProfile() {
     if (!user) return;
@@ -110,12 +128,16 @@ function SettingsPage() {
           <TabsTrigger value="general">
             <User className="mr-1.5 h-3.5 w-3.5" /> Profile
           </TabsTrigger>
-          <TabsTrigger value="workspace">
-            <Users2 className="mr-1.5 h-3.5 w-3.5" /> Workspace
-          </TabsTrigger>
-          <TabsTrigger value="branding">
-            <Palette className="mr-1.5 h-3.5 w-3.5" /> Branding
-          </TabsTrigger>
+          {isOwner && (
+            <TabsTrigger value="workspace">
+              <Users2 className="mr-1.5 h-3.5 w-3.5" /> Workspace
+            </TabsTrigger>
+          )}
+          {isOwner && (
+            <TabsTrigger value="branding">
+              <Palette className="mr-1.5 h-3.5 w-3.5" /> Branding
+            </TabsTrigger>
+          )}
           <TabsTrigger value="notifications">
             <Bell className="mr-1.5 h-3.5 w-3.5" /> Notifications
           </TabsTrigger>
@@ -173,6 +195,7 @@ function SettingsPage() {
 
         </TabsContent>
 
+        {isOwner && (
         <TabsContent value="workspace" className="mt-4">
           <Card className="p-6 max-w-2xl space-y-5">
             <div className="space-y-1.5 pb-4 border-b">
@@ -212,10 +235,13 @@ function SettingsPage() {
             )}
           </Card>
         </TabsContent>
+        )}
 
+        {isOwner && (
         <TabsContent value="branding" className="mt-4">
           <BrandingSettingsCard />
         </TabsContent>
+        )}
 
         <TabsContent value="notifications" className="mt-4">
           <Card className="p-6 max-w-2xl divide-y">

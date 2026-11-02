@@ -1,4 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { getDefaultRouteForUser } from "@/features/users/permissions";
 import {
   Activity,
   ArrowRight,
@@ -60,7 +62,19 @@ function timeAgo(d: Date | string) {
 }
 
 function DashboardPage() {
-  const { profile } = useOrbit();
+  const { profile, isOwner, canAccess } = useOrbit();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isOwner) {
+      const dest = getDefaultRouteForUser(isOwner, canAccess);
+      navigate({ to: dest as any, replace: true });
+    }
+  }, [isOwner, canAccess, navigate]);
+
+  if (!isOwner) {
+    return null;
+  }
   const { data: overview, isLoading: oLoading } = useDashboardOverview();
   const { data: charts, isLoading: cLoading } = useDashboardCharts();
   const { data: lists, isLoading: lLoading } = useDashboardLists();

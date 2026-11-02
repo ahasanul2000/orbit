@@ -10,6 +10,7 @@ export function canAccessNavItem(
   if (isOwner) return true;
 
   const to = item.to;
+  if (to === "/dashboard") return false;
   if (to === "/users" || to === "/users-activities") return false;
   if (to === "/inbox") return canAccess("inbox");
   if (to === "/comments") return canAccess("comments");
@@ -21,6 +22,7 @@ export function canAccessNavItem(
   if (to === "/billing") return canAccess("billing");
   if (to === "/accounting") return canAccess("accounting");
   if (to === "/ai-keys") return canAccess("ai_agent");
+  if (to === "/contacts") return canAccess("inbox");
   if (
     to === "/automation" ||
     to === "/emails" ||
@@ -31,6 +33,20 @@ export function canAccessNavItem(
   ) {
     return false;
   }
-  return true; // /dashboard, /settings, /help, /contacts
+  return true; // /settings, /help
 }
 
+export function getDefaultRouteForUser(
+  isOwner: boolean,
+  canAccess: (perm: keyof HelperUserPermissions) => boolean,
+): string {
+  if (isOwner) return "/dashboard";
+  if (canAccess("inbox")) return "/inbox";
+  if (canAccess("comments")) return "/comments";
+  if (canAccess("ai_posts")) return "/posts";
+  if (canAccess("ai_agent")) return "/ai";
+  if (canAccess("common_replies")) return "/common-replies";
+  if (canAccess("knowledge")) return "/knowledge";
+  if (canAccess("inventory")) return "/inventory";
+  return "/settings";
+}
