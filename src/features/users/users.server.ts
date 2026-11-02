@@ -113,7 +113,9 @@ export async function getWorkspaceChannels(workspaceId: string): Promise<Workspa
   const res = await sql(
     `SELECT id, provider, external_account_id, metadata, status, credentials
      FROM public.integrations
-     WHERE workspace_id = $1 AND status = 'connected'
+     WHERE workspace_id = $1 
+       AND status = 'connected'
+       AND provider != 'facebook_account'
      ORDER BY provider ASC, created_at DESC`,
     [workspaceId],
   );
@@ -124,7 +126,7 @@ export async function getWorkspaceChannels(workspaceId: string): Promise<Workspa
     const displayName = meta.display_name || meta.name || row.external_account_id || row.provider;
     return {
       id: row.id,
-      provider: row.provider,
+      provider: row.provider === "messenger" ? "facebook page" : row.provider,
       external_account_id: row.external_account_id,
       display_name: displayName,
       status: row.status,
@@ -464,19 +466,20 @@ export async function listWorkspaceActivities(params: {
       a.id,
       a.workspace_id,
       a.actor_id,
-      COALESCE(p.full_name, u.email, 'System') as actor_name,
+      COALESCE(p.full_name, u.email, 'Team Member') as actor_name,
       COALESCE(u.email, '') as actor_email,
       p.avatar_url as actor_avatar,
-      COALESCE(m.role_title, CASE WHEN m.role = 'owner' THEN 'Owner' ELSE 'Staff' END) as actor_role_title,
+      CASE WHEN m.role = 'owner' THEN 'Owner' ELSE COALESCE(m.role_title, 'Staff') END as actor_role_title,
       a.action,
       a.target,
       a.metadata,
       a.created_at
     FROM public.audit_logs a
+    JOIN public.workspace_members m ON m.workspace_id = a.workspace_id AND m.user_id = a.actor_id
     LEFT JOIN auth.users u ON u.id = a.actor_id
     LEFT JOIN public.profiles p ON p.id = a.actor_id
-    LEFT JOIN public.workspace_members m ON m.workspace_id = a.workspace_id AND m.user_id = a.actor_id
-    WHERE a.workspace_id = $1
+    LEFT JOIN public.platform_admins pa ON pa.user_id = a.actor_id
+    WHERE a.workspace_id = $1 AND pa.id IS NULL
   `;
   const queryParams: any[] = [params.workspaceId];
 
