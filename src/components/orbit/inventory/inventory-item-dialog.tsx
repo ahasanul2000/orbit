@@ -661,7 +661,7 @@ export function InventoryItemDialog({
                             {ch.display_name}
                           </Label>
                           <span className="text-[10px] text-muted-foreground capitalize">
-                            {ch.type}
+                            {ch.provider}
                           </span>
                         </div>
                       </div>

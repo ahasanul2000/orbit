@@ -28,7 +28,7 @@ type RealtimePayload = {
  * Also handles live comment events for the Comments page.
  */
 export function useInboxRealtime() {
-  const { workspace } = useOrbit();
+  const { workspace, isOwner, assignedChannels } = useOrbit(); // [ROLE-FIX · Ahasanul] isOwner, assignedChannels
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,6 +37,9 @@ export function useInboxRealtime() {
   useEffect(() => {
     if (!workspace?.id || typeof window === "undefined" || typeof EventSource === "undefined") return;
     const wsId = workspace.id;
+    // [ROLE-FIX · Ahasanul]
+    const isOtherChannel = (integrationId?: string) =>
+      !isOwner && !!integrationId && !(assignedChannels ?? []).includes(integrationId);
 
     let es: EventSource | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +69,8 @@ export function useInboxRealtime() {
               }
 
               // Toast notification when user is not on comments page
-              if (!data.isFromPage && data.message) {
+              // [ROLE-FIX · Ahasanul] A helper's popups: own channels only.
+              if (!data.isFromPage && data.message && !isOtherChannel(data.integrationId)) {
                 const isOnComments = location.pathname === "/comments";
                 if (!isOnComments) {
                   const platformLabel = data.platform === "instagram" ? "Instagram" : "Facebook";
@@ -92,7 +96,7 @@ export function useInboxRealtime() {
             }
 
             // Only toast for inbound messages if user is not already looking at this exact chat
-            if (data.direction === "inbound" && data.body) {
+            if (data.direction === "inbound" && data.body && !isOtherChannel(data.integrationId)) {
               const currentPath = location.pathname;
               const isLookingAtChat = currentPath === "/inbox";
               
@@ -148,5 +152,5 @@ export function useInboxRealtime() {
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
       es?.close();
     };
-  }, [workspace?.id, qc, navigate, location.pathname]);
+  }, [workspace?.id, isOwner, assignedChannels, qc, navigate, location.pathname]);
 }

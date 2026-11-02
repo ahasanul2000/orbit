@@ -49,9 +49,9 @@ export const getConnectedSocialAccounts = createServerFn({ method: "POST" })
        FROM public.integrations
        WHERE workspace_id = $1 
          AND provider IN ('messenger', 'instagram')
-         AND status = 'connected'
+         AND status = 'connected'${channelFilter}
        ORDER BY created_at DESC;`,
-      [data.workspaceId],
+      params, // [ROLE-FIX · Ahasanul] the helper's channels only
     );
 
     return res.rows.map((row) => ({
@@ -79,8 +79,21 @@ export const listSocialPosts = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const params: any[] = [data.workspaceId];
+    // [ROLE-FIX · Ahasanul] A helper's "All accounts" means their assigned channels.
+    const memberRes = await sql(
+      `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+      [data.workspaceId, context.userId],
+    );
+    const member = memberRes.rows[0];
+    const assigned: string[] | null =
+      member && member.role !== "owner"
+        ? Array.isArray(member.assigned_channels)
+          ? member.assigned_channels
+          : []
+        : null;
+    if (assigned && (member.permissions?.comments === false || assigned.length === 0)) return [];
     let query = `
       SELECT 
         p.id, p.workspace_id, p.integration_id, p.platform, p.external_post_id,
@@ -101,6 +114,11 @@ export const listSocialPosts = createServerFn({ method: "POST" })
         AND i.status = 'connected'
         AND (i.metadata->>'suspended_by_admin' IS NULL OR i.metadata->>'suspended_by_admin' != 'true')
     `;
+
+    if (assigned) {
+      params.push(assigned);
+      query += ` AND p.integration_id = ANY($${params.length}::uuid[])`;
+    }
 
     if (data.integrationId) {
       params.push(data.integrationId);

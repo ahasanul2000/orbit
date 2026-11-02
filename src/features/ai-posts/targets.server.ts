@@ -15,6 +15,7 @@ import type { PostTarget } from "./types";
 const GRAPH = "https://graph.facebook.com/v21.0";
 
 type IntegrationRow = {
+  id: string; // [ROLE-FIX · Ahasanul] helpers are filtered by it
   provider: "messenger" | "instagram";
   credentials: { page_id?: string; ig_business_id?: string; access_token?: string } | null;
   metadata: { display_name?: string } | null;
@@ -23,7 +24,7 @@ type IntegrationRow = {
 
 async function connectedRows(workspaceId: string): Promise<IntegrationRow[]> {
   const { rows } = await sql<IntegrationRow>(
-    `select provider, credentials, metadata, external_account_id
+    `select id, provider, credentials, metadata, external_account_id
      from public.integrations
      where workspace_id = $1 and provider in ('messenger', 'instagram') and status = 'connected'
      order by connected_at nulls last`,

@@ -207,7 +207,8 @@ export async function createHelperUser(
   const wsRes = await sql(`SELECT name FROM public.workspaces WHERE id = $1 LIMIT 1`, [input.workspaceId]);
   const wsName = wsRes.rows[0]?.name || "Orbit Workspace";
 
-  await sendUserCredentialsEmail({
+  // [ROLE-FIX · Ahasanul] Not awaited: a slow mail server mustn't hold the Create button.
+  void sendUserCredentialsEmail({
     to: cleanEmail,
     fullName: input.fullName.trim(),
     roleTitle: (input.roleTitle || "Support Specialist").trim(),

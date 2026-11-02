@@ -1,9 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { canAccessNavItem, getDefaultRouteForUser } from "../permissions";
+import { hearsAboutChannel } from "../channel-access";
+import { canAccessNavItem, canAccessPath, getDefaultRouteForUser } from "../permissions";
 import { DEFAULT_HELPER_PERMISSIONS, type HelperUserPermissions } from "../types";
 import { Users, History } from "lucide-react";
 
 describe("Users feature & permissions", () => {
+  describe("canAccessPath", () => {
+    const only = (...perms: string[]) => (p: string) => perms.includes(p);
+
+    it("lets the owner open everything", () => {
+      expect(canAccessPath("/billing", true, () => false)).toBe(true);
+      expect(canAccessPath("/marketing", true, () => false)).toBe(true);
+    });
+
+    it("stops a helper at a page they have no permission for", () => {
+      const inboxOnly = only("inbox");
+      expect(canAccessPath("/inbox", false, inboxOnly)).toBe(true);
+      expect(canAccessPath("/billing", false, inboxOnly)).toBe(false);
+      expect(canAccessPath("/knowledge", false, inboxOnly)).toBe(false);
+      expect(canAccessPath("/users", false, inboxOnly)).toBe(false);
+      expect(canAccessPath("/journeys", false, inboxOnly)).toBe(false);
+      expect(canAccessPath("/team", false, inboxOnly)).toBe(false);
+    });
+
+    it("keeps API keys and Contacts with the owner", () => {
+      expect(canAccessPath("/ai-keys", false, () => true)).toBe(false);
+      expect(canAccessPath("/contacts", false, () => true)).toBe(false);
+      expect(canAccessPath("/ai-keys", true, () => false)).toBe(true);
+      expect(canAccessPath("/contacts", true, () => false)).toBe(true);
+    });
+
+    it("always leaves Settings and Help open", () => {
+      expect(canAccessPath("/settings", false, () => false)).toBe(true);
+      expect(canAccessPath("/help", false, () => false)).toBe(true);
+    });
+  });
+
+  describe("hearsAboutChannel", () => {
+    it("tells the owner about every channel", () => {
+      expect(hearsAboutChannel({ role: "owner" }, "page-a")).toBe(true);
+    });
+
+    it("tells a helper only about assigned channels", () => {
+      const helper = { role: "member", assigned_channels: ["page-a"] };
+      expect(hearsAboutChannel(helper, "page-a")).toBe(true);
+      expect(hearsAboutChannel(helper, "page-b")).toBe(false);
+      expect(hearsAboutChannel({ role: "member" }, "page-a")).toBe(false);
+    });
+
+    it("tells nobody without the inbox permission", () => {
+      const helper = { role: "member", permissions: { inbox: false }, assigned_channels: ["page-a"] };
+      expect(hearsAboutChannel(helper, "page-a")).toBe(false);
+    });
+  });
+
   it("defaults helper permissions correctly", () => {
     expect(DEFAULT_HELPER_PERMISSIONS.inbox).toBe(true);
     expect(DEFAULT_HELPER_PERMISSIONS.comments).toBe(false);

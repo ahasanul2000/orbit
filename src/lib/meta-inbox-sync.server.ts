@@ -7,6 +7,7 @@ import {
   humanTouchPrompt,
   prepareHumanTouch,
 } from "@/features/human-touch/human-touch.server";
+import { hearsAboutChannel } from "@/features/users/channel-access"; // [ROLE-FIX · Ahasanul]
 import {
   describeAttachments,
   ingestAttachment,
@@ -452,13 +453,13 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
       if (!Number.isFinite(ev.timestampMs) || ageMs < 15 * 60_000) {
         const { data: members } = await orbitAdmin
           .from("workspace_members")
-          .select("user_id")
+          .select("user_id, role, permissions, assigned_channels") // [ROLE-FIX · Ahasanul]
           .eq("workspace_id", integration.workspace_id);
 
         const senderTitle = ev.senderName || "Customer";
         const bodyPreview = (ev.text || "Sent an attachment").slice(0, 150);
 
-        for (const m of members ?? []) {
+        for (const m of (members ?? []).filter((x: any) => hearsAboutChannel(x, integration.id))) {
           await orbitAdmin.from("notifications").insert({
             workspace_id: integration.workspace_id,
             user_id: m.user_id,

@@ -14,6 +14,7 @@ import {
 import { stickerText } from "@/features/human-touch/sticker"; // [HUMAN-TOUCH · Ahasanul]
 import { PHOTO_HANDOVER_REASON } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
+import { hearsAboutChannel } from "@/features/users/channel-access"; // [ROLE-FIX · Ahasanul]
 import {
   describeAttachments,
   ingestAttachment,
@@ -335,6 +336,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       const { inboxEvents } = await import("@/lib/inbox-events.server");
       inboxEvents.emit(`inbox:${integ.workspace_id}`, {
         type: "message",
+        integrationId: integ.id, // [ROLE-FIX · Ahasanul] a helper's popup: own channels only
         conversationId,
         provider: ev.provider,
         direction: "inbound",
@@ -365,13 +367,13 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
     try {
       const { data: members } = await orbitAdmin
         .from("workspace_members")
-        .select("user_id")
+        .select("user_id, role, permissions, assigned_channels") // [ROLE-FIX · Ahasanul]
         .eq("workspace_id", integ.workspace_id);
 
       const senderTitle = ev.senderName || "Customer";
       const bodyPreview = (ev.text || "Sent an attachment").slice(0, 150);
 
-      for (const m of members ?? []) {
+      for (const m of (members ?? []).filter((x: any) => hearsAboutChannel(x, integ.id))) {
         await orbitAdmin.from("notifications").insert({
           workspace_id: integ.workspace_id,
           user_id: m.user_id,
@@ -711,6 +713,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
             const { inboxEvents } = await import("@/lib/inbox-events.server");
             inboxEvents.emit(`inbox:${integ.workspace_id}`, {
               type: "comment",
+              integrationId: integ.id, // [ROLE-FIX · Ahasanul]
               postId: internalPostId,
               commentId: newCommentId,
               senderName,
@@ -804,6 +807,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
             const { inboxEvents } = await import("@/lib/inbox-events.server");
             inboxEvents.emit(`inbox:${integ.workspace_id}`, {
               type: "comment",
+              integrationId: integ.id, // [ROLE-FIX · Ahasanul]
               postId: internalPostId,
               commentId: newCommentId,
               senderName,

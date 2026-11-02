@@ -24,7 +24,7 @@ export const listCatalogItems = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const userId = context.user.id;
+    const userId = context.userId; // [ROLE-FIX · Ahasanul] context has no user
 
     // Check membership to enforce helper user channel restrictions
     const { rows: memRows } = await sql<{ role: string; assigned_channels: string[] | null }>(
@@ -115,7 +115,7 @@ export const getCatalogItem = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
 
-    const userId = context.user.id;
+    const userId = context.userId; // [ROLE-FIX · Ahasanul] context has no user
     const { rows: memRows } = await sql<{ role: string; assigned_channels: string[] | null }>(
       `SELECT role, assigned_channels 
        FROM public.workspace_members 

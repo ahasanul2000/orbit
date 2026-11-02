@@ -1,4 +1,4 @@
-import type { NavItem } from "@/lib/navigation";
+import { NAV_ITEMS, type NavItem } from "@/lib/navigation";
 import type { HelperUserPermissions } from "./types";
 
 export function canAccessNavItem(
@@ -21,8 +21,8 @@ export function canAccessNavItem(
   if (to === "/inventory") return canAccess("inventory");
   if (to === "/billing") return canAccess("billing");
   if (to === "/accounting") return canAccess("accounting");
-  if (to === "/ai-keys") return canAccess("ai_agent");
-  if (to === "/contacts") return canAccess("inbox");
+  // [ROLE-FIX · Ahasanul] Owner only: the workspace's AI keys, and contacts have no channel filter yet.
+  if (to === "/ai-keys" || to === "/contacts") return false;
   if (
     to === "/automation" ||
     to === "/emails" ||
@@ -34,6 +34,18 @@ export function canAccessNavItem(
     return false;
   }
   return true; // /settings, /help
+}
+
+/** [ROLE-FIX · Ahasanul] The same rule as the menu, for a page opened by its URL. */
+export function canAccessPath(
+  pathname: string,
+  isOwner: boolean,
+  canAccess: (perm: keyof HelperUserPermissions) => boolean,
+): boolean {
+  if (isOwner) return true;
+  if (pathname === "/journeys" || pathname.startsWith("/journeys/")) return false; // part of Emails
+  const item = NAV_ITEMS.find((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
+  return item ? canAccessNavItem(item, isOwner, canAccess) : true;
 }
 
 export function getDefaultRouteForUser(
