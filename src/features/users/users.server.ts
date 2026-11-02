@@ -291,6 +291,21 @@ export async function updateHelperUser(
     },
   });
 
+  // Broadcast real-time permission update to workspace SSE stream
+  try {
+    const { inboxEvents } = await import("@/lib/inbox-events.server");
+    inboxEvents.emit(`inbox:${input.workspaceId}`, {
+      type: "user_permissions_updated",
+      userId: targetUserId,
+      memberId: input.memberId,
+      permissions: input.permissions,
+      assignedChannels: input.assignedChannels || [],
+      roleTitle: (input.roleTitle || "Member").trim(),
+    });
+  } catch (err) {
+    console.warn("[users.server] Could not broadcast user_permissions_updated event:", err);
+  }
+
   return { ok: true };
 }
 
@@ -344,6 +359,18 @@ export async function deleteHelperUser(
     target: `${targetName} (${targetEmail})`,
     metadata: { deleted_user_id: targetUserId },
   });
+
+  // Broadcast real-time user deletion to workspace SSE stream
+  try {
+    const { inboxEvents } = await import("@/lib/inbox-events.server");
+    inboxEvents.emit(`inbox:${workspaceId}`, {
+      type: "user_deleted",
+      userId: targetUserId,
+      memberId,
+    });
+  } catch (err) {
+    console.warn("[users.server] Could not broadcast user_deleted event:", err);
+  }
 
   return { ok: true };
 }

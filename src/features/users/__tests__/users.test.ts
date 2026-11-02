@@ -179,5 +179,50 @@ describe("Users feature & permissions", () => {
       expect(getDefaultRouteForUser(false, () => false)).toBe("/settings");
     });
   });
+
+  describe("Real-time live permission updates & route eviction", () => {
+    it("evicts helper user to default permitted route when currently viewed page permission is revoked", () => {
+      // Helper user originally had inventory permission
+      let helperPerms: HelperUserPermissions = {
+        ...DEFAULT_HELPER_PERMISSIONS,
+        inbox: true,
+        inventory: true,
+      };
+
+      let checkPerm = (key: keyof HelperUserPermissions) => Boolean(helperPerms[key]);
+      expect(canAccessPath("/inventory", false, checkPerm)).toBe(true);
+
+      // Workspace owner revokes inventory permission live
+      helperPerms = {
+        ...helperPerms,
+        inventory: false,
+      };
+      checkPerm = (key: keyof HelperUserPermissions) => Boolean(helperPerms[key]);
+
+      // Can no longer access /inventory
+      expect(canAccessPath("/inventory", false, checkPerm)).toBe(false);
+      // Eviction redirects to first permitted route
+      expect(getDefaultRouteForUser(false, checkPerm)).toBe("/inbox");
+    });
+
+    it("falls back to settings when all specific feature permissions are revoked", () => {
+      const helperPerms: HelperUserPermissions = {
+        ...DEFAULT_HELPER_PERMISSIONS,
+        inbox: false,
+        comments: false,
+        ai_posts: false,
+        ai_agent: false,
+        inventory: false,
+        knowledge: false,
+        billing: false,
+        accounting: false,
+      };
+
+      const checkPerm = (key: keyof HelperUserPermissions) => Boolean(helperPerms[key]);
+      expect(canAccessPath("/inbox", false, checkPerm)).toBe(false);
+      expect(getDefaultRouteForUser(false, checkPerm)).toBe("/settings");
+    });
+  });
 });
+
 

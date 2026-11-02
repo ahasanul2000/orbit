@@ -10,6 +10,4 @@ declare global {
 export const inboxEvents: InboxEventEmitter = globalThis.__inboxEvents ?? new InboxEventEmitter();
 inboxEvents.setMaxListeners(250);
 
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__inboxEvents = inboxEvents;
-}
+globalThis.__inboxEvents = inboxEvents;

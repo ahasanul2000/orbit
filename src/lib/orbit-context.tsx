@@ -68,7 +68,12 @@ type Ctx = {
   isOwner: boolean;
   canAccess: (perm: keyof HelperUserPermissions) => boolean;
   setWorkspace: (id: string) => void;
-  refresh: () => Promise<void>;
+  refresh: (opts?: { background?: boolean; force?: boolean }) => Promise<{
+    role: Ctx["role"];
+    roleTitle: string | null;
+    permissions: HelperUserPermissions | null;
+    assignedChannels: string[] | null;
+  } | null>;
   signOut: () => Promise<void>;
   createWorkspace: (name: string, slug?: string) => Promise<void>;
 };
@@ -101,8 +106,8 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const inFlightUser = useRef<string | null>(null);
   const qc = useQueryClient();
 
-  const loadForUser = useCallback(async (uid: string) => {
-    if (inFlightUser.current === uid) return;
+  const loadForUser = useCallback(async (uid: string, force = false) => {
+    if (!force && inFlightUser.current === uid) return null;
     inFlightUser.current = uid;
     try {
       // 1. Fetch Profile
@@ -165,12 +170,24 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       }
       const activeMem = (mems ?? []).find((m: any) => m.workspace?.id === active?.id);
       const activeRole = (activeMem?.role as Ctx["role"]) || (active?.owner_id === uid ? 'owner' : null);
+      const nextRoleTitle = activeRole === 'owner' ? 'Owner' : (activeMem?.role_title || 'Member');
+      const nextPermissions = activeRole === 'owner' ? null : (activeMem?.permissions as HelperUserPermissions) || null;
+      const nextAssignedChannels = Array.isArray(activeMem?.assigned_channels) ? activeMem.assigned_channels : null;
+
       setRole(activeRole ?? null);
-      setRoleTitle(activeRole === 'owner' ? 'Owner' : (activeMem?.role_title || 'Member'));
-      setPermissions(activeRole === 'owner' ? null : (activeMem?.permissions as HelperUserPermissions) || null);
-      setAssignedChannels(Array.isArray(activeMem?.assigned_channels) ? activeMem.assigned_channels : null);
+      setRoleTitle(nextRoleTitle);
+      setPermissions(nextPermissions);
+      setAssignedChannels(nextAssignedChannels);
+
+      return {
+        role: activeRole ?? null,
+        roleTitle: nextRoleTitle,
+        permissions: nextPermissions,
+        assignedChannels: nextAssignedChannels,
+      };
     } catch (err) {
       console.error("Error loading user data:", err);
+      return null;
     } finally {
       inFlightUser.current = null;
       setWorkspacesLoaded(true);
@@ -178,15 +195,20 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opts?: { background?: boolean; force?: boolean }) => {
     if (session?.user) {
-      setLoading(true);
+      if (!opts?.background) {
+        setLoading(true);
+      }
       try {
-        await loadForUser(session.user.id);
+        return await loadForUser(session.user.id, opts?.force ?? true);
       } finally {
-        setLoading(false);
+        if (!opts?.background) {
+          setLoading(false);
+        }
       }
     }
+    return null;
   }, [session, loadForUser]);
 
   useEffect(() => {
