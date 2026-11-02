@@ -97,6 +97,34 @@ describe("commentRules", () => {
     expect(r).toContain("FIRST PRIVATE MESSENGER MESSAGE to Nusrat Jahan");
     expect(r).toContain('"Price ?"');
   });
+
+  it("enforces exact script matching (Banglish vs Bengali script vs English)", () => {
+    const r = commentRules(input());
+    expect(r).toContain("EXACT SCRIPT & LANGUAGE MATCHING");
+    expect(r).toContain("Banglish / Romanized Bengali");
+    expect(r).toContain("NEVER reply in Bengali script if the user wrote in Banglish");
+  });
+
+  it("guards against product name hallucination when no verified product is matched", () => {
+    const r = commentRules(input({ linkedProduct: null }));
+    expect(r).toContain("PRODUCT & ITEM REFERENCING RULES");
+    expect(r).toContain("No verified inventory product is matched with this post");
+    expect(r).toContain("NEVER extract or assume words from the customer's comment as a product name");
+  });
+
+  it("includes verified product details when linkedProduct is present", () => {
+    const r = commentRules(
+      input({
+        linkedProduct: {
+          id: "prod-1",
+          name: "Mahindra Mini Pickup",
+          price: 750000,
+          status: "active",
+        },
+      }),
+    );
+    expect(r).toContain('Verified Product for this post: "Mahindra Mini Pickup"');
+  });
 });
 
 describe("post text", () => {

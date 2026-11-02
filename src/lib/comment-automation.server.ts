@@ -176,6 +176,10 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       if (agentReply) {
         publicReplyText = agentReply.trim();
       } else {
+        const productInfo = linkedProduct
+          ? `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n- Price: ${linkedProduct.price} ${linkedProduct.currency || "BDT"}`
+          : `No verified inventory product is matched with this post.`;
+
         const publicPrompt = `You are an AI brand representative replying to a customer's comment under a post on ${comment.platform === "instagram" ? "Instagram" : "Facebook"}.
 PAGE & BRAND INSTRUCTIONS:
 ${settings.custom_instructions || "Warmly thank the customer for their comment, acknowledge their question, and politely ask them to check their inbox/direct messages for details."}
@@ -183,13 +187,26 @@ ${settings.custom_instructions || "Warmly thank the customer for their comment, 
 POST CONTEXT / CAPTION:
 ${comment.post_caption || "(No caption provided)"}
 
+${productInfo}
+
 CUSTOMER COMMENT:
 "${comment.message}"
 
+PRODUCT & ITEM REFERENCING RULES (CRITICAL):
+- ONLY reference a specific product name if that product is explicitly confirmed in our verified inventory or post caption.
+- NEVER invent, assume, or extract words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our inventory, NEVER invent or say "JAC গাড়ি" or "JAC car").
+- If the product is confirmed in inventory/post and customer asks about it: You may mention the verified product name.
+- If the product is NOT confirmed or the comment is general (e.g. general compliment, random remark): Keep the reply completely general without naming any product (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+
+EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
+- 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"): Reply in English (e.g. "Thank you for your interest! Please check your inbox for details 😊").
+- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
+
 GUIDELINES:
 - Output ONLY 1-2 short, polite sentences for the public comment.
-- Warmly thank them and tell them that details have been sent to their inbox, requesting them to check it.
-- Reply in the same language as the customer (Bengali or English).`;
+- Warmly thank them and tell them that details have been sent to their inbox, requesting them to check it.`;
 
         const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
           { role: "system", content: publicPrompt },
@@ -206,7 +223,10 @@ GUIDELINES:
       }
 
       if (!publicReplyText) {
-        publicReplyText = "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊";
+        const hasBengaliScript = /[\u0980-\u09FF]/.test(comment.message || "");
+        publicReplyText = hasBengaliScript
+          ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
+          : "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊";
       }
 
       if (comment.platform === "facebook") {
@@ -297,11 +317,21 @@ ${productDetailsStr}
 CUSTOMER COMMENT:
 "${comment.message}"
 
+PRODUCT & ITEM REFERENCING RULES (CRITICAL):
+- ONLY reference a specific product name if confirmed in our verified inventory or post caption.
+- NEVER invent, assume, or extract words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our inventory, NEVER invent or say "JAC গাড়ি" or "JAC car").
+- If the product is confirmed in inventory/post: Answer their specific question (quote exact price, stock, and warranty if asked).
+- If unknown or the product is not in inventory/catalog: Act like a professional marketing officer and politely ask them to wait a moment while a representative checks and connects with them.
+
+EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script.
+- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
+- 3. English: If the customer writes in English (e.g. "Price please", "Is this available?"): Reply in English.
+- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
+
 GUIDELINES:
 - Output ONLY the message text for the private inbox message.
-- 1-3 clear, helpful sentences.
-- Answer their question (quote exact price and warranty if asked). If stock is 0, politely mention it's currently out of stock. If unknown, politely ask them to wait for a representative.
-- Reply in the same language as customer (Bengali or English).`;
+- 1-3 clear, helpful sentences.`;
 
         const aiRes = await aiChat(
           { model, temperature, messages: [{ role: "system", content: dmPrompt }] },

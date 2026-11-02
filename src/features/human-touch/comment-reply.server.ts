@@ -137,6 +137,27 @@ export function commentRules(input: CommentReplyInput): string {
     ].filter(Boolean).join("\n");
   }
 
+  const itemReferencingRules = [
+    "- PRODUCT & ITEM REFERENCING RULES (CRITICAL):",
+    p
+      ? `  * Verified Product for this post: "${p.name}". If the customer asks about the product, you may mention this verified product name.`
+      : `  * No verified inventory product is matched with this post. Do NOT invent, assume, or name any specific product.`,
+    `  * NEVER extract or assume words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our verified inventory or post, NEVER invent or say "JAC গাড়ি" or "JAC car").`,
+    `  * ONLY reference a specific product if confirmed in our verified inventory or post caption.`,
+    `  * If the product is NOT confirmed or the customer makes a general comment or compliment: keep the reply completely general without naming any specific product (e.g. simply thank them and politely ask them to check their inbox for details).`,
+  ].join("\n");
+
+  const languageRules = [
+    "- EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):",
+    `  * 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি", "গাড়ির বিস্তারিত জানতে চাই"):`,
+    `     -> Reply strictly in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").`,
+    `  * 2. Banglish / Romanized Bengali (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (Bengali words written with English letters, e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?", "bistarito bolen"):`,
+    `     -> You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!`,
+    `  * 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"):`,
+    `     -> Reply in English (e.g. "Thank you for your interest! Please check your inbox for details 😊").`,
+    `  * When addressing the customer (e.g. Sir / Ma'am): match the script of your reply (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).`,
+  ].join("\n");
+
   const lines =
     input.kind === "public"
       ? [
@@ -144,8 +165,9 @@ export function commentRules(input: CommentReplyInput): string {
           "- 1–2 short sentences. Write only the reply text.",
           "- Never ask for or mention phone numbers, addresses, or personal details in public.",
           "- Read the post first and acknowledge their comment in context.",
-          '- Warmly thank the customer and politely request them to check their private message in their inbox (e.g., "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্য আপনার ইনবক্সে পাঠানো হয়েছে, দয়া করে ইনবক্স চেক করুন 😊").',
-          "- Reply in the same language as the customer (Bengali or English).",
+          '- Warmly thank the customer and politely request them to check their private message in their inbox (e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊").',
+          itemReferencingRules,
+          languageRules,
         ]
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
@@ -153,10 +175,14 @@ export function commentRules(input: CommentReplyInput): string {
           "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the verified product details and post.",
           "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
           "- 1–3 clear, helpful sentences. Write only the message text.",
-          "- Reply in the same language as the customer (Bengali or English).",
+          itemReferencingRules,
+          languageRules,
         ];
 
   if (input.kind === "public") {
+    if (productContextBlock) {
+      lines.push(productContextBlock);
+    }
     if (caption) {
       lines.push(`- The post says: "${caption}"`);
     } else {
