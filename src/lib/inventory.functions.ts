@@ -24,6 +24,9 @@ export const listCatalogItems = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const userId = context.userId; // [ROLE-FIX · Ahasanul] context has no user
 
     // Check membership to enforce helper user channel restrictions
@@ -108,6 +111,10 @@ export const getCatalogItem = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("catalog_items", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId);
     const { data: row, error } = await context.orbit
       .from("catalog_items")
       .select("*, catalog_categories(name)")
@@ -151,6 +158,9 @@ export const createCatalogItem = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
     // 1. Plan Limit Enforcement for Inventory Items
     const { sql } = await import("@/lib/db.server");
     const { rows: limitRows } = await sql<{ limit_inventory_items: number | null }>(
@@ -211,6 +221,9 @@ export const updateCatalogItem = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireCatalogItem(context.userId, data.id);
     const patch = {
       ...data.item,
       updated_at: new Date().toISOString(),
@@ -236,7 +249,10 @@ export const uploadAndParseCatalogFile = createServerFn({ method: "POST" })
       })
       .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
     const { parseCatalogFile } = await import("@/lib/inventory-parser.server");
     const base64Clean = data.fileBase64.replace(/^data:.*?;base64,/, "");
     const buffer = Buffer.from(base64Clean, "base64");
@@ -273,6 +289,9 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
     if (data.items.length === 0) return { inserted: 0 };
 
     // Existing items in workspace to detect updates vs new items
@@ -382,6 +401,9 @@ export const deleteCatalogItem = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireCatalogItem(context.userId, data.id);
     const { error } = await context.orbit.from("catalog_items").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -398,6 +420,9 @@ export const adjustStock = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireCatalogItem(context.userId, data.id);
     const { data: row, error } = await context.orbit
       .from("catalog_items")
       .update({
@@ -416,6 +441,9 @@ export const listCatalogCategories = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("catalog_categories")
       .select("*")
@@ -436,6 +464,9 @@ export const createCatalogCategory = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
     const { data: row, error } = await context.orbit
       .from("catalog_categories")
       .insert({
@@ -453,6 +484,10 @@ export const deleteCatalogCategory = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("catalog_categories", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "inventory");
     const { error } = await context.orbit.from("catalog_categories").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

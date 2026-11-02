@@ -17,6 +17,9 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     // Verify caller is a member of the workspace
     const { data: member, error: mErr } = await context.orbit
       .from("workspace_members")
@@ -70,6 +73,9 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     const { data: fbInteg } = await context.orbit
       .from("integrations")
       .select("id, credentials, metadata")
@@ -146,6 +152,9 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     const { data: fbInteg } = await context.orbit
       .from("integrations")
       .select("id, credentials")
@@ -315,6 +324,9 @@ export const disconnectFacebookUserAccount = createServerFn({ method: "POST" })
     z.object({ workspace_id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     // Check if any connected page or profile in this workspace is suspended
     const { data: suspendedRows } = await context.orbit
       .from("integrations")

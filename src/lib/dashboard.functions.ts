@@ -9,7 +9,10 @@ const wsInput = z.object({ workspaceId: z.string().uuid() });
 export const getDashboardOverview = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { workspaceId } = data;
 
     // 1. Overview counts: Convs, Resolved, Messages, Contacts
@@ -130,7 +133,10 @@ export const getDashboardOverview = createServerFn({ method: "POST" })
 export const getDashboardCharts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { workspaceId } = data;
 
     // 1. Channel breakdown
@@ -320,6 +326,9 @@ export const getDashboardLists = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { workspaceId } = data;
 
     // 1. Upcoming tasks

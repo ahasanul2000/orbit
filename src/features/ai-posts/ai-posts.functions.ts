@@ -19,13 +19,28 @@ const dataUrl = z.string().startsWith("data:image/").max(12_000_000);
 /*  Reading                                                            */
 /* ------------------------------------------------------------------ */
 
+/** [ROLE-FIX · Ahasanul] A helper can act only on posts on their own Pages. */
+async function requireOwnPost(workspaceId: string, postId: string, userId: string) {
+  const db = await import("./ai-posts.server");
+  const targets = await import("./targets.server");
+  const post = await db.getPost(workspaceId, postId);
+  const others = await targets.otherPageIds(workspaceId, userId);
+  if ((post.page_ids ?? []).some((id) => others.has(id))) {
+    throw new Error("You don't have permission to do this.");
+  }
+}
+
 export const listAiPosts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => workspaceOnly.parse(i))
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
     await db.requireMember(context.userId, data.workspaceId);
-    return db.listPosts(data.workspaceId);
+    // [ROLE-FIX · Ahasanul] A helper's queue: posts on their own Pages.
+    const targets = await import("./targets.server");
+    const posts = await db.listPosts(data.workspaceId);
+    const others = await targets.otherPageIds(data.workspaceId, context.userId);
+    return posts.filter((p) => !(p.page_ids ?? []).some((id) => others.has(id)));
   });
 
 /** The Pages connected in Settings → Integrations that posts can go to. */
@@ -51,7 +66,7 @@ export const getPostAnalytics = createServerFn({ method: "POST" })
     const targets = await import("./targets.server");
     const analytics = await import("./analytics.server");
     await db.requireMember(context.userId, data.workspaceId);
-    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds);
+    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds, context.userId); // [ROLE-FIX · Ahasanul]
     return analytics.postAnalytics(data.workspaceId, pageIds);
   });
 
@@ -200,7 +215,7 @@ export const addDraftToQueue = createServerFn({ method: "POST" })
     if (message.post_id) throw new Error("This post is already in the queue.");
 
     // Only keep Pages that are actually connected to this workspace.
-    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds);
+    const pageIds = await targets.connectedPageIds(data.workspaceId, data.pageIds, context.userId); // [ROLE-FIX · Ahasanul]
     const post = await db.insertPost({
       workspaceId: data.workspaceId,
       userId: context.userId,
@@ -241,6 +256,7 @@ export const updateAiPost = createServerFn({ method: "POST" })
     const db = await import("./ai-posts.server");
     const targets = await import("./targets.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
+    await requireOwnPost(data.workspaceId, data.postId, context.userId); // [ROLE-FIX · Ahasanul]
     if (
       data.patch.image_url &&
       !data.patch.image_url.startsWith(`/uploads/ai-posts/${data.workspaceId}/`)
@@ -248,7 +264,7 @@ export const updateAiPost = createServerFn({ method: "POST" })
       throw new Error("That image belongs to another workspace.");
     }
     if (data.patch.page_ids) {
-      const known = await targets.connectedPageIds(data.workspaceId, data.patch.page_ids);
+      const known = await targets.connectedPageIds(data.workspaceId, data.patch.page_ids, context.userId); // [ROLE-FIX · Ahasanul]
       if (known.length !== new Set(data.patch.page_ids).size) {
         throw new Error("One of those Pages isn't connected to this workspace.");
       }
@@ -265,6 +281,7 @@ export const approveAiPost = createServerFn({ method: "POST" })
     const db = await import("./ai-posts.server");
     const { platformProblem } = await import("./types");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
+    await requireOwnPost(data.workspaceId, data.postId, context.userId); // [ROLE-FIX · Ahasanul]
 
     const current = await db.getPost(data.workspaceId, data.postId);
     const problem = platformProblem(current.platforms, Boolean(current.image_url));
@@ -289,6 +306,7 @@ export const unapproveAiPost = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
+    await requireOwnPost(data.workspaceId, data.postId, context.userId); // [ROLE-FIX · Ahasanul]
     return db.unapprovePost(data.workspaceId, data.postId);
   });
 
@@ -298,6 +316,7 @@ export const deleteAiPost = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = await import("./ai-posts.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
+    await requireOwnPost(data.workspaceId, data.postId, context.userId); // [ROLE-FIX · Ahasanul]
     await db.deletePost(data.workspaceId, data.postId);
     return { ok: true };
   });

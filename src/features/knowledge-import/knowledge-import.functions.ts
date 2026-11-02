@@ -34,6 +34,9 @@ export async function assertCanAdd(workspaceId: string, userId: string) {
   );
   if (!rows[0]) throw new Error("You don't have access to this workspace.");
   if (rows[0].role === "viewer") throw new Error("Viewers can't add knowledge.");
+  // [ROLE-FIX · Ahasanul]
+  const access = await import("@/features/users/access.server");
+  await access.requireAccess(userId, workspaceId, "knowledge");
 }
 
 export const extractKnowledgeFile = createServerFn({ method: "POST" })

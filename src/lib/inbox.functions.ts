@@ -73,6 +73,9 @@ export const listInboxThreads = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     // Verify helper user channel permissions
     const memberRes = await sql(
       `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
@@ -330,6 +333,10 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("conversations", data.conversationId);
+    await access.requireChannel(context.userId, owner.integrationId, data.workspaceId, "inbox");
     const { data: conv, error: cErr } = await context.orbit
       .from("conversations")
       .select("id, workspace_id, channel, integration_id, external_thread_id")
@@ -434,6 +441,10 @@ export const updateInboxConversation = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("conversations", data.conversationId);
+    await access.requireChannel(context.userId, owner.integrationId, data.workspaceId, "inbox");
     const { error } = await context.orbit
       .from("conversations")
       .update(data.patch as never)

@@ -29,6 +29,9 @@ export const getConnectedSocialAccounts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const memberRes = await sql(
       `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
       [data.workspaceId, context.userId],
@@ -80,6 +83,9 @@ export const listSocialPosts = createServerFn({ method: "POST" })
         .parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const params: any[] = [data.workspaceId];
     // [ROLE-FIX · Ahasanul] A helper's "All accounts" means their assigned channels.
     const memberRes = await sql(
@@ -149,7 +155,14 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    if (data.integrationId) {
+      await access.requireChannel(context.userId, data.integrationId, data.workspaceId, "comments");
+    } else {
+      await access.requireAccess(context.userId, data.workspaceId, "comments");
+    }
     let accountsRes;
     if (data.integrationId) {
       accountsRes = await sql(
@@ -256,7 +269,11 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
 export const listPostComments = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ postId: z.string().uuid() }).parse(i))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_posts", data.postId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const res = await sql(
       `SELECT 
         c.id, c.workspace_id, c.integration_id, c.post_id, c.platform,
@@ -301,7 +318,11 @@ export const sendManualCommentReply = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_comments", data.commentId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const commentRes = await sql(
       `SELECT c.*, i.credentials, i.external_account_id 
        FROM public.social_comments c
@@ -373,7 +394,11 @@ export const sendManualCommentPrivateReply = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_comments", data.commentId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const commentRes = await sql(
       `SELECT c.*, i.credentials 
        FROM public.social_comments c
@@ -432,7 +457,11 @@ export const toggleCommentHiddenAction = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_comments", data.commentId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const commentRes = await sql(
       `SELECT c.*, i.credentials 
        FROM public.social_comments c
@@ -468,7 +497,11 @@ export const toggleCommentHiddenAction = createServerFn({ method: "POST" })
 export const deleteCommentAction = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ commentId: z.string().uuid() }).parse(i))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_comments", data.commentId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const commentRes = await sql(
       `SELECT c.*, i.credentials 
        FROM public.social_comments c
@@ -510,7 +543,11 @@ export const editCommentReplyAction = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_comments", data.commentId);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "comments");
     const commentRes = await sql(
       `SELECT c.*, i.credentials 
        FROM public.social_comments c
@@ -565,7 +602,11 @@ export const editCommentReplyAction = createServerFn({ method: "POST" })
 export const getCommentAutomationSettingsAction = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ integrationId: z.string().uuid() }).parse(i))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("integrations", data.integrationId);
+    await access.requireChannel(context.userId, data.integrationId, owner.workspaceId, "comments", "ai_agent");
     const res = await sql(
       `SELECT * FROM public.comment_automation_settings WHERE integration_id = $1;`,
       [data.integrationId],
@@ -593,7 +634,10 @@ export const saveCommentAutomationSettingsAction = createServerFn({ method: "POS
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireChannel(context.userId, data.integrationId, data.workspaceId, "comments", "ai_agent");
     const res = await sql(
       `INSERT INTO public.comment_automation_settings (
         workspace_id, integration_id, is_enabled, mode, model, agent_id, custom_instructions, public_dm_notice, send_public_dm_notice, delay_seconds, updated_at
@@ -640,7 +684,10 @@ export const toggleCommentAutomationAction = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireChannel(context.userId, data.integrationId, data.workspaceId, "comments", "ai_agent");
     const res = await sql(
       `INSERT INTO public.comment_automation_settings (
         workspace_id, integration_id, is_enabled, mode, agent_id, updated_at
@@ -668,7 +715,11 @@ export const linkPostProduct = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("social_posts", data.postId);
+    await access.requireChannel(context.userId, owner.integrationId, data.workspaceId, "comments");
     const { manuallyLinkPostToProduct } = await import("@/lib/post-product-matcher.server");
     return manuallyLinkPostToProduct(data.workspaceId, data.postId, data.productId);
   });
@@ -685,7 +736,14 @@ export const autoMatchPosts = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    if (data.integrationId) {
+      await access.requireChannel(context.userId, data.integrationId, data.workspaceId, "comments");
+    } else {
+      await access.requireAccess(context.userId, data.workspaceId, "comments");
+    }
     const { autoMatchAllUnlinkedPosts } = await import("@/lib/post-product-matcher.server");
     return autoMatchAllUnlinkedPosts(data.workspaceId, data.integrationId);
   });
@@ -702,7 +760,14 @@ export const fetchOlderSocialPosts = createServerFn({ method: "POST" })
         })
         .parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    if (data.integrationId) {
+      await access.requireChannel(context.userId, data.integrationId, data.workspaceId, "comments");
+    } else {
+      await access.requireAccess(context.userId, data.workspaceId, "comments");
+    }
     let accountsRes;
     if (data.integrationId) {
       accountsRes = await sql(

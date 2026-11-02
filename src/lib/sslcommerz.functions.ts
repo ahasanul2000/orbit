@@ -22,6 +22,9 @@ export const initiateSslczCheckout = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => initInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "billing");
     const storeId = process.env.SSLCOMMERZ_STORE_ID;
     const storePass = process.env.SSLCOMMERZ_STORE_PASSWORD;
     const mode = (process.env.SSLCOMMERZ_MODE ?? "sandbox") as "sandbox" | "live";
@@ -161,6 +164,9 @@ export const listWorkspaceInvoices = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => z.object({ workspaceId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "billing");
     const { data: rows, error } = await context.orbit
       .from("invoices")
       .select("id, number, amount_cents, currency, status, plan_code, billing_interval, gateway, gateway_tran_id, paid_at, created_at, hosted_invoice_url")

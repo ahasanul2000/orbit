@@ -122,6 +122,9 @@ export const listSources = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "knowledge", "ai_agent");
     const { data: rows, error } = await context.orbit
       .from("knowledge_sources")
       .select("*")
@@ -143,6 +146,9 @@ export const createSource = createServerFn({ method: "POST" })
     }).parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "knowledge");
     const { data: row, error } = await context.orbit
       .from("knowledge_sources")
       .insert({
@@ -170,7 +176,13 @@ export const createSource = createServerFn({ method: "POST" })
 export const reindexSource = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
-  .handler(async ({ data, context }) => reindexSourceById(context.orbit, data.id));
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("knowledge_sources", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "knowledge");
+    return reindexSourceById(context.orbit, data.id);
+  });
 
 export const updateSourceContent = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -181,6 +193,10 @@ export const updateSourceContent = createServerFn({ method: "POST" })
     content: z.string().max(200000).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("knowledge_sources", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "knowledge");
     const patch: { title?: string; url?: string; content?: string } = {};
     if (data.title !== undefined) patch.title = data.title;
     // [KNOWLEDGE-TABLE · Ahasanul] Only a link's URL can change: a photo's url is its file.
@@ -207,6 +223,10 @@ export const deleteSource = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("knowledge_sources", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "knowledge");
     // [KNOWLEDGE-IMAGES · Ahasanul] A photo's file goes with it.
     const { data: source } = await context.orbit
       .from("knowledge_sources")
@@ -230,6 +250,9 @@ export const searchKnowledge = createServerFn({ method: "POST" })
     limit: z.number().int().min(1).max(20).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "knowledge", "ai_agent");
     const { searchChunks } = await import("@/lib/embedding.server");
     return searchChunks({
       orbit: context.orbit,
@@ -243,6 +266,10 @@ export const getAgentSources = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ agentId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("ai_agents", data.agentId);
+    await access.requireAccess(context.userId, owner.workspaceId, "ai_agent", "knowledge");
     const { data: rows, error } = await context.orbit
       .from("agent_knowledge_sources")
       .select("source_id")
@@ -258,6 +285,10 @@ export const setAgentSources = createServerFn({ method: "POST" })
     sourceIds: z.array(z.string().uuid()),
   }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("ai_agents", data.agentId);
+    await access.requireAccess(context.userId, owner.workspaceId, "ai_agent");
     const { error: delErr } = await context.orbit
       .from("agent_knowledge_sources")
       .delete()

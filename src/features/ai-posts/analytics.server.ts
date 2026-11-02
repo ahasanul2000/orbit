@@ -127,7 +127,9 @@ export async function findInsightsPlan(
   token: string,
   names: MetricNames,
 ): Promise<InsightsPlan> {
-  const found: InsightsPlan["found"] = [];
+  const found: InsightsPlan["found"] = [];Puro page dekhte manager@orbit.local / orbit1234 diye login korun (eta workspace-er admin). Tokhon dekhben:
+
+
   let reason: string | null = null;
   let permission = false;
   for (const [measure, metrics] of Object.entries(names) as Array<[Measure, string[]]>) {

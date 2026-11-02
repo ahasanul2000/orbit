@@ -19,6 +19,9 @@ export const listAgents = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "ai_agent", "common_replies");
     const { data: rows, error } = await context.orbit
       .from("ai_agents")
       .select("*")
@@ -32,6 +35,9 @@ export const createAgent = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid(), agent: agentInput }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "ai_agent");
     const { data: row, error } = await context.orbit
       .from("ai_agents")
       .insert({ ...data.agent, workspace_id: data.workspaceId })
@@ -49,6 +55,10 @@ export const updateAgent = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid(), agent: agentInput.partial() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("ai_agents", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "ai_agent");
     const { data: row, error } = await context.orbit
       .from("ai_agents")
       .update(data.agent)
@@ -63,6 +73,10 @@ export const deleteAgent = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("ai_agents", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "ai_agent");
     const { error } = await context.orbit.from("ai_agents").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -79,7 +93,10 @@ export const listAvailableModels = createServerFn({ method: "GET" })
   .inputValidator((i) =>
     z.object({ workspaceId: z.string().uuid().optional() }).optional().parse(i),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    if (data?.workspaceId) await access.requireAccess(context.userId, data.workspaceId);
     const { availableBrands, ownBrands, BRAND_PREFIX } = await import("@/lib/ai-provider.server");
     const { LOCAL_MODEL_OPTION, BRAND_OPTIONS } = await import("@/lib/ai-models");
 
