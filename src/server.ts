@@ -1,6 +1,11 @@
+import net from "node:net";
 import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+
+// Facebook takes about 250 ms to connect from the live server, Node's default wait.
+// Past it Node tries IPv6, which the server lacks, and the send fails.
+net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 
 type ServerEntry = {
