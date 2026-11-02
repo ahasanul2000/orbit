@@ -18,6 +18,9 @@ export const listContacts = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("contacts")
       .select("*")
@@ -32,6 +35,9 @@ export const createContact = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => contactInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { workspaceId, ...rest } = data;
     const { data: row, error } = await context.orbit
       .from("contacts")
@@ -79,6 +85,9 @@ export const updateContact = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { data: row, error } = await context.orbit
       .from("contacts")
       .update(data.patch)
@@ -96,6 +105,9 @@ export const deleteContact = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { error } = await context.orbit
       .from("contacts")
       .delete()

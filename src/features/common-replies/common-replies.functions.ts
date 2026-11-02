@@ -30,6 +30,9 @@ export const listCommonReplies = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }): Promise<CommonReply[]> => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "common_replies");
     const db = await import("./common-replies.server");
     await db.requireMember(context.userId, data.workspaceId);
     return db.listReplies(data.workspaceId);
@@ -39,6 +42,9 @@ export const createCommonReply = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => fields.extend({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }): Promise<CommonReply> => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "common_replies");
     const db = await import("./common-replies.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     const { workspaceId, ...input } = data;
@@ -57,6 +63,9 @@ export const updateCommonReply = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }): Promise<CommonReply> => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "common_replies");
     const db = await import("./common-replies.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     return db.updateReply(data.workspaceId, data.replyId, data.patch);
@@ -68,6 +77,9 @@ export const deleteCommonReply = createServerFn({ method: "POST" })
     z.object({ workspaceId: z.string().uuid(), replyId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "common_replies");
     const db = await import("./common-replies.server");
     await db.requireMember(context.userId, data.workspaceId, { write: true });
     await db.deleteReply(data.workspaceId, data.replyId);

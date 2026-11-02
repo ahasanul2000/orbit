@@ -16,6 +16,9 @@ export const startTikTokOAuth = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     // Verify caller is a member of the workspace
     const { data: member, error: mErr } = await context.orbit
       .from("workspace_members")

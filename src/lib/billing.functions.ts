@@ -24,6 +24,9 @@ export const getPlanSnapshot = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const { sql } = await import("@/lib/db.server");
     // Auto-downgrade expired subscriptions to free when period has ended
     try {
@@ -197,6 +200,9 @@ export const getUsage = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const periodStart = new Date();
     periodStart.setUTCDate(1);
     periodStart.setUTCHours(0, 0, 0, 0);
@@ -232,6 +238,9 @@ export const changePlan = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "billing");
     const { sql } = await import("@/lib/db.server");
 
     // 1. One-time Free Trial enforcement:
@@ -316,6 +325,9 @@ export const listInvoices = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => workspaceIdInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "billing");
     // Invoices table lands in Phase 2. For now return empty so UI degrades gracefully.
     const { data: rows } = await context.orbit
       .from("plans")

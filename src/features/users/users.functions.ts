@@ -36,7 +36,10 @@ export const listWorkspaceUsersFn = createServerFn({ method: "POST" })
 export const getWorkspaceChannelsFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     return getWorkspaceChannels(data.workspaceId);
   });
 

@@ -23,6 +23,9 @@ export const listIntegrations = createServerFn({ method: "GET" })
     z.object({ workspace_id: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id);
     const { data: rows, error } = await context.orbit
       .from("integrations")
       .select("id, provider, status, external_account_id, webhook_verify_token, metadata, last_error, connected_at, updated_at")
@@ -91,6 +94,9 @@ export const connectIntegration = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     let ping: { ok: boolean; error?: string; externalId?: string; displayName?: string };
 
     if (data.provider === "tiktok") {
@@ -230,6 +236,9 @@ export const disconnectIntegration = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspace_id, "integrations");
     let checkQuery = context.orbit
       .from("integrations")
       .select("id, status, metadata")
@@ -276,6 +285,10 @@ export const sendMessageViaIntegration = createServerFn({ method: "POST" })
     z.object({ conversation_id: z.string().uuid(), body: z.string().min(1).max(4096) }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("conversations", data.conversation_id);
+    await access.requireChannel(context.userId, owner.integrationId, owner.workspaceId, "inbox");
     // Load conversation + linked integration
     const { data: conv, error: convErr } = await context.orbit
       .from("conversations")

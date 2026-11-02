@@ -40,6 +40,9 @@ export async function requireMember(
   const role = rows[0]?.role;
   if (!role) throw new Error("You don't have access to this workspace.");
   if (opts.write && role === "viewer") throw new Error("Viewers can't change posts.");
+  // [ROLE-FIX · Ahasanul]
+  const access = await import("@/features/users/access.server");
+  await access.requireAccess(userId, workspaceId, "ai_posts");
   return role;
 }
 

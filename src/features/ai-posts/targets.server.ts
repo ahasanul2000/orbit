@@ -33,6 +33,20 @@ async function connectedRows(workspaceId: string): Promise<IntegrationRow[]> {
   return rows;
 }
 
+/** [ROLE-FIX · Ahasanul] A helper's rows are their assigned channels. */
+async function rowsFor(workspaceId: string, userId?: string): Promise<IntegrationRow[]> {
+  const rows = await connectedRows(workspaceId);
+  if (!userId) return rows;
+  const memberRes = await sql(
+    `SELECT role, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+    [workspaceId, userId],
+  );
+  const member = memberRes.rows[0];
+  if (!member || member.role === "owner") return rows;
+  const assigned = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
+  return rows.filter((r) => assigned.includes(r.id));
+}
+
 function pageIdOf(row: IntegrationRow): string | null {
   return (
     row.credentials?.page_id ?? (row.provider === "messenger" ? row.external_account_id : null)
@@ -76,8 +90,22 @@ export async function targetsFor(
 }
 
 /** Keeps only the Page ids actually connected to this workspace. */
-export async function connectedPageIds(workspaceId: string, pageIds: string[]): Promise<string[]> {
-  const rows = await connectedRows(workspaceId);
+/** [ROLE-FIX · Ahasanul] The workspace's connected Pages this user isn't assigned. */
+export async function otherPageIds(workspaceId: string, userId: string): Promise<Set<string>> {
+  const [all, mine] = await Promise.all([
+    connectedRows(workspaceId),
+    rowsFor(workspaceId, userId),
+  ]);
+  const own = new Set(mine.map(pageIdOf));
+  return new Set(all.map(pageIdOf).filter((id): id is string => !!id && !own.has(id)));
+}
+
+export async function connectedPageIds(
+  workspaceId: string,
+  pageIds: string[],
+  userId?: string, // [ROLE-FIX · Ahasanul] a helper's own Pages only
+): Promise<string[]> {
+  const rows = await rowsFor(workspaceId, userId);
   const known = new Set(rows.map(pageIdOf).filter(Boolean));
   return [...new Set(pageIds)].filter((id) => known.has(id));
 }
@@ -102,18 +130,7 @@ async function grantedScopes(token: string): Promise<Set<string> | null> {
 }
 
 export async function listTargets(workspaceId: string, userId?: string): Promise<PostTarget[]> {
-  let rows = await connectedRows(workspaceId);
-  if (userId) {
-    const memberRes = await sql(
-      `SELECT role, permissions, assigned_channels FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
-      [workspaceId, userId],
-    );
-    const member = memberRes.rows[0];
-    if (member && member.role !== 'owner') {
-      const assigned = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
-      rows = rows.filter((r) => assigned.includes(r.id));
-    }
-  }
+  const rows = await rowsFor(workspaceId, userId);
   const byPage = new Map<string, { fb?: IntegrationRow; ig?: IntegrationRow }>();
   for (const row of rows) {
     const pageId = pageIdOf(row);

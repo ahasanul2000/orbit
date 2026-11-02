@@ -83,13 +83,19 @@ function SettingsPage() {
 
   useEffect(() => {
     if (search?.tab) {
-      if (!isOwner && (search.tab === "workspace" || search.tab === "branding")) {
+      // [ROLE-FIX · Ahasanul] integrations, for a helper without the permission
+      if (
+        !isOwner &&
+        (search.tab === "workspace" ||
+          search.tab === "branding" ||
+          (search.tab === "integrations" && !canAccess("integrations")))
+      ) {
         setTab("general");
       } else {
         setTab(search.tab);
       }
     }
-  }, [search?.tab, isOwner]);
+  }, [search?.tab, isOwner, canAccess]);
 
   useEffect(() => {
     if (!isOwner && (tab === "workspace" || tab === "branding")) {

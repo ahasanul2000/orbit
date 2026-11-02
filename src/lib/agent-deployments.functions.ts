@@ -80,6 +80,9 @@ export const listDeployments = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("agent_deployments")
       .select("*")
@@ -92,13 +95,19 @@ export const listIntegrationsForDeployment = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const member = await access.requireAccess(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("integrations")
       .select("id, provider, external_account_id, metadata, status")
       .eq("workspace_id", data.workspaceId)
       .in("provider", ["whatsapp", "messenger", "instagram", "tiktok", "webchat"]);
     if (error) throw new Error(error.message);
-    return rows ?? [];
+    // A helper's channels only.
+    if (!member) return rows ?? [];
+    const mine = access.assignedChannels(member);
+    return (rows ?? []).filter((r: { id: string }) => mine.includes(r.id));
   });
 
 export const upsertDeployment = createServerFn({ method: "POST" })
@@ -107,6 +116,9 @@ export const upsertDeployment = createServerFn({ method: "POST" })
     z.object({ workspaceId: z.string().uuid(), deployment: deploymentInput }).parse(i),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireChannel(context.userId, data.deployment.integration_id, data.workspaceId, "ai_agent");
     const payload: DeploymentInsert = {
       ...data.deployment,
       workspace_id: data.workspaceId,
@@ -124,6 +136,10 @@ export const deleteDeployment = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    const owner = await access.rowOwner("agent_deployments", data.id);
+    await access.requireAccess(context.userId, owner.workspaceId, "ai_agent");
     const { error } = await context.orbit.from("agent_deployments").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

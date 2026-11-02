@@ -34,6 +34,9 @@ export const saveHumanTouchSettings = createServerFn({ method: "POST" })
       .parse(i),
   )
   .handler(async ({ data, context }): Promise<HumanTouch> => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "ai_agent");
     const db = await import("./settings.server");
     await db.requireAgentAccess(context.userId, data.workspaceId, data.agentId, { write: true });
     return db.saveHumanTouch(data.workspaceId, data.agentId, context.userId, data.settings);

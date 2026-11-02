@@ -8,6 +8,9 @@ export const listMembers = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("workspace_members")
       .select("id, role, department, created_at, user_id")
@@ -31,6 +34,9 @@ export const listInvitations = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((input) => wsInput.parse(input))
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { data: rows, error } = await context.orbit
       .from("invitations")
       .select("*")
@@ -80,6 +86,9 @@ export const revokeInvitation = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), workspaceId: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    // [ROLE-FIX · Ahasanul]
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
     const { error } = await context.orbit
       .from("invitations")
       .update({ status: "revoked" })
