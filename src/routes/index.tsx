@@ -67,6 +67,15 @@ function HomePage() {
   }
   if (session) return <Navigate to="/dashboard" replace />;
 
+  // [TEMP-LANDING · Ahasanul] Shown for a few hours; revert this commit to bring the page below back.
+  return (
+    <iframe
+      src="/landing-temp.html"
+      title="Orbit Automation"
+      className="fixed inset-0 h-full w-full border-0"
+    />
+  );
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SiteNav />
