@@ -7,7 +7,12 @@ import {
   sendFacebookCommentPrivateReply,
   sendInstagramCommentPrivateReply,
 } from "@/lib/comments.server";
-import { agentCommentReply, NO_REPLY, type CommentReplyInput } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
+import {
+  agentCommentReply,
+  NO_REPLY,
+  allowsPublicPriceOrServiceInfo,
+  type CommentReplyInput,
+} from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
 
 // [HUMAN-TOUCH · Ahasanul] Says why a comment got no automatic reply (it used to stay silent).
 export async function handleNewCommentAutomation(commentId: string): Promise<{ ok: boolean; reason?: string }> {
@@ -312,8 +317,11 @@ GUIDELINES:
       if (agentReply) {
         publicReplyText = agentReply.trim();
       } else {
+        const allowPublicPrice = allowsPublicPriceOrServiceInfo(settings.custom_instructions);
         const productInfo = linkedProduct
-          ? `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n- Price: ${linkedProduct.price} ${linkedProduct.currency || "BDT"}`
+          ? allowPublicPrice
+            ? `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n- Price: ${linkedProduct.price} ${linkedProduct.currency || "BDT"}`
+            : `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n(DO NOT state price in public comment; ask them to check inbox for price)`
           : `No verified inventory product is matched with this post.`;
 
         const publicPrompt = `You are an AI brand representative replying to a customer's comment under a post on ${comment.platform === "instagram" ? "Instagram" : "Facebook"}.
@@ -329,7 +337,8 @@ CUSTOMER COMMENT:
 "${comment.message}"
 
 DEFAULT PUBLIC COMMENT RULE:
-- Unless Comment AI Instructions specify otherwise, output ONLY 1-2 short, polite sentences that warmly thank the customer and politely ask them to check their inbox message for details.
+- NEVER quote product price, cost, or technical specifications in this public comment unless Comment AI Instructions explicitly state to do so.
+- Output ONLY 1 short, polite sentence that warmly thanks the customer and politely asks them to check their inbox message for details.
 - Do NOT describe the Page, do NOT invent company details, and do NOT mention or guess unknown brand or product names.
 
 PRODUCT & ITEM REFERENCING RULES (CRITICAL):

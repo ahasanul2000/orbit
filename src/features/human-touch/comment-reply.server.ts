@@ -87,6 +87,17 @@ export function answersBanglishInBangla(prompt: string): boolean {
   return /never\s+(send|reply|use|write)[^.\n]*banglish|banglish[^\n]*(→|->)\s*bangla/i.test(prompt);
 }
 
+/** Whether Comment AI Instructions explicitly state to include price or service information in public comments. */
+export function allowsPublicPriceOrServiceInfo(extraInstructions?: string | null): boolean {
+  if (!extraInstructions) return false;
+  const lower = extraInstructions.toLowerCase();
+  const bengaliExplicit =
+    /(কমেন্টে(ই)?.*(দাম|মূল্য|প্রাইস|রেট|সার্ভিস|তথ্য|বিস্তারিত).*(বলবে|জানাবে|দিবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান|দেও|বল))|((দাম|মূল্য|প্রাইস|রেট|সার্ভিস|তথ্য|বিস্তারিত).*কমেন্টে(ই)?.*(বলবে|জানাবে|দিবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান|দেও|বল))/i.test(lower);
+  const englishExplicit =
+    /(state|give|mention|include|share|quote|provide).*(price|cost|rate|pricing|service.*detail).*(in|on|under).*(public|comment)/i.test(lower);
+  return bengaliExplicit || englishExplicit;
+}
+
 const POST_TTL = 6 * 60 * 60_000;
 const POST_CACHE_MAX = 2000;
 const postCache = new Map<string, { text: string; at: number }>();
@@ -123,6 +134,8 @@ export function commentRules(input: CommentReplyInput): string {
   const caption = quote(input.postCaption);
   const p = input.linkedProduct;
 
+  const allowPublicPrice = allowsPublicPriceOrServiceInfo(input.extraInstructions);
+
   let productContextBlock = "";
   if (p) {
     const isOutOfStock = p.track_stock && Number(p.stock_quantity ?? 0) <= 0;
@@ -132,22 +145,33 @@ export function commentRules(input: CommentReplyInput): string {
         ? ` (Discounted from ${Number(p.compare_at_price).toLocaleString("en-US")} ${p.currency || "BDT"})`
         : "";
 
-    productContextBlock = [
-      "- THIS POST IS DIRECTLY ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
-      `  * Product Name: ${p.name}`,
-      `  * Product Code / SKU: ${p.sku || "N/A"}`,
-      `  * Verified Price (MRP): ${priceFormatted}${compareFormatted}`,
-      `  * Stock Status: ${isOutOfStock ? "Out of Stock (0 units currently in system)" : "In Stock"}`,
-      p.warranty ? `  * Warranty: ${p.warranty}` : "",
-      p.specification ? `  * Specification: ${p.specification}` : "",
-      p.action_url ? `  * Direct Order / Booking Link: ${p.action_url}` : "",
-      "- WHEN ANSWERING PRICE / SPECIFICATION INQUIRIES:",
-      `  * If the customer asks "Price?", "দাম কত?", "cost?", quote the exact verified price (${priceFormatted}).`,
-      `  * Highlight key specifications or warranty if asked.`,
-      isOutOfStock
-        ? `  * Inform them politely that this product is currently out of stock in system, and offer to take their contact phone number so our sales team can immediately notify them once stock is confirmed.`
-        : (p.action_url ? `  * If appropriate, offer the direct order link (${p.action_url}) so they can place an order.` : ""),
-    ].filter(Boolean).join("\n");
+    if (input.kind === "dm" || allowPublicPrice) {
+      productContextBlock = [
+        "- THIS POST IS DIRECTLY ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
+        `  * Product Name: ${p.name}`,
+        `  * Product Code / SKU: ${p.sku || "N/A"}`,
+        `  * Verified Price (MRP): ${priceFormatted}${compareFormatted}`,
+        `  * Stock Status: ${isOutOfStock ? "Out of Stock (0 units currently in system)" : "In Stock"}`,
+        p.warranty ? `  * Warranty: ${p.warranty}` : "",
+        p.specification ? `  * Specification: ${p.specification}` : "",
+        p.action_url ? `  * Direct Order / Booking Link: ${p.action_url}` : "",
+        "- WHEN ANSWERING PRICE / SPECIFICATION INQUIRIES:",
+        `  * If the customer asks "Price?", "দাম কত?", "cost?", quote the exact verified price (${priceFormatted}).`,
+        `  * Highlight key specifications or warranty if asked.`,
+        isOutOfStock
+          ? `  * Inform them politely that this product is currently out of stock in system, and offer to take their contact phone number so our sales team can immediately notify them once stock is confirmed.`
+          : (p.action_url ? `  * If appropriate, offer the direct order link (${p.action_url}) so they can place an order.` : ""),
+      ].filter(Boolean).join("\n");
+    } else {
+      // In public comments without explicit instruction: NEVER reveal price or specs!
+      productContextBlock = [
+        "- THIS POST IS ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
+        `  * Product Name: ${p.name}`,
+        "- STRICT PRIVACY RULE FOR THIS PUBLIC COMMENT:",
+        `  * DO NOT state the price (${priceFormatted}) or technical specifications in this public comment!`,
+        `  * Public comments must remain very brief: warmly thank them and ask them to check their inbox message for the price and full details.`,
+      ].join("\n");
+    }
   }
 
   const itemReferencingRules = [
@@ -191,9 +215,9 @@ export function commentRules(input: CommentReplyInput): string {
       ? [
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
+          "- STRICT RULE ON PRICE & SPECS: NEVER quote product price, cost, or detailed technical specifications in this public comment unless Comment AI Instructions explicitly state to do so. All pricing, specs, and detailed answers must be sent in the private message (DM), not in public.",
           "- Never ask for or mention phone numbers, addresses, or personal details in public.",
           "- Read the post first and acknowledge their comment in context.",
-          // [COMMENT-RULES · Ahasanul]
           pageFirst,
           `- Only if the agent's instructions above say not to reply to this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise always reply.`,
           input.dmSent

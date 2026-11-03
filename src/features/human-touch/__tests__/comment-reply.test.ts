@@ -12,6 +12,7 @@ vi.mock("@/integrations/orbit/client.server", () => ({ orbitAdmin: {} }));
 
 import {
   agentCommentReply,
+  allowsPublicPriceOrServiceInfo,
   answersBanglishInBangla,
   commentRules,
   NO_REPLY,
@@ -160,11 +161,59 @@ describe("what a comment reply may promise", () => {
   it("defaults to only thanking and asking to check inbox for public reply", () => {
     const r = commentRules(input({ dmSent: true }));
     expect(r).toContain("Default public reply: ONLY warmly thank the customer and politely ask them to check their inbox message for details");
+    expect(r).toContain("STRICT RULE ON PRICE & SPECS");
+  });
+
+  it("never discloses price or specs in public comments by default even when linkedProduct exists", () => {
+    const p = {
+      id: "prod-1",
+      name: "Mahindra Bolero Maxi Truck Plus",
+      price: 1250000,
+      currency: "BDT",
+      status: "active",
+    };
+    const r = commentRules(input({ kind: "public", linkedProduct: p, dmSent: true }));
+    expect(r).toContain("DO NOT state the price (1,250,000 BDT)");
+    expect(r).not.toContain("quote the exact verified price");
+  });
+
+  it("discloses price in public comment ONLY if Comment AI Instructions explicitly state so", () => {
+    const p = {
+      id: "prod-1",
+      name: "Mahindra Bolero Maxi Truck Plus",
+      price: 1250000,
+      currency: "BDT",
+      status: "active",
+    };
+    const r = commentRules(input({
+      kind: "public",
+      linkedProduct: p,
+      dmSent: true,
+      extraInstructions: "কমেন্টে মূল্য জানিয়ে দিও",
+    }));
+    expect(r).toContain("quote the exact verified price (1,250,000 BDT)");
+  });
+
+  it("detects explicit permission to share price in public comments", () => {
+    expect(allowsPublicPriceOrServiceInfo(undefined)).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("১. কমেন্টের পাবলিক রিপ্লাইতে কাস্টমারকে আন্তরিক ধন্যবাদ জানাবে")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("কমেন্টে মূল্য জানিয়ে দিও")).toBe(true);
+    expect(allowsPublicPriceOrServiceInfo("কমেন্টেই দাম বলে দাও")).toBe(true);
+    expect(allowsPublicPriceOrServiceInfo("Please quote price in comment reply")).toBe(true);
   });
 
   it("instructs private DM to provide accurate information based on product and post", () => {
-    const r = commentRules(input({ kind: "dm" }));
+    const p = {
+      id: "prod-1",
+      name: "Mahindra Bolero Maxi Truck Plus",
+      price: 1250000,
+      currency: "BDT",
+      status: "active",
+    };
+    const r = commentRules(input({ kind: "dm", linkedProduct: p }));
     expect(r).toContain("ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information");
+    expect(r).toContain("quote the exact verified price (1,250,000 BDT)");
   });
 
   it("leaves the language to a prompt that sets one", () => {
