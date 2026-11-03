@@ -71,6 +71,9 @@ import {
   useFetchOlderPosts,
 } from "@/hooks/use-comments";
 import { useCatalogItems } from "@/hooks/use-inventory";
+import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ChannelCommentDialog } from "@/components/orbit/channel-comment-dialog";
 
 export const Route = createFileRoute("/_app/comments")({
   head: () => ({ meta: [{ title: "Comments & Post Management — Orbit" }] }),
@@ -213,6 +216,13 @@ function CommentsPage() {
   const accountsQuery = useConnectedSocialAccounts(workspaceId);
   const accounts = accountsQuery.data || [];
 
+  const [commentDialogOpen, setCommentDialogOpen] = useState<boolean>(false);
+  const selectedAccount = useMemo(
+    () => accounts.find((a) => a.id === selectedAccountId) || null,
+    [accounts, selectedAccountId],
+  );
+  const isAllAccounts = selectedAccountId === "all";
+
   const [displayLimit, setDisplayLimit] = useState<number>(20);
   const filterIntegrationId = selectedAccountId === "all" ? null : selectedAccountId;
   const postsQuery = useSocialPosts({
@@ -299,12 +309,32 @@ function CommentsPage() {
             {syncMutation.isPending ? "Syncing..." : "Sync Posts"}
           </Button>
 
-          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-            <Link to="/ai">
-              <Bot className="mr-1.5 h-3.5 w-3.5" />
-              Configure AI Agents
-            </Link>
-          </Button>
+          <TooltipProvider delayDuration={200}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex" tabIndex={0}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={cn(
+                      "h-8 text-xs transition-colors",
+                      !isAllAccounts && "border-primary/40 text-primary hover:bg-primary/5",
+                    )}
+                    disabled={isAllAccounts}
+                    onClick={() => setCommentDialogOpen(true)}
+                  >
+                    <Bot className="mr-1.5 h-3.5 w-3.5" />
+                    Configure AI Agents
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="text-xs">
+                {isAllAccounts
+                  ? "Select a specific account from dropdown to configure AI comment automation"
+                  : `Configure AI comment automation for ${selectedAccount?.display_name}`}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       }
     >
@@ -828,6 +858,14 @@ function CommentsPage() {
         </div>
       )}
 
+      {selectedAccount && (
+        <ChannelCommentDialog
+          open={commentDialogOpen}
+          onOpenChange={setCommentDialogOpen}
+          workspaceId={workspaceId}
+          account={selectedAccount}
+        />
+      )}
     </PageShell>
   );
 }
