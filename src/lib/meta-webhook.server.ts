@@ -13,6 +13,7 @@ import {
 } from "@/features/human-touch/human-touch.server";
 import { stickerText } from "@/features/human-touch/sticker"; // [HUMAN-TOUCH · Ahasanul]
 import { PHOTO_HANDOVER_REASON } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
+import { VOICE_HANDOVER_REASON } from "@/features/voice-messages/types"; // [VOICE · Ahasanul]
 import { getMetaWebhookVerifyToken } from "@/lib/meta-oauth.server";
 import { hearsAboutChannel } from "@/features/users/channel-access"; // [ROLE-FIX · Ahasanul]
 import {
@@ -318,6 +319,17 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       }
     }
 
+    // [VOICE · Ahasanul] The words of a voice message become the message, so all
+    // that follows treats it as typed.
+    const voices = await import("@/features/voice-messages/transcribe.server");
+    if (attachments.some((a) => a.type === "audio")) {
+      const said = await voices.readVoices(attachments, {
+        workspaceId: integ.workspace_id,
+        integrationId: integ.id,
+      });
+      if (said) ev.text = [ev.text, said].filter(Boolean).join("\n");
+    }
+
     // The inbox hides this label when it has the attachment to show, but the
     // agent's history and any list view still need words.
     const messageBody = ev.text || ev.sticker || describeAttachments(attachments); // [HUMAN-TOUCH · Ahasanul] sticker as text
@@ -450,7 +462,12 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       // server, since that model cannot see an image at all. An agent already
       // set to a cloud model keeps it — see modelForMediaTurn.
       // [HUMAN-TOUCH · Ahasanul] A sticker is its text ("👍"), not a photo to look at.
-      const aiMedia = ev.sticker ? [] : attachments;
+      // [VOICE · Ahasanul] A voice nobody could read goes to the team, unanswered by the AI.
+      if (voices.voiceNeedsTeam(attachments)) {
+        await handoff(integ, dep, ev, conversationId, `agent:${VOICE_HANDOVER_REASON}`);
+        continue;
+      }
+      const aiMedia = ev.sticker ? [] : voices.withoutReadVoices(attachments); // [VOICE · Ahasanul]
       const turn = await modelForMediaTurn(agent.model, aiMedia);
 
       const result = await runAgentTurn({

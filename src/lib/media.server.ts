@@ -26,6 +26,10 @@ export type MediaAttachment = {
   mime?: string;
   /** Seconds, when the provider tells us. Used to skip over-long video. */
   durationSec?: number;
+  /** [VOICE · Ahasanul] What a voice message said. */
+  transcript?: string;
+  /** [VOICE · Ahasanul] The AI listened but couldn't make out the speech. */
+  voiceUnclear?: boolean;
 };
 
 let runtimeEnvLoaded = false;
@@ -136,7 +140,7 @@ export async function fetchWhatsAppMedia(
   }
 }
 
-async function downloadUrl(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+export async function downloadUrl(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) {
@@ -348,6 +352,9 @@ export async function buildMediaContent(
       notes.push(
         `[The customer sent a ${Math.round(a.durationSec ?? 0)}s video, too long to watch. Say a colleague will review it.]`,
       );
+    } else if (a.type === "audio" && a.voiceUnclear) {
+      // [VOICE · Ahasanul]
+      notes.push("[The customer sent a voice message that couldn't be made out. Politely ask them to send it again or type it.]");
     } else if (a.type === "audio") {
       notes.push("[The customer sent a voice message. Say a colleague will listen and reply.]");
     } else {

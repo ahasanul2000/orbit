@@ -1,6 +1,7 @@
 import { sendProviderMessage, type Provider } from "@/lib/meta.server";
 import { isWithinBusinessHours, matchHandoffKeyword, runAgentTurn } from "@/lib/agent-runtime.server";
 import { PHOTO_HANDOVER_REASON } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
+import { VOICE_HANDOVER_REASON } from "@/features/voice-messages/types"; // [VOICE · Ahasanul]
 // [HUMAN-TOUCH · Ahasanul]
 import {
   deliverWithHumanTouch,
@@ -405,6 +406,19 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
       attachments.push(stored ?? (raw as MediaAttachment));
     }
     ev.attachments = attachments;
+    // [VOICE · Ahasanul] Only recent messages: a sync mustn't pay to read old conversations.
+    if (
+      ev.direction === "inbound" &&
+      attachments.some((a) => a.type === "audio") &&
+      Date.now() - ev.timestampMs < 15 * 60_000
+    ) {
+      const { readVoices } = await import("@/features/voice-messages/transcribe.server");
+      const said = await readVoices(attachments, {
+        workspaceId: integration.workspace_id,
+        integrationId: integration.id,
+      });
+      if (said) ev.text = [ev.text, said].filter(Boolean).join("\n");
+    }
   }
 
   const { error: messageError } = await orbitAdmin.from("messages").insert({
@@ -561,7 +575,14 @@ async function runAutoReplyForSyncedInbound(
 
     // Same rule as the webhook path: only an agent running on our own server
     // is handed over to a vision model, because it cannot see the attachment.
-    const media = (ev.attachments ?? []) as MediaAttachment[];
+    // [VOICE · Ahasanul] A voice nobody could read goes to the team, unanswered by the AI.
+    const voices = await import("@/features/voice-messages/transcribe.server");
+    const allMedia = (ev.attachments ?? []) as MediaAttachment[];
+    if (voices.voiceNeedsTeam(allMedia)) {
+      await sendSyncedHandoff(orbitAdmin, integration, ev, conversationId, dep, `agent:${VOICE_HANDOVER_REASON}`);
+      return;
+    }
+    const media = voices.withoutReadVoices(allMedia);
     const turn = await modelForMediaTurn(agent.model, media);
 
     const result = await runAgentTurn({

@@ -104,6 +104,17 @@ export const REMOTE_MODELS: Record<string, RemoteModelConfig> = {
   "google/gemini-3.5-flash": { provider: "gemini", upstreamModel: "gemini-3.5-flash" },
   "google/gemini-3.5-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.5-flash-lite" },
   "google/gemini-3.1-flash-lite": { provider: "gemini", upstreamModel: "gemini-3.1-flash-lite" },
+  // [VOICE · Ahasanul] Gemini's own endpoint refuses WhatsApp's ogg audio; OpenRouter takes it.
+  "google/gemini-3.5-flash-lite-voice": {
+    provider: "gemini",
+    upstreamModel: "gemini-3.5-flash-lite",
+    openrouterOnly: true,
+  },
+  "google/gemini-3.1-flash-lite-voice": {
+    provider: "gemini",
+    upstreamModel: "gemini-3.1-flash-lite",
+    openrouterOnly: true,
+  },
 
   // Compatibility for agents saved before the Gemini 2.5 line was retired.
   // Google now returns 404 for every 2.5 id, so point them at the closest
@@ -505,7 +516,7 @@ async function brandAttempts(brand: Brand): Promise<Attempt[]> {
  *  model id runs that model first, then the rest of its brand. */
 async function routeFor(
   modelId: string,
-  opts: { brandFirst?: boolean } = {},
+  opts: { brandFirst?: boolean; exact?: boolean } = {}, // [VOICE · Ahasanul] exact
 ): Promise<{ local: string } | { attempts: Attempt[] }> {
   if (isLocalModelId(modelId)) return { local: resolveOllamaModel(modelId) };
   const brand = brandOf(modelId);
@@ -516,7 +527,8 @@ async function routeFor(
     return attempts.length ? { attempts } : { local: resolveOllamaModel("") };
   }
   if (!REMOTE_MODELS[modelId]) throw new AiModelUnavailableError();
-  const chain = brand && brand !== "openrouter" ? BRAND_CHAINS[brand].models : [];
+  // [VOICE · Ahasanul] exact: only this model, never a larger one of its brand.
+  const chain = !opts.exact && brand && brand !== "openrouter" ? BRAND_CHAINS[brand].models : [];
   // Replies treat a saved model id as its brand (most capable first), so an
   // agent set up before brands answers like one set to the brand.
   const order = opts.brandFirst ? [...chain, modelId] : [modelId, ...chain];
@@ -676,7 +688,13 @@ export async function aiChat(
     const access = await getAiAccess(usage.workspaceId);
     if (access.effective === "own") {
       const creds = await ownCredentials(usage.workspaceId).catch(() => ({}));
-      const own = ownRouteFor(String(body.model ?? "").trim(), creds);
+      // [VOICE · Ahasanul] exact: their key for this model, or not at all.
+      const exactAttempts = usage.exactModel ? ownAttemptsFor([String(body.model ?? "").trim()], creds) : [];
+      const own = usage.exactModel
+        ? exactAttempts.length > 0
+          ? { attempts: exactAttempts }
+          : null
+        : ownRouteFor(String(body.model ?? "").trim(), creds);
       if (own) {
         route = own;
         ownKey = !("local" in own);
@@ -689,7 +707,10 @@ export async function aiChat(
   }
   if (!route) {
     try {
-      route = await routeFor(String(body.model ?? "").trim(), { brandFirst: true });
+      route = await routeFor(String(body.model ?? "").trim(), {
+        brandFirst: true,
+        exact: usage.exactModel, // [VOICE · Ahasanul]
+      });
     } catch (error) {
       if (error instanceof AiModelUnavailableError) return unavailableResponse();
       throw error;

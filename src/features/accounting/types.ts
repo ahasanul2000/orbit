@@ -10,6 +10,7 @@ export const USAGE_FEATURES = [
   "catalog_import",
   "knowledge_import",
   "post_matching",
+  "voice_transcript", // [VOICE · Ahasanul]
   "other",
 ] as const;
 export type UsageFeature = (typeof USAGE_FEATURES)[number];
@@ -23,12 +24,15 @@ export const FEATURE_LABELS: Record<UsageFeature, string> = {
   catalog_import: "Inventory file import",
   knowledge_import: "Knowledge file import",
   post_matching: "Post product matching",
+  voice_transcript: "Voice message reading", // [VOICE · Ahasanul]
   other: "Other",
 };
 
 /** Who an AI call is for. Passed by whoever asks for a reply; every field is
  *  optional so a caller that knows nothing still gets recorded. */
 export type AiUsageContext = {
+  /** [VOICE · Ahasanul] Run only this model, not its brand's larger ones. */
+  exactModel?: boolean;
   workspaceId?: string | null;
   /** The person who ran it, when one did. */
   userId?: string | null;
