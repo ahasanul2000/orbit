@@ -234,6 +234,18 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       }
     }
 
+    // [CONTACT-NAMES · Ahasanul] "messenger 4233" until we know better.
+    if (contactRow) {
+      const { withRealName } = await import("@/features/contact-names/names.server");
+      contactRow = await withRealName(contactRow, {
+        workspaceId: integ.workspace_id,
+        provider,
+        threadId: ev.externalThreadId,
+        token: (integ.credentials as { access_token?: string } | null)?.access_token,
+        known: ev.senderName,
+      });
+    }
+
     // Fire contact_created automation trigger for newly upserted inbox contacts
     if (contactCreated && contactRow) {
       const row = contactRow as ContactRow;

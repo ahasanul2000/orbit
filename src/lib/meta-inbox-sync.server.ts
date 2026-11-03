@@ -314,6 +314,18 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
     contactCreated = !!created;
   }
 
+  // [CONTACT-NAMES · Ahasanul] A contact the webhook started as "messenger 4233".
+  if (contactRow) {
+    const { withRealName } = await import("@/features/contact-names/names.server");
+    contactRow = await withRealName(contactRow, {
+      workspaceId: integration.workspace_id,
+      provider: ev.provider,
+      threadId: ev.externalThreadId,
+      token: (integration.credentials as { access_token?: string } | null)?.access_token,
+      known: ev.senderName,
+    });
+  }
+
   if (contactCreated && contactRow) {
     try {
       const { dispatchTrigger } = await import("@/lib/automation-dispatcher.server");
@@ -754,6 +766,14 @@ export async function syncMetaInboxForWorkspace(workspaceId: string): Promise<Me
           insertedMessages += 1;
         }
       }
+
+      // [CONTACT-NAMES · Ahasanul] Messages the webhook saved are skipped above, with their names.
+      const { fillNamesFromSync } = await import("@/features/contact-names/names.server");
+      await fillNamesFromSync(
+        integration.workspace_id,
+        integration.provider as "messenger" | "instagram",
+        fetched.events.map((ev) => ({ threadId: ev.externalThreadId, name: ev.senderName })),
+      );
 
       const updatedMap = fetched.threadUpdatedByThreadId;
       if (updatedMap && updatedMap.size > 0) {

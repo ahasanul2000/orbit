@@ -85,7 +85,7 @@ const NAME_CACHE_MAX = 5000;
 const nameCache = new Map<string, { name: string | null; at: number }>();
 
 /** The customer's name from their Facebook / Instagram profile, cached. */
-async function profileName(channel: ReplyChannel): Promise<string | null> {
+export async function profileName(channel: ReplyChannel): Promise<string | null> { // [CONTACT-NAMES · Ahasanul] exported
   const token = channel.creds?.access_token;
   const id = channel.recipient;
   if (!token || !id || (channel.provider !== "messenger" && channel.provider !== "instagram")) {
