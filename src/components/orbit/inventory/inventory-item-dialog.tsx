@@ -597,7 +597,12 @@ export function InventoryItemDialog({
             </div>
 
             <div className="space-y-2 pt-1">
-              <label
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setForm((f) => ({ ...f, assigned_channels: [] }));
+                }}
                 className={cn(
                   "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer select-none",
                   !Array.isArray(form.assigned_channels) || form.assigned_channels.length === 0
@@ -612,6 +617,7 @@ export function InventoryItemDialog({
                       setForm((f) => ({ ...f, assigned_channels: [] }));
                     }
                   }}
+                  onClick={(e) => e.stopPropagation()}
                 />
                 <div className="font-medium flex-1">
                   All Channels (Common Product)
@@ -619,7 +625,7 @@ export function InventoryItemDialog({
                     Available to all connected pages, auto-replies, and team members
                   </span>
                 </div>
-              </label>
+              </div>
 
               {channels && channels.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -628,8 +634,21 @@ export function InventoryItemDialog({
                       Array.isArray(form.assigned_channels) &&
                       form.assigned_channels.includes(ch.id);
                     return (
-                      <label
+                      <div
                         key={ch.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setForm((f) => {
+                            const cur = Array.isArray(f.assigned_channels)
+                              ? f.assigned_channels
+                              : [];
+                            const next = isChecked
+                              ? cur.filter((id) => id !== ch.id)
+                              : [...cur.filter((id) => id !== ch.id), ch.id];
+                            return { ...f, assigned_channels: next };
+                          });
+                        }}
                         className={cn(
                           "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer select-none",
                           isChecked ? "border-primary/50 bg-primary/5" : "bg-background hover:bg-muted/40",
@@ -648,6 +667,7 @@ export function InventoryItemDialog({
                               return { ...f, assigned_channels: next };
                             });
                           }}
+                          onClick={(e) => e.stopPropagation()}
                         />
                         <div className="flex-1 min-w-0">
                           <span className="truncate font-medium block">
@@ -657,7 +677,7 @@ export function InventoryItemDialog({
                             {ch.provider}
                           </span>
                         </div>
-                      </label>
+                      </div>
                     );
                   })}
                 </div>

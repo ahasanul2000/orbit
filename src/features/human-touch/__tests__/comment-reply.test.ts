@@ -17,6 +17,8 @@ import {
   commentRules,
   detectCustomerLanguage,
   isAbusiveOrToxicComment,
+  isToxicOrNegativeComment,
+  isQuestionOrInquiry,
   NO_REPLY,
   type CommentReplyInput,
 } from "../comment-reply.server";
@@ -358,5 +360,42 @@ describe("detectCustomerLanguage", () => {
     expect(detectCustomerLanguage("price koto?")).toBe("banglish");
     expect(detectCustomerLanguage("vai gari ache?")).toBe("banglish");
     expect(detectCustomerLanguage("bistarito bolen")).toBe("banglish");
+  });
+});
+
+describe("isToxicOrNegativeComment", () => {
+  it("flags slurs, abuse, scam accusations, and negative reviews", () => {
+    expect(isToxicOrNegativeComment("আপনাদের সার্ভিস ভালো না")).toBe(true);
+    expect(isToxicOrNegativeComment("প্রোডাক্টের কোয়ালিটি খারাপ")).toBe(true);
+    expect(isToxicOrNegativeComment("ফালতু সার্ভিস, ভুলেও কিনবেন না")).toBe(true);
+    expect(isToxicOrNegativeComment("worst service ever, total fraud")).toBe(true);
+    expect(isToxicOrNegativeComment("tora shob cheat batpar")).toBe(true);
+    expect(isToxicOrNegativeComment("fuck off")).toBe(true);
+  });
+
+  it("does not flag clean comments, questions, or praise", () => {
+    expect(isToxicOrNegativeComment("দাম কত?")).toBe(false);
+    expect(isToxicOrNegativeComment("Very good quality, loved it!")).toBe(false);
+    expect(isToxicOrNegativeComment("অনেক সুন্দর সার্ভিস")).toBe(false);
+  });
+});
+
+describe("isQuestionOrInquiry", () => {
+  it("detects questions and buying inquiries", () => {
+    expect(isQuestionOrInquiry("Price please")).toBe(true);
+    expect(isQuestionOrInquiry("দাম কত?")).toBe(true);
+    expect(isQuestionOrInquiry("Available ache?")).toBe(true);
+    expect(isQuestionOrInquiry("How much?")).toBe(true);
+    expect(isQuestionOrInquiry("order kivabe korbo")).toBe(true);
+    expect(isQuestionOrInquiry("কবে পাবো?")).toBe(true);
+  });
+
+  it("does not flag simple compliments, greetings, or reactions", () => {
+    expect(isQuestionOrInquiry("Nice")).toBe(false);
+    expect(isQuestionOrInquiry("Good product")).toBe(false);
+    expect(isQuestionOrInquiry("সুন্দর")).toBe(false);
+    expect(isQuestionOrInquiry("❤️")).toBe(false);
+    expect(isQuestionOrInquiry("মাশাল্লাহ")).toBe(false);
+    expect(isQuestionOrInquiry("Hello")).toBe(false);
   });
 });

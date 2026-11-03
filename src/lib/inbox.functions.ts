@@ -199,8 +199,16 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         ]),
     );
     for (const m of [...(msgs ?? [])].reverse()) {
-      const list = (messagesByConv[m.conversation_id] ||= []);
       const bodyText = m.body ?? "";
+      // Filter out Meta's system referral text ("You are responding to a user comment to a post on your Page...")
+      // so it never clutters the Workspace inbox or conversation previews.
+      if (
+        typeof bodyText === "string" &&
+        bodyText.startsWith("You are responding to a user comment to a post on your Page")
+      ) {
+        continue;
+      }
+      const list = (messagesByConv[m.conversation_id] ||= []);
       const msgMs = dateMs(m.created_at);
       const isDuplicate = list.some(
         (existing) =>

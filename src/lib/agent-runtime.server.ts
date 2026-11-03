@@ -296,6 +296,26 @@ export async function runAgentTurn(params: {
     } catch (err) {
       console.warn("[agent-runtime] catalog context injection skipped:", err);
     }
+
+    // In private turns (Messenger, Instagram DM, Webchat):
+    // Smart Marketing Protocol: Proactively redirect competitor or off-topic inquiries to our own catalog
+    try {
+      const { addAfterInstructions: addSmartMarketing } = await import(
+        "@/features/knowledge-context/context.server"
+      );
+      addSmartMarketing(convo, {
+        role: "system",
+        content: [
+          "[SMART MARKETING PROTOCOL - COMPETITOR & OFF-TOPIC REDIRECTION]:",
+          "- If the customer asks about a competitor brand, competitor company, or an unlisted/unrelated product or service:",
+          "  1. Politely and professionally clarify that this official page specializes in our verified products and services (do not guess, endorse, or criticize the competitor).",
+          "  2. Proactively recommend the closest matching or best alternative product/service from our verified catalog with pricing and key benefits.",
+          "  3. Warmly invite the customer to ask any questions about our offerings or place an order.",
+        ].join("\n"),
+      });
+    } catch (err) {
+      console.warn("[agent-runtime] competitor redirection note skipped:", err);
+    }
   } else {
     // For public comment turn where pricing is hidden:
     // Append a strict un-overrideable system directive at the end of the system block.
@@ -308,8 +328,9 @@ export async function runAgentTurn(params: {
         "[STRICT PUBLIC COMMENT PRIVACY DIRECTIVE]:",
         "- This reply is a PUBLIC comment under a Facebook or Instagram post, visible to all users.",
         "- STRICT PRIVACY RULE: NEVER disclose, quote, or mention any product or service price, cost, rate, MRP, or detailed specifications in this public reply.",
-        "- Output ONLY 1 short, polite sentence thanking the customer and telling them to check their inbox/direct message for details.",
-        "- If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output [no-reply] and nothing else.",
+        "- If the customer asked a question or inquiry (price, booking, availability, specs, order): output 1 short, polite sentence thanking them and telling them to check their inbox.",
+        "- If the customer wrote a compliment, greeting, or casual remark without a question: warmly thank them and do NOT mention checking inbox.",
+        "- If the customer's comment contains negative feedback, service/quality complaints, slurs, insults, or fraud accusations: output [no-reply] so the system auto-hides it under Meta policies.",
       ].join("\n"),
     });
   }

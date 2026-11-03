@@ -207,7 +207,13 @@ async function fetchMetaConversations(integration: IntegrationRow): Promise<{
       const text = messageText(msg);
       const attachments = extractAttachments(msg);
       const timestampMs = typeof msg?.created_time === "string" ? Date.parse(msg.created_time) : Number.NaN;
-      if ((!text && attachments.length === 0) || !msg?.id || !Number.isFinite(timestampMs) || timestampMs < minMessageMs) continue;
+      if (
+        (!text && attachments.length === 0) ||
+        !msg?.id ||
+        !Number.isFinite(timestampMs) ||
+        timestampMs < minMessageMs ||
+        (typeof text === "string" && text.startsWith("You are responding to a user comment to a post on your Page"))
+      ) continue;
 
       let externalThreadId: string;
       let senderName: string | undefined;

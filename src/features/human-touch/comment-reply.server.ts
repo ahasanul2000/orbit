@@ -117,15 +117,62 @@ export function allowsPublicPriceOrServiceInfo(extraInstructions?: string | null
   return bengaliExplicit || englishExplicit;
 }
 
-/** Check if a comment contains abusive, vulgar, profane, or insulting text. */
-export function isAbusiveOrToxicComment(text: string): boolean {
+/** Check if a comment contains abusive, vulgar, profane, or insulting text, OR attacks on service/product quality. */
+export function isToxicOrNegativeComment(text: string): boolean {
   if (!text) return false;
   const lower = text.toLowerCase().trim();
+
+  // 1. Direct slurs & vulgar abuse
   const bengaliSlurs =
     /(?<![\p{L}\p{N}])(খানকি|খানকির|মাগি|মাগির|চোদা|চোদ|চোদনা|চুদি|চুতিয়া|চুত্তার|হারামি|কুত্তা|কুত্তার|শুয়োর|শুয়োরের|বেশ্যা|নটি|শালা|শালে|বাল|বোকাচোদা|মাদারচোদ|ভোদাই)(?![\p{L}\p{N}])/u;
   const englishOrBanglishSlurs =
     /\b(fuck|fucker|fucking|bitch|bastard|asshole|motherfucker|dick|pussy|cunt|slut|khanki|khankir|magir|choda|chodna|chudi|chutiya|harami|kutta|kuttar|bokachoda|madarchod|bhodai)\b/i;
-  return bengaliSlurs.test(lower) || englishOrBanglishSlurs.test(lower);
+
+  if (bengaliSlurs.test(lower) || englishOrBanglishSlurs.test(lower)) return true;
+
+  // 2. Scam, fraud, fake, cheat accusations
+  const scamFraudPattern =
+    /(?<![\p{L}\p{N}])(ভুয়া|ভুয়া|বাটপার|চিটার|প্রতারক|প্রতারণা|চোর|ডাকাত|স্ক্যাম|scam|scammer|fraud|fake\s*page|cheater|batpar|chiter)(?![\p{L}\p{N}])/ui;
+  if (scamFraudPattern.test(lower)) return true;
+
+  // 3. Negative service/product quality feedback & warnings to not buy
+  const negativeServicePatterns = [
+    /(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান)\s*.*?(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)/i,
+    /(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)\s*.*?(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান)/i,
+    /(ফালতু|বাজে|খারাপ|জঘন্য)\s*(কোম্পানি|পেজ|page|সার্ভিস|প্রোডাক্ট)/i,
+    /(কেউ\s*(কিনবেন\s*না|নিয়েন\s*না|নিবেন\s*না|অর্ডার\s*করবেন\s*না)|keu\s*(kinben\s*na|niven\s*na|order\s*korben\s*na)|don't\s*buy|never\s*buy)/i,
+  ];
+
+  return negativeServicePatterns.some((pattern) => pattern.test(lower));
+}
+
+/** Backward-compatibility alias */
+export const isAbusiveOrToxicComment = isToxicOrNegativeComment;
+
+/** Detect if a customer comment is an inquiry or question requiring details/private DM. */
+export function isQuestionOrInquiry(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (/[?？]/.test(trimmed)) return true;
+
+  const lower = trimmed.toLowerCase();
+
+  // Bengali inquiry keywords
+  const bengaliInquiryRegex =
+    /(দাম|মূল্য|প্রাইস|রেট|খরচ|কত|কতো|কবে|কোথায়|কোথাই|কখন|কিভাবে|কীভাবে|কেমনে|পাওয়া\s*যাবে|পাওয়া\s*যাবে|আছে|আসে|হবে|দিবেন|দেবেন|জানাবেন|জানান|বলুন|বলবেন|বলো|অর্ডার|বুকিং|ডেলিভারি|লোকেশন|ঠিকানা|নম্বর|নাম্বার|ফোন|যোগাযোগ|বিস্তারিত|তথ্য|সাইজ|কালার|মডেল|ওয়ারেন্টি)/i;
+  if (bengaliInquiryRegex.test(lower)) return true;
+
+  // Banglish inquiry keywords
+  const banglishInquiryRegex =
+    /\b(dam|daam|rate|price|khoroch|koto|kothay|kobe|koi|kokhon|kivabe|kemne|pabo|paowa\s*jabe|ase|ache|hobe|deben|dibo|janan|janiyen|bolen|bolun|order|booking|delivery|location|thikana|number|phn|phone|jogajog|bistarito|details|info|size|color|model|warranty)\b/i;
+  if (banglishInquiryRegex.test(lower)) return true;
+
+  // English inquiry keywords
+  const englishInquiryRegex =
+    /\b(price|pricing|cost|how\s*much|what|where|when|why|who|which|is\s*it|is\s*this|available|can\s*i|do\s*you|how\s*to|order|buy|purchase|details|detail|info|information|spec|specs|specification|contact|phone|number|rate|location|address|warranty|size|color|capacity)\b/i;
+  if (englishInquiryRegex.test(lower)) return true;
+
+  return false;
 }
 
 export type CustomerLanguage = "bengali" | "banglish" | "english";
@@ -284,7 +331,7 @@ export function commentRules(input: CommentReplyInput): string {
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
           "- STRICT RULE ON PRICE & SPECS: NEVER quote product price, cost, or detailed technical specifications in this public comment unless Comment AI Instructions explicitly state to do so. All pricing, specs, and detailed answers must be sent in the private message (DM), not in public.",
-          `- ABUSIVE, OFFENSIVE, OR INAPPROPRIATE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or malicious trolling, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
+          `- ABUSIVE, TOXIC, OR NEGATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or negative feedback/attacks on service or product quality, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Never ask for or mention phone numbers, addresses, or personal details in public.",
           "- Read the post first and acknowledge their comment in context.",
           pageFirst,
@@ -308,10 +355,17 @@ export function commentRules(input: CommentReplyInput): string {
           // [COMMENT-RULES · Ahasanul]
           pageFirst,
           `- Only if the agent's instructions above explicitly say not to reply or not to message for this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise, always send a helpful private message with accurate information.`,
-          `- ABUSIVE, OFFENSIVE, OR INAPPROPRIATE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or malicious trolling, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
+          `- ABUSIVE, TOXIC, OR NEGATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or negative feedback/attacks on service or product quality, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
           "- If the comment asks about price, specs, stock or ordering: provide the exact verified details.",
+          "- COMPETITOR BRANDS, UNRELATED PRODUCTS & OFF-TOPIC QUESTIONS (SMART MARKETING PROTOCOL):",
+          "  * If the customer asks about another company/brand, an unlisted model/product, or asks an irrelevant/off-topic question:",
+          "  * Act as a skilled, proactive sales & marketing officer:",
+          "  * Politely explain that this page specifically offers our verified collection/services (referencing what this page offers from the verified catalog or post context) and does not carry or provide info on that competitor/unrelated offering.",
+          "  * DO NOT guess, fabricate details, or give information about that other brand.",
+          "  * PROACTIVELY SUGGEST SIMILAR/POPULAR OFFERINGS: Warmly recommend the closest or most popular product(s) or service(s) from THIS page's own verified collection, highlighting key benefits, pricing (MRP) TAKA, and warranty.",
+          "  * Politely invite them to ask about our verified services/products (e.g. 'আপনি কি আমাদের এই সার্ভিস সম্পর্কে জানতে চান?').",
           "- If the comment is a general remark or compliment (e.g. 'valo', 'nice', 'gari valo'): warmly thank them for their appreciation of our product/post, share the key verified details of this product, and offer assistance.",
           "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
           "- This message IS the inbox: never tell them to check their inbox or messages, whatever other instructions say.",

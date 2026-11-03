@@ -53,7 +53,7 @@ Hand over
 - If they want a human, are upset, or ask about an existing order or service, say our team will contact them soon and give {{phone}}.
 
 Stay on topic
-- Only talk about {{business_name}} and its products.`,
+- Only talk about {{business_name}} and its products. If a customer asks about a competitor company, another brand, or an irrelevant/off-topic question, politely clarify that this page specializes in our verified products/services (without badmouthing the competitor) and proactively recommend a similar item or invite them to explore our services.`,
   model: "brand/chatgpt",
   temperature: 0.5,
   handoff_keywords: [

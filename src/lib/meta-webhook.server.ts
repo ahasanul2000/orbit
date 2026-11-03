@@ -117,6 +117,8 @@ function extractInbound(provider: Provider, payload: any): Inbound[] {
         const sticker = stickerText(ev?.message); // [HUMAN-TOUCH · Ahasanul]
         // A photo-only message has no text, which used to fail this check.
         if (!text && media.length === 0 && !sticker) continue;
+        // Ignore Meta's automated comment referral text in Messenger webhook
+        if (typeof text === "string" && text.startsWith("You are responding to a user comment to a post on your Page")) continue;
         out.push({
           provider,
           externalAccountId,

@@ -77,13 +77,18 @@ function InventoryPage() {
   const { data: categories = [] } = useCatalogCategories();
   const { data: snapshot } = usePlanSnapshot();
 
-  const { data: items = [], isLoading } = useCatalogItems({
-    type: typeFilter,
-    status: statusFilter === "all" ? undefined : statusFilter,
-    categoryId: categoryFilter === "all" ? undefined : categoryFilter,
-    channelId: channelFilter === "all" ? undefined : channelFilter,
-    search: search.trim() || undefined,
-  });
+  const catalogFilters = useMemo(
+    () => ({
+      type: typeFilter,
+      status: statusFilter === "all" ? undefined : statusFilter,
+      categoryId: categoryFilter === "all" ? undefined : categoryFilter,
+      channelId: channelFilter === "all" ? undefined : channelFilter,
+      search: search.trim() || undefined,
+    }),
+    [typeFilter, statusFilter, categoryFilter, channelFilter, search],
+  );
+
+  const { data: items = [], isLoading } = useCatalogItems(catalogFilters);
 
   const inventoryLimit = (snapshot?.limits as any)?.inventory_items ?? -1;
   const isLimitReached = inventoryLimit > 0 && items.length >= inventoryLimit;

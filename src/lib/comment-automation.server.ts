@@ -11,7 +11,8 @@ import {
   agentCommentReply,
   NO_REPLY,
   allowsPublicPriceOrServiceInfo,
-  isAbusiveOrToxicComment,
+  isToxicOrNegativeComment,
+  isQuestionOrInquiry,
   detectCustomerLanguage,
   type CommentReplyInput,
 } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
@@ -49,16 +50,31 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       return { ok: false, reason: "Skipping page's own comment to prevent loop" };
     }
 
+    const accessToken = (comment.credentials as any)?.access_token;
+
     // Skip if comment is already hidden by page or platform
     if (comment.is_hidden) {
       await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
       return { ok: false, reason: "Comment is hidden" };
     }
 
-    // Skip and ignore abusive, foul, or toxic comments
-    if (isAbusiveOrToxicComment(comment.message)) {
-      await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
-      return { ok: false, reason: "Comment flagged as abusive or offensive" };
+    // Auto-hide abusive, foul, toxic, or negative comments from public on Meta
+    if (isToxicOrNegativeComment(comment.message)) {
+      if (accessToken && comment.external_comment_id) {
+        try {
+          const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+          await toggleSocialCommentHidden({
+            platform: comment.platform as "facebook" | "instagram",
+            commentId: comment.external_comment_id,
+            hide: true,
+            accessToken,
+          });
+        } catch (hideErr) {
+          console.warn("[comment-automation] Meta auto-hide error:", hideErr);
+        }
+      }
+      await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
+      return { ok: false, reason: "Comment flagged as toxic/negative and hidden from public" };
     }
 
     // Idempotency: Ignore if already replied or DM'd
@@ -87,7 +103,6 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       return { ok: false, reason: "Comment automation disabled for this page" };
     }
 
-    const accessToken = (comment.credentials as any)?.access_token;
     if (!accessToken) {
       return { ok: false, reason: "Missing page access token" };
     }
@@ -187,33 +202,47 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       }
     }
 
-    // [COMMENT-RULES · Ahasanul] The private message goes first, so the public
-    // reply only mentions the inbox when something really reached it.
-    // Step 1: Generate & Send Private DM Reply to Customer's Inbox
+    // Step 1: Send Private DM Reply ONLY when customer asks a question or inquiry!
+    const isCustomerQuestion = isQuestionOrInquiry(comment.message);
     let dmSent = false;
-    let plannedPublic: string | null = null; // [COMMENT-RULES · Ahasanul]
+    let plannedPublic: string | null = null;
     let dmText = "";
-    try {
-      const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
-      if (agentDm === NO_REPLY) {
-        await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
-          comment.id,
-        ]);
-        return { ok: false, reason: "The Page's rules say not to reply" };
-      } else if (agentDm) {
-        dmText = agentDm.trim();
-      } else {
-        const productDetailsStr = linkedProduct
-          ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
+
+    if (isCustomerQuestion) {
+      try {
+        const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
+        if (agentDm === NO_REPLY) {
+          if (accessToken && comment.external_comment_id) {
+            try {
+              const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+              await toggleSocialCommentHidden({
+                platform: comment.platform as "facebook" | "instagram",
+                commentId: comment.external_comment_id,
+                hide: true,
+                accessToken,
+              });
+            } catch (hideErr) {
+              console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
+            }
+          }
+          await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+            comment.id,
+          ]);
+          return { ok: false, reason: "The Page's rules say not to reply (hidden)" };
+        } else if (agentDm) {
+          dmText = agentDm.trim();
+        } else {
+          const productDetailsStr = linkedProduct
+            ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
 - Product Name: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})
 - Price (MRP): ${linkedProduct.price} ${linkedProduct.currency || "BDT"}
 - Stock Status: ${linkedProduct.track_stock && Number(linkedProduct.stock_quantity ?? 0) <= 0 ? "Out of Stock" : "In Stock"}
 ${linkedProduct.warranty ? `- Warranty: ${linkedProduct.warranty}` : ""}
 ${linkedProduct.specification ? `- Specs: ${linkedProduct.specification}` : ""}
 ${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` : ""}`
-          : "";
+            : "";
 
-        const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
+          const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
 PAGE & BRAND INSTRUCTIONS:
 ${settings.custom_instructions || "Greet warmly, provide accurate product and post details answering the customer's comment. If unknown, politely ask them to wait for a marketing officer."}
 
@@ -228,6 +257,9 @@ ACCURATE INFORMATION PROTOCOL (CRITICAL):
 - ABUSIVE OR OFFENSIVE COMMENTS: If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output exactly [no-reply] and nothing else.
 - Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.
 - If the comment asks about price, specs, stock or ordering: provide the exact verified details.
+- COMPETITOR BRANDS, UNRELATED PRODUCTS & OFF-TOPIC QUESTIONS (SMART MARKETING PROTOCOL):
+  * If the customer asks about another company/brand, an unlisted model/product, or asks an irrelevant question:
+  * Politely explain that this page specializes in our verified services/products, and warmly recommend our similar or popular offerings from our catalog, inviting them to ask about our services. Never give dead-end answers.
 - If the comment is a general remark or compliment (e.g. 'valo', 'nice', 'gari valo'): warmly thank them for their appreciation of our product/post, share the key verified details of this product, and offer assistance.
 - If unknown or the product is not in inventory/catalog: Act like a professional marketing officer and politely ask them to wait a moment while a representative checks and connects with them.
 - This message IS the inbox message: never tell them to check their inbox.
@@ -265,67 +297,81 @@ GUIDELINES:
 - Output ONLY the message text for the private inbox message.
 - 1-3 clear, helpful sentences.`;
 
-        const aiRes = await aiChat(
-          { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
-          { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
-        );
-        const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
-        dmText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
-      }
-
-      // [COMMENT-RULES · Ahasanul] Written before the message goes: if the Page's rules
-      // say to stay silent on this comment, nothing goes out at all.
-      if (dmText) {
-        plannedPublic = await agentCommentReply({
-          ...agentInput,
-          kind: "public",
-          history: threadHistory,
-          dmSent: true,
-        });
-        if (plannedPublic === NO_REPLY) {
-          await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
-            comment.id,
-          ]);
-          return { ok: false, reason: "The Page's rules say not to reply" };
-        }
-      }
-
-      if (dmText) {
-        if (comment.platform === "facebook") {
-          await sendFacebookCommentPrivateReply(comment.external_comment_id, dmText, accessToken);
-          dmSent = true;
-        } else {
-          await sendInstagramCommentPrivateReply(comment.external_comment_id, dmText, accessToken);
-          dmSent = true;
-        }
-
-        if (dmSent) {
-          await sql(
-            `UPDATE public.social_comments 
-             SET private_reply_sent = true, ai_reply_text = $1, updated_at = NOW() 
-             WHERE id = $2;`,
-            [dmText, comment.id],
+          const aiRes = await aiChat(
+            { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
+            { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
           );
+          const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
+          dmText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
+        }
 
-          try {
-            const { inboxEvents } = await import("@/lib/inbox-events.server");
-            inboxEvents.emit(`inbox:${comment.workspace_id}`, {
-              type: "comment",
-              postId: comment.post_id,
-              commentId: comment.id,
-              senderName: "Page AI",
-              message: dmText,
-              platform: comment.platform,
-              channelId: comment.integration_id,
-              isFromPage: true,
-            });
-          } catch (e) {
-            console.warn("[comment-automation] SSE DM emit error:", e);
+        // [COMMENT-RULES · Ahasanul] Written before the message goes: if the Page's rules
+        // say to stay silent on this comment, nothing goes out at all.
+        if (dmText) {
+          plannedPublic = await agentCommentReply({
+            ...agentInput,
+            kind: "public",
+            history: threadHistory,
+            dmSent: true,
+          });
+          if (plannedPublic === NO_REPLY) {
+            if (accessToken && comment.external_comment_id) {
+              try {
+                const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+                await toggleSocialCommentHidden({
+                  platform: comment.platform as "facebook" | "instagram",
+                  commentId: comment.external_comment_id,
+                  hide: true,
+                  accessToken,
+                });
+              } catch (hideErr) {
+                console.warn("[comment-automation] Meta auto-hide on plannedPublic NO_REPLY error:", hideErr);
+              }
+            }
+            await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+              comment.id,
+            ]);
+            return { ok: false, reason: "The Page's rules say not to reply (hidden)" };
           }
         }
+
+        if (dmText) {
+          if (comment.platform === "facebook") {
+            await sendFacebookCommentPrivateReply(comment.external_comment_id, dmText, accessToken);
+            dmSent = true;
+          } else {
+            await sendInstagramCommentPrivateReply(comment.external_comment_id, dmText, accessToken);
+            dmSent = true;
+          }
+
+          if (dmSent) {
+            await sql(
+              `UPDATE public.social_comments 
+               SET private_reply_sent = true, ai_reply_text = $1, updated_at = NOW() 
+               WHERE id = $2;`,
+              [dmText, comment.id],
+            );
+
+            try {
+              const { inboxEvents } = await import("@/lib/inbox-events.server");
+              inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+                type: "comment",
+                postId: comment.post_id,
+                commentId: comment.id,
+                senderName: "Page AI",
+                message: dmText,
+                platform: comment.platform,
+                channelId: comment.integration_id,
+                isFromPage: true,
+              });
+            } catch (e) {
+              console.warn("[comment-automation] SSE DM emit error:", e);
+            }
+          }
+        }
+      } catch (dmErr: any) {
+        console.warn("[comment-automation] Private DM send notice:", dmErr?.message || dmErr);
       }
-    } catch (dmErr: any) {
-      console.warn("[comment-automation] Private DM send notice:", dmErr?.message || dmErr);
     }
 
     // Step 2: Generate & Post Public Comment Reply
@@ -342,12 +388,25 @@ GUIDELINES:
               history: threadHistory,
               dmSent,
             });
-      // [COMMENT-RULES · Ahasanul] Marked handled, or the next post sync would ask the AI again.
+      // [COMMENT-RULES · Ahasanul] Auto-hide comment on Meta if AI flagged NO_REPLY
       if (agentReply === NO_REPLY) {
-        await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+        if (accessToken && comment.external_comment_id) {
+          try {
+            const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+            await toggleSocialCommentHidden({
+              platform: comment.platform as "facebook" | "instagram",
+              commentId: comment.external_comment_id,
+              hide: true,
+              accessToken,
+            });
+          } catch (hideErr) {
+            console.warn("[comment-automation] Meta auto-hide on agentReply NO_REPLY error:", hideErr);
+          }
+        }
+        await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
           comment.id,
         ]);
-        return dmSent ? { ok: true } : { ok: false, reason: "The Page's rules say not to reply" };
+        return dmSent ? { ok: true } : { ok: false, reason: "The Page's rules say not to reply (hidden)" };
       }
       if (agentReply) {
         publicReplyText = agentReply.trim();
