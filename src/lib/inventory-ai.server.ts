@@ -12,6 +12,11 @@ export interface CatalogAiOptions {
   channelName?: string | null;
 }
 
+// [COMMENT-RULES · Ahasanul] Saying the catalog "is being updated" isn't true when
+// nobody uses Inventory, and it was reaching customers.
+const NO_CATALOG_RULE =
+  "NO CATALOG PROTOCOL: Never say the catalog or collection is being updated, and don't mention a catalog or stock. Answer only from your instructions and knowledge base. If they don't have the answer, say politely that the team will confirm it, and offer to note the customer's requirement and phone number where private. Never fabricate prices, cross-brand data, or unverified specs.";
+
 function convertBengaliDigitsToAscii(str: string): string {
   const bnToEnMap: Record<string, string> = {
     "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4",
@@ -84,7 +89,7 @@ export async function getCatalogContextForAi(
     if (error || !rows || rows.length === 0) {
       return [
         "INVENTORY & SERVICES CATALOG STATUS: No active products or services currently listed in the inventory.",
-        "SMART MARKETING OFFICER PROTOCOL: If the customer asks about any product, handle them like a skilled marketing officer. Politely inform them that our product catalog is currently being updated with fresh arrivals. Warmly offer to note their requirement and contact phone number so our sales team can immediately connect with them and arrange the product. Never fabricate fake prices or unverified specs.",
+        NO_CATALOG_RULE, // [COMMENT-RULES · Ahasanul]
       ].join("\n\n");
     }
 
@@ -106,7 +111,7 @@ export async function getCatalogContextForAi(
     if (items.length === 0) {
       return [
         "INVENTORY & SERVICES CATALOG STATUS: No verified products or services currently assigned to this channel/page.",
-        "SMART MARKETING OFFICER PROTOCOL: If the customer asks about any product, handle them like a skilled marketing officer. Politely inform them that this page's product collection is currently being updated with fresh arrivals. Warmly offer to note their requirement and contact phone number so our sales team can immediately connect with them. Never fabricate fake prices, cross-brand data, or unverified specs.",
+        NO_CATALOG_RULE, // [COMMENT-RULES · Ahasanul]
       ].join("\n\n");
     }
     const normalizedUserText = convertBengaliDigitsToAscii(userText || "").toLowerCase().trim();

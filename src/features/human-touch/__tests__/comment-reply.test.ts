@@ -10,7 +10,7 @@ vi.mock("@/lib/meta.server", () => ({ graphGet: graph.get, graphPost: graph.post
 vi.mock("@/lib/agent-runtime.server", () => ({ runAgentTurn }));
 vi.mock("@/integrations/orbit/client.server", () => ({ orbitAdmin: {} }));
 
-import { agentCommentReply, commentRules, type CommentReplyInput } from "../comment-reply.server";
+import { agentCommentReply, commentRules, NO_REPLY, type CommentReplyInput } from "../comment-reply.server";
 
 const AGENT = {
   id: "agent-1",
@@ -124,6 +124,57 @@ describe("commentRules", () => {
       }),
     );
     expect(r).toContain('Verified Product for this post: "Mahindra Mini Pickup"');
+  });
+});
+
+// [COMMENT-RULES · Ahasanul]
+describe("what a comment reply may promise", () => {
+  it("lets the Page's own instructions win", () => {
+    expect(commentRules(input())).toContain("THE AGENT'S INSTRUCTIONS ABOVE COME FIRST");
+    expect(commentRules(input({ kind: "dm" }))).toContain("THE AGENT'S INSTRUCTIONS ABOVE COME FIRST");
+  });
+
+  it("offers the inbox only when a private message went out", () => {
+    expect(commentRules(input({ dmSent: true }))).toContain("was just sent");
+    const none = commentRules(input({ dmSent: false }));
+    expect(none).toContain("No private message was sent");
+    expect(none).not.toContain("check your inbox");
+    expect(none).not.toContain("check korun");
+  });
+
+  it("tells the agent how to stay silent", () => {
+    expect(commentRules(input())).toContain(NO_REPLY);
+    expect(commentRules(input({ kind: "dm" }))).toContain(NO_REPLY);
+  });
+
+  it("doesn't send someone to the inbox from the inbox", () => {
+    expect(commentRules(input({ kind: "dm" }))).toContain("This message IS the inbox");
+  });
+
+  it("leaves the language to a prompt that sets one", () => {
+    const r = commentRules(input({ pageSetsLanguage: true }));
+    expect(r).not.toContain("NEVER reply in Bengali script");
+    expect(r).toContain("use the language the agent's instructions above set");
+  });
+
+  it("sees a language rule in the agent's prompt", async () => {
+    sqlMock.mockResolvedValue({ rows: [{ ...AGENT, system_prompt: "Banglish input → Bangla script reply." }] });
+    runAgentTurn.mockResolvedValue({ content: "ok" });
+    await agentCommentReply(input());
+    const sent = runAgentTurn.mock.calls.at(-1)?.[0].systemPrompt as string;
+    expect(sent).not.toContain("NEVER reply in Bengali script");
+  });
+
+  it("keeps other brands out of public replies", () => {
+    expect(commentRules(input())).toContain("don't repeat that brand's name");
+  });
+
+  it("returns the silence marker, even with text around it", async () => {
+    sqlMock.mockResolvedValue({ rows: [AGENT] });
+    runAgentTurn.mockResolvedValue({ content: "[no-reply]" });
+    expect(await agentCommentReply(input())).toBe(NO_REPLY);
+    runAgentTurn.mockResolvedValue({ content: "Sorry. [No-Reply]" });
+    expect(await agentCommentReply(input())).toBe(NO_REPLY);
   });
 });
 

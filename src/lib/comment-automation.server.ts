@@ -7,7 +7,7 @@ import {
   sendFacebookCommentPrivateReply,
   sendInstagramCommentPrivateReply,
 } from "@/lib/comments.server";
-import { agentCommentReply, type CommentReplyInput } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
+import { agentCommentReply, NO_REPLY, type CommentReplyInput } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
 
 // [HUMAN-TOUCH · Ahasanul] Says why a comment got no automatic reply (it used to stay silent).
 export async function handleNewCommentAutomation(commentId: string): Promise<{ ok: boolean; reason?: string }> {
@@ -142,8 +142,8 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
 
     // -------------------------------------------------------------
     // UNIFIED COMMENT AUTOMATION:
-    // 1. Contextual Public Comment Reply (Thanking & notifying to check inbox)
-    // 2. Helpful Private Message (DM with post/product details or polite wait message)
+    // 1. Helpful Private Message (DM with post/product details or polite wait message)
+    // 2. Contextual Public Comment Reply (Thanking, and to check the inbox if a message went)
     // -------------------------------------------------------------
 
     // Build conversation thread context for public thread
@@ -168,132 +168,16 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       }
     }
 
-    // Step 1: Generate & Post Public Comment Reply
-    let metaReplyId: string | null = null;
-    let publicReplyText = "";
-    try {
-      const agentReply = await agentCommentReply({ ...agentInput, kind: "public", history: threadHistory });
-      if (agentReply) {
-        publicReplyText = agentReply.trim();
-      } else {
-        const productInfo = linkedProduct
-          ? `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n- Price: ${linkedProduct.price} ${linkedProduct.currency || "BDT"}`
-          : `No verified inventory product is matched with this post.`;
-
-        const publicPrompt = `You are an AI brand representative replying to a customer's comment under a post on ${comment.platform === "instagram" ? "Instagram" : "Facebook"}.
-PAGE & BRAND INSTRUCTIONS:
-${settings.custom_instructions || "Warmly thank the customer for their comment, acknowledge their question, and politely ask them to check their inbox/direct messages for details."}
-
-POST CONTEXT / CAPTION:
-${comment.post_caption || "(No caption provided)"}
-
-${productInfo}
-
-CUSTOMER COMMENT:
-"${comment.message}"
-
-PRODUCT & ITEM REFERENCING RULES (CRITICAL):
-- ONLY reference a specific product name if that product is explicitly confirmed in our verified inventory or post caption.
-- NEVER invent, assume, or extract words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our inventory, NEVER invent or say "JAC গাড়ি" or "JAC car").
-- If the product is confirmed in inventory/post and customer asks about it: You may mention the verified product name.
-- If the product is NOT confirmed or the comment is general (e.g. general compliment, random remark): Keep the reply completely general without naming any product (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
-
-EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
-- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
-- 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"): Reply in English (e.g. "Thank you for your interest! Please check your inbox for details 😊").
-- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
-
-GUIDELINES:
-- Output ONLY 1-2 short, polite sentences for the public comment.
-- Warmly thank them and tell them that details have been sent to their inbox, requesting them to check it.`;
-
-        const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
-          { role: "system", content: publicPrompt },
-          ...threadHistory,
-          { role: "user", content: `${comment.sender_name}: ${comment.message}` },
-        ];
-
-        const aiRes = await aiChat(
-          { model, temperature, messages },
-          { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
-        );
-        const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
-        publicReplyText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
-      }
-
-      if (!publicReplyText) {
-        const hasBengaliScript = /[\u0980-\u09FF]/.test(comment.message || "");
-        publicReplyText = hasBengaliScript
-          ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
-          : "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊";
-      }
-
-      if (comment.platform === "facebook") {
-        const posted = await replyFacebookComment(comment.external_comment_id, publicReplyText, accessToken);
-        metaReplyId = posted?.id || null;
-      } else {
-        const posted = await replyInstagramComment(comment.external_comment_id, publicReplyText, accessToken);
-        metaReplyId = posted?.id || null;
-      }
-
-      // Record page's public reply in social_comments
-      if (metaReplyId) {
-        await sql(
-          `INSERT INTO public.social_comments (
-            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, ai_replied, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, false, true, NOW(), NOW())
-          ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
-            ai_replied = true,
-            updated_at = NOW();`,
-          [
-            comment.workspace_id,
-            comment.integration_id,
-            comment.post_id,
-            comment.platform,
-            metaReplyId,
-            comment.external_comment_id,
-            comment.external_account_id,
-            "Page AI",
-            publicReplyText,
-          ],
-        );
-      }
-
-      // Mark original comment as ai_replied = true
-      await sql(
-        `UPDATE public.social_comments 
-         SET ai_replied = true, ai_reply_text = $1, updated_at = NOW() 
-         WHERE id = $2;`,
-        [publicReplyText, comment.id],
-      );
-
-      // Emit SSE for public comment reply
-      try {
-        const { inboxEvents } = await import("@/lib/inbox-events.server");
-        inboxEvents.emit(`inbox:${comment.workspace_id}`, {
-          type: "comment",
-          postId: comment.post_id,
-          commentId: metaReplyId || comment.id,
-          senderName: "Page AI",
-          message: publicReplyText,
-          platform: comment.platform,
-              channelId: comment.integration_id,
-          isFromPage: true,
-        });
-      } catch (e) {
-        console.warn("[comment-automation] SSE emit error:", e);
-      }
-    } catch (pubErr: any) {
-      console.error("[comment-automation] Public comment reply FAILED:", pubErr?.message || pubErr);
-    }
-
-    // Step 2: Generate & Send Private DM Reply to Customer's Inbox
+    // [COMMENT-RULES · Ahasanul] The private message goes first, so the public
+    // reply only mentions the inbox when something really reached it.
+    // Step 1: Generate & Send Private DM Reply to Customer's Inbox
     let dmSent = false;
     let dmText = "";
     try {
       const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
-      if (agentDm) {
+      if (agentDm === NO_REPLY) {
+        dmText = ""; // [COMMENT-RULES · Ahasanul]
+      } else if (agentDm) {
         dmText = agentDm.trim();
       } else {
         const productDetailsStr = linkedProduct
@@ -377,6 +261,145 @@ GUIDELINES:
       }
     } catch (dmErr: any) {
       console.warn("[comment-automation] Private DM send notice:", dmErr?.message || dmErr);
+    }
+
+    // Step 2: Generate & Post Public Comment Reply
+    let metaReplyId: string | null = null;
+    let publicReplyText = "";
+    try {
+      const agentReply = await agentCommentReply({
+        ...agentInput,
+        kind: "public",
+        history: threadHistory,
+        dmSent,
+      });
+      // [COMMENT-RULES · Ahasanul] Marked handled, or the next post sync would ask the AI again.
+      if (agentReply === NO_REPLY) {
+        await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+          comment.id,
+        ]);
+        return dmSent ? { ok: true } : { ok: false, reason: "The Page's rules say not to reply" };
+      }
+      if (agentReply) {
+        publicReplyText = agentReply.trim();
+      } else {
+        const productInfo = linkedProduct
+          ? `VERIFIED PRODUCT (INVENTORY):\n- Product: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})\n- Price: ${linkedProduct.price} ${linkedProduct.currency || "BDT"}`
+          : `No verified inventory product is matched with this post.`;
+
+        const publicPrompt = `You are an AI brand representative replying to a customer's comment under a post on ${comment.platform === "instagram" ? "Instagram" : "Facebook"}.
+PAGE & BRAND INSTRUCTIONS:
+${settings.custom_instructions || "Warmly thank the customer for their comment, acknowledge their question, and politely ask them to check their inbox/direct messages for details."}
+
+POST CONTEXT / CAPTION:
+${comment.post_caption || "(No caption provided)"}
+
+${productInfo}
+
+CUSTOMER COMMENT:
+"${comment.message}"
+
+PRODUCT & ITEM REFERENCING RULES (CRITICAL):
+- ONLY reference a specific product name if that product is explicitly confirmed in our verified inventory or post caption.
+- NEVER invent, assume, or extract words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our inventory, NEVER invent or say "JAC গাড়ি" or "JAC car").
+- If the product is confirmed in inventory/post and customer asks about it: You may mention the verified product name.
+- If the product is NOT confirmed or the comment is general (e.g. general compliment, random remark): Keep the reply completely general without naming any product (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+
+EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
+- 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"): Reply in English (e.g. "Thank you for your interest! Please check your inbox for details 😊").
+- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
+
+GUIDELINES:
+- Output ONLY 1-2 short, polite sentences for the public comment.
+${dmSent ? "- Warmly thank them and tell them that details have been sent to their inbox, requesting them to check it." : "- No private message was sent. Do not mention the inbox or details being sent, whatever is said above. Just thank them warmly."}`; // [COMMENT-RULES · Ahasanul]
+
+        const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+          { role: "system", content: publicPrompt },
+          ...threadHistory,
+          { role: "user", content: `${comment.sender_name}: ${comment.message}` },
+        ];
+
+        const aiRes = await aiChat(
+          { model, temperature, messages },
+          { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
+        );
+        const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
+        publicReplyText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
+      }
+
+      if (!publicReplyText) {
+        const hasBengaliScript = /[\u0980-\u09FF]/.test(comment.message || "");
+        // [COMMENT-RULES · Ahasanul] The inbox only when a message went there.
+        if (dmSent) {
+          publicReplyText = hasBengaliScript
+            ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
+            : "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊";
+        } else {
+          publicReplyText = hasBengaliScript
+            ? "ধন্যবাদ আপনার কমেন্টের জন্য! 😊"
+            : "Dhonnobad apnar comment er jonno! 😊";
+        }
+      }
+
+      if (comment.platform === "facebook") {
+        const posted = await replyFacebookComment(comment.external_comment_id, publicReplyText, accessToken);
+        metaReplyId = posted?.id || null;
+      } else {
+        const posted = await replyInstagramComment(comment.external_comment_id, publicReplyText, accessToken);
+        metaReplyId = posted?.id || null;
+      }
+
+      // Record page's public reply in social_comments
+      if (metaReplyId) {
+        await sql(
+          `INSERT INTO public.social_comments (
+            workspace_id, integration_id, post_id, platform, external_comment_id, parent_external_id, sender_id, sender_name, message, is_from_page, is_hidden, ai_replied, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, false, true, NOW(), NOW())
+          ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
+            ai_replied = true,
+            updated_at = NOW();`,
+          [
+            comment.workspace_id,
+            comment.integration_id,
+            comment.post_id,
+            comment.platform,
+            metaReplyId,
+            comment.external_comment_id,
+            comment.external_account_id,
+            "Page AI",
+            publicReplyText,
+          ],
+        );
+      }
+
+      // Mark original comment as ai_replied = true
+      await sql(
+        `UPDATE public.social_comments 
+         SET ai_replied = true, ai_reply_text = COALESCE(ai_reply_text, $1), updated_at = NOW() 
+         WHERE id = $2;`,
+        [publicReplyText, comment.id],
+      );
+
+      // Emit SSE for public comment reply
+      try {
+        const { inboxEvents } = await import("@/lib/inbox-events.server");
+        inboxEvents.emit(`inbox:${comment.workspace_id}`, {
+          type: "comment",
+          postId: comment.post_id,
+          commentId: metaReplyId || comment.id,
+          senderName: "Page AI",
+          message: publicReplyText,
+          platform: comment.platform,
+              channelId: comment.integration_id,
+          isFromPage: true,
+        });
+      } catch (e) {
+        console.warn("[comment-automation] SSE emit error:", e);
+      }
+    } catch (pubErr: any) {
+      console.error("[comment-automation] Public comment reply FAILED:", pubErr?.message || pubErr);
     }
 
     return { ok: true };
