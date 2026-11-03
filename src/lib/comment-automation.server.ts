@@ -193,7 +193,7 @@ ${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` 
 
         const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
 PAGE & BRAND INSTRUCTIONS:
-${settings.custom_instructions || "Greet warmly, answer customer questions based on post context and product details. If unknown, politely ask them to wait for a marketing officer."}
+${settings.custom_instructions || "Greet warmly, provide accurate product and post details answering the customer's comment. If unknown, politely ask them to wait for a marketing officer."}
 
 POST CONTEXT / CAPTION:
 ${comment.post_caption || "(No caption provided)"}
@@ -201,6 +201,13 @@ ${productDetailsStr}
 
 CUSTOMER COMMENT:
 "${comment.message}"
+
+ACCURATE INFORMATION PROTOCOL (CRITICAL):
+- Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.
+- If the comment asks about price, specs, stock or ordering: provide the exact verified details.
+- If the comment is a general remark or compliment (e.g. 'valo', 'nice', 'gari valo'): warmly thank them for their appreciation of our product/post, share the key verified details of this product, and offer assistance.
+- If unknown or the product is not in inventory/catalog: Act like a professional marketing officer and politely ask them to wait a moment while a representative checks and connects with them.
+- This message IS the inbox message: never tell them to check their inbox.
 
 PRODUCT & ITEM REFERENCING RULES (CRITICAL):
 - ONLY reference a specific product name if confirmed in our verified inventory or post caption.
@@ -320,6 +327,10 @@ ${productInfo}
 
 CUSTOMER COMMENT:
 "${comment.message}"
+
+DEFAULT PUBLIC COMMENT RULE:
+- Unless Comment AI Instructions specify otherwise, output ONLY 1-2 short, polite sentences that warmly thank the customer and politely ask them to check their inbox message for details.
+- Do NOT describe the Page, do NOT invent company details, and do NOT mention or guess unknown brand or product names.
 
 PRODUCT & ITEM REFERENCING RULES (CRITICAL):
 - ONLY reference a specific product name if that product is explicitly confirmed in our verified inventory or post caption.

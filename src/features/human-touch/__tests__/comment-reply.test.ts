@@ -157,6 +157,16 @@ describe("what a comment reply may promise", () => {
     expect(commentRules(input({ kind: "dm" }))).toContain("This message IS the inbox");
   });
 
+  it("defaults to only thanking and asking to check inbox for public reply", () => {
+    const r = commentRules(input({ dmSent: true }));
+    expect(r).toContain("Default public reply: ONLY warmly thank the customer and politely ask them to check their inbox message for details");
+  });
+
+  it("instructs private DM to provide accurate information based on product and post", () => {
+    const r = commentRules(input({ kind: "dm" }));
+    expect(r).toContain("ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information");
+  });
+
   it("leaves the language to a prompt that sets one", () => {
     const r = commentRules(input({ pageSetsLanguage: true }));
     expect(r).not.toContain("NEVER reply in Bengali script");

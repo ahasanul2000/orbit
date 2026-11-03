@@ -197,9 +197,9 @@ export function commentRules(input: CommentReplyInput): string {
           pageFirst,
           `- Only if the agent's instructions above say not to reply to this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise always reply.`,
           input.dmSent
-            ? '- A private message was just sent. If the comment asks something, warmly thank them and politely ask them to check their inbox; if it is only a remark or praise, or your reply already gives the whole answer (such as "not available" or "no information"), do not mention the inbox (inbox e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊").'
-            : "- No private message was sent. Do not mention the inbox (ইনবক্স), messages, or details being sent, whatever other instructions say.",
-          "- For a remark or praise, write only a short thank-you. Do not describe the Page or what it does.",
+            ? '- A private message was just sent to their inbox. Default public reply: ONLY warmly thank the customer and politely ask them to check their inbox message for details (e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore inbox check korun 😊" or in English: "Thank you for your comment! Please check your inbox for details 😊").'
+            : "- No private message was sent. Do not mention the inbox (ইনবক্স), messages, or details being sent, whatever other instructions say. Write only a short warm thank-you.",
+          "- Do not describe the Page or what it does. Keep the public reply short, polite, and focused on thanking them and checking their inbox.",
           "- If the comment is about a brand or product this Page doesn't offer: don't repeat that brand's name, give its details or price, compare or criticise it. If it is only a remark, just thank them. If it asks something, say politely that you have no information on that.",
           noInventing,
           "- Write it fresh for this comment and this Page. Don't copy an example word for word; replies on one post shouldn't all read the same.",
@@ -212,9 +212,11 @@ export function commentRules(input: CommentReplyInput): string {
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
           // [COMMENT-RULES · Ahasanul]
           pageFirst,
-          `- FIRST DECIDE: does the comment ask a question or request something? If it doesn't (a remark or praise such as "good", "nice", "valo"), or it names a brand this Page doesn't offer, or the agent's instructions above say not to reply to it, write exactly ${NO_REPLY} and nothing else. The one exception: those instructions explicitly ask for a private message for that kind of comment.`,
+          `- Only if the agent's instructions above explicitly say not to reply or not to message for this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise, always send a helpful private message with accurate information.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
-          "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the verified product details and post.",
+          "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
+          "- If the comment asks about price, specs, stock or ordering: provide the exact verified details.",
+          "- If the comment is a general remark or compliment (e.g. 'valo', 'nice', 'gari valo'): warmly thank them for their appreciation of our product/post, share the key verified details of this product, and offer assistance.",
           "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
           "- This message IS the inbox: never tell them to check their inbox or messages, whatever other instructions say.",
           noInventing,
@@ -245,12 +247,11 @@ export function commentRules(input: CommentReplyInput): string {
     }
   }
 
-  // [COMMENT-RULES · Ahasanul] Whether to mention the inbox is decided above, from what was
-  // really sent; a Page's standing "tell them to check the inbox" line would override it.
+  // [COMMENT-RULES · Ahasanul] When a DM went, keep the full instructions; when no DM went, drop any standing inbox line.
   const extra = quote(
     (input.extraInstructions ?? "")
       .split("\n")
-      .filter((line) => !/ইনবক্স|inbox/i.test(line))
+      .filter((line) => (input.dmSent !== false ? true : !/ইনবক্স|inbox/i.test(line)))
       .join(" "),
   );
   if (extra) {
