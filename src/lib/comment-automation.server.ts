@@ -11,6 +11,8 @@ import {
   agentCommentReply,
   NO_REPLY,
   allowsPublicPriceOrServiceInfo,
+  isAbusiveOrToxicComment,
+  detectCustomerLanguage,
   type CommentReplyInput,
 } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
 
@@ -45,6 +47,18 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     // Avoid loops: Ignore if comment was posted by the page itself
     if (comment.is_from_page || comment.sender_id === comment.external_account_id) {
       return { ok: false, reason: "Skipping page's own comment to prevent loop" };
+    }
+
+    // Skip if comment is already hidden by page or platform
+    if (comment.is_hidden) {
+      await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
+      return { ok: false, reason: "Comment is hidden" };
+    }
+
+    // Skip and ignore abusive, foul, or toxic comments
+    if (isAbusiveOrToxicComment(comment.message)) {
+      await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
+      return { ok: false, reason: "Comment flagged as abusive or offensive" };
     }
 
     // Idempotency: Ignore if already replied or DM'd
@@ -182,7 +196,10 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     try {
       const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
       if (agentDm === NO_REPLY) {
-        dmText = ""; // [COMMENT-RULES · Ahasanul]
+        await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+          comment.id,
+        ]);
+        return { ok: false, reason: "The Page's rules say not to reply" };
       } else if (agentDm) {
         dmText = agentDm.trim();
       } else {
@@ -208,6 +225,7 @@ CUSTOMER COMMENT:
 "${comment.message}"
 
 ACCURATE INFORMATION PROTOCOL (CRITICAL):
+- ABUSIVE OR OFFENSIVE COMMENTS: If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output exactly [no-reply] and nothing else.
 - Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.
 - If the comment asks about price, specs, stock or ordering: provide the exact verified details.
 - If the comment is a general remark or compliment (e.g. 'valo', 'nice', 'gari valo'): warmly thank them for their appreciation of our product/post, share the key verified details of this product, and offer assistance.
@@ -220,11 +238,28 @@ PRODUCT & ITEM REFERENCING RULES (CRITICAL):
 - If the product is confirmed in inventory/post: Answer their specific question (quote exact price, stock, and warranty if asked).
 - If unknown or the product is not in inventory/catalog: Act like a professional marketing officer and politely ask them to wait a moment while a representative checks and connects with them.
 
-EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script.
-- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
-- 3. English: If the customer writes in English (e.g. "Price please", "Is this available?"): Reply in English.
-- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
+${(() => {
+  const lang = detectCustomerLanguage(comment.message);
+  if (lang === "english") {
+    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote their comment in ENGLISH ("${comment.message}").
+- You MUST reply strictly in plain ENGLISH (e.g. "Thank you for your interest!").
+- ABSOLUTELY NEVER reply in Banglish (no "apnar", "jonno", "dhonnobad", etc.) and NEVER reply in Bengali script.
+- Address the customer as "Sir" or "Ma'am" in English.`;
+  }
+  if (lang === "bengali") {
+    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote in BENGALI SCRIPT (বাংলা বর্ণমালা) ("${comment.message}").
+- You MUST reply strictly in Bengali script (বাংলা হরফ) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য!").
+- NEVER reply in English or Banglish.
+- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
+  }
+  return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote in BANGLISH / Romanized Bengali ("${comment.message}").
+- You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad!").
+- NEVER reply in Bengali script.
+- Address the customer as "Sir" or "Ma'am" in English letters.`;
+})()}
 
 GUIDELINES:
 - Output ONLY the message text for the private inbox message.
@@ -337,6 +372,7 @@ CUSTOMER COMMENT:
 "${comment.message}"
 
 DEFAULT PUBLIC COMMENT RULE:
+- ABUSIVE OR OFFENSIVE COMMENTS: If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output exactly [no-reply] and nothing else.
 - NEVER quote product price, cost, or technical specifications in this public comment unless Comment AI Instructions explicitly state to do so.
 - Output ONLY 1 short, polite sentence that warmly thanks the customer and politely asks them to check their inbox message for details.
 - Do NOT describe the Page, do NOT invent company details, and do NOT mention or guess unknown brand or product names.
@@ -347,11 +383,28 @@ PRODUCT & ITEM REFERENCING RULES (CRITICAL):
 - If the product is confirmed in inventory/post and customer asks about it: You may mention the verified product name.
 - If the product is NOT confirmed or the comment is general (e.g. general compliment, random remark): Keep the reply completely general without naming any product (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
 
-EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি"): Reply in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
-- 2. Banglish (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?"): You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊"). NEVER reply in Bengali script if the user wrote in Banglish!
-- 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"): Reply in English (e.g. "Thank you for your interest! Please check your inbox for details 😊").
-- When addressing the customer (e.g. Sir / Ma'am): match the script (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).
+${(() => {
+  const lang = detectCustomerLanguage(comment.message);
+  if (lang === "english") {
+    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote their comment in ENGLISH ("${comment.message}").
+- You MUST reply strictly in plain ENGLISH (e.g. "Thank you for your comment! Please check your inbox for details 😊").
+- ABSOLUTELY NEVER reply in Banglish (no "apnar", "jonno", "dhonnobad", etc.) and NEVER reply in Bengali script.
+- Address the customer as "Sir" or "Ma'am" in English.`;
+  }
+  if (lang === "bengali") {
+    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote in BENGALI SCRIPT (বাংলা বর্ণমালা) ("${comment.message}").
+- You MUST reply strictly in Bengali script (বাংলা হরফ) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+- NEVER reply in English or Banglish.
+- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
+  }
+  return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
+- The customer wrote in BANGLISH / Romanized Bengali ("${comment.message}").
+- You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊").
+- NEVER reply in Bengali script.
+- Address the customer as "Sir" or "Ma'am" in English letters.`;
+})()}
 
 GUIDELINES:
 - Output ONLY 1-2 short, polite sentences for the public comment.
@@ -372,16 +425,22 @@ ${dmSent ? "- Warmly thank them and tell them that details have been sent to the
       }
 
       if (!publicReplyText) {
-        const hasBengaliScript = /[\u0980-\u09FF]/.test(comment.message || "");
+        const lang = detectCustomerLanguage(comment.message);
         // [COMMENT-RULES · Ahasanul] The inbox only when a message went there.
         if (dmSent) {
-          publicReplyText = hasBengaliScript
-            ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
-            : "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊";
+          publicReplyText =
+            lang === "bengali"
+              ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
+              : lang === "banglish"
+                ? "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊"
+                : "Thank you for your comment! Please check your inbox for details 😊";
         } else {
-          publicReplyText = hasBengaliScript
-            ? "ধন্যবাদ আপনার কমেন্টের জন্য! 😊"
-            : "Dhonnobad apnar comment er jonno! 😊";
+          publicReplyText =
+            lang === "bengali"
+              ? "ধন্যবাদ আপনার কমেন্টের জন্য! 😊"
+              : lang === "banglish"
+                ? "Dhonnobad apnar comment er jonno! 😊"
+                : "Thank you for your comment! 😊";
         }
       }
 

@@ -15,6 +15,8 @@ import {
   allowsPublicPriceOrServiceInfo,
   answersBanglishInBangla,
   commentRules,
+  detectCustomerLanguage,
+  isAbusiveOrToxicComment,
   NO_REPLY,
   type CommentReplyInput,
 } from "../comment-reply.server";
@@ -82,6 +84,7 @@ describe("agentCommentReply", () => {
     expect(args.systemPrompt).toContain("PUBLIC COMMENT");
     expect(args.systemPrompt).toContain("Mention free delivery");
     expect(args.systemPrompt).not.toContain("blank line between them");
+    expect(args.publicCommentHidePrice).toBe(true);
   });
 
   it("never shows typing to the commenter", async () => {
@@ -173,7 +176,7 @@ describe("what a comment reply may promise", () => {
       status: "active",
     };
     const r = commentRules(input({ kind: "public", linkedProduct: p, dmSent: true }));
-    expect(r).toContain("DO NOT state the price (1,250,000 BDT)");
+    expect(r).toContain("DO NOT state any price, cost, or technical specifications");
     expect(r).not.toContain("quote the exact verified price");
   });
 
@@ -300,5 +303,60 @@ describe("post text", () => {
 
   it("says when the post has no text", () => {
     expect(commentRules(input({ postCaption: "" }))).toContain("The post has no text");
+  });
+});
+
+describe("allowsPublicPriceOrServiceInfo", () => {
+  it("detects explicit permission in Bengali and English", () => {
+    expect(allowsPublicPriceOrServiceInfo("কমেন্টে দাম বলে দিবে")).toBe(true);
+    expect(allowsPublicPriceOrServiceInfo("দাম কমেন্টে জানাবে")).toBe(true);
+    expect(allowsPublicPriceOrServiceInfo("please give price in public comment")).toBe(true);
+    expect(allowsPublicPriceOrServiceInfo("price in comment")).toBe(true);
+  });
+
+  it("rejects when instruction forbids or does not permit public price", () => {
+    expect(allowsPublicPriceOrServiceInfo(null)).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("Be polite and friendly")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("ইনবক্সে দাম বলো")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("কমেন্টে কোনো দাম বলবে না")).toBe(false);
+    expect(allowsPublicPriceOrServiceInfo("never give price in public comment")).toBe(false);
+  });
+});
+
+describe("isAbusiveOrToxicComment", () => {
+  it("flags offensive and abusive comments in Bengali, Banglish, and English", () => {
+    expect(isAbusiveOrToxicComment("এই বাল প্রোডাক্ট")).toBe(true);
+    expect(isAbusiveOrToxicComment("tora shobai bokachoda")).toBe(true);
+    expect(isAbusiveOrToxicComment("fuck off")).toBe(true);
+  });
+
+  it("does not flag clean and normal customer inquiries", () => {
+    expect(isAbusiveOrToxicComment("দাম কত?")).toBe(false);
+    expect(isAbusiveOrToxicComment("বালতি কত টাকা?")).toBe(false);
+    expect(isAbusiveOrToxicComment("Good product, thanks!")).toBe(false);
+  });
+});
+
+describe("detectCustomerLanguage", () => {
+  it("detects English comments properly even when very short", () => {
+    expect(detectCustomerLanguage("Price")).toBe("english");
+    expect(detectCustomerLanguage("Price please")).toBe("english");
+    expect(detectCustomerLanguage("How much?")).toBe("english");
+    expect(detectCustomerLanguage("Is it available?")).toBe("english");
+    expect(detectCustomerLanguage("Details please")).toBe("english");
+  });
+
+  it("detects Bengali script comments", () => {
+    expect(detectCustomerLanguage("দাম কত?")).toBe("bengali");
+    expect(detectCustomerLanguage("৫০০ লিটার কত টাকা?")).toBe("bengali");
+    expect(detectCustomerLanguage("বিস্তারিত বলুন")).toBe("bengali");
+  });
+
+  it("detects Banglish (Romanized Bengali) comments", () => {
+    expect(detectCustomerLanguage("dam koto")).toBe("banglish");
+    expect(detectCustomerLanguage("price koto?")).toBe("banglish");
+    expect(detectCustomerLanguage("vai gari ache?")).toBe("banglish");
+    expect(detectCustomerLanguage("bistarito bolen")).toBe("banglish");
   });
 });
