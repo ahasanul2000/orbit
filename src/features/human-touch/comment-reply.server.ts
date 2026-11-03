@@ -87,6 +87,75 @@ export function answersBanglishInBangla(prompt: string): boolean {
   return /never\s+(send|reply|use|write)[^.\n]*banglish|banglish[^\n]*(→|->)\s*bangla/i.test(prompt);
 }
 
+/** Whether Comment AI Instructions explicitly state to include price or service information in public comments. */
+export function allowsPublicPriceOrServiceInfo(extraInstructions?: string | null): boolean {
+  if (!extraInstructions) return false;
+  const lower = extraInstructions.toLowerCase();
+
+  // If explicit negation is present regarding public comment pricing, forbid it
+  const hasNegation = /(না|নাই|নেই|never|not|don't|dont|no\s+price|avoid|hide|prohibit)/i.test(lower);
+  if (hasNegation) {
+    const bengaliNegated =
+      /(না\s*(দিবে|বলবে|জানাবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান)|(দিবে|বলবে|জানাবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান)\s*না|কোনো.*(দাম|মূল্য|রেট|তথ্য|বিস্তারিত).*না)/i.test(
+        lower,
+      );
+    const englishNegated =
+      /(never.*(give|state|mention|include|show|tell)|(do not|don't).*(give|state|mention|include|show|tell)|(hide|avoid|no).*(price|cost|rate))/i.test(
+        lower,
+      );
+    if (bengaliNegated || englishNegated) return false;
+  }
+
+  const bengaliExplicit =
+    /(কমেন্টে(ই)?.*?(দাম|মূল্য|প্রাইস|রেট|সার্ভিস|তথ্য|বিস্তারিত).*?(বলবে|জানাবে|দিবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান|দেও|বল))|((দাম|মূল্য|প্রাইস|রেট|সার্ভিস|তথ্য|বিস্তারিত).*?কমেন্টে(ই)?.*?(বলবে|জানাবে|দিবে|উল্লেখ|দাও|বলো|করবে|দিও|বলুন|দিন|জানান|দেও|বল))/i.test(
+      lower,
+    );
+  const englishExplicit =
+    /((state|give|mention|include|share|quote|provide|tell|show|write|display).*?(price|cost|rate|pricing|service|detail|info).*?(in|on|under).*?(public|comment))|((price|cost|rate|pricing|service|detail|info).*?(in|on|under).*?(public|comment))/i.test(
+      lower,
+    );
+  return bengaliExplicit || englishExplicit;
+}
+
+/** Check if a comment contains abusive, vulgar, profane, or insulting text. */
+export function isAbusiveOrToxicComment(text: string): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase().trim();
+  const bengaliSlurs =
+    /(?<![\p{L}\p{N}])(খানকি|খানকির|মাগি|মাগির|চোদা|চোদ|চোদনা|চুদি|চুতিয়া|চুত্তার|হারামি|কুত্তা|কুত্তার|শুয়োর|শুয়োরের|বেশ্যা|নটি|শালা|শালে|বাল|বোকাচোদা|মাদারচোদ|ভোদাই)(?![\p{L}\p{N}])/u;
+  const englishOrBanglishSlurs =
+    /\b(fuck|fucker|fucking|bitch|bastard|asshole|motherfucker|dick|pussy|cunt|slut|khanki|khankir|magir|choda|chodna|chudi|chutiya|harami|kutta|kuttar|bokachoda|madarchod|bhodai)\b/i;
+  return bengaliSlurs.test(lower) || englishOrBanglishSlurs.test(lower);
+}
+
+export type CustomerLanguage = "bengali" | "banglish" | "english";
+
+/** Detect whether a customer's message is in Bengali script, Banglish (Romanized Bengali), or English. */
+export function detectCustomerLanguage(text: string): CustomerLanguage {
+  if (!text) return "english";
+  if (/[\u0980-\u09FF]/.test(text)) return "bengali";
+
+  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "english";
+
+  const banglishTokens = new Set([
+    "dam", "daam", "koto", "valo", "bhalo", "bistarito", "apnar", "apnader", "amader",
+    "vai", "bhai", "apu", "kobe", "pabo", "lagbe", "deben", "ase", "ache", "janiyen", "bolen",
+    "bolun", "korte", "chai", "chacchen", "thakbe", "hobe", "kintu", "ar", "aar", "ki", "kemon",
+    "eta", "eita", "oita", "ota", "korun", "dekhun", "janan", "gari", "gaari", "taka", "tk",
+    "shob", "sob", "ekta", "duto", "tin", "char", "shathe", "sathe", "din", "dio", "jonno",
+    "karone", "khub", "onek", "kom", "beshi", "besi", "dekhte", "chai", "shunte", "pari",
+    "naki", "kono", "kichu", "amk", "amake", "tomar", "apni", "tumi", "korbo", "parbo", "hoise",
+    "hoyeche", "dorkar", "lagle", "debo", "dibo", "keno", "ken", "kire", "koie", "koi",
+  ]);
+
+  for (const w of words) {
+    if (banglishTokens.has(w)) return "banglish";
+  }
+
+  return "english";
+}
+
 const POST_TTL = 6 * 60 * 60_000;
 const POST_CACHE_MAX = 2000;
 const postCache = new Map<string, { text: string; at: number }>();
@@ -123,6 +192,8 @@ export function commentRules(input: CommentReplyInput): string {
   const caption = quote(input.postCaption);
   const p = input.linkedProduct;
 
+  const allowPublicPrice = allowsPublicPriceOrServiceInfo(input.extraInstructions);
+
   let productContextBlock = "";
   if (p) {
     const isOutOfStock = p.track_stock && Number(p.stock_quantity ?? 0) <= 0;
@@ -132,22 +203,33 @@ export function commentRules(input: CommentReplyInput): string {
         ? ` (Discounted from ${Number(p.compare_at_price).toLocaleString("en-US")} ${p.currency || "BDT"})`
         : "";
 
-    productContextBlock = [
-      "- THIS POST IS DIRECTLY ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
-      `  * Product Name: ${p.name}`,
-      `  * Product Code / SKU: ${p.sku || "N/A"}`,
-      `  * Verified Price (MRP): ${priceFormatted}${compareFormatted}`,
-      `  * Stock Status: ${isOutOfStock ? "Out of Stock (0 units currently in system)" : "In Stock"}`,
-      p.warranty ? `  * Warranty: ${p.warranty}` : "",
-      p.specification ? `  * Specification: ${p.specification}` : "",
-      p.action_url ? `  * Direct Order / Booking Link: ${p.action_url}` : "",
-      "- WHEN ANSWERING PRICE / SPECIFICATION INQUIRIES:",
-      `  * If the customer asks "Price?", "দাম কত?", "cost?", quote the exact verified price (${priceFormatted}).`,
-      `  * Highlight key specifications or warranty if asked.`,
-      isOutOfStock
-        ? `  * Inform them politely that this product is currently out of stock in system, and offer to take their contact phone number so our sales team can immediately notify them once stock is confirmed.`
-        : (p.action_url ? `  * If appropriate, offer the direct order link (${p.action_url}) so they can place an order.` : ""),
-    ].filter(Boolean).join("\n");
+    if (input.kind === "dm" || allowPublicPrice) {
+      productContextBlock = [
+        "- THIS POST IS DIRECTLY ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
+        `  * Product Name: ${p.name}`,
+        `  * Product Code / SKU: ${p.sku || "N/A"}`,
+        `  * Verified Price (MRP): ${priceFormatted}${compareFormatted}`,
+        `  * Stock Status: ${isOutOfStock ? "Out of Stock (0 units currently in system)" : "In Stock"}`,
+        p.warranty ? `  * Warranty: ${p.warranty}` : "",
+        p.specification ? `  * Specification: ${p.specification}` : "",
+        p.action_url ? `  * Direct Order / Booking Link: ${p.action_url}` : "",
+        "- WHEN ANSWERING PRICE / SPECIFICATION INQUIRIES:",
+        `  * If the customer asks "Price?", "দাম কত?", "cost?", quote the exact verified price (${priceFormatted}).`,
+        `  * Highlight key specifications or warranty if asked.`,
+        isOutOfStock
+          ? `  * Inform them politely that this product is currently out of stock in system, and offer to take their contact phone number so our sales team can immediately notify them once stock is confirmed.`
+          : (p.action_url ? `  * If appropriate, offer the direct order link (${p.action_url}) so they can place an order.` : ""),
+      ].filter(Boolean).join("\n");
+    } else {
+      // In public comments without explicit instruction: NEVER reveal price or specs!
+      productContextBlock = [
+        "- THIS POST IS ASSOCIATED WITH THE FOLLOWING PRODUCT FROM OUR VERIFIED INVENTORY:",
+        `  * Product Name: ${p.name}`,
+        "- STRICT PRIVACY RULE FOR THIS PUBLIC COMMENT:",
+        `  * DO NOT state any price, cost, or technical specifications in this public comment!`,
+        `  * Public comments must remain very brief: warmly thank them and ask them to check their inbox message for the price and full details.`,
+      ].join("\n");
+    }
   }
 
   const itemReferencingRules = [
@@ -160,46 +242,59 @@ export function commentRules(input: CommentReplyInput): string {
     `  * If the product is NOT confirmed or the customer makes a general comment or compliment: keep the reply completely general without naming any specific product.`,
   ].join("\n");
 
+  const detectedLang = detectCustomerLanguage(input.message);
+
   // [COMMENT-RULES · Ahasanul] Told from the comment, so the post's language can't sway it.
-  const script = /[\u0980-\u09FF]/.test(input.message)
-    ? "- The customer's comment is in Bengali script."
-    : "- The customer's comment is in English letters: Banglish if the words are Bangla (dam, koto, valo), English if they are English (price, how much, good).";
+  const script =
+    detectedLang === "bengali"
+      ? "- The customer's comment is in Bengali script."
+      : detectedLang === "banglish"
+        ? "- The customer's comment is in English letters: Banglish if the words are Bangla (dam, koto, valo)."
+        : "- The customer's comment is in English letters: English if the words are English (price, how much, good).";
+
   const oneScript =
     "- Judge the language from the customer's comment alone, never from the post. Write the whole reply in one script, including Sir/Ma'am (স্যার/ম্যাম in Bengali script).";
+
+  const exactLanguageMandate = [
+    "- EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):",
+    "  * Use one language in a reply. Never mix English and Bengali script in the same reply.",
+    `  * 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি", "গাড়ির বিস্তারিত জানতে চাই"):`,
+    `     -> Reply strictly in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! 😊").`,
+    `  * 2. Banglish / Romanized Bengali (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (Bengali words written with English letters, e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?", "bistarito bolen"):`,
+    `     -> You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! 😊"). NEVER reply in Bengali script if the user wrote in Banglish!`,
+    `  * 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"):`,
+    `     -> Reply in English (e.g. "Thank you for your interest! 😊").`,
+    `  * When addressing the customer (e.g. Sir / Ma'am): match the script of your reply (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).`,
+    `  * DETECTED LANGUAGE FOR THIS COMMENT: The customer wrote in ${detectedLang.toUpperCase()} ("${quote(input.message)}"). You MUST reply in ${detectedLang.toUpperCase()}!${detectedLang === "english" ? " Even for short inquiries (e.g. 'Price', 'Price please', 'Cost?'), reply strictly in plain English and NEVER use Banglish or Bengali." : ""}`,
+  ].join("\n");
+
   const languageRules = input.pageSetsLanguage
     ? "- LANGUAGE: use the language the agent's instructions above set for this comment."
-    : [
-      "- EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):",
-      "  * Use one language in a reply. Never mix English and Bengali script in the same reply.",
-      `  * 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি", "গাড়ির বিস্তারিত জানতে চাই"):`,
-      `     -> Reply strictly in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! 😊").`,
-      `  * 2. Banglish / Romanized Bengali (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (Bengali words written with English letters, e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?", "bistarito bolen"):`,
-      `     -> You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! 😊"). NEVER reply in Bengali script if the user wrote in Banglish!`,
-      `  * 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"):`,
-      `     -> Reply in English (e.g. "Thank you for your interest! 😊").`,
-      `  * When addressing the customer (e.g. Sir / Ma'am): match the script of your reply (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).`,
-    ].join("\n");
+    : exactLanguageMandate;
 
   // [COMMENT-RULES · Ahasanul]
   const noInventing =
     "- Never say what this Page, its company or its services are or do unless the agent's instructions or knowledge base state it outright and the customer asked. Never work it out from the Page's name or the post.";
   const pageFirst =
-    "- THE AGENT'S INSTRUCTIONS ABOVE COME FIRST: where they say how to answer this kind of comment (wording, language, when to stay silent), follow them. The rules below only fill what they leave open.";
+    "- THE AGENT'S INSTRUCTIONS ABOVE COME FIRST: where they say how to answer this kind of comment (wording, when to stay silent), follow them. However, for language and script matching, the EXACT SCRIPT & LANGUAGE MATCHING rules above strictly apply to this comment.";
 
   const lines =
     input.kind === "public"
       ? [
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
+          "- STRICT RULE ON PRICE & SPECS: NEVER quote product price, cost, or detailed technical specifications in this public comment unless Comment AI Instructions explicitly state to do so. All pricing, specs, and detailed answers must be sent in the private message (DM), not in public.",
+          `- ABUSIVE, OFFENSIVE, OR INAPPROPRIATE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or malicious trolling, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Never ask for or mention phone numbers, addresses, or personal details in public.",
           "- Read the post first and acknowledge their comment in context.",
-          // [COMMENT-RULES · Ahasanul]
           pageFirst,
           `- Only if the agent's instructions above say not to reply to this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise always reply.`,
           input.dmSent
             ? '- A private message was just sent to their inbox. Default public reply: ONLY warmly thank the customer and politely ask them to check their inbox message for details (e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore inbox check korun 😊" or in English: "Thank you for your comment! Please check your inbox for details 😊").'
             : "- No private message was sent. Do not mention the inbox (ইনবক্স), messages, or details being sent, whatever other instructions say. Write only a short warm thank-you.",
-          "- Do not describe the Page or what it does. Keep the public reply short, polite, and focused on thanking them and checking their inbox.",
+          input.dmSent !== false
+            ? "- Do not describe the Page or what it does. Keep the public reply short, polite, and focused on thanking them and checking their inbox."
+            : "- Do not describe the Page or what it does. Keep the public reply short and polite, focused on thanking them.",
           "- If the comment is about a brand or product this Page doesn't offer: don't repeat that brand's name, give its details or price, compare or criticise it. If it is only a remark, just thank them. If it asks something, say politely that you have no information on that.",
           noInventing,
           "- Write it fresh for this comment and this Page. Don't copy an example word for word; replies on one post shouldn't all read the same.",
@@ -213,6 +308,7 @@ export function commentRules(input: CommentReplyInput): string {
           // [COMMENT-RULES · Ahasanul]
           pageFirst,
           `- Only if the agent's instructions above explicitly say not to reply or not to message for this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise, always send a helpful private message with accurate information.`,
+          `- ABUSIVE, OFFENSIVE, OR INAPPROPRIATE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or malicious trolling, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
           "- If the comment asks about price, specs, stock or ordering: provide the exact verified details.",
@@ -288,6 +384,10 @@ export async function agentCommentReply(input: CommentReplyInput): Promise<strin
     settings: { ...turn.settings, split_messages: false },
   });
 
+  const allowPublicPrice = allowsPublicPriceOrServiceInfo(input.extraInstructions);
+  const publicCommentHidePrice = input.kind === "public" && !allowPublicPrice;
+  const detectedLang = detectCustomerLanguage(input.message);
+
   const { orbitAdmin } = await import("@/integrations/orbit/client.server");
   const result = await runAgentTurn({
     model: agent.model,
@@ -298,6 +398,8 @@ export async function agentCommentReply(input: CommentReplyInput): Promise<strin
     toolIds: [],
     workspaceId: input.workspaceId,
     agentId: agent.id,
+    publicCommentHidePrice,
+    customerLanguage: detectedLang,
     usage: {
       workspaceId: input.workspaceId,
       integrationId: input.integrationId,

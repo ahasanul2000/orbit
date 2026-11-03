@@ -84,9 +84,9 @@ export const listCatalogItems = createServerFn({ method: "POST" })
     // Helper user can ONLY see Common items (assigned_channels is empty/null) OR items assigned to their permitted channels.
     if (userPermittedChannels !== null) {
       if (userPermittedChannels.length === 0) {
-        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb)`;
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb OR c.assigned_channels = '{}'::jsonb)`;
       } else {
-        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb OR c.assigned_channels ?| $${paramIdx++})`;
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb OR c.assigned_channels = '{}'::jsonb OR c.assigned_channels ?| $${paramIdx++})`;
         params.push(userPermittedChannels);
       }
     }
@@ -94,7 +94,7 @@ export const listCatalogItems = createServerFn({ method: "POST" })
     // Explicit channel filter
     if (data.channelId && data.channelId !== "all") {
       if (data.channelId === "common") {
-        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb)`;
+        queryText += ` AND (c.assigned_channels IS NULL OR c.assigned_channels = '[]'::jsonb OR c.assigned_channels = '{}'::jsonb)`;
       } else {
         queryText += ` AND (c.assigned_channels ? $${paramIdx++})`;
         params.push(data.channelId);

@@ -175,6 +175,10 @@ export async function runAgentTurn(params: {
   /** [KNOWLEDGE-IMAGES · Ahasanul] True where the caller sends `photos` after
    *  the text, so the AI is told how to send knowledge base photos. */
   sendsPhotos?: boolean;
+  /** When true, this turn is a public social comment where pricing and catalog specs must not be disclosed. */
+  publicCommentHidePrice?: boolean;
+  /** Explicit language detected from the customer's message (Bengali, Banglish, or English). */
+  customerLanguage?: "bengali" | "banglish" | "english";
 }): Promise<AgentRunResult> {
   // [COMMON-REPLIES · Ahasanul] A common question with a fixed answer goes out
   // at once, without the AI. Any problem here returns null and the AI answers.
@@ -266,30 +270,78 @@ export async function runAgentTurn(params: {
   }
 
   // Dynamic Inventory & Services Context Injection
-  try {
-    const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
-    const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText, {
-      hasAttachments: Boolean(params.attachments && params.attachments.length > 0),
-      attachmentKinds: params.attachments?.map((a) => a.type),
-      channelId: params.usage?.integrationId,
-    });
-    // [KNOWLEDGE-CONTEXT · Ahasanul]
-    const { KNOWLEDGE_FIRST, addAfterInstructions } = await import(
+  if (!params.publicCommentHidePrice) {
+    try {
+      const { getCatalogContextForAi } = await import("@/lib/inventory-ai.server");
+      const catalogContext = await getCatalogContextForAi(params.workspaceId, params.userText, {
+        hasAttachments: Boolean(params.attachments && params.attachments.length > 0),
+        attachmentKinds: params.attachments?.map((a) => a.type),
+        channelId: params.usage?.integrationId,
+      });
+      // [KNOWLEDGE-CONTEXT · Ahasanul]
+      const { KNOWLEDGE_FIRST, addAfterInstructions } = await import(
+        "@/features/knowledge-context/context.server"
+      );
+      if (catalogContext) {
+        // [KNOWLEDGE-CONTEXT · Ahasanul] after the knowledge base and instructions,
+        // which then stay the same every reply and are cached
+        addAfterInstructions(convo, {
+          role: "system",
+          // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
+          content: hasKnowledge
+            ? `${catalogContext}\n\n${KNOWLEDGE_FIRST}`
+            : catalogContext,
+        });
+      }
+    } catch (err) {
+      console.warn("[agent-runtime] catalog context injection skipped:", err);
+    }
+  } else {
+    // For public comment turn where pricing is hidden:
+    // Append a strict un-overrideable system directive at the end of the system block.
+    const { addAfterInstructions } = await import(
       "@/features/knowledge-context/context.server"
     );
-    if (catalogContext) {
-      // [KNOWLEDGE-CONTEXT · Ahasanul] after the knowledge base and instructions,
-      // which then stay the same every reply and are cached
-      addAfterInstructions(convo, {
-        role: "system",
-        // [KNOWLEDGE-CONTEXT · Ahasanul] the knowledge base wins over the catalog's notices
-        content: hasKnowledge
-          ? `${catalogContext}\n\n${KNOWLEDGE_FIRST}`
-          : catalogContext,
-      });
-    }
-  } catch (err) {
-    console.warn("[agent-runtime] catalog context injection skipped:", err);
+    addAfterInstructions(convo, {
+      role: "system",
+      content: [
+        "[STRICT PUBLIC COMMENT PRIVACY DIRECTIVE]:",
+        "- This reply is a PUBLIC comment under a Facebook or Instagram post, visible to all users.",
+        "- STRICT PRIVACY RULE: NEVER disclose, quote, or mention any product or service price, cost, rate, MRP, or detailed specifications in this public reply.",
+        "- Output ONLY 1 short, polite sentence thanking the customer and telling them to check their inbox/direct message for details.",
+        "- If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output [no-reply] and nothing else.",
+      ].join("\n"),
+    });
+  }
+
+  if (params.customerLanguage) {
+    const { addAfterInstructions } = await import(
+      "@/features/knowledge-context/context.server"
+    );
+    const langMandate =
+      params.customerLanguage === "english"
+        ? [
+            "[STRICT LANGUAGE MANDATE]:",
+            "- The customer wrote their inquiry in ENGLISH.",
+            "- You MUST write your entire response STRICTLY IN ENGLISH.",
+            "- ABSOLUTELY NEVER reply in Banglish (do NOT use words like 'apnar', 'jonno', 'dhonnobad', 'bistarito', 'taka', etc.) and NEVER use Bengali script.",
+          ].join("\n")
+        : params.customerLanguage === "bengali"
+          ? [
+              "[STRICT LANGUAGE MANDATE]:",
+              "- The customer wrote their inquiry in BENGALI SCRIPT (বাংলা).",
+              "- You MUST write your entire response STRICTLY IN BENGALI SCRIPT (বাংলা হরফে).",
+              "- Do NOT use English or Banglish.",
+            ].join("\n")
+          : [
+              "[STRICT LANGUAGE MANDATE]:",
+              "- The customer wrote their inquiry in BANGLISH (Romanized Bengali).",
+              "- You MUST reply in BANGLISH using English letters. Do NOT use Bengali script.",
+            ].join("\n");
+    addAfterInstructions(convo, {
+      role: "system",
+      content: langMandate,
+    });
   }
 
   for (let step = 0; step < 4; step++) {

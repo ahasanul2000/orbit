@@ -585,7 +585,7 @@ export function InventoryItemDialog({
                 <div className="text-xs font-semibold flex items-center gap-2">
                   <span>Channel Availability</span>
                   <Badge variant="outline" className="text-[10px] font-normal">
-                    {!form.assigned_channels || form.assigned_channels.length === 0
+                    {!Array.isArray(form.assigned_channels) || form.assigned_channels.length === 0
                       ? "All Channels (Common)"
                       : `${form.assigned_channels.length} Channel(s) Selected`}
                   </Badge>
@@ -597,74 +597,67 @@ export function InventoryItemDialog({
             </div>
 
             <div className="space-y-2 pt-1">
-              <div
+              <label
                 className={cn(
-                  "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer",
-                  !form.assigned_channels || form.assigned_channels.length === 0
+                  "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer select-none",
+                  !Array.isArray(form.assigned_channels) || form.assigned_channels.length === 0
                     ? "border-primary/50 bg-primary/5"
-                    : "bg-background",
+                    : "bg-background hover:bg-muted/40",
                 )}
-                onClick={() => setForm((f) => ({ ...f, assigned_channels: [] }))}
               >
                 <Checkbox
-                  id="item-channel-all"
-                  checked={!form.assigned_channels || form.assigned_channels.length === 0}
+                  checked={!Array.isArray(form.assigned_channels) || form.assigned_channels.length === 0}
                   onCheckedChange={(checked) => {
                     if (checked) {
                       setForm((f) => ({ ...f, assigned_channels: [] }));
                     }
                   }}
                 />
-                <Label htmlFor="item-channel-all" className="cursor-pointer font-medium flex-1">
+                <div className="font-medium flex-1">
                   All Channels (Common Product)
                   <span className="block text-[10px] text-muted-foreground font-normal">
                     Available to all connected pages, auto-replies, and team members
                   </span>
-                </Label>
-              </div>
+                </div>
+              </label>
 
               {channels && channels.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {channels.map((ch) => {
-                    const isChecked = form.assigned_channels?.includes(ch.id);
+                    const isChecked =
+                      Array.isArray(form.assigned_channels) &&
+                      form.assigned_channels.includes(ch.id);
                     return (
-                      <div
+                      <label
                         key={ch.id}
                         className={cn(
-                          "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer",
-                          isChecked ? "border-primary/50 bg-primary/5" : "bg-background",
+                          "flex items-center space-x-2.5 rounded-md border p-2 text-xs transition cursor-pointer select-none",
+                          isChecked ? "border-primary/50 bg-primary/5" : "bg-background hover:bg-muted/40",
                         )}
-                        onClick={() => {
-                          const cur = form.assigned_channels || [];
-                          const next = cur.includes(ch.id)
-                            ? cur.filter((id) => id !== ch.id)
-                            : [...cur, ch.id];
-                          setForm((f) => ({ ...f, assigned_channels: next }));
-                        }}
                       >
                         <Checkbox
-                          id={`item-channel-${ch.id}`}
                           checked={isChecked}
                           onCheckedChange={(checked) => {
-                            const cur = form.assigned_channels || [];
-                            const next = checked
-                              ? [...cur, ch.id]
-                              : cur.filter((id) => id !== ch.id);
-                            setForm((f) => ({ ...f, assigned_channels: next }));
+                            setForm((f) => {
+                              const cur = Array.isArray(f.assigned_channels)
+                                ? f.assigned_channels
+                                : [];
+                              const next = checked
+                                ? [...cur.filter((id) => id !== ch.id), ch.id]
+                                : cur.filter((id) => id !== ch.id);
+                              return { ...f, assigned_channels: next };
+                            });
                           }}
                         />
                         <div className="flex-1 min-w-0">
-                          <Label
-                            htmlFor={`item-channel-${ch.id}`}
-                            className="cursor-pointer truncate font-medium block"
-                          >
+                          <span className="truncate font-medium block">
                             {ch.display_name}
-                          </Label>
+                          </span>
                           <span className="text-[10px] text-muted-foreground capitalize">
                             {ch.provider}
                           </span>
                         </div>
-                      </div>
+                      </label>
                     );
                   })}
                 </div>
