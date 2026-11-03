@@ -61,9 +61,17 @@ function InventoryPage() {
   const { data: allChannels = [] } = useWorkspaceChannels();
 
   const availableChannels = useMemo(() => {
-    if (isOwner) return allChannels;
-    if (!assignedChannels || assignedChannels.length === 0) return [];
-    return allChannels.filter((c) => assignedChannels.includes(c.id));
+    const list = isOwner
+      ? allChannels
+      : !assignedChannels || assignedChannels.length === 0
+        ? []
+        : allChannels.filter((c) => assignedChannels.includes(c.id));
+    const seen = new Set<string>();
+    return list.filter((c) => {
+      if (!c.id || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
   }, [isOwner, assignedChannels, allChannels]);
 
   const { data: categories = [] } = useCatalogCategories();

@@ -168,7 +168,7 @@ export function InventoryItemCard({
                 </Badge>
               )}
               {/* Channel Availability Badge */}
-              {!item.assigned_channels || item.assigned_channels.length === 0 ? (
+              {!Array.isArray(item.assigned_channels) || item.assigned_channels.length === 0 ? (
                 <Badge variant="outline" className="text-[10px] text-muted-foreground border-dashed font-normal">
                   All Channels
                 </Badge>
