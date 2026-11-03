@@ -10,7 +10,13 @@ vi.mock("@/lib/meta.server", () => ({ graphGet: graph.get, graphPost: graph.post
 vi.mock("@/lib/agent-runtime.server", () => ({ runAgentTurn }));
 vi.mock("@/integrations/orbit/client.server", () => ({ orbitAdmin: {} }));
 
-import { agentCommentReply, commentRules, NO_REPLY, type CommentReplyInput } from "../comment-reply.server";
+import {
+  agentCommentReply,
+  answersBanglishInBangla,
+  commentRules,
+  NO_REPLY,
+  type CommentReplyInput,
+} from "../comment-reply.server";
 
 const AGENT = {
   id: "agent-1",
@@ -163,6 +169,39 @@ describe("what a comment reply may promise", () => {
     await agentCommentReply(input());
     const sent = runAgentTurn.mock.calls.at(-1)?.[0].systemPrompt as string;
     expect(sent).not.toContain("NEVER reply in Bengali script");
+  });
+
+  it("doesn't let the AI describe the Page unprompted", () => {
+    const r = commentRules(input());
+    expect(r).toContain("Do not describe the Page");
+    expect(r).toContain("Never work it out from the Page's name or the post");
+    expect(r).not.toContain("what this Page offers");
+  });
+
+  it("tells the AI which script the comment is in", () => {
+    expect(commentRules(input({ message: "দাম কত?" }))).toContain("in Bengali script");
+    expect(commentRules(input({ message: "JAC Gari valo" }))).toContain("in English letters");
+    expect(commentRules(input({ pageSetsLanguage: true, message: "x" }))).toContain("never from the post");
+  });
+
+  it("drops a Page's standing inbox line, keeps its other instructions", () => {
+    const r = commentRules(
+      input({ dmSent: false, extraInstructions: "Be warm.\nআপনার ইনবক্স চেক করতে বলবে।\nAsk them to check their inbox." }),
+    );
+    expect(r).toContain("Be warm.");
+    expect(r).not.toContain("চেক করতে বলবে");
+    expect(r).not.toContain("check their inbox");
+  });
+
+  it("tells a prompt that overrides Banglish from one that only mentions it", () => {
+    expect(answersBanglishInBangla("Banglish input → Bangla script reply.")).toBe(true);
+    expect(answersBanglishInBangla("Never reply in Banglish.")).toBe(true);
+    expect(answersBanglishInBangla("Never send Banglish to customers.")).toBe(true);
+    expect(
+      answersBanglishInBangla('Bangla typed in English letters (Banglish, e.g. "tumi ki ai?") get a reply in English letters.'),
+    ).toBe(false);
+    expect(answersBanglishInBangla("Match the style: Banglish gets Banglish.")).toBe(false);
+    expect(answersBanglishInBangla("Be polite.")).toBe(false);
   });
 
   it("keeps other brands out of public replies", () => {

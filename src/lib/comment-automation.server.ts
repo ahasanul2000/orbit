@@ -172,6 +172,7 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     // reply only mentions the inbox when something really reached it.
     // Step 1: Generate & Send Private DM Reply to Customer's Inbox
     let dmSent = false;
+    let plannedPublic: string | null = null; // [COMMENT-RULES · Ahasanul]
     let dmText = "";
     try {
       const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
@@ -225,6 +226,23 @@ GUIDELINES:
         dmText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
       }
 
+      // [COMMENT-RULES · Ahasanul] Written before the message goes: if the Page's rules
+      // say to stay silent on this comment, nothing goes out at all.
+      if (dmText) {
+        plannedPublic = await agentCommentReply({
+          ...agentInput,
+          kind: "public",
+          history: threadHistory,
+          dmSent: true,
+        });
+        if (plannedPublic === NO_REPLY) {
+          await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+            comment.id,
+          ]);
+          return { ok: false, reason: "The Page's rules say not to reply" };
+        }
+      }
+
       if (dmText) {
         if (comment.platform === "facebook") {
           await sendFacebookCommentPrivateReply(comment.external_comment_id, dmText, accessToken);
@@ -267,12 +285,16 @@ GUIDELINES:
     let metaReplyId: string | null = null;
     let publicReplyText = "";
     try {
-      const agentReply = await agentCommentReply({
-        ...agentInput,
-        kind: "public",
-        history: threadHistory,
-        dmSent,
-      });
+      // [COMMENT-RULES · Ahasanul] Written again if the message didn't go, so it won't promise one.
+      const agentReply =
+        dmSent && plannedPublic
+          ? plannedPublic
+          : await agentCommentReply({
+              ...agentInput,
+              kind: "public",
+              history: threadHistory,
+              dmSent,
+            });
       // [COMMENT-RULES · Ahasanul] Marked handled, or the next post sync would ask the AI again.
       if (agentReply === NO_REPLY) {
         await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [

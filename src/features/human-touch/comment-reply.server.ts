@@ -34,7 +34,7 @@ export type CommentReplyInput = {
   externalPostId?: string | null;
   /** [COMMENT-RULES · Ahasanul] Whether a private message really went out (public replies only). */
   dmSent?: boolean;
-  /** [COMMENT-RULES · Ahasanul] The agent's prompt has its own language rule, so ours stays out. */
+  /** [COMMENT-RULES · Ahasanul] The agent's prompt answers Banglish in Bangla, so our rule stays out. */
   pageSetsLanguage?: boolean;
   /** Earlier comments in the thread (public replies only). */
   history?: { role: "user" | "assistant"; content: string }[];
@@ -79,6 +79,12 @@ async function agentFor(
   } catch {
     return null; // can't tell: answer the old way
   }
+}
+
+/** [COMMENT-RULES · Ahasanul] Whether a prompt overrides "Banglish gets Banglish". A prompt
+ *  that merely mentions Banglish, or asks for the same thing, doesn't. */
+export function answersBanglishInBangla(prompt: string): boolean {
+  return /never\s+(send|reply|use|write)[^.\n]*banglish|banglish[^\n]*(→|->)\s*bangla/i.test(prompt);
 }
 
 const POST_TTL = 6 * 60 * 60_000;
@@ -154,9 +160,14 @@ export function commentRules(input: CommentReplyInput): string {
     `  * If the product is NOT confirmed or the customer makes a general comment or compliment: keep the reply completely general without naming any specific product.`,
   ].join("\n");
 
+  // [COMMENT-RULES · Ahasanul] Told from the comment, so the post's language can't sway it.
+  const script = /[\u0980-\u09FF]/.test(input.message)
+    ? "- The customer's comment is in Bengali script."
+    : "- The customer's comment is in English letters: Banglish if the words are Bangla (dam, koto, valo), English if they are English (price, how much, good).";
+  const oneScript =
+    "- Judge the language from the customer's comment alone, never from the post. Write the whole reply in one script, including Sir/Ma'am (স্যার/ম্যাম in Bengali script).";
   const languageRules = input.pageSetsLanguage
-    ? // [COMMENT-RULES · Ahasanul]
-      "- LANGUAGE: use the language the agent's instructions above set for this comment, and one language in a reply."
+    ? "- LANGUAGE: use the language the agent's instructions above set for this comment."
     : [
       "- EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):",
       "  * Use one language in a reply. Never mix English and Bengali script in the same reply.",
@@ -170,6 +181,8 @@ export function commentRules(input: CommentReplyInput): string {
     ].join("\n");
 
   // [COMMENT-RULES · Ahasanul]
+  const noInventing =
+    "- Never say what this Page, its company or its services are or do unless the agent's instructions or knowledge base state it outright and the customer asked. Never work it out from the Page's name or the post.";
   const pageFirst =
     "- THE AGENT'S INSTRUCTIONS ABOVE COME FIRST: where they say how to answer this kind of comment (wording, language, when to stay silent), follow them. The rules below only fill what they leave open.";
 
@@ -184,26 +197,32 @@ export function commentRules(input: CommentReplyInput): string {
           pageFirst,
           `- Only if the agent's instructions above say not to reply to this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise always reply.`,
           input.dmSent
-            ? '- A private message was just sent. If the comment asks something, warmly thank them and politely ask them to check their inbox; if it is only a remark or praise, or your reply already gives the whole answer (such as "not available"), do not mention the inbox (inbox e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊").'
+            ? '- A private message was just sent. If the comment asks something, warmly thank them and politely ask them to check their inbox; if it is only a remark or praise, or your reply already gives the whole answer (such as "not available" or "no information"), do not mention the inbox (inbox e.g. in Bengali script: "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊" or in Banglish: "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊").'
             : "- No private message was sent. Do not mention the inbox (ইনবক্স), messages, or details being sent, whatever other instructions say.",
-          "- For a remark or praise, thank them and say in a few words what this Page offers, taken from the agent's instructions, knowledge base or post. If you can't tell what it offers, just thank them.",
-          "- If the comment is about a brand or product this Page doesn't offer: don't repeat that brand's name, give its details or price, compare or criticise it. Thank them and say what this Page helps with.",
+          "- For a remark or praise, write only a short thank-you. Do not describe the Page or what it does.",
+          "- If the comment is about a brand or product this Page doesn't offer: don't repeat that brand's name, give its details or price, compare or criticise it. If it is only a remark, just thank them. If it asks something, say politely that you have no information on that.",
+          noInventing,
           "- Write it fresh for this comment and this Page. Don't copy an example word for word; replies on one post shouldn't all read the same.",
           itemReferencingRules,
+          script,
+          oneScript,
           languageRules,
         ]
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
           // [COMMENT-RULES · Ahasanul]
           pageFirst,
-          `- If the agent's instructions above say not to reply to this kind of comment, write exactly ${NO_REPLY} and nothing else. Also write only ${NO_REPLY} when the comment asks nothing (a remark or praise), or when it names a brand or product this Page doesn't offer, even as a question, unless those instructions ask for a private message for it.`,
+          `- FIRST DECIDE: does the comment ask a question or request something? If it doesn't (a remark or praise such as "good", "nice", "valo"), or it names a brand this Page doesn't offer, or the agent's instructions above say not to reply to it, write exactly ${NO_REPLY} and nothing else. The one exception: those instructions explicitly ask for a private message for that kind of comment.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- Answer their specific question (e.g., price, product specs, ordering info) accurately based on the verified product details and post.",
           "- If you do not know the answer or the specific information is not in the knowledge base/catalog, act like a professional and courteous marketing officer: politely ask them to wait a moment while a representative checks and connects with them.",
           "- This message IS the inbox: never tell them to check their inbox or messages, whatever other instructions say.",
+          noInventing,
           "- Never confirm anything the agent's instructions, knowledge base or post don't state, such as dates, prices or availability.", // [COMMENT-RULES · Ahasanul]
           "- 1–3 clear, helpful sentences. Write only the message text.",
           itemReferencingRules,
+          script,
+          oneScript,
           languageRules,
         ];
 
@@ -226,7 +245,14 @@ export function commentRules(input: CommentReplyInput): string {
     }
   }
 
-  const extra = quote(input.extraInstructions);
+  // [COMMENT-RULES · Ahasanul] Whether to mention the inbox is decided above, from what was
+  // really sent; a Page's standing "tell them to check the inbox" line would override it.
+  const extra = quote(
+    (input.extraInstructions ?? "")
+      .split("\n")
+      .filter((line) => !/ইনবক্স|inbox/i.test(line))
+      .join(" "),
+  );
   if (extra) {
     lines.push(`- Extra instructions for comments, where they don't conflict with the above: ${extra}`); // [COMMENT-RULES · Ahasanul]
   }
@@ -239,7 +265,7 @@ export async function agentCommentReply(input: CommentReplyInput): Promise<strin
   input = {
     ...input,
     postCaption: await postText(input),
-    pageSetsLanguage: /banglish|romanized/i.test(agent.system_prompt), // [COMMENT-RULES · Ahasanul]
+    pageSetsLanguage: answersBanglishInBangla(agent.system_prompt), // [COMMENT-RULES · Ahasanul]
   };
 
   const provider = input.platform === "instagram" ? "instagram" : "messenger";
