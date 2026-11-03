@@ -37,18 +37,18 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Dashboard", to: "/dashboard", icon: LayoutDashboard, section: "workspace" },
   { title: "Inbox", to: "/inbox", icon: Inbox, section: "workspace" },
   { title: "Comments", to: "/comments", icon: MessageSquare, section: "workspace" },
-  { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
-  { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
-  // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
-  { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
-  // [BYOK · Ahasanul] Own provider keys on the Subscription mode (src/features/byok)
-  { title: "My API keys", to: "/ai-keys", icon: KeyRound, section: "workspace" },
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
-  { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },
+  { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
   { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
-  { title: "Automation", to: "/automation", icon: Workflow, section: "workspace" },
+  // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
+  { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
+  { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },
+  // [BYOK · Ahasanul] Own provider keys on the Subscription mode (src/features/byok)
+  { title: "My API keys", to: "/ai-keys", icon: KeyRound, section: "workspace" },
+  { title: "Automation", to: "/automation", icon: Workflow, section: "workspace", hidden: true },
   { title: "Emails", to: "/emails", icon: Mail, section: "workspace" },
+  { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
 
   { title: "Marketing", to: "/marketing", icon: Megaphone, section: "growth", hidden: true },
   { title: "Segments", to: "/segments", icon: Filter, section: "growth", hidden: true },
