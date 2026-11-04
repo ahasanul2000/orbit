@@ -20,6 +20,7 @@ import {
   detectCustomerLanguage,
   isAbusiveOrToxicComment,
   isNegativeOrComparativeComment,
+  isCompetitorPraiseOrMention,
   isToxicOrNegativeComment,
   isQuestionOrInquiry,
   fallbackClassifyComment,
@@ -435,15 +436,41 @@ describe("isQuestionOrInquiry", () => {
   });
 });
 
+describe("isCompetitorPraiseOrMention", () => {
+  it("detects competitor vehicle praise on Mahindra page (e.g. JAC gari valo)", () => {
+    expect(isCompetitorPraiseOrMention("JAC gari valo", "Mahindra Mini Pickup")).toBe(true);
+    expect(isCompetitorPraiseOrMention("Tata gari valo onk", "Mahindra Mini Pickup")).toBe(true);
+    expect(isCompetitorPraiseOrMention("DFSK pickup valo", "Mahindra Mini Pickup")).toBe(true);
+  });
+
+  it("detects competitor motorcycle praise on ACI Motors page (e.g. TVS bike valo)", () => {
+    expect(isCompetitorPraiseOrMention("TVS bike valo", "ACI Motors Ltd.")).toBe(true);
+    expect(isCompetitorPraiseOrMention("Bajaj pulsar best", "ACI Motors Ltd.")).toBe(true);
+    expect(isCompetitorPraiseOrMention("Honda gari valo", "ACI Motors Ltd.")).toBe(true);
+  });
+
+  it("does not flag our own brand praise", () => {
+    expect(isCompetitorPraiseOrMention("Mahindra gari valo", "Mahindra Mini Pickup")).toBe(false);
+    expect(isCompetitorPraiseOrMention("Yamaha bike valo", "Yamaha Bangladesh")).toBe(false);
+  });
+
+  it("does not flag clean price inquiries or questions", () => {
+    expect(isCompetitorPraiseOrMention("দাম কত?", "Mahindra Mini Pickup")).toBe(false);
+    expect(isCompetitorPraiseOrMention("price please", "ACI Motors Ltd.")).toBe(false);
+  });
+});
+
 describe("fallbackClassifyComment", () => {
   it("classifies abusive comments as HIDE", () => {
     expect(fallbackClassifyComment("fuck off").decision).toBe("HIDE");
     expect(fallbackClassifyComment("টাকা মেরে দিছে চিটার বাটপার").decision).toBe("HIDE");
   });
 
-  it("classifies competitor comparisons or complaints as IGNORE", () => {
+  it("classifies competitor comparisons, JAC on Mahindra, TVS on ACI as IGNORE", () => {
     expect(fallbackClassifyComment("অন্য কোম্পানি আপনাদের চেয়ে ভালো").decision).toBe("IGNORE");
     expect(fallbackClassifyComment("faltu service, keu kinben na").decision).toBe("IGNORE");
+    expect(fallbackClassifyComment("JAC gari valo", "Mahindra Mini Pickup").decision).toBe("IGNORE");
+    expect(fallbackClassifyComment("TVS bike valo", "ACI Motors Ltd.").decision).toBe("IGNORE");
   });
 
   it("classifies price and buying questions as REPLY_AND_DM", () => {
@@ -474,6 +501,26 @@ describe("classifyCommentAction", () => {
     expect(aiChatMock).not.toHaveBeenCalled();
   });
 
+  it("immediately returns IGNORE for rival vehicle praise (e.g. JAC on Mahindra)", async () => {
+    const res = await classifyCommentAction({
+      commentText: "JAC gari valo",
+      pageName: "Mahindra Mini Pickup",
+    });
+    expect(res.decision).toBe("IGNORE");
+    expect(res.reason).toContain("Competitor brand");
+    expect(aiChatMock).not.toHaveBeenCalled();
+  });
+
+  it("immediately returns IGNORE for rival bike praise (e.g. TVS on ACI Motors)", async () => {
+    const res = await classifyCommentAction({
+      commentText: "TVS bike valo",
+      pageName: "ACI Motors Ltd.",
+    });
+    expect(res.decision).toBe("IGNORE");
+    expect(res.reason).toContain("Competitor brand");
+    expect(aiChatMock).not.toHaveBeenCalled();
+  });
+
   it("uses AI decision when AI classifies competitor praise as IGNORE", async () => {
     aiChatMock.mockResolvedValueOnce({
       ok: true,
@@ -483,7 +530,7 @@ describe("classifyCommentAction", () => {
             message: {
               content: JSON.stringify({
                 decision: "IGNORE",
-                reason: "Praised competitor Tata on Mahindra page",
+                reason: "Praised competitor brand on our page",
               }),
             },
           },
@@ -492,7 +539,7 @@ describe("classifyCommentAction", () => {
     });
 
     const res = await classifyCommentAction({
-      commentText: "Tata gari valo onk",
+      commentText: "Geely gari super",
       pageName: "Mahindra Mini Pickup - ACI Motors Ltd.",
     });
 

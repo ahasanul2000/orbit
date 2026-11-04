@@ -206,6 +206,7 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       senderName: comment.sender_name,
       postCaption: comment.post_caption,
       pageName: pageDisplayName,
+      productName: linkedProduct?.name,
       customInstructions: settings.custom_instructions,
       workspaceId: comment.workspace_id,
       integrationId: comment.integration_id,

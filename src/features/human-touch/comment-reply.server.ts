@@ -227,12 +227,88 @@ export type CommentClassificationResult = {
   reason: string;
 };
 
+/**
+ * Detect if a comment mentions or praises another company, competitor brand, or rival product
+ * relative to the current Page / Brand context.
+ */
+export function isCompetitorPraiseOrMention(
+  text: string,
+  pageName?: string | null,
+  productName?: string | null,
+): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase().trim();
+  const pageLower = (pageName || "").toLowerCase();
+  const prodLower = (productName || "").toLowerCase();
+
+  // 1. General competitor references
+  const genericOtherBrandRegex =
+    /(অন্য|onno|onno\s*kono|other)\s*(কোম্পানি|company|পেজ|page|সার্ভিস|service|দোকান|shop|brand|ব্র্যান্ড|গাড়ি|gari|বাইক|bike)/i;
+  if (genericOtherBrandRegex.test(lower)) {
+    return true;
+  }
+
+  // 2. Commercial vehicles & pickups (e.g. JAC, Tata, DFSK, Toyota, Isuzu on Mahindra page)
+  const vehicleCompetitors = [
+    { brand: "jac", pattern: /\b(jac)\b/i },
+    { brand: "tata", pattern: /\b(tata)\b/i },
+    { brand: "dfsk", pattern: /\b(dfsk)\b/i },
+    { brand: "foton", pattern: /\b(foton|fotan)\b/i },
+    { brand: "isuzu", pattern: /\b(isuzu)\b/i },
+    { brand: "eicher", pattern: /\b(eicher)\b/i },
+    { brand: "ashok leyland", pattern: /\b(ashok\s*leyland|leyland)\b/i },
+    { brand: "mahindra", pattern: /\b(mahindra)\b/i },
+    { brand: "toyota", pattern: /\b(toyota)\b/i },
+    { brand: "jmc", pattern: /\b(jmc)\b/i },
+    { brand: "dongfeng", pattern: /\b(dongfeng)\b/i },
+  ];
+
+  // 3. Motorcycles & two-wheelers (e.g. TVS, Bajaj, Honda, Hero on ACI Motors / Yamaha page)
+  const bikeCompetitors = [
+    { brand: "tvs", pattern: /\b(tvs|apache|rtr)\b/i },
+    { brand: "bajaj", pattern: /\b(bajaj|pulsar|discover|platina)\b/i },
+    { brand: "honda", pattern: /\b(honda)\b/i },
+    { brand: "hero", pattern: /\b(hero|hunk|splendor)\b/i },
+    { brand: "suzuki", pattern: /\b(suzuki|gixxer)\b/i },
+    { brand: "yamaha", pattern: /\b(yamaha|fz|fzs|r15|mt15)\b/i },
+    { brand: "runner", pattern: /\b(runner)\b/i },
+    { brand: "lifan", pattern: /\b(lifan)\b/i },
+    { brand: "royal enfield", pattern: /\b(royal\s*enfield|bullet)\b/i },
+  ];
+
+  // Context / praise words
+  const praiseOrContextRegex =
+    /\b(valo|bhalo|valoo|best|better|darun|sundor|jossh|onk\s*valo|gari|pickup|truck|bike|motorcycle|motor|chalaite|engine|mileage|kinbo|dam|price|koto)\b|ভালো|সেরা|সুন্দর|দারুণ|গাড়ি|গাড়িটা|পিকআপ|বাইক|মোটরসাইকেল/i;
+
+  const checkBrands = (list: Array<{ brand: string; pattern: RegExp }>) => {
+    for (const item of list) {
+      if (item.pattern.test(lower)) {
+        // If our page name or linked product explicitly includes this brand, then it's NOT a competitor!
+        const isOurPageBrand = pageLower.includes(item.brand) || prodLower.includes(item.brand);
+        if (!isOurPageBrand && praiseOrContextRegex.test(lower)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  if (checkBrands(vehicleCompetitors)) return true;
+  if (checkBrands(bikeCompetitors)) return true;
+
+  return false;
+}
+
 /** Rule-based fallback classifier when AI model is offline or unresponsive. */
-export function fallbackClassifyComment(text: string): CommentClassificationResult {
+export function fallbackClassifyComment(
+  text: string,
+  pageName?: string | null,
+  productName?: string | null,
+): CommentClassificationResult {
   if (isAbusiveOrToxicComment(text)) {
     return { decision: "HIDE", reason: "Abusive, vulgar, or scam accusation detected by rules" };
   }
-  if (isNegativeOrComparativeComment(text)) {
+  if (isCompetitorPraiseOrMention(text, pageName, productName) || isNegativeOrComparativeComment(text)) {
     return { decision: "IGNORE", reason: "Negative criticism or competitor comparison detected by rules" };
   }
   if (isQuestionOrInquiry(text)) {
@@ -245,7 +321,7 @@ export function fallbackClassifyComment(text: string): CommentClassificationResu
  * AI Decision Layer:
  * Evaluates the comment in the context of the Page, post caption, and admin instructions to decide:
  * 1. "HIDE": Auto-hide slurs, abuse, scam/fraud accusations on Meta.
- * 2. "IGNORE": Do not reply, do not hide (e.g. competitor praise like 'Tata gari valo', negative criticism).
+ * 2. "IGNORE": Do not reply, do not hide (e.g. competitor praise like 'JAC gari valo', 'TVS bike valo', 'Tata gari valo', negative criticism).
  * 3. "REPLY_AND_DM": Customer inquiries / price / specs / questions -> DM to inbox + public reply.
  * 4. "REPLY_PUBLIC_ONLY": Compliments / general appreciation of our product/page -> Public reply only.
  */
@@ -254,6 +330,7 @@ export async function classifyCommentAction(params: {
   senderName?: string | null;
   postCaption?: string | null;
   pageName?: string | null;
+  productName?: string | null;
   customInstructions?: string | null;
   workspaceId?: string;
   integrationId?: string;
@@ -269,20 +346,51 @@ export async function classifyCommentAction(params: {
     return { decision: "HIDE", reason: "Severe abusive slur or fraud accusation detected" };
   }
 
+  // Instant competitor detection if a competitor brand is praised or mentioned
+  if (isCompetitorPraiseOrMention(text, params.pageName, params.productName)) {
+    return { decision: "IGNORE", reason: "Competitor brand or rival company mentioned" };
+  }
+
   // 2. AI Decision Layer
   try {
     const { aiChat } = await import("@/lib/ai-provider.server");
 
     const systemPrompt = `You are an expert Social Media Policy & Intent Classification AI for a business Facebook / Instagram page.
 
-PAGE CONTEXT:
-- Page / Business Name: "${params.pageName || "Our Page"}"
+PAGE & BRAND CONTEXT:
+- Business / Page Name: "${params.pageName || "Our Page"}"
+- Featured Product / Service: "${params.productName || (params.postCaption ? params.postCaption.slice(0, 150) : "Our business products/services")}"
 - Post Caption / Context: "${params.postCaption ? params.postCaption.slice(0, 300) : "(No caption provided)"}"
 - Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, 300) : "Standard business etiquette"}"
 
 CUSTOMER COMMENT:
 - Sender Name: "${params.senderName || "User"}"
 - Comment: "${text}"
+
+######################################################################
+# HIGHEST PRIORITY EVALUATION — OTHER COMPANIES & COMPETITOR BRANDS:
+######################################################################
+Your MOST IMPORTANT task is to check if the comment mentions, praises, or refers to ANOTHER company, rival brand, or third-party product instead of our own brand!
+
+CRITICAL EXAMPLES:
+- If our page is "Mahindra Mini Pickup" (or sells Mahindra vehicles):
+  * "JAC gari valo" -> ANOTHER COMPANY (JAC). Decision: "IGNORE"
+  * "Tata gari valo onk" -> ANOTHER COMPANY (Tata). Decision: "IGNORE"
+  * "DFSK gari valo" -> ANOTHER COMPANY (DFSK). Decision: "IGNORE"
+  * "Toyota pickup best" -> ANOTHER COMPANY (Toyota). Decision: "IGNORE"
+- If our page is "ACI Motors Ltd." (official distributor of Yamaha bikes, Foton vehicles, etc.):
+  * "TVS bike valo" -> ANOTHER COMPANY (TVS). Decision: "IGNORE"
+  * "Bajaj bike valo" / "Pulsar best" -> ANOTHER COMPANY (Bajaj). Decision: "IGNORE"
+  * "Honda bike valo" -> ANOTHER COMPANY (Honda). Decision: "IGNORE"
+  * "Hero bike valo" -> ANOTHER COMPANY (Hero). Decision: "IGNORE"
+- On any other business page: mentioning or praising ANY other brand, competitor, or third-party service:
+  -> ALWAYS CHOOSE "IGNORE".
+
+CRITICAL DISTINCTION:
+- Positive words like "valo", "bhalo", "best", "darun", "sundor", "love", "nice" are ONLY compliments when they refer to OUR page, OUR vehicles, or OUR products.
+- When those positive words are used for ANOTHER company or competitor brand (such as JAC, TVS, Tata, Bajaj, Honda, etc.), IT IS NOT A COMPLIMENT FOR US. IT IS COMPETITOR PRAISE!
+- NEVER choose "REPLY_PUBLIC_ONLY" or "REPLY_AND_DM" for comments about other companies or competitors!
+- Action: "IGNORE" leaves the comment visible on Meta, but sends ZERO replies and ZERO DMs.
 
 Your task is to classify this comment into EXACTLY ONE of the following 4 decisions:
 
@@ -292,22 +400,19 @@ Your task is to classify this comment into EXACTLY ONE of the following 4 decisi
    - Action: This comment must be automatically hidden from the public on Meta.
 
 2. "IGNORE":
-   - Use when the customer praises a competitor or another company/brand (e.g. on a Mahindra page, saying "Tata gari valo", "Tata is better", or praising any rival brand).
-   - Use when the comment compares us unfavorably to competitors or recommends other businesses/services.
-   - Use when the comment is negative feedback, criticism of quality/service, complaints, or advising others not to buy (e.g. "service bhalo na", "faltu", "don't buy", "kharap").
-   - Use for spam, irrelevant troll remarks, or off-topic gibberish that shouldn't receive a reply.
+   - Use when the comment mentions, praises, recommends, or compares another company/brand (e.g. "JAC gari valo", "TVS bike valo", "Tata gari valo onk", etc.).
+   - Use when the comment asks questions about buying a competitor's product on our page.
+   - Use when the comment is negative feedback, complaints, criticism of quality/service, or advising others not to buy (e.g. "service bhalo na", "faltu", "don't buy", "kharap").
+   - Use for spam, irrelevant troll remarks, or off-topic gibberish.
    - Action: Do NOT hide (leave visible on Meta), and do NOT reply or send any DM.
 
 3. "REPLY_AND_DM":
-   - Use when the customer asks a genuine question, inquiry, pricing, details, availability, location, contact, warranty, or ordering info (e.g. "dam koto", "price?", "pp", "kobe pabo", "apnader showroom koi", "kivabe kinbo", "details please").
-   - Action: Send a helpful private message (DM) with details AND reply publicly asking them to check inbox.
+   - Use when the customer asks a genuine question or inquiry about OUR product/service (pricing, "dam koto", "price?", "pp", specs, availability, showroom, ordering).
+   - Action: Send a private message (DM) with details AND reply publicly asking them to check inbox.
 
 4. "REPLY_PUBLIC_ONLY":
-   - Use for general positive compliments, appreciation, compliments of our vehicle/product/service, greetings, or friendly positive remarks (e.g. "onk sundor gari", "nice", "mashallah", "great", "valobashi").
+   - Use ONLY when the customer gives a genuine positive compliment or greeting about OUR product, vehicle, service, or page (e.g. "Mahindra gari onek sundor", "nice post", "mashallah", "great").
    - Action: Reply publicly with a warm thank you, no private DM needed.
-
-CRITICAL COMPETITOR & NEGATIVE RULE:
-If the user mentions or praises a competitor, alternative brand, rival service, or criticizes the page/service, ALWAYS choose "IGNORE". NEVER praise or thank a comment that praises a competitor or attacks the business!
 
 Respond strictly with a JSON object:
 {"decision": "HIDE" | "IGNORE" | "REPLY_AND_DM" | "REPLY_PUBLIC_ONLY", "reason": "<short reason in 5-10 words>"}`;
@@ -357,7 +462,7 @@ Respond strictly with a JSON object:
   }
 
   // 3. Fallback to rule-based classification
-  return fallbackClassifyComment(text);
+  return fallbackClassifyComment(text, params.pageName, params.productName);
 }
 
 export type CustomerLanguage = "bengali" | "banglish" | "english";
