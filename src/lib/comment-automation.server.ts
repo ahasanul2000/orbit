@@ -15,6 +15,8 @@ import {
   isNegativeOrComparativeComment,
   isToxicOrNegativeComment,
   isQuestionOrInquiry,
+  isPriceInquiry,
+  sanitizeDmReply,
   detectCustomerLanguage,
   type CommentReplyInput,
 } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
@@ -248,39 +250,51 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
 
     if (isCustomerQuestion) {
       try {
-        const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
-        if (agentDm === NO_REPLY) {
-          const isAbusive = isAbusiveOrToxicComment(comment.message);
-          if (isAbusive && accessToken && comment.external_comment_id) {
-            try {
-              const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
-              await toggleSocialCommentHidden({
-                platform: comment.platform as "facebook" | "instagram",
-                commentId: comment.external_comment_id,
-                hide: true,
-                accessToken,
-              });
-            } catch (hideErr) {
-              console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
-            }
-          }
-          await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
-            isAbusive,
-            comment.id,
-          ]);
-          return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
-        } else if (agentDm) {
-          dmText = agentDm.trim();
+        const lang = detectCustomerLanguage(comment.message);
+        const priceAsked = isPriceInquiry(comment.message);
+
+        // Condition 2: When post has NO linked product in inventory, and customer asks for price (dam, price, pp, koto tk, etc.):
+        // Directly ask which service or product they want to know about, without false promises or saying "inbox e dicchi".
+        if (priceAsked && !linkedProduct) {
+          dmText =
+            lang === "english"
+              ? "Could you please specify which service or product you are interested in? That way I can assist you accurately."
+              : "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।";
         } else {
-          const productDetailsStr = linkedProduct
-            ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
+          // Condition 1: When post has a linked product from inventory, provide verified product details and price!
+          const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
+          if (agentDm === NO_REPLY) {
+            const isAbusive = isAbusiveOrToxicComment(comment.message);
+            if (isAbusive && accessToken && comment.external_comment_id) {
+              try {
+                const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+                await toggleSocialCommentHidden({
+                  platform: comment.platform as "facebook" | "instagram",
+                  commentId: comment.external_comment_id,
+                  hide: true,
+                  accessToken,
+                });
+              } catch (hideErr) {
+                console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
+              }
+            }
+            await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
+              isAbusive,
+              comment.id,
+            ]);
+            return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
+          } else if (agentDm) {
+            dmText = sanitizeDmReply(agentDm.trim());
+          } else {
+            const productDetailsStr = linkedProduct
+              ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
 - Product Name: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})
 - Price (MRP): ${linkedProduct.price} ${linkedProduct.currency || "BDT"}
 - Stock Status: ${linkedProduct.track_stock && Number(linkedProduct.stock_quantity ?? 0) <= 0 ? "Out of Stock" : "In Stock"}
 ${linkedProduct.warranty ? `- Warranty: ${linkedProduct.warranty}` : ""}
 ${linkedProduct.specification ? `- Specs: ${linkedProduct.specification}` : ""}
 ${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` : ""}`
-            : "";
+              : "";
 
           const dmInstructions = (settings.custom_instructions || "")
             .split("\n")
@@ -347,7 +361,8 @@ GUIDELINES:
             { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
           );
           const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
-          dmText = (aiJson?.choices?.[0]?.message?.content ?? "").trim();
+          dmText = sanitizeDmReply((aiJson?.choices?.[0]?.message?.content ?? "").trim());
+        }
         }
 
         // [COMMENT-RULES · Ahasanul] Written before the message goes: if the Page's rules

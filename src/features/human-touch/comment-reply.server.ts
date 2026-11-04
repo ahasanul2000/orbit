@@ -180,20 +180,44 @@ export function isQuestionOrInquiry(text: string): boolean {
 
   // Bengali inquiry keywords
   const bengaliInquiryRegex =
-    /(দাম|মূল্য|প্রাইস|রেট|খরচ|কত|কতো|কবে|কোথায়|কোথাই|কখন|কিভাবে|কীভাবে|কেমনে|পাওয়া\s*যাবে|পাওয়া\s*যাবে|আছে|আসে|হবে|দিবেন|দেবেন|জানাবেন|জানান|বলুন|বলবেন|বলো|অর্ডার|বুকিং|ডেলিভারি|লোকেশন|ঠিকানা|নম্বর|নাম্বার|ফোন|যোগাযোগ|বিস্তারিত|তথ্য|সাইজ|কালার|মডেল|ওয়ারেন্টি)/i;
+    /(দাম|মূল্য|প্রাইস|রেট|খরচ|কত|কতো|টাকা|কবে|কোথায়|কোথাই|কখন|কিভাবে|কীভাবে|কেমনে|পাওয়া\s*যাবে|পাওয়া\s*যাবে|আছে|আসে|হবে|দিবেন|দেবেন|জানাবেন|জানান|বলুন|বলবেন|বলো|অর্ডার|বুকিং|ডেলিভারি|লোকেশন|ঠিকানা|নম্বর|নাম্বার|ফোন|যোগাযোগ|বিস্তারিত|তথ্য|সাইজ|কালার|মডেল|ওয়ারেন্টি)/i;
   if (bengaliInquiryRegex.test(lower)) return true;
 
   // Banglish inquiry keywords
   const banglishInquiryRegex =
-    /\b(dam|daam|rate|price|khoroch|koto|kothay|kobe|koi|kokhon|kivabe|kemne|pabo|paowa\s*jabe|ase|ache|hobe|deben|dibo|janan|janiyen|bolen|bolun|order|booking|delivery|location|thikana|number|phn|phone|jogajog|bistarito|details|info|size|color|model|warranty)\b/i;
+    /\b(pp|dam|daam|rate|price|khoroch|koto|koto\s*tk|taka|tk|kothay|kobe|koi|kokhon|kivabe|kemne|pabo|paowa\s*jabe|ase|ache|hobe|deben|dibo|janan|janiyen|bolen|bolun|order|booking|delivery|location|thikana|number|phn|phone|jogajog|bistarito|details|info|size|color|model|warranty)\b/i;
   if (banglishInquiryRegex.test(lower)) return true;
 
   // English inquiry keywords
   const englishInquiryRegex =
-    /\b(price|pricing|cost|how\s*much|what|where|when|why|who|which|is\s*it|is\s*this|available|can\s*i|do\s*you|how\s*to|order|buy|purchase|details|detail|info|information|spec|specs|specification|contact|phone|number|rate|location|address|warranty|size|color|capacity)\b/i;
+    /\b(pp|price|pricing|cost|how\s*much|rate|what|where|when|why|who|which|is\s*it|is\s*this|available|can\s*i|do\s*you|how\s*to|order|buy|purchase|details|detail|info|information|spec|specs|specification|contact|phone|number|location|address|warranty|size|color|capacity)\b/i;
   if (englishInquiryRegex.test(lower)) return true;
 
   return false;
+}
+
+/** Check if a comment specifically asks for price, cost, rate, or pricing ("dam", "দাম", "মূল্য", "price", "pp", "koto tk", etc.). */
+export function isPriceInquiry(text: string): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase().trim();
+  const priceRegex =
+    /(?<![\p{L}\p{N}])(দাম|মূল্য|প্রাইস|রেট|খরচ|কত\s*টাকা|টাকা|কতো\s*টাকা)(?![\p{L}\p{N}])|\b(pp|dam|daam|rate|price|pricing|cost|khoroch|koto\s*tk|koto\s*taka|how\s*much)\b/ui;
+  return priceRegex.test(lower);
+}
+
+/** Sanitize DM reply to ensure no hallucinated "sending to inbox" or self-referencing slips through. */
+export function sanitizeDmReply(text: string): string {
+  if (!text) return "";
+  let cleaned = text
+    .replace(/(ইনবক্সে|ইনবক্স\s*এ)\s*(পাঠিয়ে\s*দিচ্ছি|পাঠাচ্ছি|দেওয়া\s*হচ্ছে|দিচ্ছি)[।.]?/gi, "")
+    .replace(/(দয়া\s*করে\s*)?(আপনার\s*)?ইনবক্স\s*চেক\s*করুন[।.]?/gi, "")
+    .replace(/(sending\s*(it\s*)?to\s*your\s*inbox|check\s*your\s*inbox)[.!]?/gi, "")
+    .replace(/["'“”]?দাম["'“”]?\s*সম্পর্কিত\s*(বিস্তারিত\s*)?তথ্য/gi, "বিস্তারিত তথ্য")
+    .replace(/["'“”]?price["'“”]?\s*(related\s*)?details/gi, "details")
+    .trim();
+  
+  cleaned = cleaned.replace(/\s{2,}/g, " ").replace(/^[,\-—–.]\s*/, "").trim();
+  return cleaned;
 }
 
 export type CustomerLanguage = "bengali" | "banglish" | "english";
