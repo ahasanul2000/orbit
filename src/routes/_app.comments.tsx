@@ -29,6 +29,9 @@ import {
   Image as ImageIcon,
   Share2,
   FileText,
+  Copy,
+  Check,
+  ChevronDown,
 } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
@@ -55,6 +58,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "sonner";
 import { useOrbit } from "@/lib/orbit-context";
 import {
   useConnectedSocialAccounts,
@@ -184,6 +194,58 @@ function getPostTypeInfo(post: {
   };
 }
 
+/**
+ * Normalizes Facebook and Instagram post URLs so they open reliably on all devices,
+ * especially iOS Safari & mobile apps where permalink.php or underscore-joined IDs fail.
+ */
+function normalizePostUrl(
+  rawUrl: string | null | undefined,
+  platform?: string,
+  externalPostId?: string | null,
+): string {
+  let url = (rawUrl || "").trim();
+
+  // Facebook canonical handling
+  if (platform === "facebook" || url.includes("facebook.com")) {
+    // 1. If permalink.php?story_fbid=...&id=...
+    if (url.includes("permalink.php")) {
+      const storyFbidMatch = url.match(/[?&]story_fbid=([^&]+)/);
+      const idMatch = url.match(/[?&]id=([^&]+)/);
+      if (storyFbidMatch && idMatch) {
+        return `https://www.facebook.com/${idMatch[1]}/posts/${storyFbidMatch[1]}`;
+      }
+    }
+
+    // 2. If underscore format: facebook.com/{pageId}_{postId}
+    const underscoreMatch = url.match(/facebook\.com\/(\d+)_(\d+)/);
+    if (underscoreMatch) {
+      const pageId = underscoreMatch[1];
+      const postId = underscoreMatch[2];
+      return `https://www.facebook.com/${pageId}/posts/${postId}`;
+    }
+
+    // 3. If url is missing or empty, construct from externalPostId
+    if (!url && externalPostId) {
+      const parts = externalPostId.split("_");
+      if (parts.length > 1) {
+        return `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`;
+      }
+      return `https://www.facebook.com/${parts[0]}`;
+    }
+  }
+
+  // Instagram canonical handling
+  if (!url && platform === "instagram" && externalPostId) {
+    return `https://www.instagram.com/p/${externalPostId}`;
+  }
+
+  if (url && !url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+  }
+
+  return url;
+}
+
 function CommentsPage() {
   const { workspace } = useOrbit();
   const workspaceId = workspace?.id;
@@ -268,6 +330,70 @@ function CommentsPage() {
   const handleAccountChange = (val: string) => {
     setSelectedAccountId(val);
     setDisplayLimit(20);
+  };
+
+  const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
+
+  const handleOpenPost = (url: string) => {
+    if (!url) {
+      toast.error("পোস্টের লিংক পাওয়া যায়নি");
+      return;
+    }
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (!win || win.closed || typeof win.closed === "undefined") {
+      window.location.href = url;
+    }
+  };
+
+  const handleCopyPostLink = async (url: string, postId: string) => {
+    if (!url) {
+      toast.error("পোস্টের লিংক পাওয়া যায়নি");
+      return;
+    }
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = url;
+        textArea.style.position = "fixed";
+        textArea.style.left = "-999999px";
+        textArea.style.top = "-999999px";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+      setCopiedPostId(postId);
+      toast.success("পোস্ট লিংক সফলভাবে কপি করা হয়েছে!");
+      setTimeout(() => {
+        setCopiedPostId((prev) => (prev === postId ? null : prev));
+      }, 2500);
+    } catch {
+      toast.error("লিংক কপি করতে সমস্যা হয়েছে");
+    }
+  };
+
+  const handleSharePostLink = async (url: string, postId: string, title?: string | null, isFb?: boolean) => {
+    if (!url) {
+      toast.error("পোস্টের লিংক পাওয়া যায়নি");
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: title ? title.slice(0, 60) : (isFb ? "Facebook Post" : "Instagram Post"),
+          text: title ? title.slice(0, 100) : undefined,
+          url,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    await handleCopyPostLink(url, postId);
+    toast.info("ব্রাউজারে সরাসরি শেয়ার অপশন না থাকায় লিংকটি কপি করা হয়েছে!");
   };
 
   return (
@@ -565,6 +691,8 @@ function CommentsPage() {
                   const isFb = selectedPost.platform === "facebook";
                   const mediaSrc = selectedPost.media_url || selectedPost.metadata?.image_url;
                   const videoSrc = selectedPost.metadata?.video_url;
+                  const postLink = normalizePostUrl(selectedPost.permalink, selectedPost.platform, selectedPost.external_post_id);
+                  const isCopied = copiedPostId === selectedPost.id;
 
                   return (
                     <div className="space-y-3 border-b border-border pb-4">
@@ -605,18 +733,47 @@ function CommentsPage() {
                           </div>
                         </div>
 
-                        {selectedPost.permalink && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            asChild
-                            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground gap-1"
-                          >
-                            <a href={selectedPost.permalink} target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="h-3 w-3" />
-                              View on {isFb ? "Facebook" : "Instagram"}
-                            </a>
-                          </Button>
+                        {postLink && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground gap-1.5 font-medium cursor-pointer"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>View on {isFb ? "Facebook" : "Instagram"}</span>
+                                <ChevronDown className="h-3 w-3 opacity-60 ml-0.5" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56 p-1.5 shadow-lg border-border/80">
+                              <DropdownMenuItem
+                                onClick={() => handleOpenPost(postLink)}
+                                className="flex items-center gap-2.5 cursor-pointer py-2 text-xs font-medium"
+                              >
+                                <ExternalLink className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                                <span>সরাসরি পোষ্টে যান</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleCopyPostLink(postLink, selectedPost.id)}
+                                className="flex items-center gap-2.5 cursor-pointer py-2 text-xs font-medium"
+                              >
+                                {isCopied ? (
+                                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                ) : (
+                                  <Copy className="h-4 w-4 text-muted-foreground shrink-0" />
+                                )}
+                                <span>{isCopied ? "পোষ্ট লিংক কপি হয়েছে!" : "পোষ্ট লিংক কপি করুন"}</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleSharePostLink(postLink, selectedPost.id, selectedPost.caption, isFb)}
+                                className="flex items-center gap-2.5 cursor-pointer py-2 text-xs font-medium"
+                              >
+                                <Share2 className="h-4 w-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                                <span>লিংক শেয়ার করুন</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </div>
 
@@ -655,9 +812,9 @@ function CommentsPage() {
                                 alt=""
                                 className="max-h-[360px] w-full object-contain"
                               />
-                              {selectedPost.permalink && (
+                              {postLink && (
                                 <a
-                                  href={selectedPost.permalink}
+                                  href={postLink}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 hover:bg-black/55 transition-colors text-white"
