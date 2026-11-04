@@ -25,6 +25,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
 import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
+import { Route as AppLeadsRouteImport } from './routes/_app.leads'
 import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
 import { Route as AppJourneysRouteImport } from './routes/_app.journeys'
 import { Route as AppInventoryRouteImport } from './routes/_app.inventory'
@@ -155,6 +156,11 @@ const AppPostsRoute = AppPostsRouteImport.update({
 const AppMarketingRoute = AppMarketingRouteImport.update({
   id: '/marketing',
   path: '/marketing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLeadsRoute = AppLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
@@ -460,6 +466,7 @@ export interface FileRoutesByFullPath {
   '/inventory': typeof AppInventoryRoute
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
+  '/leads': typeof AppLeadsRoute
   '/marketing': typeof AppMarketingRoute
   '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
@@ -529,6 +536,7 @@ export interface FileRoutesByTo {
   '/inventory': typeof AppInventoryRoute
   '/journeys': typeof AppJourneysRoute
   '/knowledge': typeof AppKnowledgeRoute
+  '/leads': typeof AppLeadsRoute
   '/marketing': typeof AppMarketingRoute
   '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
@@ -600,6 +608,7 @@ export interface FileRoutesById {
   '/_app/inventory': typeof AppInventoryRoute
   '/_app/journeys': typeof AppJourneysRoute
   '/_app/knowledge': typeof AppKnowledgeRoute
+  '/_app/leads': typeof AppLeadsRoute
   '/_app/marketing': typeof AppMarketingRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/segments': typeof AppSegmentsRoute
@@ -671,6 +680,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/journeys'
     | '/knowledge'
+    | '/leads'
     | '/marketing'
     | '/posts'
     | '/segments'
@@ -740,6 +750,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/journeys'
     | '/knowledge'
+    | '/leads'
     | '/marketing'
     | '/posts'
     | '/segments'
@@ -810,6 +821,7 @@ export interface FileRouteTypes {
     | '/_app/inventory'
     | '/_app/journeys'
     | '/_app/knowledge'
+    | '/_app/leads'
     | '/_app/marketing'
     | '/_app/posts'
     | '/_app/segments'
@@ -1013,6 +1025,13 @@ declare module '@tanstack/react-router' {
       path: '/marketing'
       fullPath: '/marketing'
       preLoaderRoute: typeof AppMarketingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/leads': {
+      id: '/_app/leads'
+      path: '/leads'
+      fullPath: '/leads'
+      preLoaderRoute: typeof AppLeadsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/knowledge': {
@@ -1400,6 +1419,7 @@ interface AppRouteChildren {
   AppInventoryRoute: typeof AppInventoryRoute
   AppJourneysRoute: typeof AppJourneysRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
+  AppLeadsRoute: typeof AppLeadsRoute
   AppMarketingRoute: typeof AppMarketingRoute
   AppPostsRoute: typeof AppPostsRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
@@ -1427,6 +1447,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInventoryRoute: AppInventoryRoute,
   AppJourneysRoute: AppJourneysRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
+  AppLeadsRoute: AppLeadsRoute,
   AppMarketingRoute: AppMarketingRoute,
   AppPostsRoute: AppPostsRoute,
   AppSegmentsRoute: AppSegmentsRoute,

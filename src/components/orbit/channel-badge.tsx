@@ -12,6 +12,7 @@ type ChannelMeta = {
 };
 
 const META: Record<string, ChannelMeta> = {
+  facebook:  { label: "Facebook",  Icon: MessageCircle, className: "bg-blue-500/15 text-blue-500" },
   whatsapp:  { label: "WhatsApp",  Icon: MessageCircle, className: "bg-emerald-500/15 text-emerald-500" },
   messenger: { label: "Messenger", Icon: MessageCircle, className: "bg-sky-500/15 text-sky-500" },
   instagram: { label: "Instagram", Icon: Instagram,     className: "bg-fuchsia-500/15 text-fuchsia-500" },

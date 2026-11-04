@@ -22,6 +22,7 @@ import {
   KeyRound, // [BYOK · Ahasanul] icon for the My API keys menu item
   Users,
   History,
+  UserCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -49,6 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Automation", to: "/automation", icon: Workflow, section: "workspace", hidden: true },
   { title: "Emails", to: "/emails", icon: Mail, section: "workspace" },
   { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
+  { title: "Leads management", to: "/leads", icon: UserCheck, section: "workspace" },
 
   { title: "Marketing", to: "/marketing", icon: Megaphone, section: "growth", hidden: true },
   { title: "Segments", to: "/segments", icon: Filter, section: "growth", hidden: true },
