@@ -13,9 +13,9 @@ import {
   allowsPublicPriceOrServiceInfo,
   isAbusiveOrToxicComment,
   isNegativeOrComparativeComment,
-  isToxicOrNegativeComment,
   isQuestionOrInquiry,
   isPriceInquiry,
+  classifyCommentAction,
   sanitizeDmReply,
   detectCustomerLanguage,
   type CommentReplyInput,
@@ -60,25 +60,6 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     if (comment.is_hidden) {
       await sql(`UPDATE public.social_comments SET ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
       return { ok: false, reason: "Comment is hidden" };
-    }
-
-    // Auto-hide abusive, foul, toxic, or negative comments from public on Meta
-    if (isToxicOrNegativeComment(comment.message)) {
-      if (accessToken && comment.external_comment_id) {
-        try {
-          const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
-          await toggleSocialCommentHidden({
-            platform: comment.platform as "facebook" | "instagram",
-            commentId: comment.external_comment_id,
-            hide: true,
-            accessToken,
-          });
-        } catch (hideErr) {
-          console.warn("[comment-automation] Meta auto-hide error:", hideErr);
-        }
-      }
-      await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [comment.id]);
-      return { ok: false, reason: "Comment flagged as toxic/negative and hidden from public" };
     }
 
     // Idempotency: Ignore if already replied or DM'd
@@ -207,13 +188,31 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     }
 
     // -------------------------------------------------------------
-    // AUTOMATED FILTERING FOR ABUSIVE, NEGATIVE, AND COMPARATIVE COMMENTS:
-    // 1. Abusive/Toxic comments (slurs, bad words, scam/fraud accusations):
-    //    -> AUTO-HIDE on Meta, DO NOT reply in public, DO NOT send DM.
-    // 2. Negative/Comparative comments (criticism, competitor better, etc.):
-    //    -> IGNORE (DO NOT reply in public, DO NOT send DM), DO NOT HIDE on Meta.
+    // AI DECISION / CLASSIFICATION LAYER:
+    // First, AI analyzes the comment intent in the context of the Page, post caption, and admin instructions:
+    // 1. "HIDE": Abusive slurs, vulgarity, scam/fraud accusations -> Auto-hide on Meta, no reply, no DM.
+    // 2. "IGNORE": Competitor praise (e.g. Tata on Mahindra), negative criticism, complaints -> Leave visible on Meta, no reply, no DM.
+    // 3. "REPLY_AND_DM": Genuine customer inquiry (price, specs, showroom, ordering) -> Send private DM + public reply.
+    // 4. "REPLY_PUBLIC_ONLY": Compliment, greeting, general appreciation of page/product -> Reply warmly in public only, no DM.
     // -------------------------------------------------------------
-    if (isAbusiveOrToxicComment(comment.message)) {
+    const pageDisplayName =
+      (comment.metadata as any)?.display_name ||
+      (comment.metadata as any)?.name ||
+      (comment.metadata as any)?.page_name ||
+      undefined;
+
+    const classification = await classifyCommentAction({
+      commentText: comment.message,
+      senderName: comment.sender_name,
+      postCaption: comment.post_caption,
+      pageName: pageDisplayName,
+      customInstructions: settings.custom_instructions,
+      workspaceId: comment.workspace_id,
+      integrationId: comment.integration_id,
+      model,
+    });
+
+    if (classification.decision === "HIDE") {
       if (accessToken && comment.external_comment_id) {
         try {
           const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
@@ -224,31 +223,33 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
             accessToken,
           });
         } catch (hideErr) {
-          console.warn("[comment-automation] Meta auto-hide abusive comment error:", hideErr);
+          console.warn("[comment-automation] Meta auto-hide error:", hideErr);
         }
       }
       await sql(
         `UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`,
         [comment.id],
       );
-      return { ok: false, reason: "Abusive comment automatically hidden without reply" };
+      return { ok: false, reason: `Abusive comment automatically hidden: ${classification.reason}` };
     }
 
-    if (isNegativeOrComparativeComment(comment.message)) {
+    if (classification.decision === "IGNORE") {
       await sql(
         `UPDATE public.social_comments SET is_hidden = false, ai_replied = true, updated_at = NOW() WHERE id = $1;`,
         [comment.id],
       );
-      return { ok: false, reason: "Negative or comparative comment ignored without hiding" };
+      return { ok: false, reason: `Comment ignored: ${classification.reason}` };
     }
 
-    // Step 1: Send Private DM Reply ONLY when customer asks a question or inquiry!
-    const isCustomerQuestion = isQuestionOrInquiry(comment.message);
+    // Step 1: Send Private DM Reply ONLY when decision is "REPLY_AND_DM" (or customer asked an inquiry)
+    const shouldSendDm =
+      classification.decision === "REPLY_AND_DM" ||
+      (classification.decision !== "IGNORE" && classification.decision !== "HIDE" && isQuestionOrInquiry(comment.message));
     let dmSent = false;
     let plannedPublic: string | null = null;
     let dmText = "";
 
-    if (isCustomerQuestion) {
+    if (shouldSendDm) {
       try {
         const lang = detectCustomerLanguage(comment.message);
         const priceAsked = isPriceInquiry(comment.message);

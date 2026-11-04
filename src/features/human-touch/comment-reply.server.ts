@@ -220,6 +220,146 @@ export function sanitizeDmReply(text: string): string {
   return cleaned;
 }
 
+export type CommentActionDecision = "HIDE" | "IGNORE" | "REPLY_AND_DM" | "REPLY_PUBLIC_ONLY";
+
+export type CommentClassificationResult = {
+  decision: CommentActionDecision;
+  reason: string;
+};
+
+/** Rule-based fallback classifier when AI model is offline or unresponsive. */
+export function fallbackClassifyComment(text: string): CommentClassificationResult {
+  if (isAbusiveOrToxicComment(text)) {
+    return { decision: "HIDE", reason: "Abusive, vulgar, or scam accusation detected by rules" };
+  }
+  if (isNegativeOrComparativeComment(text)) {
+    return { decision: "IGNORE", reason: "Negative criticism or competitor comparison detected by rules" };
+  }
+  if (isQuestionOrInquiry(text)) {
+    return { decision: "REPLY_AND_DM", reason: "Customer question or inquiry detected" };
+  }
+  return { decision: "REPLY_PUBLIC_ONLY", reason: "General comment or positive remark" };
+}
+
+/**
+ * AI Decision Layer:
+ * Evaluates the comment in the context of the Page, post caption, and admin instructions to decide:
+ * 1. "HIDE": Auto-hide slurs, abuse, scam/fraud accusations on Meta.
+ * 2. "IGNORE": Do not reply, do not hide (e.g. competitor praise like 'Tata gari valo', negative criticism).
+ * 3. "REPLY_AND_DM": Customer inquiries / price / specs / questions -> DM to inbox + public reply.
+ * 4. "REPLY_PUBLIC_ONLY": Compliments / general appreciation of our product/page -> Public reply only.
+ */
+export async function classifyCommentAction(params: {
+  commentText: string;
+  senderName?: string | null;
+  postCaption?: string | null;
+  pageName?: string | null;
+  customInstructions?: string | null;
+  workspaceId?: string;
+  integrationId?: string;
+  model?: string;
+}): Promise<CommentClassificationResult> {
+  const text = (params.commentText || "").trim();
+  if (!text) {
+    return { decision: "IGNORE", reason: "Empty comment" };
+  }
+
+  // 1. Instant regex check for severe abusive slurs & fraud accusations (zero-latency safety net)
+  if (isAbusiveOrToxicComment(text)) {
+    return { decision: "HIDE", reason: "Severe abusive slur or fraud accusation detected" };
+  }
+
+  // 2. AI Decision Layer
+  try {
+    const { aiChat } = await import("@/lib/ai-provider.server");
+
+    const systemPrompt = `You are an expert Social Media Policy & Intent Classification AI for a business Facebook / Instagram page.
+
+PAGE CONTEXT:
+- Page / Business Name: "${params.pageName || "Our Page"}"
+- Post Caption / Context: "${params.postCaption ? params.postCaption.slice(0, 300) : "(No caption provided)"}"
+- Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, 300) : "Standard business etiquette"}"
+
+CUSTOMER COMMENT:
+- Sender Name: "${params.senderName || "User"}"
+- Comment: "${text}"
+
+Your task is to classify this comment into EXACTLY ONE of the following 4 decisions:
+
+1. "HIDE":
+   - Use when the comment contains abusive language, slurs, vulgarity, swearing, sexual harassment, profanity, or hate speech.
+   - Use when the comment makes fraud, scam, fake, cheater, or thief accusations against the page/business.
+   - Action: This comment must be automatically hidden from the public on Meta.
+
+2. "IGNORE":
+   - Use when the customer praises a competitor or another company/brand (e.g. on a Mahindra page, saying "Tata gari valo", "Tata is better", or praising any rival brand).
+   - Use when the comment compares us unfavorably to competitors or recommends other businesses/services.
+   - Use when the comment is negative feedback, criticism of quality/service, complaints, or advising others not to buy (e.g. "service bhalo na", "faltu", "don't buy", "kharap").
+   - Use for spam, irrelevant troll remarks, or off-topic gibberish that shouldn't receive a reply.
+   - Action: Do NOT hide (leave visible on Meta), and do NOT reply or send any DM.
+
+3. "REPLY_AND_DM":
+   - Use when the customer asks a genuine question, inquiry, pricing, details, availability, location, contact, warranty, or ordering info (e.g. "dam koto", "price?", "pp", "kobe pabo", "apnader showroom koi", "kivabe kinbo", "details please").
+   - Action: Send a helpful private message (DM) with details AND reply publicly asking them to check inbox.
+
+4. "REPLY_PUBLIC_ONLY":
+   - Use for general positive compliments, appreciation, compliments of our vehicle/product/service, greetings, or friendly positive remarks (e.g. "onk sundor gari", "nice", "mashallah", "great", "valobashi").
+   - Action: Reply publicly with a warm thank you, no private DM needed.
+
+CRITICAL COMPETITOR & NEGATIVE RULE:
+If the user mentions or praises a competitor, alternative brand, rival service, or criticizes the page/service, ALWAYS choose "IGNORE". NEVER praise or thank a comment that praises a competitor or attacks the business!
+
+Respond strictly with a JSON object:
+{"decision": "HIDE" | "IGNORE" | "REPLY_AND_DM" | "REPLY_PUBLIC_ONLY", "reason": "<short reason in 5-10 words>"}`;
+
+    const res = await aiChat(
+      {
+        model: params.model,
+        temperature: 0.1,
+        messages: [{ role: "system", content: systemPrompt }],
+      },
+      {
+        workspaceId: params.workspaceId,
+        integrationId: params.integrationId,
+        feature: "comment_reply",
+      },
+    );
+
+    if (res && res.ok) {
+      const data: any = await res.json().catch(() => ({}));
+      const rawText = (data?.choices?.[0]?.message?.content ?? "").trim();
+      const cleanJson = rawText.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(cleanJson);
+      } catch {
+        const match = cleanJson.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]);
+          } catch {}
+        }
+      }
+
+      if (parsed && typeof parsed.decision === "string") {
+        const dec = parsed.decision.toUpperCase().trim() as CommentActionDecision;
+        if (dec === "HIDE" || dec === "IGNORE" || dec === "REPLY_AND_DM" || dec === "REPLY_PUBLIC_ONLY") {
+          return {
+            decision: dec,
+            reason: String(parsed.reason || "Classified by AI decision layer"),
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[comment-automation] AI decision layer failed, falling back to rule-based classifier:", err);
+  }
+
+  // 3. Fallback to rule-based classification
+  return fallbackClassifyComment(text);
+}
+
 export type CustomerLanguage = "bengali" | "banglish" | "english";
 
 /** Detect whether a customer's message is in Bengali script, Banglish (Romanized Bengali), or English. */

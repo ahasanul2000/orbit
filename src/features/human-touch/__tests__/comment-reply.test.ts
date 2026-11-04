@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const sqlMock = vi.hoisted(() => vi.fn());
 const graph = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 const runAgentTurn = vi.hoisted(() => vi.fn());
+const aiChatMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db.server", () => ({ sql: sqlMock }));
 vi.mock("@/lib/meta.server", () => ({ graphGet: graph.get, graphPost: graph.post }));
 vi.mock("@/lib/agent-runtime.server", () => ({ runAgentTurn }));
 vi.mock("@/integrations/orbit/client.server", () => ({ orbitAdmin: {} }));
+vi.mock("@/lib/ai-provider.server", () => ({ aiChat: aiChatMock }));
 
 import {
   agentCommentReply,
@@ -20,6 +22,8 @@ import {
   isNegativeOrComparativeComment,
   isToxicOrNegativeComment,
   isQuestionOrInquiry,
+  fallbackClassifyComment,
+  classifyCommentAction,
   NO_REPLY,
   type CommentReplyInput,
 } from "../comment-reply.server";
@@ -428,5 +432,132 @@ describe("isQuestionOrInquiry", () => {
     expect(isQuestionOrInquiry("❤️")).toBe(false);
     expect(isQuestionOrInquiry("মাশাল্লাহ")).toBe(false);
     expect(isQuestionOrInquiry("Hello")).toBe(false);
+  });
+});
+
+describe("fallbackClassifyComment", () => {
+  it("classifies abusive comments as HIDE", () => {
+    expect(fallbackClassifyComment("fuck off").decision).toBe("HIDE");
+    expect(fallbackClassifyComment("টাকা মেরে দিছে চিটার বাটপার").decision).toBe("HIDE");
+  });
+
+  it("classifies competitor comparisons or complaints as IGNORE", () => {
+    expect(fallbackClassifyComment("অন্য কোম্পানি আপনাদের চেয়ে ভালো").decision).toBe("IGNORE");
+    expect(fallbackClassifyComment("faltu service, keu kinben na").decision).toBe("IGNORE");
+  });
+
+  it("classifies price and buying questions as REPLY_AND_DM", () => {
+    expect(fallbackClassifyComment("dam koto?").decision).toBe("REPLY_AND_DM");
+    expect(fallbackClassifyComment("price please").decision).toBe("REPLY_AND_DM");
+    expect(fallbackClassifyComment("details").decision).toBe("REPLY_AND_DM");
+  });
+
+  it("classifies general positive remarks as REPLY_PUBLIC_ONLY", () => {
+    expect(fallbackClassifyComment("অনেক সুন্দর গাড়ি").decision).toBe("REPLY_PUBLIC_ONLY");
+    expect(fallbackClassifyComment("Nice picture").decision).toBe("REPLY_PUBLIC_ONLY");
+  });
+});
+
+describe("classifyCommentAction", () => {
+  beforeEach(() => {
+    aiChatMock.mockReset();
+  });
+
+  it("returns IGNORE for empty comments", async () => {
+    const res = await classifyCommentAction({ commentText: "   " });
+    expect(res.decision).toBe("IGNORE");
+  });
+
+  it("immediately returns HIDE for abusive slurs via safety net without calling AI", async () => {
+    const res = await classifyCommentAction({ commentText: "fuck off bitch" });
+    expect(res.decision).toBe("HIDE");
+    expect(aiChatMock).not.toHaveBeenCalled();
+  });
+
+  it("uses AI decision when AI classifies competitor praise as IGNORE", async () => {
+    aiChatMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                decision: "IGNORE",
+                reason: "Praised competitor Tata on Mahindra page",
+              }),
+            },
+          },
+        ],
+      }),
+    });
+
+    const res = await classifyCommentAction({
+      commentText: "Tata gari valo onk",
+      pageName: "Mahindra Mini Pickup - ACI Motors Ltd.",
+    });
+
+    expect(res.decision).toBe("IGNORE");
+    expect(res.reason).toContain("Praised competitor");
+  });
+
+  it("uses AI decision when customer asks for price (REPLY_AND_DM)", async () => {
+    aiChatMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                decision: "REPLY_AND_DM",
+                reason: "Customer asked for price inquiry",
+              }),
+            },
+          },
+        ],
+      }),
+    });
+
+    const res = await classifyCommentAction({
+      commentText: "dam",
+      pageName: "Ghorer sheba BD",
+    });
+
+    expect(res.decision).toBe("REPLY_AND_DM");
+  });
+
+  it("uses AI decision when customer leaves a compliment (REPLY_PUBLIC_ONLY)", async () => {
+    aiChatMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                decision: "REPLY_PUBLIC_ONLY",
+                reason: "Customer praised our vehicle",
+              }),
+            },
+          },
+        ],
+      }),
+    });
+
+    const res = await classifyCommentAction({
+      commentText: "Mahindra gari onek shundor",
+      pageName: "Mahindra Mini Pickup - ACI Motors Ltd.",
+    });
+
+    expect(res.decision).toBe("REPLY_PUBLIC_ONLY");
+  });
+
+  it("falls back to rule-based classification if AI call fails", async () => {
+    aiChatMock.mockRejectedValueOnce(new Error("AI timeout"));
+
+    const res = await classifyCommentAction({
+      commentText: "Price please",
+      pageName: "Mahindra Mini Pickup",
+    });
+
+    expect(res.decision).toBe("REPLY_AND_DM");
   });
 });
