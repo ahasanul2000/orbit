@@ -26,3 +26,4 @@ export function useDailyLeads(params?: {
     refetchInterval: 15000, // Poll every 15 seconds for fresh daily leads
   });
 }
+

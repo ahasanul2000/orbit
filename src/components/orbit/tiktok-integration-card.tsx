@@ -167,7 +167,7 @@ export function TikTokIntegrationCard() {
             ? getDisplayName(row?.metadata) ?? row?.external_account_id ?? "Live"
             : status === "error"
               ? row?.last_error ?? "Reconnect required"
-              : "TikTok Business Account direct messages"}
+              : "Business Account messages"}
       </div>
 
       <Sheet
