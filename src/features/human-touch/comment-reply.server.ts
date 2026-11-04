@@ -117,8 +117,8 @@ export function allowsPublicPriceOrServiceInfo(extraInstructions?: string | null
   return bengaliExplicit || englishExplicit;
 }
 
-/** Check if a comment contains abusive, vulgar, profane, or insulting text, OR attacks on service/product quality. */
-export function isToxicOrNegativeComment(text: string): boolean {
+/** Check if a comment contains abusive slurs, vulgarities, profanities, or fraud/scam accusations that must be AUTO-HIDDEN from the Facebook/Instagram page. */
+export function isAbusiveOrToxicComment(text: string): boolean {
   if (!text) return false;
   const lower = text.toLowerCase().trim();
 
@@ -135,19 +135,40 @@ export function isToxicOrNegativeComment(text: string): boolean {
     /(?<![\p{L}\p{N}])(ভুয়া|ভুয়া|বাটপার|চিটার|প্রতারক|প্রতারণা|চোর|ডাকাত|স্ক্যাম|scam|scammer|fraud|fake\s*page|cheater|batpar|chiter)(?![\p{L}\p{N}])/ui;
   if (scamFraudPattern.test(lower)) return true;
 
-  // 3. Negative service/product quality feedback & warnings to not buy
+  return false;
+}
+
+/** Check if a comment contains negative feedback on service/quality OR comparative comments comparing with competitors (must be IGNORED, no reply, but NOT HIDDEN). */
+export function isNegativeOrComparativeComment(text: string): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase().trim();
+
+  // 1. Comparative / Competitor comments (e.g. "BD cleaning apnader theke valo", "অন্য কোম্পানি আপনাদের চেয়ে ভালো", "onno company valo", "better than you")
+  const comparativePatterns = [
+    /(আপনাদের|আপনের|apnader|tomader|apnar)\s*(চেয়ে|চেয়ে|থেকে|থেকেও|cheye|theke|thekeo)\s*.*?(ভালো|সেরা|valo|bhalo|better|best)/i,
+    /(ভালো|সেরা|valo|bhalo|better|best)\s*.*?(আপনাদের|আপনের|apnader|tomader|apnar)\s*(চেয়ে|চেয়ে|থেকে|থেকেও|cheye|theke|thekeo)/i,
+    /(অন্য|onno|onno\s*kono|other)\s*(কোম্পানি|company|পেজ|page|সার্ভিস|service|দোকান|shop|brand|ব্র্যান্ড)\s*.*?(ভালো|সেরা|valo|bhalo|better|best)/i,
+    /(অন্যরা|onnera)\s*.*?(ভালো|সেরা|valo|bhalo|better|best)/i,
+    /\b(better|best)\s+than\s+(you|this|yours)\b/i,
+  ];
+  if (comparativePatterns.some((pattern) => pattern.test(lower))) return true;
+
+  // 2. Negative service/product quality feedback & warnings to not buy
   const negativeServicePatterns = [
-    /(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান)\s*.*?(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)/i,
-    /(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)\s*.*?(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান)/i,
-    /(ফালতু|বাজে|খারাপ|জঘন্য)\s*(কোম্পানি|পেজ|page|সার্ভিস|প্রোডাক্ট)/i,
+    /(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান|price|দাম|খরচ)\s*.*?(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)/i,
+    /(ভালো\s*না|ভালোনা|valo\s*na|bhalo\s*na|বাজে|খারাপ|ফালতু|জঘন্য|ঘটিয়া|নষ্ট|bad|worst|poor|useless|horrible|terrible|low\s*quality)\s*.*?(সার্ভিস|service|প্রোডাক্ট|product|কোয়ালিটি|quality|কোয়ালিটি|মাল|কাজ|ব্যবহার|মান|কোম্পানি|পেজ)/i,
+    /(?<![\p{L}\p{N}])(ফালতু|বাজে|খারাপ|জঘন্য|ঘটিয়া|নষ্ট|বোগাস)(?![\p{L}\p{N}])/ui,
+    /\b(faltu|baje|kharap|joghonno|ghotiya|bogus|worst|terrible|horrible|pathetic)\b/i,
     /(কেউ\s*(কিনবেন\s*না|নিয়েন\s*না|নিবেন\s*না|অর্ডার\s*করবেন\s*না)|keu\s*(kinben\s*na|niven\s*na|order\s*korben\s*na)|don't\s*buy|never\s*buy)/i,
   ];
 
   return negativeServicePatterns.some((pattern) => pattern.test(lower));
 }
 
-/** Backward-compatibility alias */
-export const isAbusiveOrToxicComment = isToxicOrNegativeComment;
+/** Check if a comment contains abusive/toxic words OR negative/comparative content. */
+export function isToxicOrNegativeComment(text: string): boolean {
+  return isAbusiveOrToxicComment(text) || isNegativeOrComparativeComment(text);
+}
 
 /** Detect if a customer comment is an inquiry or question requiring details/private DM. */
 export function isQuestionOrInquiry(text: string): boolean {
@@ -194,6 +215,11 @@ export function detectCustomerLanguage(text: string): CustomerLanguage {
     "karone", "khub", "onek", "kom", "beshi", "besi", "dekhte", "chai", "shunte", "pari",
     "naki", "kono", "kichu", "amk", "amake", "tomar", "apni", "tumi", "korbo", "parbo", "hoise",
     "hoyeche", "dorkar", "lagle", "debo", "dibo", "keno", "ken", "kire", "koie", "koi",
+    "theke", "cheye", "kharap", "faltu", "baje", "sheba", "seba", "janiye", "bolte", "parben",
+    "ashbe", "asbe", "korben", "achen", "shune", "dekhe", "shobai", "sobai", "shobkisu",
+    "sobkichu", "boro", "choto", "thikana", "thik", "kemne", "kivabe", "kibhabe", "hobena",
+    "jabo", "ashbo", "asbo", "niye", "nibo", "nebo", "nen", "den", "dite", "nite", "jani",
+    "janina", "bujhi", "bujhina", "pore", "age",
   ]);
 
   for (const w of words) {
@@ -293,26 +319,27 @@ export function commentRules(input: CommentReplyInput): string {
 
   // [COMMENT-RULES · Ahasanul] Told from the comment, so the post's language can't sway it.
   const script =
-    detectedLang === "bengali"
-      ? "- The customer's comment is in Bengali script."
-      : detectedLang === "banglish"
-        ? "- The customer's comment is in English letters: Banglish if the words are Bangla (dam, koto, valo)."
-        : "- The customer's comment is in English letters: English if the words are English (price, how much, good).";
+    detectedLang === "english"
+      ? "- The customer's comment is in English. Reply strictly in English."
+      : "- The customer's comment is in Bengali script or Banglish (Romanized Bengali). You MUST reply strictly in Bengali script (বাংলা হরফে/বাংলা বর্ণমালায়).";
 
   const oneScript =
-    "- Judge the language from the customer's comment alone, never from the post. Write the whole reply in one script, including Sir/Ma'am (স্যার/ম্যাম in Bengali script).";
+    "- Judge the language from the customer's comment alone, never from the post. If the customer wrote in English, reply in English. If the customer wrote in Bengali script or Banglish, write the entire reply strictly in proper Bengali script (বাংলা বর্ণমালায়), including Sir/Ma'am (স্যার/ম্যাম).";
 
   const exactLanguageMandate = [
-    "- EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):",
-    "  * Use one language in a reply. Never mix English and Bengali script in the same reply.",
-    `  * 1. Bengali Script (বাংলা বর্ণমালা): If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো গাড়ি", "গাড়ির বিস্তারিত জানতে চাই"):`,
-    `     -> Reply strictly in Bengali script (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! 😊").`,
-    `  * 2. Banglish / Romanized Bengali (রোমান বা ইংরেজি হরফে বাংলা): If the customer writes in Banglish / Romanized Bengali (Bengali words written with English letters, e.g. "dam koto", "JAC Gari valo", "kobe pabo", "vai gari ki ache?", "bistarito bolen"):`,
-    `     -> You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! 😊"). NEVER reply in Bengali script if the user wrote in Banglish!`,
-    `  * 3. English: If the customer writes in English (e.g. "Price please", "Is it available?"):`,
-    `     -> Reply in English (e.g. "Thank you for your interest! 😊").`,
-    `  * When addressing the customer (e.g. Sir / Ma'am): match the script of your reply (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in Banglish or English).`,
-    `  * DETECTED LANGUAGE FOR THIS COMMENT: The customer wrote in ${detectedLang.toUpperCase()} ("${quote(input.message)}"). You MUST reply in ${detectedLang.toUpperCase()}!${detectedLang === "english" ? " Even for short inquiries (e.g. 'Price', 'Price please', 'Cost?'), reply strictly in plain English and NEVER use Banglish or Bengali." : ""}`,
+    "- EXACT SCRIPT & LANGUAGE MANDATE (CRITICAL):",
+    "  * 1. Bengali Script OR Banglish (Romanized Bengali):",
+    `  * If the customer writes in Bengali script (e.g. "দাম কত?", "ভালো সার্ভিস") OR in Banglish (Bengali words in English letters, e.g. "dam koto", "kobe pabo", "vai gari ki ache?", "bistarito bolen"):`,
+    `     -> You MUST reply STRICTLY IN PROPER BENGALI SCRIPT (বাংলা হরফে/বাংলা বর্ণমালায়, যেমন: "ধন্যবাদ আপনার আগ্রহের জন্য! 😊")!`,
+    `     -> ABSOLUTELY NEVER reply in Banglish using English alphabet/letters. NEVER write Romanized Bengali words (no "apnar", "dhonnobad", etc.). Always use proper Bengali script.`,
+    `  * 2. English: If the customer writes in English (e.g. "Price please", "Is it available?"):`,
+    `     -> Reply strictly in plain English (e.g. "Thank you for your interest! 😊").`,
+    `  * When addressing the customer (e.g. Sir / Ma'am): match the language of your reply (use "স্যার" or "ম্যাম" in Bengali script; use "Sir" or "Ma'am" in English).`,
+    `  * DETECTED LANGUAGE FOR THIS COMMENT: The customer wrote in ${detectedLang.toUpperCase()} ("${quote(input.message)}"). ${
+      detectedLang === "english"
+        ? "Reply strictly in plain ENGLISH and NEVER use Banglish or Bengali."
+        : "You MUST reply strictly in PROPER BENGALI SCRIPT (বাংলা বর্ণমালায়) and ABSOLUTELY NEVER in Banglish using English letters!"
+    }`,
   ].join("\n");
 
   const languageRules = input.pageSetsLanguage
@@ -331,7 +358,7 @@ export function commentRules(input: CommentReplyInput): string {
           `THIS REPLY IS A PUBLIC COMMENT under the Page's post, answering ${who}'s comment. Everyone can see it.`,
           "- 1–2 short sentences. Write only the reply text.",
           "- STRICT RULE ON PRICE & SPECS: NEVER quote product price, cost, or detailed technical specifications in this public comment unless Comment AI Instructions explicitly state to do so. All pricing, specs, and detailed answers must be sent in the private message (DM), not in public.",
-          `- ABUSIVE, TOXIC, OR NEGATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or negative feedback/attacks on service or product quality, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
+          `- ABUSIVE, TOXIC, NEGATIVE, OR COMPARATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, negative feedback/attacks on service or product quality, or competitor comparisons (e.g. saying another brand or company is better), write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Never ask for or mention phone numbers, addresses, or personal details in public.",
           "- Read the post first and acknowledge their comment in context.",
           pageFirst,
@@ -355,7 +382,7 @@ export function commentRules(input: CommentReplyInput): string {
           // [COMMENT-RULES · Ahasanul]
           pageFirst,
           `- Only if the agent's instructions above explicitly say not to reply or not to message for this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise, always send a helpful private message with accurate information.`,
-          `- ABUSIVE, TOXIC, OR NEGATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, or negative feedback/attacks on service or product quality, write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
+          `- ABUSIVE, TOXIC, NEGATIVE, OR COMPARATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, negative feedback/attacks on service or product quality, or competitor comparisons (e.g. saying another brand or company is better), write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
           "- If the comment asks about price, specs, stock or ordering: provide the exact verified details.",
@@ -405,6 +432,9 @@ export function commentRules(input: CommentReplyInput): string {
       .join(" "),
   );
   if (extra) {
+    lines.unshift(
+      `- CRITICAL PAGE ADMIN COMMENT INSTRUCTIONS (HIGHEST PRIORITY): Follow these specific rules set by the Page Admin above general guidance: ${extra}`,
+    );
     lines.push(`- Extra instructions for comments, where they don't conflict with the above: ${extra}`); // [COMMENT-RULES · Ahasanul]
   }
   return lines.join("\n");

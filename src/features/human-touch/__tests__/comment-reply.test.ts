@@ -17,6 +17,7 @@ import {
   commentRules,
   detectCustomerLanguage,
   isAbusiveOrToxicComment,
+  isNegativeOrComparativeComment,
   isToxicOrNegativeComment,
   isQuestionOrInquiry,
   NO_REPLY,
@@ -110,11 +111,15 @@ describe("commentRules", () => {
     expect(r).toContain('"Price ?"');
   });
 
-  it("enforces exact script matching (Banglish vs Bengali script vs English)", () => {
-    const r = commentRules(input());
-    expect(r).toContain("EXACT SCRIPT & LANGUAGE MATCHING");
-    expect(r).toContain("Banglish / Romanized Bengali");
-    expect(r).toContain("NEVER reply in Bengali script if the user wrote in Banglish");
+  it("enforces exact script matching (Bengali/Banglish in Bengali script vs English in English)", () => {
+    const r = commentRules(input({ message: "dam koto?" }));
+    expect(r).toContain("EXACT SCRIPT & LANGUAGE MANDATE");
+    expect(r).toContain("Bengali Script OR Banglish");
+    expect(r).toContain("ABSOLUTELY NEVER reply in Banglish using English alphabet/letters");
+    expect(r).toContain("MUST reply STRICTLY IN PROPER BENGALI SCRIPT");
+
+    const eng = commentRules(input({ message: "Price please" }));
+    expect(eng).toContain("Reply strictly in plain English");
   });
 
   it("guards against product name hallucination when no verified product is matched", () => {
@@ -360,6 +365,32 @@ describe("detectCustomerLanguage", () => {
     expect(detectCustomerLanguage("price koto?")).toBe("banglish");
     expect(detectCustomerLanguage("vai gari ache?")).toBe("banglish");
     expect(detectCustomerLanguage("bistarito bolen")).toBe("banglish");
+  });
+});
+
+describe("isNegativeOrComparativeComment", () => {
+  it("flags comparative and competitor comments", () => {
+    expect(isNegativeOrComparativeComment("BD cleaning apnader theke valo")).toBe(true);
+    expect(isNegativeOrComparativeComment("অন্য কোম্পানি আপনাদের চেয়ে ভালো")).toBe(true);
+    expect(isNegativeOrComparativeComment("অন্য কোম্পানি ভালো")).toBe(true);
+    expect(isNegativeOrComparativeComment("onno company valo")).toBe(true);
+    expect(isNegativeOrComparativeComment("XYZ is better than you")).toBe(true);
+    expect(isNegativeOrComparativeComment("apnader theke onno brand bhalo")).toBe(true);
+  });
+
+  it("flags negative service and quality reviews", () => {
+    expect(isNegativeOrComparativeComment("আপনাদের সার্ভিস ভালো না")).toBe(true);
+    expect(isNegativeOrComparativeComment("service valo na")).toBe(true);
+    expect(isNegativeOrComparativeComment("বাজে প্রোডাক্ট")).toBe(true);
+    expect(isNegativeOrComparativeComment("faltu service")).toBe(true);
+    expect(isNegativeOrComparativeComment("কেউ নিবেন না")).toBe(true);
+  });
+
+  it("does not flag clean comments, inquiries, or compliments", () => {
+    expect(isNegativeOrComparativeComment("দাম কত?")).toBe(false);
+    expect(isNegativeOrComparativeComment("dam koto?")).toBe(false);
+    expect(isNegativeOrComparativeComment("অনেক ভালো সার্ভিস")).toBe(false);
+    expect(isNegativeOrComparativeComment("Great product!")).toBe(false);
   });
 });
 

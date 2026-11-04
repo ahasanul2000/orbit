@@ -11,6 +11,8 @@ import {
   agentCommentReply,
   NO_REPLY,
   allowsPublicPriceOrServiceInfo,
+  isAbusiveOrToxicComment,
+  isNegativeOrComparativeComment,
   isToxicOrNegativeComment,
   isQuestionOrInquiry,
   detectCustomerLanguage,
@@ -202,6 +204,42 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       }
     }
 
+    // -------------------------------------------------------------
+    // AUTOMATED FILTERING FOR ABUSIVE, NEGATIVE, AND COMPARATIVE COMMENTS:
+    // 1. Abusive/Toxic comments (slurs, bad words, scam/fraud accusations):
+    //    -> AUTO-HIDE on Meta, DO NOT reply in public, DO NOT send DM.
+    // 2. Negative/Comparative comments (criticism, competitor better, etc.):
+    //    -> IGNORE (DO NOT reply in public, DO NOT send DM), DO NOT HIDE on Meta.
+    // -------------------------------------------------------------
+    if (isAbusiveOrToxicComment(comment.message)) {
+      if (accessToken && comment.external_comment_id) {
+        try {
+          const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+          await toggleSocialCommentHidden({
+            platform: comment.platform as "facebook" | "instagram",
+            commentId: comment.external_comment_id,
+            hide: true,
+            accessToken,
+          });
+        } catch (hideErr) {
+          console.warn("[comment-automation] Meta auto-hide abusive comment error:", hideErr);
+        }
+      }
+      await sql(
+        `UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`,
+        [comment.id],
+      );
+      return { ok: false, reason: "Abusive comment automatically hidden without reply" };
+    }
+
+    if (isNegativeOrComparativeComment(comment.message)) {
+      await sql(
+        `UPDATE public.social_comments SET is_hidden = false, ai_replied = true, updated_at = NOW() WHERE id = $1;`,
+        [comment.id],
+      );
+      return { ok: false, reason: "Negative or comparative comment ignored without hiding" };
+    }
+
     // Step 1: Send Private DM Reply ONLY when customer asks a question or inquiry!
     const isCustomerQuestion = isQuestionOrInquiry(comment.message);
     let dmSent = false;
@@ -212,7 +250,8 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
       try {
         const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
         if (agentDm === NO_REPLY) {
-          if (accessToken && comment.external_comment_id) {
+          const isAbusive = isAbusiveOrToxicComment(comment.message);
+          if (isAbusive && accessToken && comment.external_comment_id) {
             try {
               const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
               await toggleSocialCommentHidden({
@@ -225,10 +264,11 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
               console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
             }
           }
-          await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+          await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
+            isAbusive,
             comment.id,
           ]);
-          return { ok: false, reason: "The Page's rules say not to reply (hidden)" };
+          return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
         } else if (agentDm) {
           dmText = agentDm.trim();
         } else {
@@ -279,18 +319,11 @@ ${(() => {
 - ABSOLUTELY NEVER reply in Banglish (no "apnar", "jonno", "dhonnobad", etc.) and NEVER reply in Bengali script.
 - Address the customer as "Sir" or "Ma'am" in English.`;
   }
-  if (lang === "bengali") {
-    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- The customer wrote in BENGALI SCRIPT (বাংলা বর্ণমালা) ("${comment.message}").
-- You MUST reply strictly in Bengali script (বাংলা হরফ) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য!").
-- NEVER reply in English or Banglish.
-- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
-  }
   return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- The customer wrote in BANGLISH / Romanized Bengali ("${comment.message}").
-- You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad!").
-- NEVER reply in Bengali script.
-- Address the customer as "Sir" or "Ma'am" in English letters.`;
+- The customer wrote in ${lang === "bengali" ? "BENGALI SCRIPT (বাংলা বর্ণমালা)" : "BANGLISH / Romanized Bengali"} ("${comment.message}").
+- You MUST write your entire response STRICTLY IN PROPER BENGALI SCRIPT (বাংলা হরফ/বর্ণমালায়) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! 😊").
+- ABSOLUTELY NEVER reply in Banglish using English letters. NEVER write Romanized Bengali words (no "apnar", "dhonnobad", "inbox e message", etc.).
+- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
 })()}
 
 GUIDELINES:
@@ -315,7 +348,8 @@ GUIDELINES:
             dmSent: true,
           });
           if (plannedPublic === NO_REPLY) {
-            if (accessToken && comment.external_comment_id) {
+            const isAbusive = isAbusiveOrToxicComment(comment.message);
+            if (isAbusive && accessToken && comment.external_comment_id) {
               try {
                 const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
                 await toggleSocialCommentHidden({
@@ -328,10 +362,11 @@ GUIDELINES:
                 console.warn("[comment-automation] Meta auto-hide on plannedPublic NO_REPLY error:", hideErr);
               }
             }
-            await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+            await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
+              isAbusive,
               comment.id,
             ]);
-            return { ok: false, reason: "The Page's rules say not to reply (hidden)" };
+            return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
           }
         }
 
@@ -388,9 +423,10 @@ GUIDELINES:
               history: threadHistory,
               dmSent,
             });
-      // [COMMENT-RULES · Ahasanul] Auto-hide comment on Meta if AI flagged NO_REPLY
+      // Auto-hide comment on Meta ONLY if comment is abusive/toxic; otherwise leave visible without reply
       if (agentReply === NO_REPLY) {
-        if (accessToken && comment.external_comment_id) {
+        const isAbusive = isAbusiveOrToxicComment(comment.message);
+        if (isAbusive && accessToken && comment.external_comment_id) {
           try {
             const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
             await toggleSocialCommentHidden({
@@ -403,10 +439,11 @@ GUIDELINES:
             console.warn("[comment-automation] Meta auto-hide on agentReply NO_REPLY error:", hideErr);
           }
         }
-        await sql(`UPDATE public.social_comments SET is_hidden = true, ai_replied = true, updated_at = NOW() WHERE id = $1;`, [
+        await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
+          isAbusive,
           comment.id,
         ]);
-        return dmSent ? { ok: true } : { ok: false, reason: "The Page's rules say not to reply (hidden)" };
+        return dmSent ? { ok: true } : { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
       }
       if (agentReply) {
         publicReplyText = agentReply.trim();
@@ -451,18 +488,11 @@ ${(() => {
 - ABSOLUTELY NEVER reply in Banglish (no "apnar", "jonno", "dhonnobad", etc.) and NEVER reply in Bengali script.
 - Address the customer as "Sir" or "Ma'am" in English.`;
   }
-  if (lang === "bengali") {
-    return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- The customer wrote in BENGALI SCRIPT (বাংলা বর্ণমালা) ("${comment.message}").
-- You MUST reply strictly in Bengali script (বাংলা হরফ) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
-- NEVER reply in English or Banglish.
-- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
-  }
   return `EXACT SCRIPT & LANGUAGE MATCHING (CRITICAL):
-- The customer wrote in BANGLISH / Romanized Bengali ("${comment.message}").
-- You MUST reply in Banglish using English letters (e.g. "Sir, apnar comment er jonno dhonnobad! Bistarito jante dayakore apnar inbox check korun 😊").
-- NEVER reply in Bengali script.
-- Address the customer as "Sir" or "Ma'am" in English letters.`;
+- The customer wrote in ${lang === "bengali" ? "BENGALI SCRIPT (বাংলা বর্ণমালা)" : "BANGLISH / Romanized Bengali"} ("${comment.message}").
+- You MUST reply strictly in PROPER BENGALI SCRIPT (বাংলা হরফ/বর্ণমালায়) (e.g. "ধন্যবাদ আপনার আগ্রহের জন্য! বিস্তারিত তথ্যের জন্য দয়া করে আপনার ইনবক্স চেক করুন 😊").
+- ABSOLUTELY NEVER reply in Banglish using English letters.
+- Address the customer as "স্যার" or "ম্যাম" in Bengali script.`;
 })()}
 
 GUIDELINES:
@@ -488,18 +518,14 @@ ${dmSent ? "- Warmly thank them and tell them that details have been sent to the
         // [COMMENT-RULES · Ahasanul] The inbox only when a message went there.
         if (dmSent) {
           publicReplyText =
-            lang === "bengali"
-              ? "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊"
-              : lang === "banglish"
-                ? "Dhonnobad apnar comment er jonno! Bistarito jante dayakore inbox check korun 😊"
-                : "Thank you for your comment! Please check your inbox for details 😊";
+            lang === "english"
+              ? "Thank you for your comment! Please check your inbox for details 😊"
+              : "ধন্যবাদ আপনার কমেন্টের জন্য! বিস্তারিত জানতে দয়া করে আপনার ইনবক্স চেক করুন 😊";
         } else {
           publicReplyText =
-            lang === "bengali"
-              ? "ধন্যবাদ আপনার কমেন্টের জন্য! 😊"
-              : lang === "banglish"
-                ? "Dhonnobad apnar comment er jonno! 😊"
-                : "Thank you for your comment! 😊";
+            lang === "english"
+              ? "Thank you for your comment! 😊"
+              : "ধন্যবাদ আপনার কমেন্টের জন্য! 😊";
         }
       }
 

@@ -335,30 +335,35 @@ export async function runAgentTurn(params: {
     });
   }
 
-  if (params.customerLanguage) {
+  let detectedLang = params.customerLanguage;
+  if (!detectedLang && params.userText) {
+    const { detectCustomerLanguage } = await import("@/features/human-touch/comment-reply.server");
+    detectedLang = detectCustomerLanguage(params.userText);
+  }
+
+  if (detectedLang) {
     const { addAfterInstructions } = await import(
       "@/features/knowledge-context/context.server"
     );
     const langMandate =
-      params.customerLanguage === "english"
+      detectedLang === "english"
         ? [
             "[STRICT LANGUAGE MANDATE]:",
-            "- The customer wrote their inquiry in ENGLISH.",
+            "- The customer wrote their message in ENGLISH.",
             "- You MUST write your entire response STRICTLY IN ENGLISH.",
             "- ABSOLUTELY NEVER reply in Banglish (do NOT use words like 'apnar', 'jonno', 'dhonnobad', 'bistarito', 'taka', etc.) and NEVER use Bengali script.",
           ].join("\n")
-        : params.customerLanguage === "bengali"
-          ? [
-              "[STRICT LANGUAGE MANDATE]:",
-              "- The customer wrote their inquiry in BENGALI SCRIPT (বাংলা).",
-              "- You MUST write your entire response STRICTLY IN BENGALI SCRIPT (বাংলা হরফে).",
-              "- Do NOT use English or Banglish.",
-            ].join("\n")
-          : [
-              "[STRICT LANGUAGE MANDATE]:",
-              "- The customer wrote their inquiry in BANGLISH (Romanized Bengali).",
-              "- You MUST reply in BANGLISH using English letters. Do NOT use Bengali script.",
-            ].join("\n");
+        : [
+            "[STRICT LANGUAGE MANDATE]:",
+            `- The customer wrote their message in ${
+              detectedLang === "bengali"
+                ? "BENGALI SCRIPT (বাংলা বর্ণমালা)"
+                : "BANGLISH / Romanized Bengali (রোমান হরফে বাংলা)"
+            }.`,
+            "- You MUST write your entire response STRICTLY IN PROPER BENGALI SCRIPT (বাংলা হরফে/বাংলা বর্ণমালায়).",
+            "- ABSOLUTELY NEVER reply in Banglish using English letters (do NOT write 'apnar', 'dhonnobad', 'bistarito', etc.). Always use proper Bengali script (যেমন: 'ধন্যবাদ', 'আপনার', 'বিস্তারিত').",
+            "- Do NOT reply in English.",
+          ].join("\n");
     addAfterInstructions(convo, {
       role: "system",
       content: langMandate,
