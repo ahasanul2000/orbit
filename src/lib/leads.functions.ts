@@ -56,6 +56,9 @@ export type DailyLeadsResponse = {
   messageLeadsCount: number;
   commentLeadsCount: number;
   bothLeadsCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
   leads: DailyLead[];
 };
 
@@ -64,6 +67,8 @@ const listDailyLeadsInput = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   channel: z.string().optional(),
   search: z.string().optional(),
+  page: z.number().int().min(1).optional().default(1),
+  pageSize: z.number().int().min(5).max(100).optional().default(20),
 });
 
 function getDhakaDate(): string {
@@ -103,6 +108,9 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           messageLeadsCount: 0,
           commentLeadsCount: 0,
           bothLeadsCount: 0,
+          page: 1,
+          pageSize: data.pageSize ?? 20,
+          totalPages: 1,
           leads: [],
         };
       }
@@ -408,13 +416,24 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     const commentLeadsCount = allLeads.filter((l) => l.hasComment).length;
     const bothLeadsCount = allLeads.filter((l) => l.hasMessage && l.hasComment).length;
 
+    // Server-side Pagination
+    const page = Math.max(1, data.page ?? 1);
+    const pageSize = Math.max(5, Math.min(100, data.pageSize ?? 20));
+    const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const offset = (currentPage - 1) * pageSize;
+    const pagedLeads = allLeads.slice(offset, offset + pageSize);
+
     return {
       date: targetDate,
       totalLeads,
       messageLeadsCount,
       commentLeadsCount,
       bothLeadsCount,
-      leads: allLeads,
+      page: currentPage,
+      pageSize,
+      totalPages,
+      leads: pagedLeads,
     };
   });
 

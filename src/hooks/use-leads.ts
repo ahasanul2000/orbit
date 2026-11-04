@@ -7,12 +7,22 @@ export function useDailyLeads(params?: {
   date?: string;
   channel?: string;
   search?: string;
+  page?: number;
+  pageSize?: number;
 }) {
   const workspaceId = useWorkspaceId();
   const fetchFn = useServerFn(listDailyLeads);
 
   return useQuery({
-    queryKey: ["daily-leads", workspaceId, params?.date, params?.channel, params?.search],
+    queryKey: [
+      "daily-leads",
+      workspaceId,
+      params?.date,
+      params?.channel,
+      params?.search,
+      params?.page ?? 1,
+      params?.pageSize ?? 20,
+    ],
     enabled: Boolean(workspaceId),
     queryFn: () =>
       fetchFn({
@@ -21,6 +31,8 @@ export function useDailyLeads(params?: {
           date: params?.date,
           channel: params?.channel,
           search: params?.search,
+          page: params?.page ?? 1,
+          pageSize: params?.pageSize ?? 20,
         },
       }),
     refetchInterval: 15000, // Poll every 15 seconds for fresh daily leads

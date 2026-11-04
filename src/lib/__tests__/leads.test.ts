@@ -25,7 +25,11 @@ type TestMessage = {
   created_at: string;
 };
 
-function aggregateDailyLeads(comments: TestComment[], messages: TestMessage[]) {
+function aggregateDailyLeads(
+  comments: TestComment[],
+  messages: TestMessage[],
+  pagination?: { page?: number; pageSize?: number },
+) {
   const leadsMap = new Map<string, any>();
   const contactIdToLeadId = new Map<string, string>();
   const psidToLeadId = new Map<string, string>();
@@ -114,12 +118,22 @@ function aggregateDailyLeads(comments: TestComment[], messages: TestMessage[]) {
   }
 
   const allLeads = Array.from(leadsMap.values());
+  const page = Math.max(1, pagination?.page || 1);
+  const pageSize = Math.max(1, pagination?.pageSize || 20);
+  const totalLeads = allLeads.length;
+  const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
+  const offset = (page - 1) * pageSize;
+  const pagedLeads = allLeads.slice(offset, offset + pageSize);
+
   return {
-    totalLeads: allLeads.length,
+    page,
+    pageSize,
+    totalPages,
+    totalLeads,
     messageLeadsCount: allLeads.filter((l) => l.hasMessage).length,
     commentLeadsCount: allLeads.filter((l) => l.hasComment).length,
     bothLeadsCount: allLeads.filter((l) => l.hasMessage && l.hasComment).length,
-    leads: allLeads,
+    leads: pagedLeads,
   };
 }
 
@@ -210,6 +224,40 @@ describe("Leads Management Aggregation & Deduplication", () => {
     expect(result.bothLeadsCount).toBe(0);
     expect(result.commentLeadsCount).toBe(1);
     expect(result.messageLeadsCount).toBe(1);
+  });
+
+  it("accurately slices leads for pagination and computes totalPages and counts", () => {
+    // Generate 25 distinct customer comments
+    const comments: TestComment[] = Array.from({ length: 25 }, (_, i) => ({
+      id: `c-${i}`,
+      sender_id: `psid_cust_${i}`,
+      sender_name: `Customer ${i + 1}`,
+      message: `Comment message ${i + 1}`,
+      platform: "facebook",
+      created_at: `2026-11-04T10:${String(i).padStart(2, "0")}:00Z`,
+    }));
+
+    // Page 1 with pageSize 10
+    const page1 = aggregateDailyLeads(comments, [], { page: 1, pageSize: 10 });
+    expect(page1.totalLeads).toBe(25);
+    expect(page1.totalPages).toBe(3);
+    expect(page1.page).toBe(1);
+    expect(page1.pageSize).toBe(10);
+    expect(page1.leads.length).toBe(10);
+    expect(page1.leads[0].name).toBe("Customer 1");
+    expect(page1.leads[9].name).toBe("Customer 10");
+
+    // Page 2 with pageSize 10
+    const page2 = aggregateDailyLeads(comments, [], { page: 2, pageSize: 10 });
+    expect(page2.leads.length).toBe(10);
+    expect(page2.leads[0].name).toBe("Customer 11");
+    expect(page2.leads[9].name).toBe("Customer 20");
+
+    // Page 3 with pageSize 10 (remaining 5 leads)
+    const page3 = aggregateDailyLeads(comments, [], { page: 3, pageSize: 10 });
+    expect(page3.leads.length).toBe(5);
+    expect(page3.leads[0].name).toBe("Customer 21");
+    expect(page3.leads[4].name).toBe("Customer 25");
   });
 });
 

@@ -21,6 +21,7 @@ import {
   Tag,
   Flame,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Filter,
 } from "lucide-react";
@@ -75,6 +76,8 @@ export function LeadsManagementPage() {
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [selectedLead, setSelectedLead] = useState<DailyLead | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(20);
 
   /**
    * User Requirement:
@@ -85,30 +88,19 @@ export function LeadsManagementPage() {
 
   const { data, isLoading, isRefetching, refetch } = useDailyLeads({
     date: selectedDate,
+    channel: channelFilter !== "all" ? channelFilter : undefined,
+    search: searchQuery.trim() || undefined,
+    page,
+    pageSize,
   });
 
   const leads = data?.leads ?? [];
+  const totalLeads = data?.totalLeads ?? 0;
+  const totalPages = data?.totalPages ?? 1;
+  const currentPage = data?.page ?? page;
 
-  // Filter leads by search and channel
-  const filteredLeads = useMemo(() => {
-    return leads.filter((lead) => {
-      // Channel filter
-      if (channelFilter !== "all" && !lead.channels.includes(channelFilter)) {
-        return false;
-      }
-      // Search filter
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      return (
-        lead.name.toLowerCase().includes(q) ||
-        (lead.email && lead.email.toLowerCase().includes(q)) ||
-        (lead.phone && lead.phone.includes(q)) ||
-        (lead.metaSenderId && lead.metaSenderId.toLowerCase().includes(q)) ||
-        lead.comments.some((c) => c.message.toLowerCase().includes(q)) ||
-        lead.messages.some((m) => m.body.toLowerCase().includes(q))
-      );
-    });
-  }, [leads, searchQuery, channelFilter]);
+  const startItem = totalLeads === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(totalLeads, currentPage * pageSize);
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -214,7 +206,10 @@ export function LeadsManagementPage() {
                 <Input
                   type="date"
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value);
+                    setPage(1);
+                  }}
                   className="h-8 w-40 text-xs bg-background"
                 />
               </div>
@@ -223,7 +218,10 @@ export function LeadsManagementPage() {
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs"
-                  onClick={() => setSelectedDate(getTodayDhaka())}
+                  onClick={() => {
+                    setSelectedDate(getTodayDhaka());
+                    setPage(1);
+                  }}
                 >
                   Today
                 </Button>
@@ -235,6 +233,7 @@ export function LeadsManagementPage() {
                     const d = new Date();
                     d.setDate(d.getDate() - 1);
                     setSelectedDate(d.toISOString().split("T")[0]);
+                    setPage(1);
                   }}
                 >
                   Yesterday
@@ -251,7 +250,10 @@ export function LeadsManagementPage() {
             <Input
               placeholder="Search by customer name, phone, email, or message..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               className="pl-9 h-9 text-xs"
             />
           </div>
@@ -262,16 +264,22 @@ export function LeadsManagementPage() {
               variant={channelFilter === "all" ? "secondary" : "ghost"}
               size="sm"
               className="h-7 text-xs px-2.5"
-              onClick={() => setChannelFilter("all")}
+              onClick={() => {
+                setChannelFilter("all");
+                setPage(1);
+              }}
             >
-              All Channels ({leads.length})
+              All Channels ({totalLeads})
             </Button>
             <Button
               type="button"
               variant={channelFilter === "facebook" ? "secondary" : "ghost"}
               size="sm"
               className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => setChannelFilter("facebook")}
+              onClick={() => {
+                setChannelFilter("facebook");
+                setPage(1);
+              }}
             >
               <span className="h-2 w-2 rounded-full bg-blue-500" />
               Facebook
@@ -281,7 +289,10 @@ export function LeadsManagementPage() {
               variant={channelFilter === "messenger" ? "secondary" : "ghost"}
               size="sm"
               className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => setChannelFilter("messenger")}
+              onClick={() => {
+                setChannelFilter("messenger");
+                setPage(1);
+              }}
             >
               <span className="h-2 w-2 rounded-full bg-sky-500" />
               Messenger
@@ -291,7 +302,10 @@ export function LeadsManagementPage() {
               variant={channelFilter === "instagram" ? "secondary" : "ghost"}
               size="sm"
               className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => setChannelFilter("instagram")}
+              onClick={() => {
+                setChannelFilter("instagram");
+                setPage(1);
+              }}
             >
               <span className="h-2 w-2 rounded-full bg-fuchsia-500" />
               Instagram
@@ -301,7 +315,10 @@ export function LeadsManagementPage() {
               variant={channelFilter === "whatsapp" ? "secondary" : "ghost"}
               size="sm"
               className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => setChannelFilter("whatsapp")}
+              onClick={() => {
+                setChannelFilter("whatsapp");
+                setPage(1);
+              }}
             >
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               WhatsApp
@@ -316,7 +333,7 @@ export function LeadsManagementPage() {
               <RefreshCw className="h-6 w-6 animate-spin text-primary" />
               <span>Loading today's leads...</span>
             </div>
-          ) : filteredLeads.length === 0 ? (
+          ) : leads.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">
               <Users className="h-8 w-8 text-muted-foreground/40 mb-1" />
               <p className="font-medium text-foreground">No leads recorded for today yet.</p>
@@ -326,7 +343,7 @@ export function LeadsManagementPage() {
             </div>
           ) : (
             <div className="divide-y divide-border/60">
-              {filteredLeads.map((lead) => {
+              {leads.map((lead) => {
                 const latestComment = lead.comments[0];
                 const latestMessage = lead.messages[0];
                 const latestText = latestMessage?.body || latestComment?.message || "No message text";
@@ -421,6 +438,65 @@ export function LeadsManagementPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Pagination Controls */}
+          {totalLeads > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between p-3.5 sm:px-6 border-t bg-muted/20 gap-3">
+              <div className="text-xs text-muted-foreground">
+                Showing <span className="font-semibold text-foreground">{startItem}</span> to{" "}
+                <span className="font-semibold text-foreground">{endItem}</span> of{" "}
+                <span className="font-semibold text-foreground">{totalLeads}</span> leads
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
+                  <span>Rows per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="h-7 text-xs rounded-md border border-input bg-background px-2 py-0.5 text-foreground shadow-2xs focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs gap-1"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage <= 1 || isLoading}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+
+                  <span className="text-xs px-2 text-muted-foreground">
+                    Page <span className="font-medium text-foreground">{currentPage}</span> of{" "}
+                    <span className="font-medium text-foreground">{totalPages}</span>
+                  </span>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs gap-1"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage >= totalPages || isLoading}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </div>
