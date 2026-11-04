@@ -54,22 +54,22 @@ describe("Unified Comment Automation", () => {
     expect(rules).toContain("Always offer free shipping on 2+ items.");
   });
 
-  it("enforces maximum 10,000 characters limit and truncates excess input", () => {
-    expect(COMMENT_AI_MAX_CHARS).toBe(10000);
+  it("enforces maximum 20,000 characters limit and truncates excess input", () => {
+    expect(COMMENT_AI_MAX_CHARS).toBe(20000);
 
     // Initial countdown when empty
     const emptyLen = "".length;
-    expect(COMMENT_AI_MAX_CHARS - emptyLen).toBe(10000);
+    expect(COMMENT_AI_MAX_CHARS - emptyLen).toBe(20000);
 
     // Live countdown calculation
     const inputSample = "a".repeat(1500);
     const remaining = Math.max(0, COMMENT_AI_MAX_CHARS - inputSample.length);
-    expect(remaining).toBe(8500);
+    expect(remaining).toBe(18500);
 
-    // Truncation when exceeding 10,000 characters
-    const hugeInput = "x".repeat(12500);
+    // Truncation when exceeding 20,000 characters
+    const hugeInput = "x".repeat(25000);
     const truncated = hugeInput.slice(0, COMMENT_AI_MAX_CHARS);
-    expect(truncated.length).toBe(10000);
+    expect(truncated.length).toBe(20000);
     expect(Math.max(0, COMMENT_AI_MAX_CHARS - truncated.length)).toBe(0);
   });
 

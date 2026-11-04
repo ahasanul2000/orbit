@@ -161,7 +161,7 @@ export function ChannelCommentSettings({
               >
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <span className="font-semibold">Character limit reached:</span> Maximum 10,000 characters allowed. Extra characters were discarded.
+                  <span className="font-semibold">Character limit reached:</span> Maximum {COMMENT_AI_MAX_CHARS.toLocaleString()} characters allowed. Extra characters were discarded.
                 </div>
                 <button
                   type="button"

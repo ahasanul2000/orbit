@@ -361,7 +361,7 @@ PAGE & BRAND CONTEXT:
 - Business / Page Name: "${params.pageName || "Our Page"}"
 - Featured Product / Service: "${params.productName || (params.postCaption ? params.postCaption.slice(0, 150) : "Our business products/services")}"
 - Post Caption / Context: "${params.postCaption ? params.postCaption.slice(0, 300) : "(No caption provided)"}"
-- Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, 300) : "Standard business etiquette"}"
+- Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, 3000) : "Standard business etiquette"}"
 
 CUSTOMER COMMENT:
 - Sender Name: "${params.senderName || "User"}"
