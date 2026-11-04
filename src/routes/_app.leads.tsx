@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  AlertCircle,
   Filter,
 } from "lucide-react";
 import { PageShell } from "@/components/orbit/page-shell";
@@ -86,7 +87,7 @@ export function LeadsManagementPage() {
    */
   const SHOW_DATE_HISTORY_FILTER = false;
 
-  const { data, isLoading, isRefetching, refetch } = useDailyLeads({
+  const { data, isLoading, isError, error, isRefetching, refetch } = useDailyLeads({
     date: selectedDate,
     channel: channelFilter !== "all" ? channelFilter : undefined,
     search: searchQuery.trim() || undefined,
@@ -332,6 +333,17 @@ export function LeadsManagementPage() {
             <div className="p-12 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">
               <RefreshCw className="h-6 w-6 animate-spin text-primary" />
               <span>Loading today's leads...</span>
+            </div>
+          ) : isError ? (
+            <div className="p-12 text-center text-sm text-destructive flex flex-col items-center justify-center gap-2">
+              <AlertCircle className="h-8 w-8 text-destructive/80 mb-1" />
+              <p className="font-medium text-foreground">Failed to load leads</p>
+              <p className="text-xs text-muted-foreground max-w-md">
+                {(error as Error)?.message || "An unexpected error occurred while fetching daily leads."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2 h-8 text-xs">
+                Retry
+              </Button>
             </div>
           ) : leads.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">

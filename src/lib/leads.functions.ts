@@ -129,7 +129,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
         c.external_comment_id, c.sender_id, c.sender_name, c.sender_avatar,
         c.message, c.ai_replied, c.ai_reply_text, c.private_reply_sent, c.created_at,
         p.caption AS post_caption, p.media_url AS post_media_url,
-        COALESCE(i.metadata->>'display_name', i.metadata->>'name', i.name, 'Facebook Page') AS integration_name
+        COALESCE(i.metadata->>'display_name', i.metadata->>'name', 'Facebook Page') AS integration_name
       FROM public.social_comments c
       LEFT JOIN public.social_posts p ON p.id = c.post_id
       LEFT JOIN public.integrations i ON i.id = c.integration_id
@@ -151,7 +151,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
         ct.id AS ct_id, ct.full_name AS ct_full_name, ct.email AS ct_email, 
         ct.phone AS ct_phone, ct.notes AS ct_notes, ct.tags AS ct_tags, 
         ct.lead_score AS ct_lead_score, ct.custom_fields AS ct_custom_fields,
-        COALESCE(i.metadata->>'display_name', i.metadata->>'name', i.name, 'Inbox Channel') AS integration_name
+        COALESCE(i.metadata->>'display_name', i.metadata->>'name', 'Inbox Channel') AS integration_name
       FROM public.messages m
       JOIN public.conversations c ON c.id = m.conversation_id
       LEFT JOIN public.contacts ct ON ct.id = c.contact_id
