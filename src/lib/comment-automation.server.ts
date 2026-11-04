@@ -38,7 +38,8 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
         c.message, c.is_from_page, c.is_hidden, c.ai_replied, c.private_reply_sent,
         p.external_post_id, p.caption AS post_caption, p.media_url, p.media_type,
         p.linked_product_id, p.product_metadata,
-        i.credentials, i.external_account_id, i.metadata
+        i.credentials, i.external_account_id, i.metadata,
+        COALESCE(i.metadata->>'display_name', i.metadata->>'name') AS page_name
       FROM public.social_comments c
       JOIN public.social_posts p ON p.id = c.post_id
       JOIN public.integrations i ON i.id = c.integration_id
@@ -196,9 +197,10 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     // 4. "REPLY_PUBLIC_ONLY": Compliment, greeting, general appreciation of page/product -> Reply warmly in public only, no DM.
     // -------------------------------------------------------------
     const pageDisplayName =
-      (comment.metadata as any)?.display_name ||
-      (comment.metadata as any)?.name ||
-      (comment.metadata as any)?.page_name ||
+      comment.page_name ||
+      (typeof comment.metadata === "object" && comment.metadata !== null
+        ? (comment.metadata as any)?.display_name || (comment.metadata as any)?.name
+        : undefined) ||
       undefined;
 
     const classification = await classifyCommentAction({

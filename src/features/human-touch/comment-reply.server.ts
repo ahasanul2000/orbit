@@ -250,41 +250,44 @@ export function isCompetitorPraiseOrMention(
 
   // 2. Commercial vehicles & pickups (e.g. JAC, Tata, DFSK, Toyota, Isuzu on Mahindra page)
   const vehicleCompetitors = [
-    { brand: "jac", pattern: /\b(jac)\b/i },
-    { brand: "tata", pattern: /\b(tata)\b/i },
-    { brand: "dfsk", pattern: /\b(dfsk)\b/i },
-    { brand: "foton", pattern: /\b(foton|fotan)\b/i },
-    { brand: "isuzu", pattern: /\b(isuzu)\b/i },
-    { brand: "eicher", pattern: /\b(eicher)\b/i },
-    { brand: "ashok leyland", pattern: /\b(ashok\s*leyland|leyland)\b/i },
-    { brand: "mahindra", pattern: /\b(mahindra)\b/i },
-    { brand: "toyota", pattern: /\b(toyota)\b/i },
-    { brand: "jmc", pattern: /\b(jmc)\b/i },
-    { brand: "dongfeng", pattern: /\b(dongfeng)\b/i },
+    { brand: "jac", aliases: ["jac", "জ্যাক"], pattern: /(?<![\p{L}\p{N}])(jac|জ্যাক)(?![\p{L}\p{N}])/ui },
+    { brand: "tata", aliases: ["tata", "টাটা"], pattern: /(?<![\p{L}\p{N}])(tata|টাটা)(?![\p{L}\p{N}])/ui },
+    { brand: "dfsk", aliases: ["dfsk", "ডিএফএসকে"], pattern: /(?<![\p{L}\p{N}])(dfsk|ডিএফএসকে)(?![\p{L}\p{N}])/ui },
+    { brand: "foton", aliases: ["foton", "fotan", "ফোটন", "ফোটান"], pattern: /(?<![\p{L}\p{N}])(foton|fotan|ফোটন|ফোটান)(?![\p{L}\p{N}])/ui },
+    { brand: "isuzu", aliases: ["isuzu", "ইসুজু"], pattern: /(?<![\p{L}\p{N}])(isuzu|ইসুজু)(?![\p{L}\p{N}])/ui },
+    { brand: "eicher", aliases: ["eicher", "আইশার", "এইশার"], pattern: /(?<![\p{L}\p{N}])(eicher|আইশার|এইশার)(?![\p{L}\p{N}])/ui },
+    { brand: "ashok leyland", aliases: ["ashok leyland", "leyland", "অশোক লেল্যান্ড", "লেল্যান্ড"], pattern: /(?<![\p{L}\p{N}])(ashok\s*leyland|leyland|অশোক\s*লেল্যান্ড|লেল্যান্ড)(?![\p{L}\p{N}])/ui },
+    { brand: "mahindra", aliases: ["mahindra", "মাহিন্দ্রা", "মাহিন্দ্র"], pattern: /(?<![\p{L}\p{N}])(mahindra|মাহিন্দ্রা|মাহিন্দ্র)(?![\p{L}\p{N}])/ui },
+    { brand: "toyota", aliases: ["toyota", "টয়োটা", "টয়োটা"], pattern: /(?<![\p{L}\p{N}])(toyota|টয়োটা|টয়োটা)(?![\p{L}\p{N}])/ui },
+    { brand: "jmc", aliases: ["jmc", "জেএমসি"], pattern: /(?<![\p{L}\p{N}])(jmc|জেএমসি)(?![\p{L}\p{N}])/ui },
+    { brand: "dongfeng", aliases: ["dongfeng", "ডংফেং"], pattern: /(?<![\p{L}\p{N}])(dongfeng|ডংফেং)(?![\p{L}\p{N}])/ui },
   ];
 
   // 3. Motorcycles & two-wheelers (e.g. TVS, Bajaj, Honda, Hero on ACI Motors / Yamaha page)
   const bikeCompetitors = [
-    { brand: "tvs", pattern: /\b(tvs|apache|rtr)\b/i },
-    { brand: "bajaj", pattern: /\b(bajaj|pulsar|discover|platina)\b/i },
-    { brand: "honda", pattern: /\b(honda)\b/i },
-    { brand: "hero", pattern: /\b(hero|hunk|splendor)\b/i },
-    { brand: "suzuki", pattern: /\b(suzuki|gixxer)\b/i },
-    { brand: "yamaha", pattern: /\b(yamaha|fz|fzs|r15|mt15)\b/i },
-    { brand: "runner", pattern: /\b(runner)\b/i },
-    { brand: "lifan", pattern: /\b(lifan)\b/i },
-    { brand: "royal enfield", pattern: /\b(royal\s*enfield|bullet)\b/i },
+    { brand: "tvs", aliases: ["tvs", "টিভিএস", "apache", "এপাচি", "rtr"], pattern: /(?<![\p{L}\p{N}])(tvs|টিভিএস|apache|এপাচি|rtr)(?![\p{L}\p{N}])/ui },
+    { brand: "bajaj", aliases: ["bajaj", "বাজাজ", "pulsar", "পালসার", "discover", "ডিসকভার", "platina", "প্লাটিনা"], pattern: /(?<![\p{L}\p{N}])(bajaj|বাজাজ|pulsar|পালসার|discover|ডিসকভার|platina|প্লাটিনা)(?![\p{L}\p{N}])/ui },
+    { brand: "honda", aliases: ["honda", "হোন্ডা", "হন্ডা", "hornet", "হর্নেট", "cbr", "সিবিআর", "shine", "শাইন"], pattern: /(?<![\p{L}\p{N}])(honda|হোন্ডা|হন্ডা|hornet|হর্নেট|cbr|সিবিআর|shine|শাইন)(?![\p{L}\p{N}])/ui },
+    { brand: "hero", aliases: ["hero", "হিরো", "hunk", "হাঙ্ক", "splendor", "স্প্লেন্ডার", "glamour", "গ্ল্যামার"], pattern: /(?<![\p{L}\p{N}])(hero|হিরো|hunk|হাঙ্ক|splendor|স্প্লেন্ডার|glamour|গ্ল্যামার)(?![\p{L}\p{N}])/ui },
+    { brand: "suzuki", aliases: ["suzuki", "সুজুকি", "gixxer", "জিক্সার"], pattern: /(?<![\p{L}\p{N}])(suzuki|সুজুকি|gixxer|জিক্সার)(?![\p{L}\p{N}])/ui },
+    { brand: "yamaha", aliases: ["yamaha", "ইয়ামাহা", "ইয়ামাহা", "fz", "fzs", "এফজেড", "r15", "আর১৫", "mt15", "এমটি১৫"], pattern: /(?<![\p{L}\p{N}])(yamaha|ইয়ামাহা|ইয়ামাহা|fzs?|এফজেড|r15|আর১৫|mt15|এমটি১৫)(?![\p{L}\p{N}])/ui },
+    { brand: "runner", aliases: ["runner", "রানার"], pattern: /(?<![\p{L}\p{N}])(runner|রানার)(?![\p{L}\p{N}])/ui },
+    { brand: "lifan", aliases: ["lifan", "লিফান"], pattern: /(?<![\p{L}\p{N}])(lifan|লিফান)(?![\p{L}\p{N}])/ui },
+    { brand: "royal enfield", aliases: ["royal enfield", "রয়্যাল এনফিল্ড", "রয়েল এনফিল্ড", "bullet", "বুলেট"], pattern: /(?<![\p{L}\p{N}])(royal\s*enfield|রয়্যাল\s*এনফিল্ড|রয়েল\s*এনফিল্ড|bullet|বুলেট)(?![\p{L}\p{N}])/ui },
   ];
 
-  // Context / praise words
+  // Context / praise words (Bangla, Banglish, English)
   const praiseOrContextRegex =
-    /\b(valo|bhalo|valoo|best|better|darun|sundor|jossh|onk\s*valo|gari|pickup|truck|bike|motorcycle|motor|chalaite|engine|mileage|kinbo|dam|price|koto)\b|ভালো|সেরা|সুন্দর|দারুণ|গাড়ি|গাড়িটা|পিকআপ|বাইক|মোটরসাইকেল/i;
+    /(?<![\p{L}\p{N}])(valo|bhalo|valoo|best|better|darun|sundor|jossh|onk\s*valo|gari|pickup|truck|bike|motorcycle|motor|chalaite|engine|mileage|kinbo|dam|price|koto)(?![\p{L}\p{N}])|ভালো|সেরা|সুন্দর|দারুণ|জোশ|গাড়ি|গাড়িটা|পিকআপ|বাইক|মোটরসাইকেল|দাম|কত|কতো|কিনবো|ইঞ্জিন/ui;
 
-  const checkBrands = (list: Array<{ brand: string; pattern: RegExp }>) => {
+  const checkBrands = (list: Array<{ brand: string; aliases?: string[]; pattern: RegExp }>) => {
     for (const item of list) {
       if (item.pattern.test(lower)) {
-        // If our page name or linked product explicitly includes this brand, then it's NOT a competitor!
-        const isOurPageBrand = pageLower.includes(item.brand) || prodLower.includes(item.brand);
+        // If our page name or linked product explicitly includes this brand or its aliases, then it's OUR brand, not a competitor!
+        const matchAliases = [item.brand, ...(item.aliases || [])];
+        const isOurPageBrand = matchAliases.some(
+          (alias) => pageLower.includes(alias.toLowerCase()) || prodLower.includes(alias.toLowerCase()),
+        );
         if (!isOurPageBrand && praiseOrContextRegex.test(lower)) {
           return true;
         }

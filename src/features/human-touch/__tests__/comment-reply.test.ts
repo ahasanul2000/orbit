@@ -437,20 +437,25 @@ describe("isQuestionOrInquiry", () => {
 });
 
 describe("isCompetitorPraiseOrMention", () => {
-  it("detects competitor vehicle praise on Mahindra page (e.g. JAC gari valo)", () => {
+  it("detects competitor vehicle praise on Mahindra page (e.g. JAC gari valo, Tata gari valo onk)", () => {
     expect(isCompetitorPraiseOrMention("JAC gari valo", "Mahindra Mini Pickup")).toBe(true);
-    expect(isCompetitorPraiseOrMention("Tata gari valo onk", "Mahindra Mini Pickup")).toBe(true);
+    expect(isCompetitorPraiseOrMention("Tata gari valo onk", "Mahindra Mini Pickup - ACI Motors Ltd.")).toBe(true);
     expect(isCompetitorPraiseOrMention("DFSK pickup valo", "Mahindra Mini Pickup")).toBe(true);
+    expect(isCompetitorPraiseOrMention("টাটা গাড়ি অনেক ভালো", "Mahindra Mini Pickup")).toBe(true);
+    expect(isCompetitorPraiseOrMention("জ্যাক গাড়ি ভালো", "Mahindra Mini Pickup")).toBe(true);
   });
 
   it("detects competitor motorcycle praise on ACI Motors page (e.g. TVS bike valo)", () => {
     expect(isCompetitorPraiseOrMention("TVS bike valo", "ACI Motors Ltd.")).toBe(true);
     expect(isCompetitorPraiseOrMention("Bajaj pulsar best", "ACI Motors Ltd.")).toBe(true);
     expect(isCompetitorPraiseOrMention("Honda gari valo", "ACI Motors Ltd.")).toBe(true);
+    expect(isCompetitorPraiseOrMention("টিভিএস বাইক ভালো", "ACI Motors Ltd.")).toBe(true);
+    expect(isCompetitorPraiseOrMention("বাজাজ পালসার ভালো", "ACI Motors Ltd.")).toBe(true);
   });
 
   it("does not flag our own brand praise", () => {
     expect(isCompetitorPraiseOrMention("Mahindra gari valo", "Mahindra Mini Pickup")).toBe(false);
+    expect(isCompetitorPraiseOrMention("মাহিন্দ্রা গাড়ি অনেক ভালো", "Mahindra Mini Pickup")).toBe(false);
     expect(isCompetitorPraiseOrMention("Yamaha bike valo", "Yamaha Bangladesh")).toBe(false);
   });
 
