@@ -310,6 +310,7 @@ export function commentRules(input: CommentReplyInput): string {
     p
       ? `  * Verified Product for this post: "${p.name}". If the customer asks about the product, you may mention this verified product name.`
       : `  * No verified inventory product is matched with this post. Do NOT invent, assume, or name any specific product.`,
+    `  * COMMON INQUIRY WORDS ARE NOT PRODUCT NAMES: NEVER treat general inquiry words (such as "দাম", "dam", "price", "rate", "cost", "koto", "details", "info") as the name of a product or service! NEVER say '"দাম" সম্পর্কিত তথ্য' or '"price" সংক্রান্ত তথ্য'.`,
     `  * NEVER extract or assume words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our verified inventory or post, NEVER invent or say "JAC গাড়ি" or "JAC car").`,
     `  * ONLY reference a specific product if confirmed in our verified inventory or post caption.`,
     `  * If the product is NOT confirmed or the customer makes a general comment or compliment: keep the reply completely general without naming any specific product.`,
@@ -379,13 +380,17 @@ export function commentRules(input: CommentReplyInput): string {
         ]
       : [
           `THIS IS THE FIRST PRIVATE MESSENGER MESSAGE to ${who}, sent because they commented on the Page's post: "${quote(input.message)}".`,
-          // [COMMENT-RULES · Ahasanul]
+          `- STRICT INBOX IDENTITY (CRITICAL): THIS MESSAGE IS ALREADY INSIDE THE CUSTOMER'S PRIVATE INBOX / MESSENGER. ABSOLUTELY NEVER say "ইনবক্সে পাঠিয়ে দিচ্ছি", "ইনবক্সে পাঠাচ্ছি", "ইনবক্স চেক করুন", "sending to your inbox", or "check your inbox". Such statements make no sense inside the inbox and are strictly forbidden!`,
           pageFirst,
           `- Only if the agent's instructions above explicitly say not to reply or not to message for this kind of comment, write exactly ${NO_REPLY} and nothing else. Otherwise, always send a helpful private message with accurate information.`,
           `- ABUSIVE, TOXIC, NEGATIVE, OR COMPARATIVE COMMENTS: If the customer's comment contains abusive language, insults, slurs, harassment, vulgarity, bad words, scams, negative feedback/attacks on service or product quality, or competitor comparisons (e.g. saying another brand or company is better), write exactly ${NO_REPLY} and nothing else. Never argue, never reply in public, and never send a private message.`,
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
-          "- If the comment asks about price, specs, stock or ordering: provide the exact verified details.",
+          "- If the comment asks about price, specs, stock or ordering and the product is verified in inventory: provide the exact verified details.",
+          `- UNKNOWN OR UNLINKED PRODUCT PRICE INQUIRY: If the customer asks about price ("dam", "price", "দাম", "দাম কত?") and NO verified product or price is confirmed in inventory for this post:`,
+          `  * Do NOT claim that price details are being sent.`,
+          `  * Do NOT say '"দাম" সম্পর্কিত তথ্য পাঠিয়ে দিচ্ছি'.`,
+          `  * Simply and politely ask which specific product or service from the post they are interested in (e.g. "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।").`,
           "- COMPETITOR BRANDS, UNRELATED PRODUCTS & OFF-TOPIC QUESTIONS (SMART MARKETING PROTOCOL):",
           "  * If the customer asks about another company/brand, an unlisted model/product, or asks an irrelevant/off-topic question:",
           "  * Act as a skilled, proactive sales & marketing officer:",
@@ -425,16 +430,37 @@ export function commentRules(input: CommentReplyInput): string {
   }
 
   // [COMMENT-RULES · Ahasanul] When a DM went, keep the full instructions; when no DM went, drop any standing inbox line.
-  const extra = quote(
-    (input.extraInstructions ?? "")
-      .split("\n")
-      .filter((line) => (input.dmSent !== false ? true : !/ইনবক্স|inbox/i.test(line)))
-      .join(" "),
-  );
+  let extra = "";
+  if (input.extraInstructions) {
+    if (input.kind === "dm") {
+      // In DM: remove lines that pertain only to public replies (e.g. asking to check inbox, thanking in public comment)
+      extra = quote(
+        input.extraInstructions
+          .split("\n")
+          .filter((line) => !/পাবলিক|public|কমেন্টের\s*পাবলিক|ইনবক্স\s*চেক/i.test(line))
+          .join(" "),
+      );
+    } else {
+      // In public comments:
+      extra = quote(
+        input.extraInstructions
+          .split("\n")
+          .filter((line) => (input.dmSent !== false ? true : !/ইনবক্স|inbox/i.test(line)))
+          .join(" "),
+      );
+    }
+  }
+
   if (extra) {
-    lines.unshift(
-      `- CRITICAL PAGE ADMIN COMMENT INSTRUCTIONS (HIGHEST PRIORITY): Follow these specific rules set by the Page Admin above general guidance: ${extra}`,
-    );
+    if (input.kind === "public") {
+      lines.unshift(
+        `- CRITICAL PAGE ADMIN COMMENT INSTRUCTIONS (HIGHEST PRIORITY): Follow these specific rules set by the Page Admin above general guidance: ${extra}`,
+      );
+    } else {
+      lines.push(
+        `- PAGE ADMIN INSTRUCTIONS FOR INBOX (Where applicable): ${extra}`,
+      );
+    }
     lines.push(`- Extra instructions for comments, where they don't conflict with the above: ${extra}`); // [COMMENT-RULES · Ahasanul]
   }
   return lines.join("\n");

@@ -282,9 +282,15 @@ ${linkedProduct.specification ? `- Specs: ${linkedProduct.specification}` : ""}
 ${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` : ""}`
             : "";
 
+          const dmInstructions = (settings.custom_instructions || "")
+            .split("\n")
+            .filter((line: string) => !/পাবলিক|public|কমেন্টের\s*পাবলিক|ইনবক্স\s*চেক/i.test(line))
+            .join(" ")
+            .trim();
+
           const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
 PAGE & BRAND INSTRUCTIONS:
-${settings.custom_instructions || "Greet warmly, provide accurate product and post details answering the customer's comment. If unknown, politely ask them to wait for a marketing officer."}
+${dmInstructions || "Greet warmly, provide accurate product and post details answering the customer's comment. If unknown, politely ask them to wait for a marketing officer."}
 
 POST CONTEXT / CAPTION:
 ${comment.post_caption || "(No caption provided)"}
@@ -295,8 +301,14 @@ CUSTOMER COMMENT:
 
 ACCURATE INFORMATION PROTOCOL (CRITICAL):
 - ABUSIVE OR OFFENSIVE COMMENTS: If the customer's comment is abusive, insulting, vulgar, foul-mouthed, or offensive, output exactly [no-reply] and nothing else.
+- STRICT INBOX IDENTITY (CRITICAL): THIS MESSAGE IS ALREADY INSIDE THE CUSTOMER'S PRIVATE INBOX / MESSENGER. ABSOLUTELY NEVER say "ইনবক্সে পাঠিয়ে দিচ্ছি", "ইনবক্সে পাঠাচ্ছি", "ইনবক্স চেক করুন", "sending to your inbox", or "check your inbox". Such statements make no sense inside the inbox and are strictly forbidden!
+- COMMON INQUIRY WORDS ARE NOT PRODUCTS: NEVER treat general inquiry words (such as "দাম", "dam", "price", "rate", "cost", "koto", "details", "info") as product names! NEVER say '"দাম" সম্পর্কিত তথ্য' or '"price" সংক্রান্ত বিস্তারিত'.
+- UNKNOWN OR UNLINKED PRODUCT PRICE INQUIRY: If the customer asks about price ("dam", "price", "দাম কত?") and NO verified product or price is confirmed in inventory for this post:
+  * Do NOT claim that price details are being sent.
+  * Do NOT say '"দাম" সম্পর্কিত বিস্তারিত তথ্য পাঠিয়ে দিচ্ছি'.
+  * Simply and politely ask which specific product or service from the post they are interested in (e.g. "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।").
 - Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.
-- If the comment asks about price, specs, stock or ordering: provide the exact verified details.
+- If the comment asks about price, specs, stock or ordering and the product is verified in inventory: provide the exact verified details.
 - COMPETITOR BRANDS, UNRELATED PRODUCTS & OFF-TOPIC QUESTIONS (SMART MARKETING PROTOCOL):
   * If the customer asks about another company/brand, an unlisted model/product, or asks an irrelevant question:
   * Politely explain that this page specializes in our verified services/products, and warmly recommend our similar or popular offerings from our catalog, inviting them to ask about our services. Never give dead-end answers.
