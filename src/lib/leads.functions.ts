@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 import { sql } from "@/lib/db.server";
+import { extractPhoneNumber, extractAddress } from "@/lib/leads-extraction";
 
 export type LeadComment = {
   id: string;
@@ -33,6 +34,7 @@ export type DailyLead = {
   avatar?: string | null;
   email?: string | null;
   phone?: string | null;
+  address?: string | null;
   metaSenderId?: string | null;
   contactId?: string | null;
   channels: string[];
@@ -50,8 +52,16 @@ export type DailyLead = {
   messages: LeadMessage[];
 };
 
+export type AvailablePage = {
+  id: string;
+  name: string;
+  provider: string;
+};
+
 export type DailyLeadsResponse = {
-  date: string; // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (backward compat: same as startDate)
   totalLeads: number;
   messageLeadsCount: number;
   commentLeadsCount: number;
@@ -59,16 +69,21 @@ export type DailyLeadsResponse = {
   page: number;
   pageSize: number;
   totalPages: number;
+  availablePages: AvailablePage[];
   leads: DailyLead[];
 };
 
 const listDailyLeadsInput = z.object({
   workspaceId: z.string().uuid(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  integrationId: z.string().uuid().optional(),
   channel: z.string().optional(),
   search: z.string().optional(),
   page: z.number().int().min(1).optional().default(1),
   pageSize: z.number().int().min(5).max(100).optional().default(20),
+  exportAll: z.boolean().optional(),
 });
 
 function getDhakaDate(): string {
@@ -86,7 +101,23 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     const access = await import("@/features/users/access.server");
     await access.requireAccess(context.userId, data.workspaceId, "inbox", "comments");
 
-    const targetDate = data.date || getDhakaDate();
+    const todayDhaka = getDhakaDate();
+    const startDate = data.startDate || data.date || todayDhaka;
+    const endDate = data.endDate || data.startDate || data.date || todayDhaka;
+
+    // Fetch all connected pages for this workspace (for page-wise dropdown filter)
+    const pagesRes = await sql(
+      `SELECT id, provider, COALESCE(metadata->>'display_name', metadata->>'name', external_account_id) AS name
+       FROM public.integrations
+       WHERE workspace_id = $1 AND status = 'connected' AND provider IN ('messenger', 'instagram', 'whatsapp', 'tiktok')
+       ORDER BY name ASC`,
+      [data.workspaceId],
+    );
+    const availablePages: AvailablePage[] = (pagesRes.rows || []).map((r: any) => ({
+      id: r.id,
+      name: r.name || "Connected Page",
+      provider: r.provider,
+    }));
 
     // Check helper user assigned channels
     const memberRes = await sql(
@@ -96,14 +127,16 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     const member = memberRes.rows[0];
     let channelFilterComments = "";
     let channelFilterMessages = "";
-    const commentParams: any[] = [data.workspaceId, targetDate];
-    const messageParams: any[] = [data.workspaceId, targetDate];
+    const commentParams: any[] = [data.workspaceId, startDate, endDate];
+    const messageParams: any[] = [data.workspaceId, startDate, endDate];
 
     if (member && member.role !== "owner") {
       const assigned: string[] = Array.isArray(member.assigned_channels) ? member.assigned_channels : [];
       if (assigned.length === 0) {
         return {
-          date: targetDate,
+          startDate,
+          endDate,
+          date: startDate,
           totalLeads: 0,
           messageLeadsCount: 0,
           commentLeadsCount: 0,
@@ -111,17 +144,29 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           page: 1,
           pageSize: data.pageSize ?? 20,
           totalPages: 1,
+          availablePages,
           leads: [],
         };
       }
       commentParams.push(assigned);
-      channelFilterComments = ` AND c.integration_id = ANY($3::uuid[])`;
+      channelFilterComments = ` AND c.integration_id = ANY($4::uuid[])`;
 
       messageParams.push(assigned);
-      channelFilterMessages = ` AND (c.integration_id = ANY($3::uuid[]) OR (c.channel = 'webchat' AND EXISTS (SELECT 1 FROM public.integrations wi WHERE wi.id = ANY($3::uuid[]) AND wi.provider = 'webchat' AND wi.workspace_id = c.workspace_id)))`;
+      channelFilterMessages = ` AND (c.integration_id = ANY($4::uuid[]) OR (c.channel = 'webchat' AND EXISTS (SELECT 1 FROM public.integrations wi WHERE wi.id = ANY($4::uuid[]) AND wi.provider = 'webchat' AND wi.workspace_id = c.workspace_id)))`;
     }
 
-    // 1. Fetch Comments created on targetDate (in Asia/Dhaka timezone)
+    // Page-specific filter
+    let pageFilterComments = "";
+    let pageFilterMessages = "";
+    if (data.integrationId) {
+      commentParams.push(data.integrationId);
+      pageFilterComments = ` AND c.integration_id = $${commentParams.length}::uuid`;
+
+      messageParams.push(data.integrationId);
+      pageFilterMessages = ` AND c.integration_id = $${messageParams.length}::uuid`;
+    }
+
+    // 1. Fetch Comments created in date range [startDate, endDate] (in Asia/Dhaka timezone)
     const commentsRes = await sql(
       `
       SELECT 
@@ -135,14 +180,16 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       LEFT JOIN public.integrations i ON i.id = c.integration_id
       WHERE c.workspace_id = $1 
         AND c.is_from_page = false
-        AND (c.created_at AT TIME ZONE 'Asia/Dhaka')::date = $2::date
+        AND (c.created_at AT TIME ZONE 'Asia/Dhaka')::date >= $2::date
+        AND (c.created_at AT TIME ZONE 'Asia/Dhaka')::date <= $3::date
         ${channelFilterComments}
+        ${pageFilterComments}
       ORDER BY c.created_at DESC;
       `,
       commentParams,
     );
 
-    // 2. Fetch Messages created on targetDate (in Asia/Dhaka timezone)
+    // 2. Fetch Messages created in date range [startDate, endDate] (in Asia/Dhaka timezone)
     const messagesRes = await sql(
       `
       SELECT 
@@ -157,8 +204,10 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       LEFT JOIN public.contacts ct ON ct.id = c.contact_id
       LEFT JOIN public.integrations i ON i.id = c.integration_id
       WHERE c.workspace_id = $1
-        AND (m.created_at AT TIME ZONE 'Asia/Dhaka')::date = $2::date
+        AND (m.created_at AT TIME ZONE 'Asia/Dhaka')::date >= $2::date
+        AND (m.created_at AT TIME ZONE 'Asia/Dhaka')::date <= $3::date
         ${channelFilterMessages}
+        ${pageFilterMessages}
       ORDER BY m.created_at DESC;
       `,
       messageParams,
@@ -207,6 +256,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           avatar: null,
           email: m.ct_email || null,
           phone: m.ct_phone || null,
+          address: null,
           metaSenderId: psid,
           contactId,
           channels: [m.channel],
@@ -249,6 +299,19 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       if (m.integration_name && !lead.integrationNames.includes(m.integration_name)) {
         lead.integrationNames.push(m.integration_name);
       }
+
+      // Auto-extract phone and address from inbound customer message
+      if (m.direction === "inbound" && bodyText) {
+        if (!lead.phone) {
+          const ph = extractPhoneNumber(bodyText);
+          if (ph) lead.phone = ph;
+        }
+        if (!lead.address) {
+          const addr = extractAddress(bodyText);
+          if (addr) lead.address = addr;
+        }
+      }
+
       if (new Date(m.created_at) < new Date(lead.firstInteractionAt)) {
         lead.firstInteractionAt = m.created_at;
       }
@@ -278,6 +341,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           avatar: c.sender_avatar || null,
           email: null,
           phone: null,
+          address: null,
           metaSenderId: senderId || null,
           contactId: null,
           channels: [c.platform],
@@ -326,6 +390,19 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       if (lead.name === "Customer" && senderName && senderName !== "User") {
         lead.name = senderName;
       }
+
+      // Auto-extract phone and address from customer comment
+      if (c.message) {
+        if (!lead.phone) {
+          const ph = extractPhoneNumber(c.message);
+          if (ph) lead.phone = ph;
+        }
+        if (!lead.address) {
+          const addr = extractAddress(c.message);
+          if (addr) lead.address = addr;
+        }
+      }
+
       if (new Date(c.created_at) < new Date(lead.firstInteractionAt)) {
         lead.firstInteractionAt = c.created_at;
       }
@@ -397,6 +474,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           l.name.toLowerCase().includes(q) ||
           (l.email && l.email.toLowerCase().includes(q)) ||
           (l.phone && l.phone.includes(q)) ||
+          (l.address && l.address.toLowerCase().includes(q)) ||
           l.comments.some((c) => c.message.toLowerCase().includes(q)) ||
           l.messages.some((m) => m.body.toLowerCase().includes(q)),
       );
@@ -416,23 +494,27 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     const commentLeadsCount = allLeads.filter((l) => l.hasComment).length;
     const bothLeadsCount = allLeads.filter((l) => l.hasMessage && l.hasComment).length;
 
-    // Server-side Pagination
+    // Server-side Pagination or Full Export
+    const isExport = Boolean(data.exportAll);
     const page = Math.max(1, data.page ?? 1);
     const pageSize = Math.max(5, Math.min(100, data.pageSize ?? 20));
-    const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
-    const currentPage = Math.min(page, totalPages);
+    const totalPages = isExport ? 1 : Math.max(1, Math.ceil(totalLeads / pageSize));
+    const currentPage = isExport ? 1 : Math.min(page, totalPages);
     const offset = (currentPage - 1) * pageSize;
-    const pagedLeads = allLeads.slice(offset, offset + pageSize);
+    const pagedLeads = isExport ? allLeads : allLeads.slice(offset, offset + pageSize);
 
     return {
-      date: targetDate,
+      startDate,
+      endDate,
+      date: startDate,
       totalLeads,
       messageLeadsCount,
       commentLeadsCount,
       bothLeadsCount,
       page: currentPage,
-      pageSize,
+      pageSize: isExport ? totalLeads : pageSize,
       totalPages,
+      availablePages,
       leads: pagedLeads,
     };
   });

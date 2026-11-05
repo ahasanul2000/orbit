@@ -5,10 +5,14 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 
 export function useDailyLeads(params?: {
   date?: string;
+  startDate?: string;
+  endDate?: string;
+  integrationId?: string;
   channel?: string;
   search?: string;
   page?: number;
   pageSize?: number;
+  exportAll?: boolean;
 }) {
   const workspaceId = useWorkspaceId();
   const fetchFn = useServerFn(listDailyLeads);
@@ -17,7 +21,9 @@ export function useDailyLeads(params?: {
     queryKey: [
       "daily-leads",
       workspaceId,
-      params?.date,
+      params?.startDate || params?.date,
+      params?.endDate,
+      params?.integrationId,
       params?.channel,
       params?.search,
       params?.page ?? 1,
@@ -29,10 +35,14 @@ export function useDailyLeads(params?: {
         data: {
           workspaceId: workspaceId!,
           date: params?.date,
+          startDate: params?.startDate,
+          endDate: params?.endDate,
+          integrationId: params?.integrationId,
           channel: params?.channel,
           search: params?.search,
           page: params?.page ?? 1,
           pageSize: params?.pageSize ?? 20,
+          exportAll: params?.exportAll,
         },
       }),
     refetchInterval: 15000, // Poll every 15 seconds for fresh daily leads

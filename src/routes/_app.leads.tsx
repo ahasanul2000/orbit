@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import {
   UserCheck,
@@ -18,13 +18,13 @@ import {
   RefreshCw,
   Mail,
   Phone,
-  Tag,
-  Flame,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   AlertCircle,
-  Filter,
+  FileSpreadsheet,
+  MapPin,
+  Building2,
 } from "lucide-react";
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChannelBadge } from "@/components/orbit/channel-badge";
 import { useDailyLeads } from "@/hooks/use-leads";
+import { useWorkspaceId } from "@/lib/orbit-context";
+import { useServerFn } from "@tanstack/react-start";
+import { listDailyLeads } from "@/lib/leads.functions";
 import type { DailyLead, LeadComment, LeadMessage } from "@/lib/leads.functions";
 import { toast } from "sonner";
 
@@ -72,23 +75,25 @@ function getTodayDhaka(): string {
 }
 
 export function LeadsManagementPage() {
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayDhaka);
+  const workspaceId = useWorkspaceId();
+  const listLeadsFn = useServerFn(listDailyLeads);
+
+  const [datePreset, setDatePreset] = useState<"today" | "yesterday" | "7d" | "30d" | "custom">("today");
+  const [startDate, setStartDate] = useState<string>(getTodayDhaka);
+  const [endDate, setEndDate] = useState<string>(getTodayDhaka);
+  const [selectedPageId, setSelectedPageId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [selectedLead, setSelectedLead] = useState<DailyLead | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(20);
-
-  /**
-   * User Requirement:
-   * History filter logic is fully implemented, but hidden from the UI for now.
-   * To enable date browsing in production later, change this to true.
-   */
-  const SHOW_DATE_HISTORY_FILTER = false;
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data, isLoading, isError, error, isRefetching, refetch } = useDailyLeads({
-    date: selectedDate,
+    startDate,
+    endDate,
+    integrationId: selectedPageId !== "all" ? selectedPageId : undefined,
     channel: channelFilter !== "all" ? channelFilter : undefined,
     search: searchQuery.trim() || undefined,
     page,
@@ -96,12 +101,125 @@ export function LeadsManagementPage() {
   });
 
   const leads = data?.leads ?? [];
+  const availablePages = data?.availablePages ?? [];
   const totalLeads = data?.totalLeads ?? 0;
   const totalPages = data?.totalPages ?? 1;
   const currentPage = data?.page ?? page;
 
   const startItem = totalLeads === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(totalLeads, currentPage * pageSize);
+
+  const applyPreset = (preset: "today" | "yesterday" | "7d" | "30d" | "custom") => {
+    setDatePreset(preset);
+    setPage(1);
+    const today = getTodayDhaka();
+    if (preset === "today") {
+      setStartDate(today);
+      setEndDate(today);
+    } else if (preset === "yesterday") {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      const y = d.toISOString().split("T")[0];
+      setStartDate(y);
+      setEndDate(y);
+    } else if (preset === "7d") {
+      const d = new Date();
+      d.setDate(d.getDate() - 7);
+      setStartDate(d.toISOString().split("T")[0]);
+      setEndDate(today);
+    } else if (preset === "30d") {
+      const d = new Date();
+      d.setDate(d.getDate() - 30);
+      setStartDate(d.toISOString().split("T")[0]);
+      setEndDate(today);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!workspaceId) return;
+    try {
+      setIsExporting(true);
+      toast.loading("Preparing Excel file...", { id: "export-leads" });
+
+      const res = await listLeadsFn({
+        data: {
+          workspaceId,
+          startDate,
+          endDate,
+          integrationId: selectedPageId !== "all" ? selectedPageId : undefined,
+          channel: channelFilter !== "all" ? channelFilter : undefined,
+          search: searchQuery.trim() || undefined,
+          exportAll: true,
+        },
+      });
+
+      const exportLeads = res?.leads ?? [];
+      if (exportLeads.length === 0) {
+        toast.error("No leads found to export for this filter.", { id: "export-leads" });
+        return;
+      }
+
+      // Format interaction date as dd/MM/yyyy (hh:mma) in lowercase, e.g. 05/11/2026 (02:54pm)
+      const formatInteractionDate = (isoStr: string) => {
+        try {
+          const d = new Date(isoStr);
+          if (isNaN(d.getTime())) return "N/A";
+          return format(d, "dd/MM/yyyy (hh:mma)").toLowerCase();
+        } catch {
+          return isoStr || "N/A";
+        }
+      };
+
+      const rows = exportLeads.map((lead, idx) => ({
+        "SL": idx + 1,
+        "Customer Name": lead.name || "Customer",
+        "Phone Number": lead.phone || "N/A",
+        "Address / Location": lead.address || "N/A",
+        "Email": lead.email || "N/A",
+        "Facebook Page Name": lead.integrationNames.join(", ") || "N/A",
+        "Channel": lead.channels.map((c) => c.toUpperCase()).join(", "),
+        "Total Comments": lead.totalCommentsCount,
+        "Total Messages": lead.totalMessagesCount,
+        "First Interaction": formatInteractionDate(lead.firstInteractionAt),
+        "Last Interaction": formatInteractionDate(lead.lastInteractionAt),
+      }));
+
+      const XLSX = await import("xlsx");
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+
+      // Set custom column widths for clean readability
+      worksheet["!cols"] = [
+        { wch: 6 },  // SL
+        { wch: 26 }, // Customer Name
+        { wch: 18 }, // Phone Number
+        { wch: 28 }, // Address
+        { wch: 24 }, // Email
+        { wch: 30 }, // Page Name
+        { wch: 18 }, // Channel
+        { wch: 16 }, // Comments
+        { wch: 16 }, // Messages
+        { wch: 24 }, // First Interaction
+        { wch: 24 }, // Last Interaction
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Leads");
+
+      const pageName = selectedPageId !== "all"
+        ? (availablePages.find((p) => p.id === selectedPageId)?.name || "page")
+        : "all_pages";
+      const pageSlug = pageName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const filename = `leads_${pageSlug}_${startDate}_to_${endDate}.xlsx`;
+
+      XLSX.writeFile(workbook, filename);
+      toast.success(`Successfully exported ${exportLeads.length} leads to Excel!`, { id: "export-leads" });
+    } catch (err) {
+      console.error("Export error:", err);
+      toast.error("Failed to export Excel. Please try again.", { id: "export-leads" });
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -113,13 +231,21 @@ export function LeadsManagementPage() {
   return (
     <PageShell
       title="Leads Management"
-      description={`Daily customer leads across connected channels (Messages & Comments). Click on any customer to inspect full interactions and Meta profile details.`}
+      description={`Customer leads across connected channels (Messages & Comments). Click on any customer to inspect full interactions and Meta profile details.`}
       actions={
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="px-2.5 py-1 text-xs gap-1.5 font-normal bg-background/50">
-            <Calendar className="h-3.5 w-3.5 text-primary" />
-            <span>Today: {selectedDate}</span>
-          </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Export Excel Button */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-xs h-8 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+            onClick={handleExportExcel}
+            disabled={isExporting || totalLeads === 0}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            {isExporting ? "Exporting..." : "Export Excel"}
+          </Button>
+
           <Button
             size="sm"
             variant="outline"
@@ -139,11 +265,13 @@ export function LeadsManagementPage() {
           <Card className="border bg-card/60 backdrop-blur-sm shadow-xs">
             <CardContent className="p-4 flex items-center justify-between">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Today's Total Leads</p>
+                <p className="text-xs font-medium text-muted-foreground">Total Leads</p>
                 <div className="text-2xl font-bold tracking-tight text-foreground">
                   {data?.totalLeads ?? 0}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Unique active customers today</p>
+                <p className="text-[11px] text-muted-foreground truncate max-w-[140px]" title={startDate === endDate ? startDate : `${startDate} to ${endDate}`}>
+                  {startDate === endDate ? startDate : `${startDate} to ${endDate}`}
+                </p>
               </div>
               <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
                 <UserCheck className="h-5 w-5" />
@@ -158,7 +286,7 @@ export function LeadsManagementPage() {
                 <div className="text-2xl font-bold tracking-tight text-sky-500">
                   {data?.messageLeadsCount ?? 0}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Sent direct message in inbox</p>
+                <p className="text-[11px] text-muted-foreground">Sent direct inbox messages</p>
               </div>
               <div className="h-10 w-10 rounded-full bg-sky-500/10 flex items-center justify-center text-sky-500 shrink-0">
                 <MessageCircle className="h-5 w-5" />
@@ -197,134 +325,196 @@ export function LeadsManagementPage() {
           </Card>
         </div>
 
-        {/* Date History Filter (Hidden from UI for now as requested; ready to unhide anytime) */}
-        {SHOW_DATE_HISTORY_FILTER && (
-          <Card className="border border-primary/20 bg-primary/5 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-primary" />
-                <span className="text-xs font-medium">History Date Filter:</span>
+        {/* Date Range & Facebook Page Filter Toolbar */}
+        <Card className="border bg-card/60 backdrop-blur-sm p-4 space-y-3.5 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* Date Range Presets */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-muted-foreground mr-1 flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 text-primary" /> Date Range:
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant={datePreset === "today" ? "default" : "outline"}
+                className="h-7 text-xs px-2.5"
+                onClick={() => applyPreset("today")}
+              >
+                Today
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={datePreset === "yesterday" ? "default" : "outline"}
+                className="h-7 text-xs px-2.5"
+                onClick={() => applyPreset("yesterday")}
+              >
+                Yesterday
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={datePreset === "7d" ? "default" : "outline"}
+                className="h-7 text-xs px-2.5"
+                onClick={() => applyPreset("7d")}
+              >
+                Last 7 Days
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={datePreset === "30d" ? "default" : "outline"}
+                className="h-7 text-xs px-2.5"
+                onClick={() => applyPreset("30d")}
+              >
+                Last 30 Days
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={datePreset === "custom" ? "default" : "outline"}
+                className="h-7 text-xs px-2.5"
+                onClick={() => setDatePreset("custom")}
+              >
+                Custom Range
+              </Button>
+            </div>
+
+            {/* Start and End Date Inputs */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-muted-foreground font-medium">From:</span>
                 <Input
                   type="date"
-                  value={selectedDate}
+                  value={startDate}
                   onChange={(e) => {
-                    setSelectedDate(e.target.value);
+                    setStartDate(e.target.value);
+                    setDatePreset("custom");
                     setPage(1);
                   }}
-                  className="h-8 w-40 text-xs bg-background"
+                  className="h-7 w-36 text-xs bg-background"
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs"
-                  onClick={() => {
-                    setSelectedDate(getTodayDhaka());
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-muted-foreground font-medium">To:</span>
+                <Input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setDatePreset("custom");
                     setPage(1);
                   }}
-                >
-                  Today
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs"
-                  onClick={() => {
-                    const d = new Date();
-                    d.setDate(d.getDate() - 1);
-                    setSelectedDate(d.toISOString().split("T")[0]);
-                    setPage(1);
-                  }}
-                >
-                  Yesterday
-                </Button>
+                  className="h-7 w-36 text-xs bg-background"
+                />
               </div>
             </div>
-          </Card>
-        )}
-
-        {/* Search & Channel Filter Controls */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by customer name, phone, email, or message..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setPage(1);
-              }}
-              className="pl-9 h-9 text-xs"
-            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 p-1 rounded-lg border">
-            <Button
-              type="button"
-              variant={channelFilter === "all" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5"
-              onClick={() => {
-                setChannelFilter("all");
-                setPage(1);
-              }}
-            >
-              All Channels ({totalLeads})
-            </Button>
-            <Button
-              type="button"
-              variant={channelFilter === "facebook" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => {
-                setChannelFilter("facebook");
-                setPage(1);
-              }}
-            >
-              <span className="h-2 w-2 rounded-full bg-blue-500" />
-              Facebook
-            </Button>
-            <Button
-              type="button"
-              variant={channelFilter === "messenger" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => {
-                setChannelFilter("messenger");
-                setPage(1);
-              }}
-            >
-              <span className="h-2 w-2 rounded-full bg-sky-500" />
-              Messenger
-            </Button>
-            <Button
-              type="button"
-              variant={channelFilter === "instagram" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => {
-                setChannelFilter("instagram");
-                setPage(1);
-              }}
-            >
-              <span className="h-2 w-2 rounded-full bg-fuchsia-500" />
-              Instagram
-            </Button>
-            <Button
-              type="button"
-              variant={channelFilter === "whatsapp" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 gap-1.5"
-              onClick={() => {
-                setChannelFilter("whatsapp");
-                setPage(1);
-              }}
-            >
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              WhatsApp
-            </Button>
+          <div className="pt-3 border-t flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            {/* Page Filter Dropdown */}
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-primary shrink-0" />
+              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Page Filter:</span>
+              <select
+                value={selectedPageId}
+                onChange={(e) => {
+                  setSelectedPageId(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 text-xs rounded-md border border-input bg-background px-2.5 py-1 text-foreground shadow-2xs focus:outline-none focus:ring-1 focus:ring-ring w-full sm:w-64 truncate"
+              >
+                <option value="all">All Connected Pages ({availablePages.length})</option>
+                {availablePages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.channel.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Search name, phone, address, text..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                className="pl-8 h-8 text-xs bg-background"
+              />
+            </div>
           </div>
+        </Card>
+
+        {/* Channel Filter Badges */}
+        <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 p-1 rounded-lg border w-fit">
+          <Button
+            type="button"
+            variant={channelFilter === "all" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs px-2.5"
+            onClick={() => {
+              setChannelFilter("all");
+              setPage(1);
+            }}
+          >
+            All Channels ({totalLeads})
+          </Button>
+          <Button
+            type="button"
+            variant={channelFilter === "facebook" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs px-2.5 gap-1.5"
+            onClick={() => {
+              setChannelFilter("facebook");
+              setPage(1);
+            }}
+          >
+            <span className="h-2 w-2 rounded-full bg-blue-500" />
+            Facebook
+          </Button>
+          <Button
+            type="button"
+            variant={channelFilter === "messenger" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs px-2.5 gap-1.5"
+            onClick={() => {
+              setChannelFilter("messenger");
+              setPage(1);
+            }}
+          >
+            <span className="h-2 w-2 rounded-full bg-sky-500" />
+            Messenger
+          </Button>
+          <Button
+            type="button"
+            variant={channelFilter === "instagram" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs px-2.5 gap-1.5"
+            onClick={() => {
+              setChannelFilter("instagram");
+              setPage(1);
+            }}
+          >
+            <span className="h-2 w-2 rounded-full bg-fuchsia-500" />
+            Instagram
+          </Button>
+          <Button
+            type="button"
+            variant={channelFilter === "whatsapp" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs px-2.5 gap-1.5"
+            onClick={() => {
+              setChannelFilter("whatsapp");
+              setPage(1);
+            }}
+          >
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            WhatsApp
+          </Button>
         </div>
 
         {/* Leads Table / List */}
@@ -332,7 +522,7 @@ export function LeadsManagementPage() {
           {isLoading ? (
             <div className="p-12 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">
               <RefreshCw className="h-6 w-6 animate-spin text-primary" />
-              <span>Loading today's leads...</span>
+              <span>Loading leads...</span>
             </div>
           ) : isError ? (
             <div className="p-12 text-center text-sm text-destructive flex flex-col items-center justify-center gap-2">
@@ -348,9 +538,9 @@ export function LeadsManagementPage() {
           ) : leads.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">
               <Users className="h-8 w-8 text-muted-foreground/40 mb-1" />
-              <p className="font-medium text-foreground">No leads recorded for today yet.</p>
+              <p className="font-medium text-foreground">No leads recorded for this filter.</p>
               <p className="text-xs text-muted-foreground max-w-md">
-                When customers message your Facebook, Messenger, Instagram, or WhatsApp accounts, or comment on your posts, they will automatically appear here as unified leads.
+                Try selecting a different date range or connected Facebook page. When customers message your pages or comment on posts, they will automatically appear here.
               </p>
             </div>
           ) : (
@@ -396,6 +586,27 @@ export function LeadsManagementPage() {
                           )}
                         </div>
 
+                        {/* Phone & Address badges if detected */}
+                        {(lead.phone || lead.address) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {lead.phone && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                <Phone className="h-3 w-3" />
+                                {lead.phone}
+                              </span>
+                            )}
+                            {lead.address && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded border truncate max-w-xs"
+                                title={lead.address}
+                              >
+                                <MapPin className="h-3 w-3 text-primary shrink-0" />
+                                <span className="truncate">{lead.address}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {/* Preview of latest interaction */}
                         <p className="text-xs text-muted-foreground truncate max-w-md sm:max-w-lg">
                           <span className="font-medium text-foreground/80">
@@ -406,7 +617,8 @@ export function LeadsManagementPage() {
 
                         {/* Integration/Page name */}
                         {lead.integrationNames.length > 0 && (
-                          <p className="text-[11px] text-muted-foreground/70">
+                          <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1">
+                            <Building2 className="h-3 w-3 text-muted-foreground/60" />
                             Via: {lead.integrationNames.join(", ")}
                           </p>
                         )}
@@ -833,41 +1045,137 @@ export function LeadsManagementPage() {
                           <User className="h-4 w-4 text-primary" /> Customer Information
                         </h4>
 
-                        <div className="grid grid-cols-2 gap-3 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Full Name</span>
-                            <span className="font-medium text-foreground">{selectedLead.name}</span>
+                            <span className="font-semibold text-foreground text-sm">{selectedLead.name}</span>
                           </div>
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Meta Page-Scoped ID</span>
-                            <span className="font-mono text-foreground">
-                              {selectedLead.metaSenderId || "N/A"}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-foreground text-xs">
+                                {selectedLead.metaSenderId || "N/A"}
+                              </span>
+                              {selectedLead.metaSenderId && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                                  onClick={() => copyToClipboard(selectedLead.metaSenderId!, "profile-psid")}
+                                  title="Copy Meta PSID"
+                                >
+                                  {copiedId === "profile-psid" ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
                           </div>
+
+                          <div>
+                            <span className="text-[10px] text-muted-foreground block">Phone Number</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-semibold text-xs ${selectedLead.phone ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                                {selectedLead.phone || "Not detected in conversation"}
+                              </span>
+                              {selectedLead.phone && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                                  onClick={() => copyToClipboard(selectedLead.phone!, "profile-phone")}
+                                  title="Copy phone number"
+                                >
+                                  {copiedId === "profile-phone" ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="text-[10px] text-muted-foreground block">Address / Location</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-medium text-xs ${selectedLead.address ? "text-foreground" : "text-muted-foreground"}`}>
+                                {selectedLead.address || "Not detected in conversation"}
+                              </span>
+                              {selectedLead.address && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                                  onClick={() => copyToClipboard(selectedLead.address!, "profile-address")}
+                                  title="Copy address"
+                                >
+                                  {copiedId === "profile-address" ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Email</span>
-                            <span className="font-medium text-foreground">
-                              {selectedLead.email || "Not captured yet"}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-medium text-xs ${selectedLead.email ? "text-foreground" : "text-muted-foreground"}`}>
+                                {selectedLead.email || "Not detected in conversation"}
+                              </span>
+                              {selectedLead.email && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                                  onClick={() => copyToClipboard(selectedLead.email!, "profile-email")}
+                                  title="Copy email"
+                                >
+                                  {copiedId === "profile-email" ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
                           </div>
+
                           <div>
-                            <span className="text-[10px] text-muted-foreground block">Phone</span>
-                            <span className="font-medium text-foreground">
-                              {selectedLead.phone || "Not captured yet"}
+                            <span className="text-[10px] text-muted-foreground block">Connected Facebook Page</span>
+                            <span className="text-foreground text-xs font-medium">
+                              {selectedLead.integrationNames.join(", ") || "N/A"}
                             </span>
                           </div>
+
                           <div>
-                            <span className="text-[10px] text-muted-foreground block">First Interaction Today</span>
-                            <span className="text-foreground">
-                              {format(new Date(selectedLead.firstInteractionAt), "hh:mm a")}
+                            <span className="text-[10px] text-muted-foreground block">First Interaction</span>
+                            <span className="text-foreground text-xs font-mono">
+                              {format(new Date(selectedLead.firstInteractionAt), "dd/MM/yyyy (hh:mma)").toLowerCase()}
                             </span>
                           </div>
+
                           <div>
-                            <span className="text-[10px] text-muted-foreground block">Last Interaction Today</span>
-                            <span className="text-foreground">
-                              {format(new Date(selectedLead.lastInteractionAt), "hh:mm a")}
+                            <span className="text-[10px] text-muted-foreground block">Last Interaction</span>
+                            <span className="text-foreground text-xs font-mono">
+                              {format(new Date(selectedLead.lastInteractionAt), "dd/MM/yyyy (hh:mma)").toLowerCase()}
                             </span>
                           </div>
+                        </div>
+
+                        {/* Meta Privacy Rule Note */}
+                        <div className="p-3 bg-muted/30 border rounded-md text-[11px] text-muted-foreground leading-relaxed">
+                          <span className="font-semibold text-foreground">💡 Meta Privacy Compliance:</span>{" "}
+                          Meta Graph API does not provide customer personal phone numbers or private addresses directly via webhooks. Orbit Chatbot automatically extracts phone numbers and addresses shared by customers in their inbox messages and comments.
                         </div>
 
                         {selectedLead.tags.length > 0 && (
