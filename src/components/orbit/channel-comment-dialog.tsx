@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +15,7 @@ import {
   useCommentAutomationSettings,
   useSaveCommentAutomationSettings,
 } from "@/hooks/use-comments";
+import { useDeployments } from "@/hooks/use-agent-deployments"; // [FEATURE · Ahasanul]
 import {
   DEFAULT_COMMENT_AI_INSTRUCTIONS,
   DEFAULT_PUBLIC_DM_NOTICE,
@@ -43,6 +45,14 @@ function ChannelCommentDialogBody({
 }) {
   const settingsQuery = useCommentAutomationSettings(account.id);
   const saveMutation = useSaveCommentAutomationSettings();
+  // [FEATURE · Ahasanul] Comments follow the channel: while it is off they can't be turned on here.
+  const deploymentsQuery = useDeployments();
+  const channelOff =
+    deploymentsQuery.isSuccess &&
+    !deploymentsQuery.data.some(
+      (d: { integration_id: string; is_enabled: boolean }) =>
+        d.integration_id === account.id && d.is_enabled,
+    );
 
   const [isEnabled, setIsEnabled] = useState<boolean>(true);
   const [instructions, setInstructions] = useState<string>(DEFAULT_COMMENT_AI_INSTRUCTIONS);
@@ -68,7 +78,7 @@ function ChannelCommentDialogBody({
       await saveMutation.mutateAsync({
         workspaceId,
         integrationId: account.id,
-        isEnabled,
+        isEnabled: channelOff ? false : isEnabled, // [FEATURE · Ahasanul]
         mode: (settingsQuery.data?.mode as any) || "private_dm",
         model: settingsQuery.data?.model || null,
         agentId: settingsQuery.data?.agent_id || null,
@@ -113,7 +123,15 @@ function ChannelCommentDialogBody({
             instructions={instructions}
             onInstructionsChange={setInstructions}
             isPending={saveMutation.isPending}
+            channelOff={channelOff} // [FEATURE · Ahasanul]
           />
+          {channelOff && (
+            <div className="mt-2 flex justify-end">
+              <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                <Link to="/ai">Turn on channel</Link>
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

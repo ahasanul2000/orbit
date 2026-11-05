@@ -110,7 +110,7 @@ export function ChannelCommentSettings({
         />
       </div>
 
-      {isEnabled && (
+      {(isEnabled || channelOff) && ( // [FEATURE · Ahasanul] instructions stay editable while the channel is off
         <div className="space-y-2.5 pt-1 border-t">
           <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-relaxed text-muted-foreground">
             <span className="font-semibold text-foreground">Smart Workflow:</span> When a customer comments on a post, the AI automatically replies publicly with a polite thank-you asking them to check their inbox, and simultaneously sends a detailed message to their private inbox based on the post and product catalog.
