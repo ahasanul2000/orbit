@@ -8,6 +8,7 @@
 
 import { runAgentTurn } from "@/lib/agent-runtime.server";
 import { sql } from "@/lib/db.server";
+import { COMMENT_AI_MAX_CHARS } from "@/features/comment-automation/constants"; // [FEATURE · Ahasanul]
 import { graphGet } from "@/lib/meta.server";
 
 import { humanTouchPrompt, prepareHumanTouch } from "./human-touch.server";
@@ -358,13 +359,14 @@ export async function classifyCommentAction(params: {
   try {
     const { aiChat } = await import("@/lib/ai-provider.server");
 
+    // [FEATURE · Ahasanul] Page Admin Rules below go in whole (up to COMMENT_AI_MAX_CHARS), not just the first 3000 chars.
     const systemPrompt = `You are an expert Social Media Policy & Intent Classification AI for a business Facebook / Instagram page.
 
 PAGE & BRAND CONTEXT:
 - Business / Page Name: "${params.pageName || "Our Page"}"
 - Featured Product / Service: "${params.productName || (params.postCaption ? params.postCaption.slice(0, 150) : "Our business products/services")}"
 - Post Caption / Context: "${params.postCaption ? params.postCaption.slice(0, 300) : "(No caption provided)"}"
-- Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, 3000) : "Standard business etiquette"}"
+- Page Admin Rules: "${params.customInstructions ? params.customInstructions.slice(0, COMMENT_AI_MAX_CHARS) : "Standard business etiquette"}"
 
 CUSTOMER COMMENT:
 - Sender Name: "${params.senderName || "User"}"
@@ -530,6 +532,16 @@ async function postText(input: CommentReplyInput): Promise<string> {
 
 const quote = (s: string | null | undefined) =>
   (s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim().slice(0, 500);
+
+// [FEATURE · Ahasanul] Page Admin's Comment AI Instructions go in whole (up to the saved limit) and keep their lines.
+const quoteInstructions = (s: string) =>
+  s
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .replace(/"/g, "'")
+    .slice(0, COMMENT_AI_MAX_CHARS);
 
 /** The rules that make a chat agent fit a comment. */
 export function commentRules(input: CommentReplyInput): string {
@@ -706,19 +718,19 @@ export function commentRules(input: CommentReplyInput): string {
   if (input.extraInstructions) {
     if (input.kind === "dm") {
       // In DM: remove lines that pertain only to public replies (e.g. asking to check inbox, thanking in public comment)
-      extra = quote(
+      extra = quoteInstructions(
         input.extraInstructions
           .split("\n")
           .filter((line) => !/পাবলিক|public|কমেন্টের\s*পাবলিক|ইনবক্স\s*চেক/i.test(line))
-          .join(" "),
+          .join("\n"),
       );
     } else {
       // In public comments:
-      extra = quote(
+      extra = quoteInstructions(
         input.extraInstructions
           .split("\n")
           .filter((line) => (input.dmSent !== false ? true : !/ইনবক্স|inbox/i.test(line)))
-          .join(" "),
+          .join("\n"),
       );
     }
   }
@@ -733,7 +745,6 @@ export function commentRules(input: CommentReplyInput): string {
         `- PAGE ADMIN INSTRUCTIONS FOR INBOX (Where applicable): ${extra}`,
       );
     }
-    lines.push(`- Extra instructions for comments, where they don't conflict with the above: ${extra}`); // [COMMENT-RULES · Ahasanul]
   }
   return lines.join("\n");
 }
