@@ -66,11 +66,37 @@ function initialsOf(name: string) {
   );
 }
 
-function getTodayDhaka(): string {
+function formatDhakaDate(d: Date): string {
   try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(d);
   } catch {
-    return new Date().toISOString().split("T")[0];
+    return d.toISOString().split("T")[0];
+  }
+}
+
+function getTodayDhaka(): string {
+  return formatDhakaDate(new Date());
+}
+
+function formatDateTimeSafe(isoStr?: string | null): string {
+  if (!isoStr) return "N/A";
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "N/A";
+    return format(d, "dd/MM/yyyy (hh:mma)").toLowerCase();
+  } catch {
+    return "N/A";
+  }
+}
+
+function formatRelativeTimeSafe(isoStr?: string | null): string {
+  if (!isoStr) return "";
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return formatDistanceToNowStrict(d, { addSuffix: true });
+  } catch {
+    return "";
   }
 }
 
@@ -112,25 +138,23 @@ export function LeadsManagementPage() {
   const applyPreset = (preset: "today" | "yesterday" | "7d" | "30d" | "custom") => {
     setDatePreset(preset);
     setPage(1);
-    const today = getTodayDhaka();
+    const now = new Date();
+    const today = formatDhakaDate(now);
     if (preset === "today") {
       setStartDate(today);
       setEndDate(today);
     } else if (preset === "yesterday") {
-      const d = new Date();
-      d.setDate(d.getDate() - 1);
-      const y = d.toISOString().split("T")[0];
+      const d = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const y = formatDhakaDate(d);
       setStartDate(y);
       setEndDate(y);
     } else if (preset === "7d") {
-      const d = new Date();
-      d.setDate(d.getDate() - 7);
-      setStartDate(d.toISOString().split("T")[0]);
+      const d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      setStartDate(formatDhakaDate(d));
       setEndDate(today);
     } else if (preset === "30d") {
-      const d = new Date();
-      d.setDate(d.getDate() - 30);
-      setStartDate(d.toISOString().split("T")[0]);
+      const d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      setStartDate(formatDhakaDate(d));
       setEndDate(today);
     }
   };
@@ -141,11 +165,14 @@ export function LeadsManagementPage() {
       setIsExporting(true);
       toast.loading("Preparing Excel file...", { id: "export-leads" });
 
+      const actualStart = startDate <= endDate ? startDate : endDate;
+      const actualEnd = startDate <= endDate ? endDate : startDate;
+
       const res = await listLeadsFn({
         data: {
           workspaceId,
-          startDate,
-          endDate,
+          startDate: actualStart,
+          endDate: actualEnd,
           integrationId: selectedPageId !== "all" ? selectedPageId : undefined,
           channel: channelFilter !== "all" ? channelFilter : undefined,
           search: searchQuery.trim() || undefined,
@@ -159,29 +186,18 @@ export function LeadsManagementPage() {
         return;
       }
 
-      // Format interaction date as dd/MM/yyyy (hh:mma) in lowercase, e.g. 05/11/2026 (02:54pm)
-      const formatInteractionDate = (isoStr: string) => {
-        try {
-          const d = new Date(isoStr);
-          if (isNaN(d.getTime())) return "N/A";
-          return format(d, "dd/MM/yyyy (hh:mma)").toLowerCase();
-        } catch {
-          return isoStr || "N/A";
-        }
-      };
-
       const rows = exportLeads.map((lead, idx) => ({
         "SL": idx + 1,
         "Customer Name": lead.name || "Customer",
         "Phone Number": lead.phone || "N/A",
         "Address / Location": lead.address || "N/A",
         "Email": lead.email || "N/A",
-        "Facebook Page Name": lead.integrationNames.join(", ") || "N/A",
-        "Channel": lead.channels.map((c) => c.toUpperCase()).join(", "),
+        "Facebook Page Name": (lead.integrationNames || []).join(", ") || "N/A",
+        "Channel": (lead.channels || []).filter(Boolean).map((c) => String(c).toUpperCase()).join(", ") || "N/A",
         "Total Comments": lead.totalCommentsCount,
         "Total Messages": lead.totalMessagesCount,
-        "First Interaction": formatInteractionDate(lead.firstInteractionAt),
-        "Last Interaction": formatInteractionDate(lead.lastInteractionAt),
+        "First Interaction": formatDateTimeSafe(lead.firstInteractionAt),
+        "Last Interaction": formatDateTimeSafe(lead.lastInteractionAt),
       }));
 
       const XLSX = await import("xlsx");
@@ -208,8 +224,10 @@ export function LeadsManagementPage() {
       const pageName = selectedPageId !== "all"
         ? (availablePages.find((p) => p.id === selectedPageId)?.name || "page")
         : "all_pages";
-      const pageSlug = pageName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-      const filename = `leads_${pageSlug}_${startDate}_to_${endDate}.xlsx`;
+      const pageSlug = pageName
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, "_")
+        .replace(/^_+|_+$/g, "") || "page";
+      const filename = `leads_${pageSlug}_${actualStart}_to_${actualEnd}.xlsx`;
 
       XLSX.writeFile(workbook, filename);
       toast.success(`Successfully exported ${exportLeads.length} leads to Excel!`, { id: "export-leads" });
@@ -427,7 +445,7 @@ export function LeadsManagementPage() {
                 <option value="all">All Connected Pages ({availablePages.length})</option>
                 {availablePages.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.channel.toUpperCase()})
+                    {p.name} ({(p.channel || p.provider || "page").toUpperCase()})
                   </option>
                 ))}
               </select>
@@ -646,7 +664,7 @@ export function LeadsManagementPage() {
                         <div className="hidden md:block">
                           <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                             <Clock className="h-3 w-3" />
-                            {formatDistanceToNowStrict(new Date(lead.lastInteractionAt), { addSuffix: true })}
+                            {formatRelativeTimeSafe(lead.lastInteractionAt)}
                           </span>
                         </div>
                         <Button
@@ -1160,14 +1178,14 @@ export function LeadsManagementPage() {
                           <div>
                             <span className="text-[10px] text-muted-foreground block">First Interaction</span>
                             <span className="text-foreground text-xs font-mono">
-                              {format(new Date(selectedLead.firstInteractionAt), "dd/MM/yyyy (hh:mma)").toLowerCase()}
+                              {formatDateTimeSafe(selectedLead.firstInteractionAt)}
                             </span>
                           </div>
 
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Last Interaction</span>
                             <span className="text-foreground text-xs font-mono">
-                              {format(new Date(selectedLead.lastInteractionAt), "dd/MM/yyyy (hh:mma)").toLowerCase()}
+                              {formatDateTimeSafe(selectedLead.lastInteractionAt)}
                             </span>
                           </div>
                         </div>

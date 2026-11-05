@@ -42,6 +42,8 @@ describe("leads-extraction", () => {
       expect(extractPhoneNumber("dam koto bhai?")).toBeNull();
       expect(extractPhoneNumber("gari ta onek sundor")).toBeNull();
       expect(extractPhoneNumber("12345")).toBeNull();
+      expect(extractPhoneNumber("Order ID 1001712345678")).toBeNull();
+      expect(extractPhoneNumber("TXN990171234567899")).toBeNull();
     });
   });
 
@@ -67,3 +69,4 @@ describe("leads-extraction", () => {
     });
   });
 });
+

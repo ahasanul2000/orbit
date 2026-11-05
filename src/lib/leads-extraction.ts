@@ -37,8 +37,8 @@ export function extractPhoneNumber(text?: string | null): string | null {
   const normalized = convertBanglaDigitsToEnglish(text);
 
   // Match Bangladeshi phone numbers (+88 or 88 optional, prefix 013-019, 8 digits following)
-  // Handles potential dashes or spaces in between
-  const phonePattern = /(?:\+?88\s*[-.]?\s*)?(01[3-9](?:[\s.-]?\d){8})\b/;
+  // Handles potential dashes or spaces in between. Must not be part of a larger number sequence.
+  const phonePattern = /(?<!\d)(?:\+?88\s*[-.]?\s*)?(01[3-9](?:[\s.-]?\d){8})(?!\d)/;
   const match = normalized.match(phonePattern);
 
   if (match && match[1]) {

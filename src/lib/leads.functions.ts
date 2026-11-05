@@ -56,6 +56,7 @@ export type AvailablePage = {
   id: string;
   name: string;
   provider: string;
+  channel: string;
 };
 
 export type DailyLeadsResponse = {
@@ -102,8 +103,11 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     await access.requireAccess(context.userId, data.workspaceId, "inbox", "comments");
 
     const todayDhaka = getDhakaDate();
-    const startDate = data.startDate || data.date || todayDhaka;
-    const endDate = data.endDate || data.startDate || data.date || todayDhaka;
+    let startDate = data.startDate || data.date || todayDhaka;
+    let endDate = data.endDate || data.startDate || data.date || todayDhaka;
+    if (startDate > endDate) {
+      [startDate, endDate] = [endDate, startDate];
+    }
 
     // Fetch all connected pages for this workspace (for page-wise dropdown filter)
     const pagesRes = await sql(
@@ -117,6 +121,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       id: r.id,
       name: r.name || "Connected Page",
       provider: r.provider,
+      channel: r.provider === "messenger" ? "facebook" : r.provider,
     }));
 
     // Check helper user assigned channels
@@ -464,7 +469,11 @@ export const listDailyLeads = createServerFn({ method: "POST" })
 
     // 5. Optional channel and search filters
     if (data.channel) {
-      allLeads = allLeads.filter((l) => l.channels.includes(data.channel!));
+      if (data.channel === "facebook") {
+        allLeads = allLeads.filter((l) => l.channels.includes("facebook") || l.channels.includes("messenger"));
+      } else {
+        allLeads = allLeads.filter((l) => l.channels.includes(data.channel!));
+      }
     }
 
     if (data.search && data.search.trim()) {
