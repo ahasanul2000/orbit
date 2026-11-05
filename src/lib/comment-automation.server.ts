@@ -88,6 +88,14 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
     if (!settings || !settings.is_enabled) {
       return { ok: false, reason: "Comment automation disabled for this page" };
     }
+    // [FEATURE · Ahasanul] Comment replies follow the channel: no reply while the channel is off.
+    const channelOn = await sql(
+      `SELECT 1 FROM public.agent_deployments WHERE integration_id = $1 AND is_enabled LIMIT 1;`,
+      [comment.integration_id],
+    );
+    if (channelOn.rows.length === 0) {
+      return { ok: false, reason: "Channel is off for this page" };
+    }
 
     if (!accessToken) {
       return { ok: false, reason: "Missing page access token" };

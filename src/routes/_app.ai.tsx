@@ -1135,7 +1135,15 @@ function DeploymentRow({
         await saveCommentMutation.mutateAsync({
           workspaceId,
           integrationId: integ.id,
-          isEnabled: enable ? commentEnabled : false,
+          // [FEATURE · Ahasanul] Channel off → comments off; channel turned on → comments on;
+          // saving a channel that is already on keeps the comment switch as it is.
+          isEnabled: !enable
+            ? false
+            : !deployedHere
+              ? true
+              : commentSettingsQuery.data
+                ? commentSettingsQuery.data.is_enabled !== false
+                : commentEnabled,
           agentId,
           customInstructions: (commentInstructions.trim() || DEFAULT_COMMENT_AI_INSTRUCTIONS).slice(
             0,
@@ -1232,6 +1240,7 @@ function DeploymentRow({
               instructions={commentInstructions}
               onInstructionsChange={setCommentInstructions}
               isPending={toggleCommentMutation.isPending}
+              channelOff={!deployedHere} // [FEATURE · Ahasanul]
             />
           )}
           <div className="flex justify-end gap-2">

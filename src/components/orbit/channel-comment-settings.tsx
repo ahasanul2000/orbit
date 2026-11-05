@@ -19,6 +19,8 @@ type Props = {
   instructions: string;
   onInstructionsChange: (instructions: string) => void;
   isPending?: boolean;
+  /** [FEATURE · Ahasanul] The channel itself is off: comments stay off until it is turned on. */
+  channelOff?: boolean;
 };
 
 export function ChannelCommentSettings({
@@ -29,6 +31,7 @@ export function ChannelCommentSettings({
   instructions,
   onInstructionsChange,
   isPending = false,
+  channelOff = false,
 }: Props) {
   const isMetaChannel = channelProvider === "messenger" || channelProvider === "instagram";
   if (!isMetaChannel) return null;
@@ -92,12 +95,17 @@ export function ChannelCommentSettings({
             <p className="text-[10px] text-muted-foreground">
               Automatically reply to post comments and send private inbox messages for {channelLabel}.
             </p>
+            {channelOff && (
+              <p className="text-[10px] text-muted-foreground">
+                Channel is off. Turn the channel on to use comment automation.
+              </p>
+            )}
           </div>
         </div>
         <Switch
           checked={isEnabled}
           onCheckedChange={onEnabledChange}
-          disabled={isPending}
+          disabled={isPending || channelOff}
           aria-label="Toggle Comment Automation"
         />
       </div>
