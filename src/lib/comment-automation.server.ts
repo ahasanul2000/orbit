@@ -20,6 +20,7 @@ import {
   detectCustomerLanguage,
   type CommentReplyInput,
 } from "@/features/human-touch/comment-reply.server"; // [HUMAN-TOUCH · Ahasanul]
+import { askWhichProductDm, pricesAreKnown } from "@/features/comment-price/price-dm.server"; // [PRICE-DM · Ahasanul]
 
 // [HUMAN-TOUCH · Ahasanul] Says why a comment got no automatic reply (it used to stay silent).
 export async function handleNewCommentAutomation(commentId: string): Promise<{ ok: boolean; reason?: string }> {
@@ -265,56 +266,50 @@ async function runCommentAutomation(commentId: string): Promise<{ ok: boolean; r
         const lang = detectCustomerLanguage(comment.message);
         const priceAsked = isPriceInquiry(comment.message);
 
-        // Condition 2: When post has NO linked product in inventory, and customer asks for price (dam, price, pp, koto tk, etc.):
-        // Directly ask which service or product they want to know about, without false promises or saying "inbox e dicchi".
-        if (priceAsked && !linkedProduct) {
-          dmText =
-            lang === "english"
-              ? "Could you please specify which service or product you are interested in? That way I can assist you accurately."
-              : "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।";
-        } else {
-          // Condition 1: When post has a linked product from inventory, provide verified product details and price!
-          const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
-          if (agentDm === NO_REPLY) {
-            const isAbusive = isAbusiveOrToxicComment(comment.message);
-            if (isAbusive && accessToken && comment.external_comment_id) {
-              try {
-                const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
-                await toggleSocialCommentHidden({
-                  platform: comment.platform as "facebook" | "instagram",
-                  commentId: comment.external_comment_id,
-                  hide: true,
-                  accessToken,
-                });
-              } catch (hideErr) {
-                console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
-              }
+        // [PRICE-DM · Ahasanul] A price question with no linked Inventory product goes to the AI too
+        // (it reads the post, the Page's instructions and knowledge base); the fixed "which product?"
+        // message is now the safety net below.
+        const agentDm = await agentCommentReply({ ...agentInput, kind: "dm" });
+        if (agentDm === NO_REPLY) {
+          const isAbusive = isAbusiveOrToxicComment(comment.message);
+          if (isAbusive && accessToken && comment.external_comment_id) {
+            try {
+              const { toggleSocialCommentHidden } = await import("@/lib/comments.server");
+              await toggleSocialCommentHidden({
+                platform: comment.platform as "facebook" | "instagram",
+                commentId: comment.external_comment_id,
+                hide: true,
+                accessToken,
+              });
+            } catch (hideErr) {
+              console.warn("[comment-automation] Meta auto-hide on NO_REPLY error:", hideErr);
             }
-            await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
-              isAbusive,
-              comment.id,
-            ]);
-            return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
-          } else if (agentDm) {
-            dmText = sanitizeDmReply(agentDm.trim());
-          } else {
-            const productDetailsStr = linkedProduct
-              ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
+          }
+          await sql(`UPDATE public.social_comments SET is_hidden = $1, ai_replied = true, updated_at = NOW() WHERE id = $2;`, [
+            isAbusive,
+            comment.id,
+          ]);
+          return { ok: false, reason: isAbusive ? "Abusive comment hidden" : "Comment ignored without reply" };
+        } else if (agentDm) {
+          dmText = sanitizeDmReply(agentDm.trim());
+        } else {
+          const productDetailsStr = linkedProduct
+            ? `\nVERIFIED PRODUCT DETAILS (FROM INVENTORY):
 - Product Name: ${linkedProduct.name} (SKU: ${linkedProduct.sku || "N/A"})
 - Price (MRP): ${linkedProduct.price} ${linkedProduct.currency || "BDT"}
 - Stock Status: ${linkedProduct.track_stock && Number(linkedProduct.stock_quantity ?? 0) <= 0 ? "Out of Stock" : "In Stock"}
 ${linkedProduct.warranty ? `- Warranty: ${linkedProduct.warranty}` : ""}
 ${linkedProduct.specification ? `- Specs: ${linkedProduct.specification}` : ""}
 ${linkedProduct.action_url ? `- Direct Order Link: ${linkedProduct.action_url}` : ""}`
-              : "";
+            : "";
 
-          const dmInstructions = (settings.custom_instructions || "")
-            .split("\n")
-            .filter((line: string) => !/পাবলিক|public|কমেন্টের\s*পাবলিক|ইনবক্স\s*চেক/i.test(line))
-            .join(" ")
-            .trim();
+        const dmInstructions = (settings.custom_instructions || "")
+          .split("\n")
+          .filter((line: string) => !/পাবলিক|public|কমেন্টের\s*পাবলিক|ইনবক্স\s*চেক/i.test(line))
+          .join(" ")
+          .trim();
 
-          const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
+        const dmPrompt = `You are an AI brand & sales representative sending a private direct message to a customer who commented on our post.
 PAGE & BRAND INSTRUCTIONS:
 ${dmInstructions || "Greet warmly, provide accurate product and post details answering the customer's comment. If unknown, politely ask them to wait for a marketing officer."}
 
@@ -368,13 +363,27 @@ GUIDELINES:
 - Output ONLY the message text for the private inbox message.
 - 1-3 clear, helpful sentences.`;
 
-          const aiRes = await aiChat(
-            { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
-            { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
-          );
-          const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
-          dmText = sanitizeDmReply((aiJson?.choices?.[0]?.message?.content ?? "").trim());
+        const aiRes = await aiChat(
+          { model, temperature, messages: [{ role: "system", content: dmPrompt }] },
+          { workspaceId: comment.workspace_id, integrationId: comment.integration_id, feature: "comment_reply" },
+        );
+        const aiJson: any = aiRes ? await aiRes.json().catch(() => ({})) : {};
+        dmText = sanitizeDmReply((aiJson?.choices?.[0]?.message?.content ?? "").trim());
         }
+
+        // [PRICE-DM · Ahasanul] Safety net: an amount the Page never wrote down doesn't go out.
+        if (
+          priceAsked &&
+          !linkedProduct &&
+          dmText &&
+          !(await pricesAreKnown(dmText, {
+            integrationId: comment.integration_id,
+            settingsAgentId: settings.agent_id,
+            workspaceId: comment.workspace_id,
+            texts: [comment.post_caption, settings.custom_instructions, comment.message],
+          }))
+        ) {
+          dmText = askWhichProductDm(lang);
         }
 
         // [COMMENT-RULES · Ahasanul] Written before the message goes: if the Page's rules

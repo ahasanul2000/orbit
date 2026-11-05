@@ -593,10 +593,10 @@ export function commentRules(input: CommentReplyInput): string {
     "- PRODUCT & ITEM REFERENCING RULES (CRITICAL):",
     p
       ? `  * Verified Product for this post: "${p.name}". If the customer asks about the product, you may mention this verified product name.`
-      : `  * No verified inventory product is matched with this post. Do NOT invent, assume, or name any specific product.`,
+      : `  * No verified inventory product is matched with this post. Do NOT invent or assume a product: name one only when the post text, the agent's instructions above or its knowledge base name it.`, // [PRICE-DM · Ahasanul]
     `  * COMMON INQUIRY WORDS ARE NOT PRODUCT NAMES: NEVER treat general inquiry words (such as "দাম", "dam", "price", "rate", "cost", "koto", "details", "info") as the name of a product or service! NEVER say '"দাম" সম্পর্কিত তথ্য' or '"price" সংক্রান্ত তথ্য'.`,
-    `  * NEVER extract or assume words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our verified inventory or post, NEVER invent or say "JAC গাড়ি" or "JAC car").`,
-    `  * ONLY reference a specific product if confirmed in our verified inventory or post caption.`,
+    `  * NEVER extract or assume words from the customer's comment as a product name (for example, if the customer writes "JAC Gari valo", "valo", "darun", etc., and "JAC" is not in our verified inventory, the post, the agent's instructions or its knowledge base, NEVER invent or say "JAC গাড়ি" or "JAC car").`,
+    `  * ONLY reference a specific product if confirmed in our verified inventory, the post caption, the agent's instructions or its knowledge base.`, // [PRICE-DM · Ahasanul]
     `  * If the product is NOT confirmed or the customer makes a general comment or compliment: keep the reply completely general without naming any specific product.`,
   ].join("\n");
 
@@ -671,10 +671,12 @@ export function commentRules(input: CommentReplyInput): string {
           "- Greet them warmly and refer to their comment on the post naturally.",
           "- ACCURATE INFORMATION PROTOCOL: Answer their question or respond to their comment with accurate information based on the verified product details, post caption, and knowledge base.",
           "- If the comment asks about price, specs, stock or ordering and the product is verified in inventory: provide the exact verified details.",
-          `- UNKNOWN OR UNLINKED PRODUCT PRICE INQUIRY: If the customer asks about price ("dam", "price", "দাম", "দাম কত?") and NO verified product or price is confirmed in inventory for this post:`,
-          `  * Do NOT claim that price details are being sent.`,
-          `  * Do NOT say '"দাম" সম্পর্কিত তথ্য পাঠিয়ে দিচ্ছি'.`,
-          `  * Simply and politely ask which specific product or service from the post they are interested in (e.g. "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।").`,
+          // [PRICE-DM · Ahasanul] Work out the product from the comment or the post before asking which one.
+          `- PRICE QUESTION WITH NO LINKED INVENTORY PRODUCT: If the customer asks about price ("dam", "price", "দাম", "দাম কত?") and no verified inventory product is linked to this post:`,
+          `  * First work out which product they mean: from their comment, otherwise from the post text. Count it only if the agent's instructions or knowledge base offer that product.`,
+          `  * If you can tell: answer for that product the way the agent's instructions above say (for example, if they say to ask for the customer's location before giving a price, do that). Quote a price only if it is written in the agent's instructions or knowledge base, exactly as written; if none is written, say a representative will confirm the price.`,
+          `  * If you cannot tell which product: politely ask which one. If the agent's instructions list the products, offer that list; otherwise ask, e.g. "আপনি কোন সার্ভিস বা পণ্যটি নিয়ে জানতে চাচ্ছেন—সেটা একটু বললে আমি আরও সঠিকভাবে সাহায্য করতে পারি।"`,
+          `  * Do NOT claim that price details are being sent, and do NOT say '"দাম" সম্পর্কিত তথ্য পাঠিয়ে দিচ্ছি'.`,
           "- COMPETITOR BRANDS, UNRELATED PRODUCTS & OFF-TOPIC QUESTIONS (SMART MARKETING PROTOCOL):",
           "  * If the customer asks about another company/brand, an unlisted model/product, or asks an irrelevant/off-topic question:",
           "  * Act as a skilled, proactive sales & marketing officer:",
