@@ -3,9 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
-  Check,
-  ChevronDown,
-  Copy,
+  AlertTriangle,
   Facebook,
   Instagram,
   Loader2,
@@ -14,7 +12,6 @@ import {
   RefreshCw,
   Trash2,
   Unlink,
-  AlertTriangle,
 } from "lucide-react";
 import {
   isMetaOAuthConfigured,
@@ -28,7 +25,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -48,7 +44,6 @@ import {
 } from "@/components/ui/sheet";
 import { useOrbit } from "@/lib/orbit-context";
 import {
-  connectIntegration,
   disconnectIntegration,
   listIntegrations,
 } from "@/lib/integrations.functions";
@@ -61,87 +56,76 @@ const META: Record<
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     color: string;
-    fields: Array<{ key: string; label: string; help?: string; type?: "text" | "password" }>;
-    docs: Array<{ step: string; body: string }>;
+    docs: Array<{ step: string; title?: string; body: string }>;
   }
 > = {
   whatsapp: {
     label: "WhatsApp Business",
     icon: MessageCircle,
     color: "bg-emerald-500",
-    fields: [
-      { key: "phone_number_id", label: "Phone number ID", help: "From WhatsApp > API Setup" },
-      { key: "waba_id", label: "WhatsApp Business Account ID (optional)" },
-      { key: "access_token", label: "Permanent access token", type: "password" },
-      { key: "app_secret", label: "App secret", type: "password", help: "Meta app > Settings > Basic" },
-    ],
     docs: [
-      { step: "1", body: "Meta for Developers e ekta app create koro (type: Business)." },
-      { step: "2", body: "WhatsApp product add koro, ekta phone number connect koro, permanent System User token generate koro (scopes: whatsapp_business_messaging, whatsapp_business_management)." },
-      { step: "3", body: "Ei form e Phone Number ID + Access Token + App Secret paste kore Save & test korbe." },
-      { step: "4", body: "Meta app > WhatsApp > Configuration > Webhooks e Callback URL + Verify Token bosao (upore je URL/token dekhachi), 'messages' field subscribe koro." },
+      {
+        step: "1",
+        title: "Meta Business Account Access",
+        body: "Ensure your WhatsApp Business Account (WABA) and phone number are registered under your Meta Business Manager.",
+      },
+      {
+        step: "2",
+        title: "1-Click Connect with Facebook",
+        body: "Click \"Continue with Facebook\" above. Log in and grant permissions for WhatsApp Business management and messaging.",
+      },
+      {
+        step: "3",
+        title: "Automatic Setup & Sync",
+        body: "Orbit will automatically link your WhatsApp Business number and subscribe to incoming messages. Your WhatsApp inbox will become active immediately.",
+      },
     ],
   },
   messenger: {
     label: "Facebook Messenger",
     icon: MessageCircle,
     color: "bg-blue-500",
-    fields: [
-      { key: "page_id", label: "Facebook Page ID" },
-      { key: "access_token", label: "Page access token", type: "password" },
-      { key: "app_secret", label: "App secret", type: "password" },
-    ],
     docs: [
-      { step: "1", body: "Meta for Developers e app e Messenger product add koro, tomar Facebook Page connect koro." },
-      { step: "2", body: "Page-scoped permanent access token generate koro (pages_messaging permission diye)." },
-      { step: "3", body: "Ei form save korar por, Messenger > Settings > Webhooks e Callback URL + Verify Token bosao, 'messages' + 'messaging_postbacks' subscribe koro." },
+      {
+        step: "1",
+        title: "Facebook Page Admin Access",
+        body: "Make sure you have Admin or Task access (with messaging permissions) to the Facebook Page you want to connect.",
+      },
+      {
+        step: "2",
+        title: "1-Click Connect with Facebook (Recommended)",
+        body: "Click \"Continue with Facebook\" above. In the Meta login dialog, select the Facebook Page(s) you manage and grant permissions for messaging and page management.",
+      },
+      {
+        step: "3",
+        title: "Select Page & Connect",
+        body: "Choose your Facebook Page from the dropdown list and click \"Connect\". Orbit will automatically sync and subscribe to your incoming messages and comments.",
+      },
     ],
   },
   instagram: {
     label: "Instagram Direct",
     icon: Instagram,
     color: "bg-fuchsia-500",
-    fields: [
-      { key: "ig_business_id", label: "Instagram Business Account ID" },
-      { key: "page_id", label: "Linked Facebook Page ID", help: "Instagram Business account must be linked to a Page" },
-      { key: "access_token", label: "Page access token", type: "password" },
-      { key: "app_secret", label: "App secret", type: "password" },
-    ],
     docs: [
-      { step: "1", body: "Instagram account ta Business/Creator hote hobe ebong ekta Facebook Page er sathe linked thakte hobe." },
-      { step: "2", body: "Meta app e Instagram > Instagram API Setup > IG Business Account connect koro, permanent Page token generate koro (instagram_basic + instagram_manage_messages + pages_manage_metadata)." },
-      { step: "3", body: "Save korar por, Webhooks tab e Callback URL + Verify Token bosao ebong 'messages' field subscribe koro." },
+      {
+        step: "1",
+        title: "Switch to a Professional Account",
+        body: "In the Instagram mobile app, navigate to Settings & privacy > Account type and tools > Switch to professional account (choose Business or Creator). Personal accounts are not supported by Meta's messaging API.",
+      },
+      {
+        step: "2",
+        title: "Link Instagram to your Facebook Page",
+        body: "In your Facebook Page settings (or Meta Business Suite), go to Settings > Linked Accounts > Instagram, connect your Instagram account, and make sure \"Allow access to Instagram messages in Inbox\" is turned ON.",
+      },
+      {
+        step: "3",
+        title: "Authorize & Connect in Orbit",
+        body: "Click \"Continue with Facebook\" (or \"Re-authorize\"). In the Meta dialog, make sure to check and grant permissions to both your Instagram account and its linked Facebook Page. Then select your page from the dropdown and click Connect.",
+      },
     ],
   },
 };
-
-function getWebhookUrl(provider: Provider): string {
-  if (typeof window === "undefined") return `/api/public/webhooks/${provider}`;
-  return `${window.location.origin}/api/public/webhooks/${provider}`;
-}
-
-function CopyField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div>
-      <Label className="text-xs">{label}</Label>
-      <div className="mt-1 flex items-center gap-2">
-        <Input readOnly value={value} className="font-mono text-xs" />
-        <Button
-          size="icon"
-          variant="outline"
-          onClick={() => {
-            navigator.clipboard.writeText(value);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export function MetaIntegrationCard({
   provider,
@@ -157,7 +141,6 @@ export function MetaIntegrationCard({
   const wid = workspace?.id;
 
   const listFn = useServerFn(listIntegrations);
-  const connectFn = useServerFn(connectIntegration);
   const disconnectFn = useServerFn(disconnectIntegration);
   const startOAuthFn = useServerFn(startMetaOAuth);
   const oauthConfigFn = useServerFn(isMetaOAuthConfigured);
@@ -213,23 +196,14 @@ export function MetaIntegrationCard({
   const discoveryError = (discoveredQuery.data as any)?.error as string | undefined;
 
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<Record<string, string>>({});
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [selectedPageId, setSelectedPageId] = useState<string>("");
-  const [showManualForm, setShowManualForm] = useState(false);
 
   useEffect(() => {
     if (autoOpen) {
       setOpen(true);
     }
   }, [autoOpen]);
-
-  useEffect(() => {
-    if (!open) {
-      setForm({});
-      setShowManualForm(false);
-    }
-  }, [open]);
 
   useEffect(() => {
     if (pages.length > 0) {
@@ -264,24 +238,6 @@ export function MetaIntegrationCard({
       toast.success("Facebook account unlinked");
       qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
       qc.invalidateQueries({ queryKey: ["integrations", wid] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const connect = useMutation({
-    mutationFn: async () => {
-      const credentials: any = { access_token: form.access_token?.trim() };
-      for (const f of meta.fields) {
-        const v = form[f.key]?.trim();
-        if (v) credentials[f.key] = v;
-      }
-      return connectFn({ data: { workspace_id: wid!, provider, credentials } });
-    },
-    onSuccess: () => {
-      toast.success(`${meta.label} account connected`);
-      setForm({});
-      qc.invalidateQueries({ queryKey: ["integrations", wid] });
-      qc.invalidateQueries({ queryKey: ["meta-discovered-pages", wid, provider] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -342,17 +298,6 @@ export function MetaIntegrationCard({
           </SheetHeader>
 
           <div className="mt-6 space-y-6">
-            {/* Webhook Info */}
-            <div className="rounded-lg border bg-secondary/30 p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Webhook</div>
-              <div className="space-y-2">
-                <CopyField label="Callback URL" value={getWebhookUrl(provider)} />
-              </div>
-              <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
-                Verify token is set platform-wide. Manual setup korle Super Admin → Social → Meta app config theke token copy koro.
-              </div>
-            </div>
-
             {/* Meta OAuth / Page Selector Section */}
             {(provider === "messenger" || provider === "instagram") && isFacebookConnected ? (
               <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 space-y-3.5">
@@ -548,7 +493,9 @@ export function MetaIntegrationCard({
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Connect with Facebook to choose and link any of your Facebook Pages or Instagram accounts directly to Orbit.
+                  {provider === "whatsapp"
+                    ? "Connect with Facebook to link your WhatsApp Business accounts directly to Orbit."
+                    : "Connect with Facebook to choose and link any of your Facebook Pages or Instagram accounts directly to Orbit."}
                 </p>
                 <Button
                   className="mt-2 w-full bg-blue-600 text-white hover:bg-blue-700"
@@ -563,61 +510,15 @@ export function MetaIntegrationCard({
                   Continue with Facebook
                 </Button>
                 <p className="text-[10px] text-muted-foreground">
-                  * Tip: Click <strong>"Edit Settings"</strong> in Facebook login to check all pages you want to manage.
+                  * Tip: Click <strong>"Edit Settings"</strong> in Facebook login to check all pages and accounts you want to manage.
                 </p>
                 {!oauthAvailable && (
                   <p className="mt-1 text-[11px] text-amber-600">
-                    Platform admin has not set up Meta App ID/Secret yet. Manual credentials use koro nicher form theke.
+                    Platform admin has not configured the Meta App ID and Secret yet. Please contact your platform administrator.
                   </p>
                 )}
               </div>
             )}
-
-            {/* Manual Credentials (Collapsible) */}
-            <div className="rounded-lg border bg-secondary/15 p-3 space-y-3">
-              <div
-                className="flex items-center justify-between cursor-pointer select-none"
-                onClick={() => setShowManualForm(!showManualForm)}
-              >
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Add Account with Manual Credentials
-                </div>
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs">
-                  {showManualForm ? "Hide" : "Show"}
-                  <ChevronDown
-                    className={`ml-1 h-3.5 w-3.5 transition-transform ${showManualForm ? "rotate-180" : ""}`}
-                  />
-                </Button>
-              </div>
-
-              {showManualForm && (
-                <div className="space-y-3 pt-2">
-                  {meta.fields.map((f) => (
-                    <div key={f.key}>
-                      <Label className="text-xs">{f.label}</Label>
-                      <Input
-                        type={f.type === "password" ? "password" : "text"}
-                        value={form[f.key] ?? ""}
-                        onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))}
-                        className="mt-1"
-                        placeholder={f.help}
-                      />
-                      {f.help && <div className="mt-1 text-[10px] text-muted-foreground">{f.help}</div>}
-                    </div>
-                  ))}
-                  <div className="flex justify-end pt-1">
-                    <Button
-                      onClick={() => connect.mutate()}
-                      disabled={connect.isPending || !form.access_token}
-                      className="w-full sm:w-auto text-xs"
-                    >
-                      {connect.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                      Save & test connection
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
 
             {/* Connected Accounts List */}
             <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -745,14 +646,17 @@ export function MetaIntegrationCard({
 
             {/* Setup Guide */}
             <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Setup guide</div>
-              <ol className="space-y-2">
+              <div className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Setup guide</div>
+              <ol className="space-y-3">
                 {meta.docs.map((d) => (
-                  <li key={d.step} className="flex gap-2 text-xs">
+                  <li key={d.step} className="flex gap-2.5 text-xs">
                     <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
                       {d.step}
                     </span>
-                    <span className="text-muted-foreground">{d.body}</span>
+                    <div className="space-y-0.5 min-w-0">
+                      {d.title && <div className="font-medium text-foreground">{d.title}</div>}
+                      <p className="text-muted-foreground leading-relaxed">{d.body}</p>
+                    </div>
                   </li>
                 ))}
               </ol>
