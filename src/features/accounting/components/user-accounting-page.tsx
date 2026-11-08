@@ -50,6 +50,7 @@ import {
   type TeamUsage,
 } from "../user-types";
 import { buildXlsx } from "../xlsx";
+import { AiBalanceCard } from "./ai-balance-card";
 import { DateRangeControls, isValidRange, type DateRange } from "./date-range";
 import { FilterSelect } from "./filter-select";
 
@@ -88,6 +89,7 @@ export function UserAccountingPage() {
 
   return (
     <PageShell title="Accounting" className="py-4 lg:py-5">
+      <AiBalanceCard className="mb-3" />
       <Tabs
         value={canSeeTeam ? tab : "mine"}
         onValueChange={(v) => {

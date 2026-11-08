@@ -56,6 +56,7 @@ import {
 } from "../types";
 import { invoiceHtml } from "../invoice";
 import { DateRangeControls, isValidRange } from "./date-range";
+import { AiBalanceCard } from "./ai-balance-card";
 import { buildXlsx } from "../xlsx";
 import { downloadXlsx, printHtml } from "../browser-files";
 import {
@@ -173,6 +174,8 @@ export function AccountingTab() {
           What each user's AI cost, in taka. Automatic replies on a Page bill to the Page's owner.
         </p>
       </div>
+
+      <AiBalanceCard />
 
       {/* Dates, rate, download */}
       <DateRangeControls range={range} onChange={setRange}>

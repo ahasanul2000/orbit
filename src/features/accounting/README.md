@@ -53,16 +53,26 @@ report page (`platform_settings.ai_usage_usd_to_bdt`, 122 until set).
 
 Not counted: knowledge-base embeddings (self-hosted, free).
 
+## AI balance
+
+Both Accounting pages show what is left on the OpenRouter account that pays
+for Orbit's AI, in dollars and taka. Under $2 (`LOW_BALANCE_USD`) the card
+turns red: platform admins see "Balance low — add your token" with an Add
+credit button, everyone else "please contact admin". The balance is OpenRouter's
+`/credits` (bought minus used), read at most every 15 minutes. With OpenRouter
+off or unreachable the card is hidden. No migration.
+
 ## Files
 
-| File                            | What it does                                                    |
-| ------------------------------- | --------------------------------------------------------------- |
-| `types.ts`                      | Shapes, feature names, CSV (safe for the browser)               |
-| `record.server.ts`              | Reads usage off each reply (plain or streamed) and writes a row |
-| `pricing.server.ts`             | Model prices from OpenRouter, cached for six hours              |
-| `report.server.ts`              | Monthly report, Page owners, the taka rate                      |
-| `accounting.functions.ts`       | Server functions (platform admins only)                         |
-| `components/accounting-tab.tsx` | The admin page                                                  |
+| File                                            | What it does                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| `types.ts`                                      | Shapes, feature names, CSV (safe for the browser)               |
+| `record.server.ts`                              | Reads usage off each reply (plain or streamed) and writes a row |
+| `pricing.server.ts`                             | Model prices from OpenRouter, cached for six hours              |
+| `report.server.ts`                              | Monthly report, Page owners, the taka rate                      |
+| `accounting.functions.ts`                       | Server functions (platform admins only)                         |
+| `components/accounting-tab.tsx`                 | The admin page                                                  |
+| `balance*.ts`, `components/ai-balance-card.tsx` | The AI balance card                                             |
 
 `aiChat()` in `src/lib/ai-provider.server.ts` hands every successful reply
 to `observeUsage()`. Callers pass who it is for as `aiChat(body, usage)`.
