@@ -6,6 +6,7 @@ import {
   Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users, Radio,
   FileText, LogOut, Search, X, type LucideIcon,
 } from "lucide-react";
+import { BookOpen } from "lucide-react"; // [ADMIN-KNOWLEDGE · Ahasanul]
 
 import {
   Sidebar,
@@ -54,6 +55,7 @@ const ADMIN_NAV: AdminNavItem[] = [
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI" },
   { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI" }, // [AGENT-DEFAULTS · Ahasanul]
+  { value: "knowledge", label: "Knowledge base", icon: BookOpen, group: "AI" }, // [ADMIN-KNOWLEDGE · Ahasanul]
 
   { value: "social", label: "Overview", icon: MessageCircle, group: "Social" },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social" },

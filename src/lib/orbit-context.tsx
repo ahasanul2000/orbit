@@ -385,3 +385,17 @@ export function useOrbit() {
 export function useWorkspaceId(): string | null {
   return useOrbit().workspace?.id ?? null;
 }
+
+// [ADMIN-KNOWLEDGE · Ahasanul] Shows a page for another workspace: Super Admin →
+// Knowledge base renders the Knowledge page inside this for the account picked.
+export function WorkspaceOverride({
+  workspace,
+  children,
+}: {
+  workspace: Workspace;
+  children: ReactNode;
+}) {
+  const outer = useOrbit();
+  const value = useMemo(() => ({ ...outer, workspace }), [outer, workspace]);
+  return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>;
+}
