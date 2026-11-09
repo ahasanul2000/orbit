@@ -26,8 +26,10 @@ export function AiBalanceCard({ className = "" }: { className?: string }) {
   const amount = `${usd(data.usd)} · ${bdt(data.bdt)}`;
   if (!data.low) {
     return (
-      <Card className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm ${className}`}>
-        <Wallet className="h-4 w-4 text-muted-foreground" />
+      <Card
+        className={`inline-flex items-center gap-2 border-success/30 bg-success/10 px-4 py-2.5 text-sm ${className}`}
+      >
+        <Wallet className="h-4 w-4 text-success" />
         <span className="text-muted-foreground">AI balance</span>
         <span className="font-semibold">{amount}</span>
       </Card>
