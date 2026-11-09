@@ -2,7 +2,7 @@
 
 Super Admin → AI → Knowledge base (`/admin?section=knowledge`): every account
 in a table (search, sort, pages of 10/25/50). Open shows that account's
-knowledge base to see, add, edit or delete; "All accounts" goes back. The open
+knowledge base to see, add, edit or delete; "Back to all accounts" goes back. The open
 account is in the URL (`&account=<workspace id>`), so a refresh or link keeps
 it. The account isn't notified.
 

@@ -101,7 +101,7 @@ export function AdminKnowledgeTab() {
             <span />
           )}
           <Button size="sm" className="gap-1.5" onClick={() => openAccount(undefined)}>
-            <ArrowLeft className="h-4 w-4" /> All accounts
+            <ArrowLeft className="h-4 w-4" /> Back to all accounts
           </Button>
         </div>
         {account ? (
