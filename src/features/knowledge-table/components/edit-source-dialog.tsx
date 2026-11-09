@@ -88,7 +88,7 @@ export function EditSourceDialog({
 
   return (
     <Dialog open={!!source} onOpenChange={(open) => !open && !update.isPending && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit source</DialogTitle>
           <DialogDescription>
@@ -122,7 +122,7 @@ export function EditSourceDialog({
               <Textarea
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                className="min-h-48 text-sm"
+                className="h-[55vh] min-h-64 text-sm leading-relaxed"
                 maxLength={200000}
               />
             </div>
