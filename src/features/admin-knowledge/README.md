@@ -1,13 +1,15 @@
 # Admin knowledge base
 
-Super Admin → AI → Knowledge base (`/admin?section=knowledge`): pick any
-account and see, add, edit or delete its knowledge base. The account isn't
-notified.
+Super Admin → AI → Knowledge base (`/admin?section=knowledge`): every account
+in a table (search, sort, pages of 10/25/50). Open shows that account's
+knowledge base to see, add, edit or delete; "All accounts" goes back. The open
+account is in the URL (`&account=<workspace id>`), so a refresh or link keeps
+it. The account isn't notified.
 
 ## How it works
 
-- The picker lists every workspace with its owner and how many sources it has
-  (`listKnowledgeAccounts`, platform admins only).
+- The table lists every workspace with its owner, how many sources it has and
+  when they last changed (`listKnowledgeAccounts`, platform admins only).
 - The account's own Knowledge page is shown as it is (`KnowledgePage` from
   `src/routes/_app.knowledge.tsx`), inside `WorkspaceOverride` from
   `src/lib/orbit-context.tsx`, so every part of it works on the picked
@@ -19,14 +21,14 @@ notified.
 
 ## Files
 
-| File                                 | What it does            |
-| ------------------------------------ | ----------------------- |
-| `admin-knowledge.functions.ts`       | The list of accounts    |
-| `components/admin-knowledge-tab.tsx` | The picker and the page |
+| File                                 | What it does           |
+| ------------------------------------ | ---------------------- |
+| `admin-knowledge.functions.ts`       | The list of accounts   |
+| `components/admin-knowledge-tab.tsx` | The table and the page |
 
 Shared files, tagged `[ADMIN-KNOWLEDGE · Ahasanul]`: `src/lib/orbit-context.tsx`
 (`WorkspaceOverride`), `src/routes/_app.knowledge.tsx` (exported, `className`),
-`src/routes/_app.admin.tsx` and `src/components/orbit/admin-sidebar.tsx` (the
-menu entry), `src/lib/admin-sections.ts` (`knowledge`).
+`src/routes/_app.admin.tsx` (the menu entry, the `account` URL param) and
+`src/components/orbit/admin-sidebar.tsx` (the menu entry), `src/lib/admin-sections.ts` (`knowledge`).
 
 No migration.

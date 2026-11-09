@@ -74,10 +74,12 @@ import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({ meta: [{ title: "Super Admin — Orbit Chatbot" }] }),
-  validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue } => {
+  validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue; account?: string } => {
     const raw = typeof search.section === "string" ? search.section : "overview";
     const section = isAdminSectionValue(raw) ? raw : "overview";
-    return { section };
+    // [ADMIN-KNOWLEDGE · Ahasanul] The account open in Knowledge base, so a refresh or link keeps it.
+    const account = typeof search.account === "string" ? search.account : undefined;
+    return account ? { section, account } : { section };
   },
   component: AdminPage,
 });
