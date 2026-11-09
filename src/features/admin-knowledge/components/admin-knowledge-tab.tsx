@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowUpDown,
+  Building2,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -81,21 +82,27 @@ export function AdminKnowledgeTab() {
     }
     return (
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => openAccount(undefined)}
-          >
+        {/* Whose knowledge this is stands out, with the way back on the right. */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3">
+          {account ? (
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+                <Building2 className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-primary">{account.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {ownerLabel(account)}
+                  {account.owner_name && account.owner_email ? ` · ${account.owner_email}` : ""}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <span />
+          )}
+          <Button size="sm" className="gap-1.5" onClick={() => openAccount(undefined)}>
             <ArrowLeft className="h-4 w-4" /> All accounts
           </Button>
-          {account && (
-            <p className="text-sm">
-              <span className="font-semibold">{account.name}</span>
-              <span className="text-muted-foreground"> · {ownerLabel(account)}</span>
-            </p>
-          )}
         </div>
         {account ? (
           // keyed, so search results and open dialogs don't carry over to the next account
