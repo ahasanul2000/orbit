@@ -169,13 +169,12 @@ export function AccountingTab() {
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           What each user's AI cost, in taka. Automatic replies on a Page bill to the Page's owner.
         </p>
+        <AiBalanceCard className="shrink-0" />
       </div>
-
-      <AiBalanceCard />
 
       {/* Dates, rate, download */}
       <DateRangeControls range={range} onChange={setRange}>
