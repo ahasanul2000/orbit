@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus, Trash2, Edit3, MessageSquareReply, Sparkles, CheckCircle2, HelpCircle } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -139,15 +139,19 @@ export function CommonRepliesManager({
         <div>
           <h3 className="text-sm font-semibold flex items-center gap-2">
             <MessageSquareReply className="h-4 w-4 text-red-500" />
-            ডিফল্ট ও কাস্টম কমন রিপ্লাই (Canned Instant Answers)
+            Canned &amp; Instant Common Replies
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            দর্শকদের সাধারণ প্রশ্নের (দাম, ঠিকানা, সালাম, অর্ডার) জন্য তৈরি করা ফিক্সড উত্তর। কি-ওয়ার্ড মিললে সঙ্গে সঙ্গে উত্তর চলে যাবে—০ টোকেন খরচ।
+            Predefined answers for common viewer questions (pricing, location, greetings, orders). Triggers instantly when keywords match with zero AI token cost.
           </p>
         </div>
-        <Button onClick={openCreateDialog} size="sm" className="gap-1.5 h-8 text-xs shrink-0 bg-red-600 hover:bg-red-700 text-white">
+        <Button
+          onClick={openCreateDialog}
+          size="sm"
+          className="gap-1.5 h-8 text-xs shrink-0 bg-red-600 hover:bg-red-700 text-white"
+        >
           <Plus className="h-3.5 w-3.5" />
-          নতুন কমন রিপ্লাই যোগ করুন
+          + Add Common Reply
         </Button>
       </div>
 
@@ -157,20 +161,20 @@ export function CommonRepliesManager({
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              টেস্ট করুন (Live Reply Matcher)
+              Live Reply Matcher &amp; Tester
             </Label>
-            <span className="text-[11px] text-muted-foreground">এখানে যেকোনো কমেন্ট লিখে পরীক্ষা করুন</span>
+            <span className="text-[11px] text-muted-foreground">Type any sample viewer comment to test matching</span>
           </div>
           <div className="flex gap-2">
             <Input
               value={testComment}
               onChange={(e) => setTestComment(e.target.value)}
-              placeholder="যেমন: 'দাম কত?', 'ভাইয়া শোরুম কোথায়?', 'ভিডিওটা অনেক সুন্দর হইছে'..."
+              placeholder="e.g. 'What is the price?', 'Where is your showroom?', 'Great video!'..."
               className="h-8 text-xs bg-background"
             />
             {testComment && (
               <Button variant="ghost" size="sm" onClick={() => setTestComment("")} className="h-8 text-xs">
-                ক্লিয়ার
+                Clear
               </Button>
             )}
           </div>
@@ -181,7 +185,7 @@ export function CommonRepliesManager({
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
                     <CheckCircle2 className="h-4 w-4" />
-                    ম্যাচ হয়েছে! টেমপ্লেট: <span className="font-semibold">{testMatch.reply.title}</span> (কি-ওয়ার্ড: "{testMatch.matchedKeyword}")
+                    Matched template: <span className="font-semibold">{testMatch.reply.title}</span> (Keyword: &ldquo;{testMatch.matchedKeyword}&rdquo;)
                   </div>
                   <div className="p-2 rounded bg-muted/50 text-foreground border border-border/40 font-sans">
                     {testMatch.reply.reply_text}
@@ -190,7 +194,7 @@ export function CommonRepliesManager({
               ) : (
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <HelpCircle className="h-4 w-4 text-amber-500" />
-                  কোনো কমন রিপ্লাই কি-ওয়ার্ডের সাথে মেলেনি। এটি স্বয়ংক্রিয়ভাবে চ্যানেলের নির্দিষ্ট <strong>এআই পারসোনা</strong> দিয়ে উত্তর তৈরি করবে।
+                  No canned keyword matched. This comment will automatically be answered by the channel&apos;s assigned <strong>AI Persona</strong>.
                 </div>
               )}
             </div>
@@ -201,10 +205,10 @@ export function CommonRepliesManager({
       {/* Replies List */}
       <div className="space-y-3">
         {isLoading ? (
-          <div className="text-center py-8 text-xs text-muted-foreground">লোড হচ্ছে...</div>
+          <div className="text-center py-8 text-xs text-muted-foreground">Loading canned replies...</div>
         ) : replies.length === 0 ? (
           <div className="text-center py-10 border border-dashed rounded-lg text-xs text-muted-foreground">
-            এখনো কোনো কমন রিপ্লাই নেই। উপরে বাটন দিয়ে নতুন কমন রিপ্লাই যোগ করুন।
+            No common replies configured yet. Click the button above to add your first canned reply template.
           </div>
         ) : (
           replies.map((reply) => {
@@ -218,14 +222,14 @@ export function CommonRepliesManager({
                         <span className="text-sm font-semibold">{reply.title}</span>
                         {reply.is_system_default && (
                           <Badge variant="secondary" className="text-[10px] h-4">
-                            ডিফল্ট
+                            Default
                           </Badge>
                         )}
                         <Badge variant="outline" className="text-[10px] h-4">
-                          {channelName ? `চ্যানেল: ${channelName}` : "সব চ্যানেল"}
+                          {channelName ? `Channel: ${channelName}` : "All Channels"}
                         </Badge>
                         <Badge variant="outline" className="text-[10px] h-4 text-muted-foreground">
-                          {reply.match_mode === "short_message" ? "সংক্ষিপ্ত মেসেজে" : "মেসেজের যেকোনো স্থানে"}
+                          {reply.match_mode === "short_message" ? "Short query only" : "Anywhere in text"}
                         </Badge>
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -251,6 +255,7 @@ export function CommonRepliesManager({
                         size="sm"
                         onClick={() => openEditDialog(reply)}
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                        title="Edit Common Reply"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </Button>
@@ -259,6 +264,7 @@ export function CommonRepliesManager({
                         size="sm"
                         onClick={() => setDeleteTargetId(reply.id)}
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                        title="Delete Common Reply"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -279,33 +285,33 @@ export function CommonRepliesManager({
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[550px]">
           <DialogHeader>
-            <DialogTitle>{editingReply ? "কমন রিপ্লাই এডিট করুন" : "নতুন কমন রিপ্লাই যোগ করুন"}</DialogTitle>
+            <DialogTitle>{editingReply ? "Edit Common Reply" : "Add New Common Reply"}</DialogTitle>
             <DialogDescription className="text-xs">
-              দর্শকদের সাধারণ প্রশ্নের জন্য নির্দিষ্ট কি-ওয়ার্ড এবং উত্তর সেট করুন।
+              Configure trigger keywords and automated canned reply text for frequent questions.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">শিরোনাম / নাম</Label>
+              <Label className="text-xs font-semibold">Title / Label</Label>
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="যেমন: দামের তথ্য, শোরুমের ঠিকানা, ধন্যবাদ..."
+                placeholder="e.g. Pricing Information, Showroom Address, Greeting..."
                 className="h-9 text-xs"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">কোন চ্যানেলে প্রযোজ্য</Label>
+                <Label className="text-xs font-semibold">Channel Scope</Label>
                 <Select value={channelId} onValueChange={setChannelId}>
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="চ্যানেল সিলেক্ট করুন" />
+                    <SelectValue placeholder="Select channel" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all" className="text-xs">
-                      সব চ্যানেল (Workspace Global)
+                      All Channels (Workspace Global)
                     </SelectItem>
                     {channels.map((c) => (
                       <SelectItem key={c.id} value={c.id} className="text-xs">
@@ -317,17 +323,17 @@ export function CommonRepliesManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">ম্যাচিং মোড</Label>
+                <Label className="text-xs font-semibold">Matching Mode</Label>
                 <Select value={matchMode} onValueChange={(val: "short_message" | "anywhere") => setMatchMode(val)}>
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="মোড সিলেক্ট করুন" />
+                    <SelectValue placeholder="Select mode" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="short_message" className="text-xs">
-                      সংক্ষিপ্ত প্রশ্নে (Short message only)
+                      Short question only (Concise queries)
                     </SelectItem>
                     <SelectItem value="anywhere" className="text-xs">
-                      মেসেজের যেকোনো স্থানে (Anywhere)
+                      Anywhere in comment (Substring)
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -335,38 +341,38 @@ export function CommonRepliesManager({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">কি-ওয়ার্ডসমূহ (কমা দিয়ে আলাদা করুন)</Label>
+              <Label className="text-xs font-semibold">Keywords (comma-separated)</Label>
               <Input
                 value={keywordsStr}
                 onChange={(e) => setKeywordsStr(e.target.value)}
-                placeholder="যেমন: দাম কত, price, কত টাকা, rate, dam koto"
+                placeholder="e.g. price, cost, rate, how much, dam koto"
                 className="h-9 text-xs font-mono"
               />
               <p className="text-[11px] text-muted-foreground">
-                বাংলা বা ইংরেজি যেকোনো হরফে লিখুন। বড়/ছোট হাতের অক্ষর এবং বিরামচিহ্ন স্বয়ংক্রিয়ভাবে হ্যান্ডেল করা হয়।
+                Works across English, Bengali, or transliterated keywords. Matches are case-insensitive and ignore punctuation.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">স্বয়ংক্রিয় রিপ্লাই মেসেজ</Label>
+              <Label className="text-xs font-semibold">Automated Reply Message</Label>
               <Textarea
                 rows={4}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder="দর্শকের কমেন্টে যে উত্তরটি পাঠানো হবে..."
+                placeholder="The reply message to be posted on the viewer's comment..."
                 className="text-xs leading-relaxed"
               />
             </div>
 
             <div className="flex items-center justify-between p-2 rounded border bg-muted/20">
-              <span className="text-xs font-medium">এই রিপ্লাইটি সক্রিয় রাখুন</span>
+              <span className="text-xs font-medium">Keep this common reply active</span>
               <Switch checked={isEnabled} onCheckedChange={setIsEnabled} />
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)} className="text-xs">
-              বাতিল
+              Cancel
             </Button>
             <Button
               size="sm"
@@ -374,7 +380,7 @@ export function CommonRepliesManager({
               disabled={saveReply.isPending || !title.trim() || !keywordsStr.trim() || !replyText.trim()}
               className="text-xs bg-red-600 hover:bg-red-700 text-white"
             >
-              {saveReply.isPending ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+              {saveReply.isPending ? "Saving..." : "Save Common Reply"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -384,13 +390,13 @@ export function CommonRepliesManager({
       <AlertDialog open={!!deleteTargetId} onOpenChange={(open) => !open && setDeleteTargetId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>কমন রিপ্লাই ডিলিট করতে চান?</AlertDialogTitle>
+            <AlertDialogTitle>Delete Common Reply?</AlertDialogTitle>
             <AlertDialogDescription className="text-xs">
-              এই কমন রিপ্লাইটি ডিলিট করলে দর্শকরা আর এই নির্দিষ্ট কি-ওয়ার্ডের জন্য স্বয়ংক্রিয় উত্তর পাবে না।
+              Deleting this common reply template will stop instant automated responses for these keywords.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="text-xs">বাতিল</AlertDialogCancel>
+            <AlertDialogCancel className="text-xs">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (deleteTargetId) {
@@ -400,7 +406,7 @@ export function CommonRepliesManager({
               }}
               className="text-xs bg-destructive hover:bg-destructive/90"
             >
-              ডিলিট করুন
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -408,4 +414,3 @@ export function CommonRepliesManager({
     </div>
   );
 }
-

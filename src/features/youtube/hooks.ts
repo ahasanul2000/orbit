@@ -41,10 +41,10 @@ export function useUpdateYoutubeChannelSettings() {
     }) => updateFn({ data: variables }),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-channels", variables.workspaceId] });
-      toast.success("চ্যানেল সেটিংস সফলভাবে আপডেট করা হয়েছে");
+      toast.success("Channel settings updated successfully");
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "চ্যানেল সেটিংস আপডেট করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to update channel settings");
     },
   });
 }
@@ -59,10 +59,10 @@ export function useDisconnectYoutubeChannel() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-channels", variables.workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["youtube-comments", variables.workspaceId] });
-      toast.success("ইউটিউব চ্যানেল সফলভাবে ডিসকানেক্ট করা হয়েছে");
+      toast.success("YouTube channel disconnected successfully");
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "চ্যানেল ডিসকানেক্ট করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to disconnect YouTube channel");
     },
   });
 }
@@ -93,10 +93,10 @@ export function useSaveYoutubeCommonReply() {
     }) => saveFn({ data: variables }),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-common-replies", variables.workspaceId] });
-      toast.success("কমন রিপ্লাই সফলভাবে সংরক্ষণ করা হয়েছে");
+      toast.success("Common reply saved successfully");
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "কমন রিপ্লাই সংরক্ষণ করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to save common reply");
     },
   });
 }
@@ -110,10 +110,10 @@ export function useDeleteYoutubeCommonReply() {
       deleteFn({ data: variables }),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-common-replies", variables.workspaceId] });
-      toast.success("কমন রিপ্লাই ডিলিট করা হয়েছে");
+      toast.success("Common reply deleted successfully");
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "কমন রিপ্লাই ডিলিট করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to delete common reply");
     },
   });
 }
@@ -163,11 +163,11 @@ export function useSyncYoutubeComments() {
       queryClient.invalidateQueries({ queryKey: ["youtube-comments", variables.workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["youtube-channels", variables.workspaceId] });
       toast.success(
-        `সিঙ্ক সম্পন্ন হয়েছে: ${data.syncedCount} টি কমেন্ট চেক করা হয়েছে (${data.repliedCount} টি অটো-রিপ্লাই পাঠানো হয়েছে)`
+        `Sync completed: ${data.syncedCount} comments checked (${data.repliedCount} auto-replies sent)`
       );
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "ইউটিউব কমেন্ট সিঙ্ক করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to sync YouTube comments");
     },
   });
 }
@@ -186,10 +186,10 @@ export function useSendManualYoutubeReply() {
     }) => sendFn({ data: variables }),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-comments", variables.workspaceId] });
-      toast.success("রিপ্লাই সফলভাবে পাঠানো হয়েছে");
+      toast.success("Reply sent successfully");
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "রিপ্লাই পাঠাতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to send reply");
     },
   });
 }
@@ -206,8 +206,7 @@ export function useConnectYoutubeChannel() {
       }
     },
     onError: (err: Error) => {
-      toast.error(err?.message || "ইউটিউব কানেক্ট লিংক তৈরি করতে সমস্যা হয়েছে");
+      toast.error(err?.message || "Failed to generate YouTube authorization URL");
     },
   });
 }
-

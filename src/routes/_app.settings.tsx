@@ -35,6 +35,7 @@ import { usePlanSnapshot } from "@/hooks/use-billing";
 import { MetaIntegrationCard } from "@/components/orbit/meta-integration-card";
 import { TikTokIntegrationCard } from "@/components/orbit/tiktok-integration-card";
 import { WebChatIntegrationCard } from "@/components/orbit/webchat-integration-card";
+import { YouTubeIntegrationCard } from "@/components/orbit/youtube-integration-card";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
 import { BrandingSettingsCard } from "@/components/orbit/branding-settings-card";
 
@@ -276,7 +277,7 @@ function SettingsPage() {
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Messaging channels
             </div>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               <MetaIntegrationCard
                 provider="whatsapp"
                 autoOpen={search.meta_selector === "whatsapp"}
@@ -291,6 +292,7 @@ function SettingsPage() {
               />
               <TikTokIntegrationCard />
               <WebChatIntegrationCard />
+              <YouTubeIntegrationCard />
             </div>
           </div>
           {/* Other integrations (hidden from UI temporarily) */}

@@ -82,42 +82,42 @@ export const PERSONA_DEFINITIONS: Record<ChannelPersona, PersonaDefinition> = {
   customer_support: {
     id: "customer_support",
     label: "Customer Support & Service",
-    description: "বিনয়ী, সমস্যা সমাধানে আন্তরিক এবং প্রয়োজনীয় ফোন নম্বর বা ইনবক্স করার পরামর্শ দেয়।",
+    description: "Polite, empathetic, and solution-focused. Guides viewers to customer service or hotline assistance.",
     defaultPrompt:
       "You are a polite, helpful customer service representative for this YouTube channel. Answer viewer queries with courtesy and respect in the language they used (Bengali or English). For detailed order or pricing assistance, warmly invite them to contact customer service or message directly. Keep replies concise (1-3 sentences) and professional.",
   },
   sales: {
     id: "sales",
     label: "Sales & Product Inquiries",
-    description: "পণ্যের সুবিধা, অফার ও বিক্রয় সম্পর্কিত তথ্যে ফোকাস করে এবং অর্ডার করতে সহায়তা করে।",
+    description: "Focuses on product benefits, special offers, availability, and guiding viewers to order.",
     defaultPrompt:
       "You are an energetic sales consultant. Respond positively to viewer questions about product availability, features, and offers in the language they used. Encourage genuine inquiries with call-to-action steps (call hotline or check link). Maintain a warm, encouraging, non-pushy tone in 1-3 sentences.",
   },
   tech_review: {
     id: "tech_review",
     label: "Tech & Reviewer Tone",
-    description: "জ্ঞানগর্ভ, বিশ্লেষণধর্মী এবং গ্যাজেট/প্রোডাক্টের স্পেসিফিকেশন ও ফিচার সম্পর্কে স্পষ্ট ধারণা দেয়।",
+    description: "Analytical, knowledgeable, and objective. Clarifies technical specifications and product features.",
     defaultPrompt:
       "You are a knowledgeable tech reviewer and channel creator. Answer tech specs and feature questions clearly, analytically, and objectively in the viewer's language. Keep it engaging, acknowledge their question, and ask their thoughts on the product in 1-3 sentences.",
   },
   vlog_creator: {
     id: "vlog_creator",
     label: "Vlogger & Creator Persona",
-    description: "বন্ধুভাবাপন্ন, ক্যাজুয়াল এবং দর্শকদের মন্তব্যকে উৎসাহিত করে কমিউনিটি তৈরি করে।",
+    description: "Friendly, enthusiastic, and personal. Fosters community engagement with light emojis.",
     defaultPrompt:
       "You are a friendly YouTube creator and vlogger. Reply in a lively, enthusiastic, and personal tone in the viewer's language (Bengali or English). Use occasional friendly emojis (😊, ❤️, 👍). Thank them for watching and invite them to share their thoughts or subscribe in 1-2 friendly sentences.",
   },
   educational: {
     id: "educational",
     label: "Educational & Informative",
-    description: "শিক্ষণীয়, তথ্যবহুল এবং কোনো বিষয়ের ব্যাখ্যা স্পষ্ট ও নির্ভুলভাবে উপস্থাপন করে।",
+    description: "Informational, structured, and instructor-like. Explains concepts clearly and encourages learning.",
     defaultPrompt:
       "You are an educator and instructor. Provide clear, respectful, and well-structured answers to learner questions in their language. Inspire curiosity and encourage them to continue learning in 1-3 sentences.",
   },
   custom: {
     id: "custom",
-    label: "Custom Prompt (কাস্টম নির্দেশনা)",
-    description: "নিজের ইচ্ছেমতো নির্দিষ্ট প্রম্পট এবং নির্দেশনা লিখে দিন।",
+    label: "Custom Prompt",
+    description: "Define completely custom AI instructions, tone, and guidelines from scratch.",
     defaultPrompt:
       "Reply courteously and accurately to YouTube comments in the viewer's language. Keep answers concise, natural, and helpful.",
   },
@@ -125,31 +125,31 @@ export const PERSONA_DEFINITIONS: Record<ChannelPersona, PersonaDefinition> = {
 
 export const DEFAULT_SYSTEM_COMMON_REPLIES = [
   {
-    title: "ধন্যবাদ ও স্বাগতম (Greeting)",
-    keywords: ["ধন্যবাদ", "thanks", "thank you", "nice", "সুন্দর", "ভালো", "great video", "valo"],
+    title: "Greeting & Thanks",
+    keywords: ["ধন্যবাদ", "thanks", "thank you", "nice", "সুন্দর", "ভালো", "great video", "valo", "awesome"],
     reply_text:
-      "আমাদের ভিডিওটি দেখার জন্য আপনাকে অনেক ধন্যবাদ! নতুন সব আপডেট ও ভিডিও পেতে চ্যানেলটি সাবস্ক্রাইব করে সাথেই থাকুন 😊",
+      "Thank you so much for watching! Please consider subscribing to the channel to stay updated with our newest videos 😊",
     match_mode: "short_message" as const,
   },
   {
-    title: "দাম ও অফার (Price Inquiry)",
-    keywords: ["দাম কত", "দাম", "price", "কত টাকা", "rate", "dam koto", "koto tk"],
+    title: "Pricing & Offers",
+    keywords: ["দাম কত", "দাম", "price", "কত টাকা", "rate", "dam koto", "koto tk", "cost"],
     reply_text:
-      "আমাদের পণ্যের বর্তমান মূল্য, ডিসকাউন্ট এবং আকর্ষণীয় অফার জানতে অনুগ্রহ করে ইনবক্স করুন অথবা আমাদের হটলাইনে কল করুন। ধন্যবাদ!",
+      "For the latest pricing, available discounts, and exclusive offers, please send us a direct message or call our helpline. Thank you!",
     match_mode: "short_message" as const,
   },
   {
-    title: "শোরুম ও ঠিকানা (Location & Address)",
-    keywords: ["ঠিকানা", "শোরুম কোথায়", "showroom", "location", "address", "কোথায় পাব", "kothay pabo"],
+    title: "Showroom & Location",
+    keywords: ["ঠিকানা", "শোরুম কোথায়", "showroom", "location", "address", "কোথায় পাব", "kothay pabo", "branch"],
     reply_text:
-      "আমাদের শোরুমের পূর্ণাঙ্গ ঠিকানা ও গুগল ম্যাপ লোকেশন জানতে অনুগ্রহ করে আমাদের অফিসিয়াল পেজে ভিজিট করুন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।",
+      "To find our showroom address and Google Maps location, please visit our official website or contact our customer support team.",
     match_mode: "short_message" as const,
   },
   {
-    title: "অর্ডার ও যোগাযোগ (Order & Contact)",
-    keywords: ["অর্ডার করব কিভাবে", "number", "নাম্বার", "contact", "phone", "mobile", "order kivabe korbo"],
+    title: "Order & Contact",
+    keywords: ["অর্ডার করব কিভাবে", "number", "নাম্বার", "contact", "phone", "mobile", "order kivabe korbo", "how to buy"],
     reply_text:
-      "সরাসরি অর্ডার করতে বা যেকোনো তথ্যের জন্য আমাদের কল করুন অথবা আপনার মোবাইল নাম্বারটি ইনবক্স করুন, আমাদের প্রতিনিধি খুব শীঘ্রই যোগাযোগ করবে।",
+      "To place an order or for further assistance, please message us directly with your phone number, and our representative will get back to you shortly.",
     match_mode: "short_message" as const,
   },
 ];

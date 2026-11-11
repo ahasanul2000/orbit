@@ -3,7 +3,6 @@ import { formatDistanceToNowStrict } from "date-fns";
 import {
   MessageSquare,
   Search,
-  Filter,
   Bot,
   MessageSquareReply,
   Send,
@@ -13,6 +12,7 @@ import {
   AlertCircle,
   Clock,
   CornerDownRight,
+  Loader2,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -137,7 +137,7 @@ export function CommentsFeed({
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="কমেন্ট, দর্শকের নাম বা ভিডিও দিয়ে খুঁজুন..."
+            placeholder="Search comments, viewer name, or video title..."
             className="pl-8 h-8 text-xs bg-background"
           />
         </div>
@@ -152,11 +152,11 @@ export function CommentsFeed({
               }}
             >
               <SelectTrigger className="h-8 text-xs w-[180px]">
-                <SelectValue placeholder="চ্যানেল ফিল্টার" />
+                <SelectValue placeholder="Filter Channel" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">
-                  সব চ্যানেল ({channels.length})
+                  All Channels ({channels.length})
                 </SelectItem>
                 {channels.map((c) => (
                   <SelectItem key={c.id} value={c.id} className="text-xs">
@@ -175,23 +175,23 @@ export function CommentsFeed({
             }}
           >
             <SelectTrigger className="h-8 text-xs w-[140px]">
-              <SelectValue placeholder="স্ট্যাটাস" />
+              <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all" className="text-xs">
-                সব কমেন্ট
+                All Comments
               </SelectItem>
               <SelectItem value="replied" className="text-xs">
-                উত্তর দেওয়া হয়েছে
+                Replied
               </SelectItem>
               <SelectItem value="pending" className="text-xs">
-                পেন্ডিং (উত্তর দরকার)
+                Pending Reply
               </SelectItem>
               <SelectItem value="failed" className="text-xs">
-                ব্যর্থ (Failed)
+                Failed
               </SelectItem>
               <SelectItem value="skipped" className="text-xs">
-                স্কিপ করা হয়েছে
+                Skipped
               </SelectItem>
             </SelectContent>
           </Select>
@@ -201,10 +201,12 @@ export function CommentsFeed({
       {/* Comments List */}
       <div className="space-y-3">
         {isLoading ? (
-          <div className="text-center py-12 text-xs text-muted-foreground">কমেন্ট লোড হচ্ছে...</div>
+          <div className="text-center py-12 text-xs text-muted-foreground">Loading comments...</div>
         ) : logs.length === 0 ? (
           <div className="text-center py-12 border border-dashed rounded-xl text-xs text-muted-foreground">
-            {search ? "কোনো কমেন্ট পাওয়া যায়নি।" : "এখনো কোনো কমেন্ট রেকর্ড হয়নি। উপরে 'সিঙ্ক কমেন্টস' বাটনে ক্লিক করুন।"}
+            {search
+              ? "No comments found matching your search."
+              : "No comments synced yet. Click 'Sync Comments' in the Channels tab to pull recent viewer comments."}
           </div>
         ) : (
           logs.map((log) => {
@@ -282,7 +284,7 @@ export function CommentsFeed({
                     <div className="ml-6 pl-4 border-l-2 border-primary/30 space-y-1 py-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
                         <CornerDownRight className="h-3 w-3" />
-                        {channel?.title || "Orbit Bot"} এর রিপ্লাই:
+                        {channel?.title || "Orbit Bot"} Reply:
                       </div>
                       <p className="text-xs text-foreground/90 bg-muted/40 p-2.5 rounded-lg border border-border/40 font-sans leading-relaxed">
                         {log.reply_text}
@@ -293,7 +295,7 @@ export function CommentsFeed({
                   {/* Error Note if any */}
                   {log.error_message && (
                     <div className="text-[11px] text-destructive bg-destructive/10 p-2 rounded">
-                      ত্রুটি: {log.error_message}
+                      Error: {log.error_message}
                     </div>
                   )}
 
@@ -310,14 +312,14 @@ export function CommentsFeed({
                         className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
                       >
                         <MessageSquare className="h-3 w-3" />
-                        {log.reply_text ? "পুনরায় রিপ্লাই দিন" : "রিপ্লাই দিন"}
+                        {log.reply_text ? "Reply Again" : "Reply"}
                       </Button>
                     ) : (
                       <div className="w-full space-y-2 pt-1">
                         <Input
                           value={manualReplyText}
                           onChange={(e) => setManualReplyText(e.target.value)}
-                          placeholder="আপনার রিপ্লাই লিখুন..."
+                          placeholder="Type your reply here..."
                           className="h-8 text-xs"
                           autoFocus
                           onKeyDown={(e) => {
@@ -334,7 +336,7 @@ export function CommentsFeed({
                             onClick={() => setActiveReplyId(null)}
                             className="h-7 text-xs"
                           >
-                            বাতিল
+                            Cancel
                           </Button>
                           <Button
                             size="sm"
@@ -342,8 +344,12 @@ export function CommentsFeed({
                             disabled={sendManualReply.isPending || !manualReplyText.trim()}
                             className="h-7 text-xs gap-1.5 bg-red-600 hover:bg-red-700 text-white"
                           >
-                            <Send className="h-3 w-3" />
-                            {sendManualReply.isPending ? "পাঠানো হচ্ছে..." : "সেন্ড করুন"}
+                            {sendManualReply.isPending ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Send className="h-3 w-3" />
+                            )}
+                            {sendManualReply.isPending ? "Sending..." : "Send Reply"}
                           </Button>
                         </div>
                       </div>
@@ -360,7 +366,7 @@ export function CommentsFeed({
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
           <span>
-            মোট {totalCount} টি কমেন্ট (পেজ {page} / {totalPages})
+            Total {totalCount} comments (Page {page} of {totalPages})
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -370,7 +376,7 @@ export function CommentsFeed({
               disabled={page <= 1}
               className="h-7 text-xs"
             >
-              পূর্ববর্তী
+              Previous
             </Button>
             <Button
               variant="outline"
@@ -379,7 +385,7 @@ export function CommentsFeed({
               disabled={page >= totalPages}
               className="h-7 text-xs"
             >
-              পরবর্তী
+              Next
             </Button>
           </div>
         </div>
@@ -387,4 +393,3 @@ export function CommentsFeed({
     </div>
   );
 }
-
