@@ -6268,7 +6268,7 @@ function GoogleAuthCard() {
               <span>Publishing Status &amp; Test Users Notice</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              If your Google OAuth Consent Screen publishing status is set to <strong>&quot;Testing&quot;</strong>, Google restricts authentication strictly to accounts listed under <strong>Test Users</strong>. Make sure to add your Google account (e.g. <code>wolverineshishir@gmail.com</code>) under <strong>OAuth consent screen → Test users</strong>, or click <strong>&quot;Publish App&quot;</strong> for public access across all workspace users.
+              If your Google OAuth Consent Screen publishing status is set to <strong>&quot;Testing&quot;</strong>, Google restricts authentication strictly to accounts listed under <strong>Test Users</strong>. Make sure to add the authorized Google account under <strong>OAuth consent screen → Test users</strong>, or click <strong>&quot;Publish App&quot;</strong> for public access across all workspace users.
             </p>
           </div>
         </div>
