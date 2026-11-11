@@ -167,7 +167,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                   {filteredItems.map((item) => {
                     const active = pathname === item.to || pathname.startsWith(item.to + "/");
-                    const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments");
+                    const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments" || item.to === "/youtube");
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
@@ -216,7 +216,7 @@ export function AppSidebar() {
                   <SidebarMenu>
                     {items.map((item) => {
                       const active = pathname === item.to || pathname.startsWith(item.to + "/");
-                      const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments");
+                      const isItemLocked = isSubOverdue && (item.to === "/inbox" || item.to === "/posts" || item.to === "/comments" || item.to === "/youtube");
                       return (
                         <SidebarMenuItem key={item.to}>
                           <SidebarMenuButton

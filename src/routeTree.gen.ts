@@ -18,6 +18,7 @@ import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
+import { Route as AppYoutubeRouteImport } from './routes/_app.youtube'
 import { Route as AppUsersActivitiesRouteImport } from './routes/_app.users-activities'
 import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
@@ -72,6 +73,7 @@ import { Route as ApiPublicWebhooksSslcommerzIpnRouteImport } from './routes/api
 import { Route as ApiPublicWebhooksMetaProviderRouteImport } from './routes/api/public/webhooks/meta/$provider'
 import { Route as ApiPublicWebhooksEmailProviderRouteImport } from './routes/api/public/webhooks/email/$provider'
 import { Route as ApiPublicWebhooksAutomationSlugRouteImport } from './routes/api/public/webhooks/automation.$slug'
+import { Route as ApiPublicOauthYoutubeCallbackRouteImport } from './routes/api/public/oauth/youtube/callback'
 import { Route as ApiPublicOauthTiktokCallbackRouteImport } from './routes/api/public/oauth/tiktok/callback'
 import { Route as ApiPublicOauthMetaCallbackRouteImport } from './routes/api/public/oauth/meta/callback'
 import { Route as ApiPublicOauthGoogleStartRouteImport } from './routes/api/public/oauth/google/start'
@@ -122,6 +124,11 @@ const UploadsSplatRoute = UploadsSplatRouteImport.update({
   id: '/uploads/$',
   path: '/uploads/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppYoutubeRoute = AppYoutubeRouteImport.update({
+  id: '/youtube',
+  path: '/youtube',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppUsersActivitiesRoute = AppUsersActivitiesRouteImport.update({
   id: '/users-activities',
@@ -404,6 +411,12 @@ const ApiPublicWebhooksAutomationSlugRoute =
     path: '/api/public/webhooks/automation/$slug',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOauthYoutubeCallbackRoute =
+  ApiPublicOauthYoutubeCallbackRouteImport.update({
+    id: '/api/public/oauth/youtube/callback',
+    path: '/api/public/oauth/youtube/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOauthTiktokCallbackRoute =
   ApiPublicOauthTiktokCallbackRouteImport.update({
     id: '/api/public/oauth/tiktok/callback',
@@ -474,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AppTeamRoute
   '/users': typeof AppUsersRoute
   '/users-activities': typeof AppUsersActivitiesRoute
+  '/youtube': typeof AppYoutubeRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -504,6 +518,7 @@ export interface FileRoutesByFullPath {
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
+  '/api/public/oauth/youtube/callback': typeof ApiPublicOauthYoutubeCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -544,6 +559,7 @@ export interface FileRoutesByTo {
   '/team': typeof AppTeamRoute
   '/users': typeof AppUsersRoute
   '/users-activities': typeof AppUsersActivitiesRoute
+  '/youtube': typeof AppYoutubeRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -574,6 +590,7 @@ export interface FileRoutesByTo {
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
+  '/api/public/oauth/youtube/callback': typeof ApiPublicOauthYoutubeCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -616,6 +633,7 @@ export interface FileRoutesById {
   '/_app/team': typeof AppTeamRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/users-activities': typeof AppUsersActivitiesRoute
+  '/_app/youtube': typeof AppYoutubeRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -646,6 +664,7 @@ export interface FileRoutesById {
   '/api/public/oauth/google/start': typeof ApiPublicOauthGoogleStartRoute
   '/api/public/oauth/meta/callback': typeof ApiPublicOauthMetaCallbackRoute
   '/api/public/oauth/tiktok/callback': typeof ApiPublicOauthTiktokCallbackRoute
+  '/api/public/oauth/youtube/callback': typeof ApiPublicOauthYoutubeCallbackRoute
   '/api/public/webhooks/automation/$slug': typeof ApiPublicWebhooksAutomationSlugRoute
   '/api/public/webhooks/email/$provider': typeof ApiPublicWebhooksEmailProviderRoute
   '/api/public/webhooks/meta/$provider': typeof ApiPublicWebhooksMetaProviderRoute
@@ -688,6 +707,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/users'
     | '/users-activities'
+    | '/youtube'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -718,6 +738,7 @@ export interface FileRouteTypes {
     | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
+    | '/api/public/oauth/youtube/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -758,6 +779,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/users'
     | '/users-activities'
+    | '/youtube'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -788,6 +810,7 @@ export interface FileRouteTypes {
     | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
+    | '/api/public/oauth/youtube/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -829,6 +852,7 @@ export interface FileRouteTypes {
     | '/_app/team'
     | '/_app/users'
     | '/_app/users-activities'
+    | '/_app/youtube'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -859,6 +883,7 @@ export interface FileRouteTypes {
     | '/api/public/oauth/google/start'
     | '/api/public/oauth/meta/callback'
     | '/api/public/oauth/tiktok/callback'
+    | '/api/public/oauth/youtube/callback'
     | '/api/public/webhooks/automation/$slug'
     | '/api/public/webhooks/email/$provider'
     | '/api/public/webhooks/meta/$provider'
@@ -905,6 +930,7 @@ export interface RootRouteChildren {
   ApiPublicOauthGoogleStartRoute: typeof ApiPublicOauthGoogleStartRoute
   ApiPublicOauthMetaCallbackRoute: typeof ApiPublicOauthMetaCallbackRoute
   ApiPublicOauthTiktokCallbackRoute: typeof ApiPublicOauthTiktokCallbackRoute
+  ApiPublicOauthYoutubeCallbackRoute: typeof ApiPublicOauthYoutubeCallbackRoute
   ApiPublicWebhooksAutomationSlugRoute: typeof ApiPublicWebhooksAutomationSlugRoute
   ApiPublicWebhooksEmailProviderRoute: typeof ApiPublicWebhooksEmailProviderRoute
   ApiPublicWebhooksMetaProviderRoute: typeof ApiPublicWebhooksMetaProviderRoute
@@ -977,6 +1003,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/uploads/$'
       preLoaderRoute: typeof UploadsSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/youtube': {
+      id: '/_app/youtube'
+      path: '/youtube'
+      fullPath: '/youtube'
+      preLoaderRoute: typeof AppYoutubeRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/users-activities': {
       id: '/_app/users-activities'
@@ -1356,6 +1389,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksAutomationSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/oauth/youtube/callback': {
+      id: '/api/public/oauth/youtube/callback'
+      path: '/api/public/oauth/youtube/callback'
+      fullPath: '/api/public/oauth/youtube/callback'
+      preLoaderRoute: typeof ApiPublicOauthYoutubeCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/oauth/tiktok/callback': {
       id: '/api/public/oauth/tiktok/callback'
       path: '/api/public/oauth/tiktok/callback'
@@ -1427,6 +1467,7 @@ interface AppRouteChildren {
   AppTeamRoute: typeof AppTeamRoute
   AppUsersRoute: typeof AppUsersRoute
   AppUsersActivitiesRoute: typeof AppUsersActivitiesRoute
+  AppYoutubeRoute: typeof AppYoutubeRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1455,6 +1496,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTeamRoute: AppTeamRoute,
   AppUsersRoute: AppUsersRoute,
   AppUsersActivitiesRoute: AppUsersActivitiesRoute,
+  AppYoutubeRoute: AppYoutubeRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -1507,6 +1549,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicOauthGoogleStartRoute: ApiPublicOauthGoogleStartRoute,
   ApiPublicOauthMetaCallbackRoute: ApiPublicOauthMetaCallbackRoute,
   ApiPublicOauthTiktokCallbackRoute: ApiPublicOauthTiktokCallbackRoute,
+  ApiPublicOauthYoutubeCallbackRoute: ApiPublicOauthYoutubeCallbackRoute,
   ApiPublicWebhooksAutomationSlugRoute: ApiPublicWebhooksAutomationSlugRoute,
   ApiPublicWebhooksEmailProviderRoute: ApiPublicWebhooksEmailProviderRoute,
   ApiPublicWebhooksMetaProviderRoute: ApiPublicWebhooksMetaProviderRoute,

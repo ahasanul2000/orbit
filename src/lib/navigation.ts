@@ -23,6 +23,7 @@ import {
   Users,
   History,
   UserCheck,
+  Youtube,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -38,6 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Dashboard", to: "/dashboard", icon: LayoutDashboard, section: "workspace" },
   { title: "Inbox", to: "/inbox", icon: Inbox, section: "workspace" },
   { title: "Comments", to: "/comments", icon: MessageSquare, section: "workspace" },
+  { title: "YouTube", to: "/youtube", icon: Youtube, section: "workspace" },
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },

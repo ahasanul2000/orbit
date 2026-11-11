@@ -241,7 +241,7 @@ function AppLayout() {
       const subValidUntil = activeWorkspace.sub_system_valid_until;
       const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
       const isSubOverdue = isSubscriptionMode && (isNaN(subValidTime) || subValidTime < Date.now());
-      if (isSubOverdue && (pathname.startsWith("/inbox") || pathname.startsWith("/posts") || pathname.startsWith("/comments"))) {
+      if (isSubOverdue && (pathname.startsWith("/inbox") || pathname.startsWith("/posts") || pathname.startsWith("/comments") || pathname.startsWith("/youtube"))) {
         return <Navigate to="/billing" search={{ overdue: "1" }} replace />;
       }
 

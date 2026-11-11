@@ -14,6 +14,7 @@ export function canAccessNavItem(
   if (to === "/users" || to === "/users-activities") return false;
   if (to === "/inbox") return canAccess("inbox");
   if (to === "/comments") return canAccess("comments");
+  if (to === "/youtube") return canAccess("comments");
   if (to === "/leads") return canAccess("inbox") || canAccess("comments");
   if (to === "/posts") return canAccess("ai_posts");
   if (to === "/ai") return canAccess("ai_agent");
