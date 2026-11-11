@@ -154,7 +154,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing", render: () => <PlansTab /> },
   { value: "billing", label: "Invoices", icon: Receipt, group: "Billing", render: () => <InvoicesTab /> },
-  { value: "coupons", label: "Coupons", icon: Percent, group: "Billing", render: () => <CouponsTab /> },
+  // { value: "coupons", label: "Coupons", icon: Percent, group: "Billing", render: () => <CouponsTab /> }, // Temporarily hidden
   // [ACCOUNTING · Ahasanul] Per-user AI cost by model; the module lives in src/features/accounting.
   { value: "accounting", label: "Accounting", icon: Calculator, group: "Billing", render: () => <AccountingTab /> },
 

@@ -109,7 +109,7 @@ export function WebChatIntegrationCard() {
     queryFn: () => listFn({ data: { workspace_id: workspaceId! } }),
     enabled: !!workspaceId,
   });
-  const row = (query.data ?? []).find((integration) => integration.provider === "webchat");
+  const row = (query.data ?? []).find((integration: any) => integration.provider === "webchat");
   const connected = row?.status === "connected" || row?.status === "suspended";
   const isSuspended = row?.status === "suspended" || !!(row?.metadata as any)?.suspended_by_admin;
   const suspendReason = (row?.metadata as any)?.suspend_reason;

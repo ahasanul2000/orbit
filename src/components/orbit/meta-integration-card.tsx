@@ -174,7 +174,7 @@ export function MetaIntegrationCard({
   const discoveredQuery = useQuery({
     queryKey: ["meta-discovered-pages", wid, provider],
     queryFn: () => getDiscoveredPagesFn({ data: { workspace_id: wid!, provider } }),
-    enabled: !!wid && (provider === "messenger" || provider === "instagram"),
+    enabled: !!wid,
     staleTime: 1000 * 30,
   });
 
@@ -299,7 +299,7 @@ export function MetaIntegrationCard({
 
           <div className="mt-6 space-y-6">
             {/* Meta OAuth / Page Selector Section */}
-            {(provider === "messenger" || provider === "instagram") && isFacebookConnected ? (
+            {isFacebookConnected ? (
               <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -325,7 +325,7 @@ export function MetaIntegrationCard({
                       className="h-7 text-xs"
                       onClick={() => startOAuth.mutate()}
                       disabled={startOAuth.isPending}
-                      title="Re-login to Facebook to grant access to more pages"
+                      title="Re-login to Facebook to grant access to more pages or WhatsApp accounts"
                     >
                       {startOAuth.isPending ? (
                         <Loader2 className="h-3 w-3 animate-spin mr-1" />
@@ -355,7 +355,11 @@ export function MetaIntegrationCard({
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium">
-                      {provider === "instagram" ? "Select Instagram / Facebook Page" : "Select Facebook Page to Connect"}
+                      {provider === "whatsapp"
+                        ? "Select WhatsApp Phone Number to Connect"
+                        : provider === "instagram"
+                        ? "Select Instagram / Facebook Page"
+                        : "Select Facebook Page to Connect"}
                     </Label>
                     <button
                       type="button"
@@ -370,7 +374,8 @@ export function MetaIntegrationCard({
 
                   {discoveredQuery.isLoading ? (
                     <div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" /> Fetching your managed pages...
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />{" "}
+                      {provider === "whatsapp" ? "Fetching your WhatsApp numbers..." : "Fetching your managed pages..."}
                     </div>
                   ) : pages.length === 0 ? (
                     <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground space-y-1">
@@ -383,9 +388,13 @@ export function MetaIntegrationCard({
                         </>
                       ) : (
                         <>
-                          <p>No managed pages found for this Facebook account.</p>
+                          <p>
+                            {provider === "whatsapp"
+                              ? "No WhatsApp Business numbers found for this Facebook account."
+                              : "No managed pages found for this Facebook account."}
+                          </p>
                           <p className="text-[11px]">
-                            Click <strong>Re-authorize</strong> above and make sure you select your pages in the Facebook popup.
+                            Click <strong>Re-authorize</strong> above and make sure you select your WhatsApp accounts or pages in the Facebook popup.
                           </p>
                         </>
                       )}
@@ -397,7 +406,7 @@ export function MetaIntegrationCard({
                         onValueChange={(val) => setSelectedPageId(val)}
                       >
                         <SelectTrigger className="w-full h-auto min-h-9 py-2 text-xs text-left whitespace-normal [&>span]:line-clamp-2 [&>span]:whitespace-normal [&>span]:break-words">
-                          <SelectValue placeholder="Select a page..." />
+                          <SelectValue placeholder={provider === "whatsapp" ? "Select a WhatsApp number..." : "Select a page..."} />
                         </SelectTrigger>
                         <SelectContent className="w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-trigger-width)]">
                           {pages.map((p) => {
@@ -436,7 +445,8 @@ export function MetaIntegrationCard({
                         <div className="space-y-1.5 text-[11px] px-0.5">
                           <div className="flex items-center justify-between text-muted-foreground">
                             <div>
-                              Page ID: <span className="font-mono">{selectedPage.id}</span>
+                              {provider === "whatsapp" ? "Phone Number ID: " : "Page ID: "}
+                              <span className="font-mono">{selectedPage.id}</span>
                             </div>
                             {provider === "instagram" &&
                               (selectedPage.ig_business_id ? (
@@ -449,7 +459,7 @@ export function MetaIntegrationCard({
                           </div>
                           {selectedPage.isClaimedByOther && (
                             <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
-                              ⚠️ This {provider === "instagram" ? "Instagram account" : "Facebook Page"} is already connected to another Orbit account. To move it here, please disconnect it from that account first.
+                              ⚠️ This {provider === "whatsapp" ? "WhatsApp number" : provider === "instagram" ? "Instagram account" : "Facebook Page"} is already connected to another Orbit account. To move it here, please disconnect it from that account first.
                             </div>
                           )}
                         </div>
@@ -473,12 +483,12 @@ export function MetaIntegrationCard({
                           <Plug className="mr-2 h-3.5 w-3.5" />
                         )}
                         {selectedPage?.isConnected
-                          ? "Page Already Connected"
+                          ? (provider === "whatsapp" ? "Number Already Connected" : "Page Already Connected")
                           : selectedPage?.isClaimedByOther
                           ? "Connected in Another Orbit Account"
                           : provider === "instagram" && !selectedPage?.ig_business_id
                           ? "No Instagram Linked"
-                          : `Connect "${selectedPage?.name || "Selected Page"}"`}
+                          : `Connect "${selectedPage?.name || (provider === "whatsapp" ? "Selected Number" : "Selected Page")}"`}
                       </Button>
                     </div>
                   )}

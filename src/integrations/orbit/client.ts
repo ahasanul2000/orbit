@@ -481,14 +481,14 @@ export const orbit = {
   from: <T = any>(table: string) => new ClientQuery<T>(table),
   auth: nativeAuth,
   channel: (_name: string) => ({
-    on: function () {
+    on: function (..._args: any[]) {
       return this;
     },
-    subscribe: function () {
+    subscribe: function (..._args: any[]) {
       return this;
     },
   }),
-  removeChannel: () => {},
+  removeChannel: (_channel?: any) => {},
   rpc: async (_name: string, _args: any = {}) => {
     return { data: null, error: null };
   },

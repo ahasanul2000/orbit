@@ -25,6 +25,9 @@ import {
   FileSpreadsheet,
   MapPin,
   Building2,
+  Tag,
+  Pencil,
+  Target,
 } from "lucide-react";
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
@@ -39,13 +42,21 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChannelBadge } from "@/components/orbit/channel-badge";
 import { useDailyLeads } from "@/hooks/use-leads";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { useServerFn } from "@tanstack/react-start";
-import { listDailyLeads } from "@/lib/leads.functions";
+import { listDailyLeads, updateLeadContactName } from "@/lib/leads.functions";
 import type { DailyLead, LeadComment, LeadMessage } from "@/lib/leads.functions";
 import { toast } from "sonner";
 
@@ -100,9 +111,32 @@ function formatRelativeTimeSafe(isoStr?: string | null): string {
   }
 }
 
+function formatTimeSafe(isoStr?: string | null): string {
+  if (!isoStr) return "";
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return format(d, "hh:mm a");
+  } catch {
+    return "";
+  }
+}
+
+function formatMediumDateTimeSafe(isoStr?: string | null): string {
+  if (!isoStr) return "";
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return format(d, "MMM d, yyyy • hh:mm a");
+  } catch {
+    return "";
+  }
+}
+
 export function LeadsManagementPage() {
   const workspaceId = useWorkspaceId();
   const listLeadsFn = useServerFn(listDailyLeads);
+  const updateNameFn = useServerFn(updateLeadContactName);
 
   const [datePreset, setDatePreset] = useState<"today" | "yesterday" | "7d" | "30d" | "custom">("today");
   const [startDate, setStartDate] = useState<string>(getTodayDhaka);
@@ -110,11 +144,17 @@ export function LeadsManagementPage() {
   const [selectedPageId, setSelectedPageId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [channelFilter, setChannelFilter] = useState<string>("all");
+  const [leadFilter, setLeadFilter] = useState<"qualified" | "all" | "with_phone">("qualified");
   const [selectedLead, setSelectedLead] = useState<DailyLead | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(20);
   const [isExporting, setIsExporting] = useState(false);
+
+  // Modal state for editing customer name
+  const [editingLead, setEditingLead] = useState<{ id: string; contactId?: string | null; metaSenderId?: string | null; name: string } | null>(null);
+  const [newNameInput, setNewNameInput] = useState("");
+  const [isSavingName, setIsSavingName] = useState(false);
 
   const { data, isLoading, isError, error, isRefetching, refetch } = useDailyLeads({
     startDate,
@@ -122,9 +162,45 @@ export function LeadsManagementPage() {
     integrationId: selectedPageId !== "all" ? selectedPageId : undefined,
     channel: channelFilter !== "all" ? channelFilter : undefined,
     search: searchQuery.trim() || undefined,
+    leadFilter,
     page,
     pageSize,
   });
+
+  const handleOpenEditName = (lead: DailyLead) => {
+    setEditingLead({ id: lead.id, contactId: lead.contactId, metaSenderId: lead.metaSenderId, name: lead.name });
+    setNewNameInput(lead.isPlaceholderName ? "" : lead.name);
+  };
+
+  const handleSaveContactName = async () => {
+    if (!workspaceId || !editingLead) return;
+    const trimmed = newNameInput.trim();
+    if (!trimmed) {
+      toast.error("Please enter a valid customer name");
+      return;
+    }
+    try {
+      setIsSavingName(true);
+      await updateNameFn({
+        data: {
+          workspaceId,
+          contactId: editingLead.contactId || undefined,
+          metaSenderId: editingLead.metaSenderId || undefined,
+          newName: trimmed,
+        },
+      });
+      if (selectedLead && selectedLead.id === editingLead.id) {
+        setSelectedLead((prev) => (prev ? { ...prev, name: trimmed, isPlaceholderName: false } : null));
+      }
+      toast.success("Customer name successfully saved!");
+      setEditingLead(null);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update customer name");
+    } finally {
+      setIsSavingName(false);
+    }
+  };
 
   const leads = data?.leads ?? [];
   const availablePages = data?.availablePages ?? [];
@@ -176,6 +252,7 @@ export function LeadsManagementPage() {
           integrationId: selectedPageId !== "all" ? selectedPageId : undefined,
           channel: channelFilter !== "all" ? channelFilter : undefined,
           search: searchQuery.trim() || undefined,
+          leadFilter,
           exportAll: true,
         },
       });
@@ -190,6 +267,8 @@ export function LeadsManagementPage() {
         "SL": idx + 1,
         "Customer Name": lead.name || "Customer",
         "Phone Number": lead.phone || "N/A",
+        "Interested Product": lead.productName || "General Inquiry",
+        "Lead Status": lead.isQualified ? "Qualified Lead" : "General Interaction",
         "Address / Location": lead.address || "N/A",
         "Email": lead.email || "N/A",
         "Facebook Page Name": (lead.integrationNames || []).join(", ") || "N/A",
@@ -208,6 +287,8 @@ export function LeadsManagementPage() {
         { wch: 6 },  // SL
         { wch: 26 }, // Customer Name
         { wch: 18 }, // Phone Number
+        { wch: 26 }, // Interested Product
+        { wch: 20 }, // Lead Status
         { wch: 28 }, // Address
         { wch: 24 }, // Email
         { wch: 30 }, // Page Name
@@ -227,7 +308,8 @@ export function LeadsManagementPage() {
       const pageSlug = pageName
         .replace(/[^\p{L}\p{M}\p{N}]+/gu, "_")
         .replace(/^_+|_+$/g, "") || "page";
-      const filename = `leads_${pageSlug}_${actualStart}_to_${actualEnd}.xlsx`;
+      const filterSlug = leadFilter === "qualified" ? "qualified" : leadFilter === "with_phone" ? "with_phone" : "all";
+      const filename = `leads_${filterSlug}_${pageSlug}_${actualStart}_to_${actualEnd}.xlsx`;
 
       XLSX.writeFile(workbook, filename);
       toast.success(`Successfully exported ${exportLeads.length} leads to Excel!`, { id: "export-leads" });
@@ -283,16 +365,31 @@ export function LeadsManagementPage() {
           <Card className="border bg-card/60 backdrop-blur-sm shadow-xs">
             <CardContent className="p-4 flex items-center justify-between">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Total Leads</p>
-                <div className="text-2xl font-bold tracking-tight text-foreground">
-                  {data?.totalLeads ?? 0}
+                <p className="text-xs font-medium text-muted-foreground">Qualified Leads</p>
+                <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+                  {data?.qualifiedLeadsCount ?? 0}
                 </div>
-                <p className="text-[11px] text-muted-foreground truncate max-w-[140px]" title={startDate === endDate ? startDate : `${startDate} to ${endDate}`}>
-                  {startDate === endDate ? startDate : `${startDate} to ${endDate}`}
+                <p className="text-[11px] text-muted-foreground truncate max-w-[140px]" title="Phone, address or commercial intent">
+                  Phone, address or product intent
                 </p>
               </div>
-              <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <UserCheck className="h-5 w-5" />
+              <div className="h-10 w-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Target className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border bg-card/60 backdrop-blur-sm shadow-xs">
+            <CardContent className="p-4 flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">With Phone Number</p>
+                <div className="text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">
+                  {data?.withPhoneLeadsCount ?? 0}
+                </div>
+                <p className="text-[11px] text-muted-foreground">Verified mobile numbers</p>
+              </div>
+              <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                <Phone className="h-5 w-5" />
               </div>
             </CardContent>
           </Card>
@@ -316,28 +413,13 @@ export function LeadsManagementPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">Social Comment Leads</p>
-                <div className="text-2xl font-bold tracking-tight text-blue-500">
+                <div className="text-2xl font-bold tracking-tight text-violet-500">
                   {data?.commentLeadsCount ?? 0}
                 </div>
                 <p className="text-[11px] text-muted-foreground">Commented on social posts</p>
               </div>
-              <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
+              <div className="h-10 w-10 rounded-full bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0">
                 <MessageSquare className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border bg-card/60 backdrop-blur-sm shadow-xs">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Multi-Channel Leads</p>
-                <div className="text-2xl font-bold tracking-tight text-emerald-500">
-                  {data?.bothLeadsCount ?? 0}
-                </div>
-                <p className="text-[11px] text-muted-foreground">Both commented & messaged</p>
-              </div>
-              <div className="h-10 w-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
-                <Sparkles className="h-5 w-5" />
               </div>
             </CardContent>
           </Card>
@@ -467,72 +549,118 @@ export function LeadsManagementPage() {
           </div>
         </Card>
 
-        {/* Channel Filter Badges */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 p-1 rounded-lg border w-fit">
-          <Button
-            type="button"
-            variant={channelFilter === "all" ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-xs px-2.5"
-            onClick={() => {
-              setChannelFilter("all");
-              setPage(1);
-            }}
-          >
-            All Channels ({totalLeads})
-          </Button>
-          <Button
-            type="button"
-            variant={channelFilter === "facebook" ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-xs px-2.5 gap-1.5"
-            onClick={() => {
-              setChannelFilter("facebook");
-              setPage(1);
-            }}
-          >
-            <span className="h-2 w-2 rounded-full bg-blue-500" />
-            Facebook
-          </Button>
-          <Button
-            type="button"
-            variant={channelFilter === "messenger" ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-xs px-2.5 gap-1.5"
-            onClick={() => {
-              setChannelFilter("messenger");
-              setPage(1);
-            }}
-          >
-            <span className="h-2 w-2 rounded-full bg-sky-500" />
-            Messenger
-          </Button>
-          <Button
-            type="button"
-            variant={channelFilter === "instagram" ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-xs px-2.5 gap-1.5"
-            onClick={() => {
-              setChannelFilter("instagram");
-              setPage(1);
-            }}
-          >
-            <span className="h-2 w-2 rounded-full bg-fuchsia-500" />
-            Instagram
-          </Button>
-          <Button
-            type="button"
-            variant={channelFilter === "whatsapp" ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-xs px-2.5 gap-1.5"
-            onClick={() => {
-              setChannelFilter("whatsapp");
-              setPage(1);
-            }}
-          >
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            WhatsApp
-          </Button>
+        {/* Lead Qualification & Channel Filter Toolbar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* Qualification Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              variant={leadFilter === "qualified" ? "default" : "outline"}
+              size="sm"
+              className="h-8 text-xs px-3 font-semibold gap-1.5 shadow-2xs"
+              onClick={() => {
+                setLeadFilter("qualified");
+                setPage(1);
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Qualified Leads ({data?.qualifiedLeadsCount ?? 0})
+            </Button>
+            <Button
+              type="button"
+              variant={leadFilter === "with_phone" ? "default" : "outline"}
+              size="sm"
+              className="h-8 text-xs px-3 font-medium gap-1.5"
+              onClick={() => {
+                setLeadFilter("with_phone");
+                setPage(1);
+              }}
+            >
+              <Phone className="h-3.5 w-3.5 text-emerald-600" />
+              With Phone Number ({data?.withPhoneLeadsCount ?? 0})
+            </Button>
+            <Button
+              type="button"
+              variant={leadFilter === "all" ? "default" : "outline"}
+              size="sm"
+              className="h-8 text-xs px-3 font-medium gap-1.5"
+              onClick={() => {
+                setLeadFilter("all");
+                setPage(1);
+              }}
+            >
+              <Users className="h-3.5 w-3.5" />
+              All Interactions ({data?.allLeadsCount ?? 0})
+            </Button>
+          </div>
+
+          {/* Channel Filter Badges */}
+          <div className="flex flex-wrap items-center gap-1 bg-muted/40 p-1 rounded-lg border w-fit">
+            <Button
+              type="button"
+              variant={channelFilter === "all" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2"
+              onClick={() => {
+                setChannelFilter("all");
+                setPage(1);
+              }}
+            >
+              All Channels ({totalLeads})
+            </Button>
+            <Button
+              type="button"
+              variant={channelFilter === "facebook" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2 gap-1"
+              onClick={() => {
+                setChannelFilter("facebook");
+                setPage(1);
+              }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+              Facebook
+            </Button>
+            <Button
+              type="button"
+              variant={channelFilter === "messenger" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2 gap-1"
+              onClick={() => {
+                setChannelFilter("messenger");
+                setPage(1);
+              }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+              Messenger
+            </Button>
+            <Button
+              type="button"
+              variant={channelFilter === "instagram" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2 gap-1"
+              onClick={() => {
+                setChannelFilter("instagram");
+                setPage(1);
+              }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-fuchsia-500" />
+              Instagram
+            </Button>
+            <Button
+              type="button"
+              variant={channelFilter === "whatsapp" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2 gap-1"
+              onClick={() => {
+                setChannelFilter("whatsapp");
+                setPage(1);
+              }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              WhatsApp
+            </Button>
+          </div>
         </div>
 
         {/* Leads Table / List */}
@@ -566,7 +694,13 @@ export function LeadsManagementPage() {
               {leads.map((lead) => {
                 const latestComment = lead.comments[0];
                 const latestMessage = lead.messages[0];
-                const latestText = latestMessage?.body || latestComment?.message || "No message text";
+                const isCommentNewer =
+                  Boolean(latestComment) &&
+                  (!latestMessage || new Date(latestComment.createdAt).getTime() > new Date(latestMessage.createdAt).getTime());
+                const latestText = isCommentNewer
+                  ? latestComment?.message
+                  : latestMessage?.body || latestComment?.message || "No message text";
+                const latestLabel = isCommentNewer ? "Last comment: " : latestMessage ? "Last message: " : "Last interaction: ";
 
                 return (
                   <div
@@ -590,6 +724,40 @@ export function LeadsManagementPage() {
                           <span className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors">
                             {lead.name}
                           </span>
+
+                          {/* Edit button for placeholder IDs like messenger 6719 */}
+                          {lead.isPlaceholderName && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenEditName(lead);
+                              }}
+                              className="h-5 px-1.5 text-[10px] text-amber-700 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 rounded border border-amber-500/30 gap-1 font-medium"
+                              title="Click to set customer's real name"
+                            >
+                              <Pencil className="h-2.5 w-2.5" />
+                              Edit Name
+                            </Button>
+                          )}
+
+                          {/* Interested Product Name Badge */}
+                          {lead.productName && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 px-2 py-0.5 rounded shadow-2xs">
+                              <Tag className="h-3 w-3 text-indigo-500 shrink-0" />
+                              {lead.productName}
+                            </span>
+                          )}
+
+                          {/* Qualified Lead Status Badge */}
+                          {lead.isQualified && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-500/30 text-emerald-600 bg-emerald-500/10 gap-0.5">
+                              <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                              Qualified Lead
+                            </Badge>
+                          )}
 
                           {/* Channel Badges */}
                           {lead.channels.map((ch) => (
@@ -628,7 +796,7 @@ export function LeadsManagementPage() {
                         {/* Preview of latest interaction */}
                         <p className="text-xs text-muted-foreground truncate max-w-md sm:max-w-lg">
                           <span className="font-medium text-foreground/80">
-                            {latestMessage ? "Last message: " : "Last comment: "}
+                            {latestLabel}
                           </span>
                           "{latestText}"
                         </p>
@@ -762,10 +930,33 @@ export function LeadsManagementPage() {
                   </Avatar>
 
                   <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <SheetTitle className="text-lg font-bold truncate">
                         {selectedLead.name}
                       </SheetTitle>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleOpenEditName(selectedLead)}
+                        className="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground gap-1"
+                        title="Edit Customer Name"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit Name
+                      </Button>
+                      {selectedLead.productName && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 px-2 py-0.5 rounded shadow-2xs">
+                          <Tag className="h-3 w-3 text-indigo-500 shrink-0" />
+                          {selectedLead.productName}
+                        </span>
+                      )}
+                      {selectedLead.isQualified && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-500/30 text-emerald-600 bg-emerald-500/10 gap-0.5">
+                          <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                          Qualified Lead
+                        </Badge>
+                      )}
                       {selectedLead.hasComment && selectedLead.hasMessage && (
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-500/30 text-emerald-600 bg-emerald-500/10">
                           Omnichannel Lead
@@ -893,7 +1084,7 @@ export function LeadsManagementPage() {
                                     )}
                                   </div>
                                   <span className="text-[10px] text-muted-foreground">
-                                    {format(new Date(c.createdAt), "hh:mm a")}
+                                    {formatTimeSafe(c.createdAt)}
                                   </span>
                                 </div>
 
@@ -930,21 +1121,19 @@ export function LeadsManagementPage() {
                           return (
                             <div
                               key={`m-${m.id}-${idx}`}
-                              className={`rounded-lg border p-3.5 space-y-1.5 shadow-2xs ${
-                                m.direction === "inbound"
+                              className={`rounded-lg border p-3.5 space-y-1.5 shadow-2xs ${m.direction === "inbound"
                                   ? "bg-card border-border"
                                   : "bg-primary/5 border-primary/20 ml-4"
-                              }`}
+                                }`}
                             >
                               <div className="flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-1.5">
                                   <Badge
                                     variant="outline"
-                                    className={`text-[10px] px-1.5 py-0 ${
-                                      m.direction === "inbound"
+                                    className={`text-[10px] px-1.5 py-0 ${m.direction === "inbound"
                                         ? "bg-sky-500/10 text-sky-600 border-sky-500/20"
                                         : "bg-muted text-muted-foreground"
-                                    }`}
+                                      }`}
                                   >
                                     <MessageCircle className="h-3 w-3 mr-1" />
                                     {m.direction === "inbound" ? "Customer Message" : "Page Reply"}
@@ -954,7 +1143,7 @@ export function LeadsManagementPage() {
                                   </span>
                                 </div>
                                 <span className="text-[10px] text-muted-foreground">
-                                  {format(new Date(m.createdAt), "hh:mm a")}
+                                  {formatTimeSafe(m.createdAt)}
                                 </span>
                               </div>
 
@@ -985,7 +1174,7 @@ export function LeadsManagementPage() {
                                 {c.platform} Comment
                               </span>
                               <span className="text-[10px] text-muted-foreground">
-                                {format(new Date(c.createdAt), "MMM d, yyyy • hh:mm a")}
+                                {formatMediumDateTimeSafe(c.createdAt)}
                               </span>
                             </div>
 
@@ -1034,17 +1223,16 @@ export function LeadsManagementPage() {
                         {selectedLead.messages.map((m) => (
                           <div
                             key={m.id}
-                            className={`p-3 rounded-lg border text-xs space-y-1 ${
-                              m.direction === "inbound"
+                            className={`p-3 rounded-lg border text-xs space-y-1 ${m.direction === "inbound"
                                 ? "bg-muted/20 border-border"
                                 : "bg-primary/5 border-primary/20 ml-4"
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                               <span className="font-semibold capitalize">
                                 {m.direction === "inbound" ? "Customer" : "Page"} • {m.channel}
                               </span>
-                              <span>{format(new Date(m.createdAt), "hh:mm a")}</span>
+                              <span>{formatTimeSafe(m.createdAt)}</span>
                             </div>
                             <p className="text-xs text-foreground">{m.body}</p>
                           </div>
@@ -1066,7 +1254,39 @@ export function LeadsManagementPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Full Name</span>
-                            <span className="font-semibold text-foreground text-sm">{selectedLead.name}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-foreground text-sm">{selectedLead.name}</span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleOpenEditName(selectedLead)}
+                                className="h-5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground gap-1"
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                                Edit
+                              </Button>
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-muted-foreground block">Interested Product</span>
+                            <span className="font-semibold text-indigo-700 dark:text-indigo-300 text-sm flex items-center gap-1">
+                              <Tag className="h-3.5 w-3.5 text-indigo-500" />
+                              {selectedLead.productName || "General Inquiry"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-muted-foreground block">Lead Status</span>
+                            <span className={`font-semibold text-xs inline-flex items-center gap-1 ${selectedLead.isQualified ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                              {selectedLead.isQualified ? (
+                                <>
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                  Qualified Lead
+                                </>
+                              ) : (
+                                "General Interaction"
+                              )}
+                            </span>
                           </div>
                           <div>
                             <span className="text-[10px] text-muted-foreground block">Meta Page-Scoped ID</span>
@@ -1240,6 +1460,47 @@ export function LeadsManagementPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Edit Customer Name Dialog */}
+      <Dialog open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Customer Name</DialogTitle>
+            <DialogDescription>
+              Set customer's real name. This updates the contact record across leads and inbox.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">Customer Full Name</label>
+              <Input
+                placeholder="e.g. Farid Ahmed, তানভীর হোসেন"
+                value={newNameInput}
+                onChange={(e) => setNewNameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handleSaveContactName();
+                  }
+                }}
+                autoFocus
+              />
+              {editingLead?.name && /^(messenger|instagram|whatsapp|tiktok)\s+\S{1,6}$/i.test(editingLead.name) && (
+                <p className="text-[11px] text-muted-foreground">
+                  Current placeholder ID: <code className="bg-muted px-1 py-0.5 rounded text-foreground/80">{editingLead.name}</code>. Enter customer's real name above.
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setEditingLead(null)} disabled={isSavingName}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSaveContactName} disabled={isSavingName || !newNameInput.trim()}>
+              {isSavingName ? "Saving..." : "Save Name"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageShell>
   );
 }

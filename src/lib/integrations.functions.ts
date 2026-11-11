@@ -127,7 +127,7 @@ export const connectIntegration = createServerFn({ method: "POST" })
     }
 
     // Verify whether this channel is already connected to another workspace
-    if (externalId && data.provider !== "facebook_account") {
+    if (externalId && (data.provider as string) !== "facebook_account") {
       const { orbitAdmin } = await import("@/integrations/orbit/client.server");
       const { data: conflictRow } = await orbitAdmin
         .from("integrations")

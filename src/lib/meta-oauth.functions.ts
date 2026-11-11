@@ -96,17 +96,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
     const userToken = (fbInteg.credentials as any).user_access_token;
     const userName = (fbInteg.metadata as any)?.user_name ?? "Facebook User";
 
-    const { graphGet } = await import("@/lib/meta-oauth.server");
-    const pagesRes = await graphGet(
-      `/me/accounts?fields=id,name,access_token,category,instagram_business_account{id,username}`,
-      userToken,
-    );
-
-    if (!pagesRes.ok) {
-      return { connected: true, userName, error: pagesRes.body?.error?.message ?? "Failed to fetch pages", pages: [] };
-    }
-
-    // Check which pages are currently connected in this workspace
+    // Check which accounts/pages are currently connected in this workspace
     const { data: connectedRows } = await context.orbit
       .from("integrations")
       .select("id, external_account_id, status")
@@ -116,7 +106,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
 
     const connectedSet = new Set((connectedRows ?? []).map((r) => r.external_account_id));
 
-    // Check which pages are already connected in other workspaces
+    // Check which accounts/pages are already connected in other workspaces
     const { orbitAdmin } = await import("@/integrations/orbit/client.server");
     const { data: otherConnectedRows } = await orbitAdmin
       .from("integrations")
@@ -126,6 +116,37 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
       .neq("workspace_id", data.workspace_id);
 
     const otherConnectedSet = new Set((otherConnectedRows ?? []).map((r: any) => r.external_account_id));
+
+    if (data.provider === "whatsapp") {
+      const { discoverAllAccounts } = await import("@/lib/meta-oauth.server");
+      const res = await discoverAllAccounts("whatsapp", userToken);
+      if (!res.ok) {
+        return { connected: true, userName, error: res.error ?? "No WhatsApp numbers found", pages: [] };
+      }
+      const pages = (res.accounts || []).map((a) => {
+        const targetId = a.phone_number_id || a.waba_id || "";
+        return {
+          id: targetId,
+          name: a.display_name || "WhatsApp Business",
+          category: "WhatsApp Phone Number",
+          ig_business_id: null,
+          ig_username: null,
+          isConnected: targetId ? connectedSet.has(targetId) : false,
+          isClaimedByOther: targetId ? otherConnectedSet.has(targetId) : false,
+        };
+      });
+      return { connected: true, userName, pages };
+    }
+
+    const { graphGet } = await import("@/lib/meta-oauth.server");
+    const pagesRes = await graphGet(
+      `/me/accounts?fields=id,name,access_token,category,instagram_business_account{id,username}`,
+      userToken,
+    );
+
+    if (!pagesRes.ok) {
+      return { connected: true, userName, error: pagesRes.body?.error?.message ?? "Failed to fetch pages", pages: [] };
+    }
 
     const rawPages: any[] = pagesRes.body?.data ?? [];
     const pages = rawPages.map((p) => {
@@ -177,43 +198,63 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
 
     const { graphGet, autoSubscribe } = await import("@/lib/meta-oauth.server");
 
-    // Fetch this page's details and page-scoped token
-    const pageRes = await graphGet(
-      `/${data.page_id}?fields=id,name,access_token,instagram_business_account{id,username}`,
-      userToken,
-    );
+    let pageToken = userToken;
+    let externalId = data.page_id;
+    let displayName = "Account";
+    let wabaId: string | undefined;
+    let phoneNumberId: string | undefined;
 
-    if (!pageRes.ok || !pageRes.body?.id) {
-      throw new Error(pageRes.body?.error?.message ?? "Unable to fetch selected page details from Facebook");
-    }
-
-    const page = pageRes.body;
-    const pageToken = page.access_token || userToken;
-    let externalId = page.id;
-    let displayName = page.name;
-
-    if (data.provider === "instagram") {
-      const ig = page.instagram_business_account;
-      if (!ig) {
-        throw new Error(`The Facebook Page "${page.name}" does not have a linked Instagram Business account.`);
+    if (data.provider === "whatsapp") {
+      const { discoverAllAccounts } = await import("@/lib/meta-oauth.server");
+      const res = await discoverAllAccounts("whatsapp", userToken);
+      const target = (res.accounts || []).find((a) => a.phone_number_id === data.page_id || a.waba_id === data.page_id);
+      if (!target || !target.phone_number_id) {
+        throw new Error("Could not find the selected WhatsApp phone number under this Facebook account.");
       }
-      externalId = ig.id;
-      displayName = ig.username ?? page.name;
+      externalId = target.phone_number_id;
+      phoneNumberId = target.phone_number_id;
+      wabaId = target.waba_id;
+      displayName = target.display_name || "WhatsApp Business";
+      pageToken = target.access_token || userToken;
+    } else {
+      // Fetch this page's details and page-scoped token
+      const pageRes = await graphGet(
+        `/${data.page_id}?fields=id,name,access_token,instagram_business_account{id,username}`,
+        userToken,
+      );
+
+      if (!pageRes.ok || !pageRes.body?.id) {
+        throw new Error(pageRes.body?.error?.message ?? "Unable to fetch selected page details from Facebook");
+      }
+
+      const page = pageRes.body;
+      pageToken = page.access_token || userToken;
+      externalId = page.id;
+      displayName = page.name;
+
+      if (data.provider === "instagram") {
+        const ig = page.instagram_business_account;
+        if (!ig) {
+          throw new Error(`The Facebook Page "${page.name}" does not have a linked Instagram Business account.`);
+        }
+        externalId = ig.id;
+        displayName = ig.username ?? page.name;
+      }
     }
 
     // Subscribe webhook
     const sub = await autoSubscribe(data.provider, pageToken, {
-      page_id: page.id,
+      page_id: data.provider !== "whatsapp" ? data.page_id : undefined,
+      waba_id: wabaId,
     });
 
     const credentials: Record<string, unknown> = {
       access_token: pageToken,
-      page_id: page.id,
     };
     if (appSecret) credentials.app_secret = appSecret;
-    if (page.instagram_business_account?.id) {
-      credentials.ig_business_id = page.instagram_business_account.id;
-    }
+    if (data.provider !== "whatsapp") credentials.page_id = data.page_id;
+    if (wabaId) credentials.waba_id = wabaId;
+    if (phoneNumberId) credentials.phone_number_id = phoneNumberId;
 
     // Verify whether this page is suspended
     const { data: existingPage } = await context.orbit

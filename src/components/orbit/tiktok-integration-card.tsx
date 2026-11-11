@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, Plug, ShieldAlert, Trash2, Video, AlertTriangle } from "lucide-react";
+import { Check, Copy, Loader2, Plug, ShieldAlert, Trash2, Video, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { startTikTokOAuth } from "@/lib/tiktok-oauth.functions";
 
 import { Badge } from "@/components/ui/badge";
@@ -76,12 +76,13 @@ export function TikTokIntegrationCard() {
     enabled: !!wid,
   });
 
-  const row = (query.data ?? []).find((integration) => integration.provider === "tiktok");
+  const row = (query.data ?? []).find((integration: any) => integration.provider === "tiktok");
   const isSuspended = row?.status === "suspended" || !!(row?.metadata as any)?.suspended_by_admin;
   const suspendReason = (row?.metadata as any)?.suspend_reason;
   const status = isSuspended ? "suspended" : (row?.status ?? "disconnected");
 
   const [open, setOpen] = useState(false);
+  const [showManual, setShowManual] = useState(false);
   const [accessToken, setAccessToken] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [clientKey, setClientKey] = useState("");
@@ -263,66 +264,95 @@ export function TikTokIntegrationCard() {
               </div>
             </div>
 
-            {/* Credentials are write-only and never returned to the browser. */}
-            <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
-              <div className="font-semibold text-foreground">App Credentials & Manual Override</div>
-              {status === "connected" && (
-                <p className="text-muted-foreground">
-                  Saved credentials are hidden for security. Enter new values only when reconnecting or rotating credentials.
-                </p>
-              )}
-
-              <div>
-                <Label className="text-xs">Client Key (TikTok App Key / App ID)</Label>
-                <Input
-                  placeholder="App Client Key / App ID"
-                  value={clientKey}
-                  onChange={(e) => setClientKey(e.target.value)}
-                  className="mt-1 font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs">Client Secret (TikTok App Client Secret)</Label>
-                <Input
-                  type="password"
-                  placeholder="App Client Secret"
-                  value={clientSecret}
-                  onChange={(e) => setClientSecret(e.target.value)}
-                  className="mt-1 font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs">TikTok Access Token (Pre-filled after 1-Click login or manual)</Label>
-                <Input
-                  type="password"
-                  placeholder="clt_..."
-                  value={accessToken}
-                  onChange={(e) => setAccessToken(e.target.value)}
-                  className="mt-1 font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs">TikTok Open ID / Business ID</Label>
-                <Input
-                  placeholder="open_id or business_id"
-                  value={openId}
-                  onChange={(e) => setOpenId(e.target.value)}
-                  className="mt-1 font-mono text-xs"
-                />
-              </div>
+            {/* Optional Collapsible Manual Override & Webhook (Hidden by default for simplicity) */}
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full justify-between text-xs text-muted-foreground hover:text-foreground h-8 px-2 border border-dashed"
+                onClick={() => setShowManual((prev) => !prev)}
+              >
+                <span>{showManual ? "Hide Manual Credentials" : "Add Account with Manual Credentials"}</span>
+                {showManual ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </Button>
             </div>
 
-            <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
-              <div className="font-semibold text-foreground">Webhook Configuration</div>
-              <CopyField label="Callback URL" value={getTikTokWebhookUrl()} />
-              <CopyField
-                label="Verify Token"
-                value={row?.webhook_verify_token ?? "Auto-generated after connecting"}
-              />
-            </div>
+            {showManual && (
+              <div className="space-y-4 animate-in fade-in-50 duration-200">
+                <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
+                  <div className="font-semibold text-foreground">App Credentials & Manual Override</div>
+                  {status === "connected" && (
+                    <p className="text-muted-foreground">
+                      Saved credentials are hidden for security. Enter new values only when reconnecting or rotating credentials.
+                    </p>
+                  )}
+
+                  <div>
+                    <Label className="text-xs">Client Key (TikTok App Key / App ID)</Label>
+                    <Input
+                      placeholder="App Client Key / App ID"
+                      value={clientKey}
+                      onChange={(e) => setClientKey(e.target.value)}
+                      className="mt-1 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">Client Secret (TikTok App Client Secret)</Label>
+                    <Input
+                      type="password"
+                      placeholder="App Client Secret"
+                      value={clientSecret}
+                      onChange={(e) => setClientSecret(e.target.value)}
+                      className="mt-1 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">TikTok Access Token (Pre-filled after 1-Click login or manual)</Label>
+                    <Input
+                      type="password"
+                      placeholder="clt_..."
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      className="mt-1 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">TikTok Open ID / Business ID</Label>
+                    <Input
+                      placeholder="open_id or business_id"
+                      value={openId}
+                      onChange={(e) => setOpenId(e.target.value)}
+                      className="mt-1 font-mono text-xs"
+                    />
+                  </div>
+
+                  <Button
+                    variant="default"
+                    size="sm"
+                    disabled={saveMutation.isPending || isSuspended}
+                    title={isSuspended ? "Modifying credentials is disabled because this channel is paused by administration." : undefined}
+                    onClick={() => saveMutation.mutate()}
+                    className="w-full mt-2"
+                  >
+                    {saveMutation.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                    Save & Test Credentials
+                  </Button>
+                </div>
+
+                <div className="space-y-3 rounded-lg border bg-card p-3 text-xs">
+                  <div className="font-semibold text-foreground">Webhook Configuration</div>
+                  <CopyField label="Callback URL" value={getTikTokWebhookUrl()} />
+                  <CopyField
+                    label="Verify Token"
+                    value={row?.webhook_verify_token ?? "Auto-generated after connecting"}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <SheetFooter className="mt-6 flex-col gap-2 sm:flex-row">
@@ -346,16 +376,6 @@ export function TikTokIntegrationCard() {
                 Disconnect
               </Button>
             )}
-            <Button
-              variant="default"
-              disabled={saveMutation.isPending || isSuspended}
-              title={isSuspended ? "Modifying credentials is disabled because this channel is paused by administration." : undefined}
-              onClick={() => saveMutation.mutate()}
-              className="w-full"
-            >
-              {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save & Test Credentials
-            </Button>
           </SheetFooter>
         </SheetContent>
       </Sheet>
