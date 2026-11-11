@@ -240,12 +240,15 @@ export const getYoutubeConnectUrlFn = createServerFn({ method: "POST" })
       process.env.PUBLIC_APP_URL ||
       "https://orbitchatbot.com";
 
-    const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
+    // Route through /auth/v1/callback which is already authorized in Google Cloud Console for Orbit
+    const redirectUri = `${baseUrl.replace(/\/$/, "")}/auth/v1/callback`;
 
     const statePayload = JSON.stringify({
+      type: "youtube",
       workspaceId: data.workspaceId,
       userId: context.userId,
       redirectTo: data.redirectPath || "/youtube",
+      redirectUri,
       nonce: Math.random().toString(36).substring(2),
     });
     const state = Buffer.from(statePayload).toString("base64url");

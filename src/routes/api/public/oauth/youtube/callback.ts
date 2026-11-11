@@ -38,7 +38,9 @@ export const Route = createFileRoute("/api/public/oauth/youtube/callback")({
           process.env.APP_URL ||
           process.env.PUBLIC_APP_URL ||
           url.origin;
-        const redirectUri = `${baseUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
+        const redirectUri =
+          (statePayload as { redirectUri?: string })?.redirectUri ||
+          `${baseUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
 
         const {
           exchangeYoutubeCode,

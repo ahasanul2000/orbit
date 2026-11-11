@@ -28,15 +28,75 @@ export const Route = createFileRoute('/auth/v1/callback')({
           const stateParam = url.searchParams.get('state');
           let redirectUri = 'https://orbitchatbot.com/auth/v1/callback';
           let targetRedirect = '/dashboard';
+          let statePayload: any = null;
 
           if (stateParam) {
             try {
               const stateJson = Buffer.from(stateParam, 'base64url').toString('utf8');
-              const parsed = JSON.parse(stateJson);
-              if (parsed.redirectUri) redirectUri = parsed.redirectUri;
-              if (parsed.redirectTo) targetRedirect = parsed.redirectTo;
+              statePayload = JSON.parse(stateJson);
+              if (statePayload?.redirectUri) redirectUri = statePayload.redirectUri;
+              if (statePayload?.redirectTo) targetRedirect = statePayload.redirectTo;
             } catch (e) {
               console.warn('[auth/v1/callback] could not parse state:', e);
+            }
+          }
+
+          // If this callback is for connecting a YouTube Channel
+          if (statePayload?.type === 'youtube' && statePayload?.workspaceId) {
+            const { exchangeYoutubeCode, fetchMyYouTubeChannels } = await import(
+              '@/features/youtube/youtube-api.server'
+            );
+            const { upsertYoutubeChannel } = await import('@/features/youtube/youtube.server');
+
+            try {
+              const tokenData = await exchangeYoutubeCode(code, redirectUri);
+              const channels = await fetchMyYouTubeChannels(tokenData.access_token);
+
+              if (!channels || channels.length === 0) {
+                return new Response(
+                  `<!doctype html><html><body style="font-family:system-ui;padding:2rem;max-width:520px;margin:auto">
+                    <h2 style="color:#b91c1c">No YouTube Channel Found</h2>
+                    <p style="color:#374151">No YouTube channel was found under this Google account. Please create or verify your channel on YouTube first.</p>
+                    <p><a href="/youtube" style="color:#2563eb;text-decoration:underline">Back to YouTube Automation</a></p>
+                  </body></html>`,
+                  { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+                );
+              }
+
+              const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000).toISOString();
+              for (const ch of channels) {
+                await upsertYoutubeChannel({
+                  workspace_id: statePayload.workspaceId,
+                  channel_id: ch.channelId,
+                  title: ch.title,
+                  custom_url: ch.customUrl,
+                  thumbnail_url: ch.thumbnailUrl,
+                  subscriber_count: ch.subscriberCount,
+                  video_count: ch.videoCount,
+                  access_token: tokenData.access_token,
+                  refresh_token: tokenData.refresh_token,
+                  token_expires_at: expiresAt,
+                  auto_reply_enabled: true,
+                });
+              }
+
+              const targetUrl = statePayload.redirectTo || '/youtube';
+              const separator = targetUrl.includes('?') ? '&' : '?';
+              return new Response(null, {
+                status: 302,
+                headers: { location: `${targetUrl}${separator}connected=true` },
+              });
+            } catch (youtubeErr: unknown) {
+              console.error('[auth/v1/callback] YouTube connection error:', youtubeErr);
+              const msg = youtubeErr instanceof Error ? youtubeErr.message : 'Failed to connect YouTube channel';
+              return new Response(
+                `<!doctype html><html><body style="font-family:system-ui;padding:2rem;max-width:520px;margin:auto">
+                  <h2 style="color:#b91c1c">YouTube Connection Failed</h2>
+                  <p style="color:#374151">${msg.replace(/</g, '&lt;')}</p>
+                  <p><a href="/youtube" style="color:#2563eb;text-decoration:underline">Back to YouTube Automation</a></p>
+                </body></html>`,
+                { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+              );
             }
           }
 
