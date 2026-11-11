@@ -66,18 +66,28 @@ const META: Record<
     docs: [
       {
         step: "1",
-        title: "Meta Business Account Access",
-        body: "Ensure your WhatsApp Business Account (WABA) and phone number are registered under your Meta Business Manager.",
+        title: "Prepare a Dedicated Phone Number",
+        body: "You need a mobile or landline phone number capable of receiving SMS or voice calls. The number must NOT be currently active on standard personal WhatsApp. (If it is, delete the account in the WhatsApp mobile app first, or use a new/separate number).",
       },
       {
         step: "2",
-        title: "1-Click Connect with Facebook",
-        body: "Click \"Continue with Facebook\" above. Log in and grant permissions for WhatsApp Business management and messaging.",
+        title: "Add & Verify Phone Number in Meta (If not added yet)",
+        body: "If your WhatsApp number is not in Meta yet:\n• Open Meta Business Suite (business.facebook.com) → Settings → WhatsApp Accounts (or WhatsApp Manager).\n• Click 'Add Phone Number', select your country code, and enter your phone number.\n• Choose verification method (SMS or Phone Call), enter the 6-digit OTP code, and enter your official Business Display Name.\n• Make sure a payment method is attached to your Meta Business Manager if required by Meta for WhatsApp messaging.",
       },
       {
         step: "3",
-        title: "Automatic Setup & Sync",
-        body: "Orbit will automatically link your WhatsApp Business number and subscribe to incoming messages. Your WhatsApp inbox will become active immediately.",
+        title: "Connect WhatsApp in Orbit with 1-Click Login",
+        body: "Click 'Continue with Facebook' above. Log in with your Facebook account that has Admin access to your Meta Business Manager. In the Meta popup, select your Meta Business Account and choose the verified WhatsApp phone number.",
+      },
+      {
+        step: "4",
+        title: "Grant Permissions & Automatic Setup",
+        body: "Grant permissions for 'Manage WhatsApp Business account' and 'Send & receive messages'. Orbit automatically verifies webhooks, securely encrypts access tokens, and activates the channel immediately.",
+      },
+      {
+        step: "5",
+        title: "Test Live Messaging in Orbit Inbox",
+        body: "Send a test WhatsApp message from your personal phone to your WhatsApp Business number. The chat appears instantly in Orbit Inbox under WhatsApp, ready for automated AI agent replies or human live chat.",
       },
     ],
   },
@@ -89,17 +99,17 @@ const META: Record<
       {
         step: "1",
         title: "Facebook Page Admin Access",
-        body: "Make sure you have Admin or Task access (with messaging permissions) to the Facebook Page you want to connect.",
+        body: "Ensure your personal Facebook profile has Admin, Task, or Full Control access to the Facebook Page you want to connect.",
       },
       {
         step: "2",
-        title: "1-Click Connect with Facebook (Recommended)",
-        body: "Click \"Continue with Facebook\" above. In the Meta login dialog, select the Facebook Page(s) you manage and grant permissions for messaging and page management.",
+        title: "1-Click Connect with Facebook",
+        body: "Click 'Continue with Facebook' above. In the Meta dialog, select the Facebook Page(s) you manage and grant permissions for messaging and page management.",
       },
       {
         step: "3",
-        title: "Select Page & Connect",
-        body: "Choose your Facebook Page from the dropdown list and click \"Connect\". Orbit will automatically sync and subscribe to your incoming messages and comments.",
+        title: "Select Page & Auto-Sync",
+        body: "Choose your Facebook Page from the dropdown list and click 'Connect'. Orbit will automatically subscribe to webhooks and sync incoming messages and post comments into Orbit Inbox.",
       },
     ],
   },
@@ -110,18 +120,28 @@ const META: Record<
     docs: [
       {
         step: "1",
-        title: "Switch to a Professional Account",
-        body: "In the Instagram mobile app, navigate to Settings & privacy > Account type and tools > Switch to professional account (choose Business or Creator). Personal accounts are not supported by Meta's messaging API.",
+        title: "Switch to a Professional Account (Business or Creator)",
+        body: "Personal Instagram accounts cannot receive API messages due to Meta platform rules.\n• In the Instagram mobile app: Go to Settings and privacy → Account type and tools → Switch to professional account.\n• Choose 'Business' (recommended for companies & stores) or 'Creator' (for influencers) and complete setup.",
       },
       {
         step: "2",
-        title: "Link Instagram to your Facebook Page",
-        body: "In your Facebook Page settings (or Meta Business Suite), go to Settings > Linked Accounts > Instagram, connect your Instagram account, and make sure \"Allow access to Instagram messages in Inbox\" is turned ON.",
+        title: "Enable 'Allow Access to Messages' in Instagram App (Critical)",
+        body: "In the Instagram mobile app: Go to Settings and privacy → Messages and story replies → Message controls.\n• Scroll down to 'Connected tools' and turn ON the toggle for 'Allow access to messages'.\n• Important: If this toggle is OFF, Meta blocks Orbit from receiving incoming direct messages.",
       },
       {
         step: "3",
-        title: "Authorize & Connect in Orbit",
-        body: "Click \"Continue with Facebook\" (or \"Re-authorize\"). In the Meta dialog, make sure to check and grant permissions to both your Instagram account and its linked Facebook Page. Then select your page from the dropdown and click Connect.",
+        title: "Link Instagram to your Facebook Page in Meta (If not linked yet)",
+        body: "If your Instagram is not linked to a Facebook Page yet:\n• Open Meta Business Suite (business.facebook.com) or open your Facebook Page → Page Settings → Linked Accounts → Instagram.\n• Click 'Connect Account', enter your Instagram login credentials, and confirm.\n• Ensure 'Allow access to Instagram messages in Inbox' is enabled during connection.",
+      },
+      {
+        step: "4",
+        title: "Authorize with Facebook in Orbit",
+        body: "Click 'Continue with Facebook' above. In the Meta dialog, select your linked Facebook Page AND your Instagram professional account. Make sure to check all permissions for messaging, comments, and page management.",
+      },
+      {
+        step: "5",
+        title: "Select Account & Start Live Automations",
+        body: "Choose your Facebook Page / Instagram account from the dropdown list and click 'Connect'. Send a test DM or post comment to verify instant delivery in Orbit Inbox and automated AI responses.",
       },
     ],
   },
@@ -663,9 +683,9 @@ export function MetaIntegrationCard({
                     <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
                       {d.step}
                     </span>
-                    <div className="space-y-0.5 min-w-0">
-                      {d.title && <div className="font-medium text-foreground">{d.title}</div>}
-                      <p className="text-muted-foreground leading-relaxed">{d.body}</p>
+                    <div className="space-y-1 min-w-0">
+                      {d.title && <div className="font-semibold text-foreground text-xs">{d.title}</div>}
+                      <p className="text-muted-foreground leading-relaxed whitespace-pre-line text-[11px]">{d.body}</p>
                     </div>
                   </li>
                 ))}

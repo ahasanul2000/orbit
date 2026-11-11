@@ -161,7 +161,7 @@ export function TikTokIntegrationCard() {
       </div>
 
       <div className="mt-3 text-sm font-semibold">TikTok DM</div>
-      <div className="text-xs text-muted-foreground">
+      <div className="truncate text-xs text-muted-foreground">
         {status === "suspended"
           ? "Paused by platform administration"
           : status === "connected"
