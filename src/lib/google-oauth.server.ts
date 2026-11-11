@@ -70,7 +70,7 @@ export async function getGoogleAuthUrl(options: {
 export async function handleGoogleCallback(
   code: string,
   redirectUri: string
-): Promise<{ session: AuthSession; redirectTo: string }> {
+): Promise<{ session: AuthSession; redirectTo: string; hasWorkspace: boolean }> {
   const { clientId, clientSecret } = await getGoogleCredentials();
   if (!clientId || !clientSecret) {
     throw new Error('Google OAuth is not configured. Missing Client ID or Secret.');
