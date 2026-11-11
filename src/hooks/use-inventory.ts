@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import {
   adjustStock,
@@ -14,7 +15,7 @@ import {
   updateCatalogItem,
   uploadAndParseCatalogFile,
 } from "@/lib/inventory.functions";
-import type { CatalogCategoryInput, CatalogItemInput, ParsedCatalogItem } from "@/lib/inventory.types";
+import type { CatalogCategoryInput, CatalogItem, CatalogItemInput, ParsedCatalogItem } from "@/lib/inventory.types";
 
 export function useCatalogItems(filters: {
   type?: "all" | "product" | "service";

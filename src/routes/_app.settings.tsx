@@ -277,7 +277,10 @@ function SettingsPage() {
               Messaging channels
             </div>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-              <MetaIntegrationCard provider="whatsapp" />
+              <MetaIntegrationCard
+                provider="whatsapp"
+                autoOpen={search.meta_selector === "whatsapp"}
+              />
               <MetaIntegrationCard
                 provider="messenger"
                 autoOpen={search.meta_selector === "messenger"}

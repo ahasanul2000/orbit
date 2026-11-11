@@ -315,24 +315,58 @@ export async function discoverAllAccounts(provider: Provider, userToken: string)
   accounts: DiscoveredAccount[];
 }> {
   if (provider === "whatsapp") {
+    const wabaIdSet = new Set<string>();
+
+    // 1. Check direct WABAs on user profile
+    const meWaba = await graphGet(`/me?fields=whatsapp_business_accounts{id,name}`, userToken);
+    if (meWaba.ok && Array.isArray(meWaba.body?.whatsapp_business_accounts?.data)) {
+      for (const w of meWaba.body.whatsapp_business_accounts.data) {
+        if (w.id) wabaIdSet.add(String(w.id));
+      }
+    }
+
+    // 2. Check businesses owned & client WABAs
     const biz = await graphGet(`/me/businesses?fields=id,name`, userToken);
-    if (!biz.ok) return { ok: false, error: biz.body?.error?.message ?? "list businesses failed", accounts: [] };
-    const accounts: DiscoveredAccount[] = [];
-    for (const business of (biz.body?.data ?? [])) {
-      const wabas = await graphGet(`/${business.id}/owned_whatsapp_business_accounts?fields=id,name`, userToken);
-      for (const waba of (wabas.body?.data ?? [])) {
-        const phones = await graphGet(`/${waba.id}/phone_numbers?fields=id,display_phone_number,verified_name`, userToken);
-        for (const phone of (phones.body?.data ?? [])) {
-          accounts.push({
-            waba_id: waba.id,
-            phone_number_id: phone.id,
-            access_token: userToken,
-            display_name: phone.verified_name ?? phone.display_phone_number,
-          });
+    if (biz.ok && Array.isArray(biz.body?.data)) {
+      for (const business of biz.body.data) {
+        const owned = await graphGet(`/${business.id}/owned_whatsapp_business_accounts?fields=id,name`, userToken);
+        if (owned.ok && Array.isArray(owned.body?.data)) {
+          for (const w of owned.body.data) {
+            if (w.id) wabaIdSet.add(String(w.id));
+          }
+        }
+        const client = await graphGet(`/${business.id}/client_whatsapp_business_accounts?fields=id,name`, userToken);
+        if (client.ok && Array.isArray(client.body?.data)) {
+          for (const w of client.body.data) {
+            if (w.id) wabaIdSet.add(String(w.id));
+          }
         }
       }
     }
-    if (accounts.length === 0) return { ok: false, error: "No WhatsApp numbers found", accounts: [] };
+
+    const accounts: DiscoveredAccount[] = [];
+    for (const wabaId of wabaIdSet) {
+      const phones = await graphGet(
+        `/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name`,
+        userToken,
+      );
+      if (phones.ok && Array.isArray(phones.body?.data)) {
+        for (const phone of phones.body.data) {
+          if (phone.id) {
+            accounts.push({
+              waba_id: wabaId,
+              phone_number_id: String(phone.id),
+              access_token: userToken,
+              display_name: phone.verified_name ?? phone.display_phone_number ?? "WhatsApp Business",
+            });
+          }
+        }
+      }
+    }
+
+    if (accounts.length === 0) {
+      return { ok: false, error: "No WhatsApp numbers found on this account", accounts: [] };
+    }
     return { ok: true, accounts };
   }
 

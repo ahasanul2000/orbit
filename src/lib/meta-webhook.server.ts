@@ -246,6 +246,33 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         token: (integ.credentials as { access_token?: string } | null)?.access_token,
         known: ev.senderName,
       });
+
+      // Auto-extract customer phone and explicit name from incoming message if available
+      if (ev.text) {
+        try {
+          const { extractPhoneNumber, extractCustomerName, isPlaceholderName } = await import("@/lib/leads-extraction");
+          const foundPhone = extractPhoneNumber(ev.text);
+          if (foundPhone && !contactRow.phone) {
+            await orbitAdmin
+              .from("contacts")
+              .update({ phone: foundPhone, updated_at: new Date().toISOString() } as any)
+              .eq("id", contactRow.id);
+            contactRow.phone = foundPhone;
+          }
+          if (isPlaceholderName(contactRow.full_name)) {
+            const foundName = extractCustomerName(ev.text);
+            if (foundName) {
+              await orbitAdmin
+                .from("contacts")
+                .update({ full_name: foundName, updated_at: new Date().toISOString() } as any)
+                .eq("id", contactRow.id);
+              contactRow.full_name = foundName;
+            }
+          }
+        } catch (extractErr) {
+          console.warn("[meta-webhook] lead extraction notice:", extractErr);
+        }
+      }
     }
 
     // Fire contact_created automation trigger for newly upserted inbox contacts

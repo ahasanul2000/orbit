@@ -168,13 +168,22 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
             console.warn("[Meta OAuth Callback] Account discovery failed:", e?.message || e);
           }
 
-          // If only 1 page was found, auto-connect it as a convenience
-          if (disc.ok && disc.accounts && disc.accounts.length === 1) {
-            try {
-              const acct = disc.accounts[0];
-              const providerToken = acct.access_token ?? userToken;
-              const externalId = acct.phone_number_id ?? acct.ig_business_id ?? acct.page_id ?? null;
-              if (externalId) {
+          // For WhatsApp: connect all discovered accounts with a phone_number_id (since user explicitly chose them in OAuth)
+          // For Messenger/Instagram: if exactly 1 page was found, auto-connect it as a convenience
+          const accountsToAutoConnect =
+            provider === "whatsapp"
+              ? (disc.accounts || []).filter((a) => Boolean(a.phone_number_id))
+              : disc.accounts?.length === 1
+                ? [disc.accounts[0]]
+                : [];
+
+          if (disc.ok && accountsToAutoConnect.length > 0) {
+            for (const acct of accountsToAutoConnect) {
+              try {
+                const providerToken = acct.access_token ?? userToken;
+                const externalId = acct.phone_number_id ?? acct.ig_business_id ?? acct.page_id ?? null;
+                if (!externalId) continue;
+
                 // Check if this channel is already connected to another workspace
                 const { data: conflictRow } = await orbitAdmin
                   .from("integrations")
@@ -201,62 +210,65 @@ export const Route = createFileRoute("/api/public/oauth/meta/callback")({
                   console.warn(
                     `[Meta OAuth Callback] Skipping auto-connect: ${externalId} is already connected to workspace ${conflictRow.workspace_id}`,
                   );
-                } else if (isSuspended) {
+                  continue;
+                }
+                if (isSuspended) {
                   console.warn(`[Meta OAuth Callback] Skipping auto-connect: ${externalId} is suspended by administration.`);
+                  continue;
+                }
+
+                const sub = await autoSubscribe(provider, providerToken, {
+                  waba_id: acct.waba_id,
+                  page_id: acct.page_id,
+                }).catch((subErr) => {
+                  console.warn("[Meta OAuth Callback] autoSubscribe notice:", subErr);
+                  return { ok: false, error: String(subErr) };
+                });
+
+                const credentials: Record<string, unknown> = {
+                  access_token: providerToken,
+                  app_secret: cfg.app_secret,
+                };
+                if (acct.waba_id) credentials.waba_id = acct.waba_id;
+                if (acct.phone_number_id) credentials.phone_number_id = acct.phone_number_id;
+                if (acct.page_id) credentials.page_id = acct.page_id;
+                if (acct.ig_business_id) credentials.ig_business_id = acct.ig_business_id;
+
+                const { error: autoIntegErr } = await orbitAdmin.from("integrations").upsert(
+                  {
+                    workspace_id,
+                    provider,
+                    status: "connected",
+                    credentials: credentials as any,
+                    external_account_id: externalId,
+                    metadata: {
+                      display_name: acct.display_name ?? null,
+                      connected_via: "meta_oauth",
+                      // [ACCOUNTING · Ahasanul] This Page's automatic AI replies bill to whoever connected it.
+                      connected_by: connectedBy ?? null,
+                      webhook_subscribed: sub.ok,
+                      webhook_error: sub.ok ? null : sub.error,
+                    } as any,
+                    last_error: null,
+                    connected_at: new Date().toISOString(),
+                  },
+                  { onConflict: "workspace_id,provider,external_account_id" },
+                );
+
+                if (autoIntegErr) {
+                  console.warn("[Meta OAuth Callback] auto-connect upsert notice:", autoIntegErr);
                 } else {
-                  const sub = await autoSubscribe(provider, providerToken, {
-                    waba_id: acct.waba_id,
-                    page_id: acct.page_id,
-                  }).catch((subErr) => {
-                    console.warn("[Meta OAuth Callback] autoSubscribe notice:", subErr);
-                    return { ok: false, error: String(subErr) };
-                  });
-
-                  const credentials: Record<string, unknown> = {
-                    access_token: providerToken,
-                    app_secret: cfg.app_secret,
-                  };
-                  if (acct.waba_id) credentials.waba_id = acct.waba_id;
-                  if (acct.phone_number_id) credentials.phone_number_id = acct.phone_number_id;
-                  if (acct.page_id) credentials.page_id = acct.page_id;
-                  if (acct.ig_business_id) credentials.ig_business_id = acct.ig_business_id;
-
-                  const { error: autoIntegErr } = await orbitAdmin.from("integrations").upsert(
-                    {
-                      workspace_id,
-                      provider,
-                      status: "connected",
-                      credentials: credentials as any,
-                      external_account_id: externalId,
-                      metadata: {
-                        display_name: acct.display_name ?? null,
-                        connected_via: "meta_oauth",
-                        // [ACCOUNTING · Ahasanul] This Page's automatic AI replies bill to whoever connected it.
-                        connected_by: connectedBy ?? null,
-                        webhook_subscribed: sub.ok,
-                        webhook_error: sub.ok ? null : sub.error,
-                      } as any,
-                      last_error: null,
-                      connected_at: new Date().toISOString(),
-                    },
-                    { onConflict: "workspace_id,provider,external_account_id" },
-                  );
-
-                  if (autoIntegErr) {
-                    console.warn("[Meta OAuth Callback] auto-connect upsert notice:", autoIntegErr);
-                  } else {
-                    // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
-                    try {
-                      const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
-                      await setUpFirstAgent({ workspaceId: workspace_id, provider, externalAccountId: externalId, userId: connectedBy });
-                    } catch (agentErr) {
-                      console.warn("[Meta OAuth Callback] setUpFirstAgent notice:", agentErr);
-                    }
+                  // [AGENT-DEFAULTS · Ahasanul] A new workspace's first Page gets a ready AI agent.
+                  try {
+                    const { setUpFirstAgent } = await import("@/features/agent-defaults/first-agent.server");
+                    await setUpFirstAgent({ workspaceId: workspace_id, provider, externalAccountId: externalId, userId: connectedBy });
+                  } catch (agentErr) {
+                    console.warn("[Meta OAuth Callback] setUpFirstAgent notice:", agentErr);
                   }
                 }
+              } catch (autoErr) {
+                console.warn("[Meta OAuth Callback] auto-connect failed for account:", autoErr);
               }
-            } catch (autoErr) {
-              console.warn("[Meta OAuth Callback] auto-connect failed, proceeding to redirect:", autoErr);
             }
           }
 
