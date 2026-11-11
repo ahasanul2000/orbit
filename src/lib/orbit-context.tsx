@@ -386,38 +386,31 @@ export function useWorkspaceId(): string | null {
   return useOrbit().workspace?.id ?? null;
 }
 
-// [ADMIN-KNOWLEDGE · Ahasanul] Shows a page for another workspace: Super Admin →
-// Knowledge base renders the Knowledge page inside this for the account picked.
-// [ADMIN-WORKSPACE · Ahasanul] `asOwner`: the Super Admin inside an account
-// (Users → Enter workspace) works it as its owner would, with only that
-// workspace to pick from.
+// [ADMIN-WORKSPACE · Ahasanul] The Super Admin inside a customer's account
+// (Workspace access → Enter workspace) works it as its owner would, with only
+// that workspace to pick from.
 export function WorkspaceOverride({
   workspace,
-  asOwner = false,
   children,
 }: {
   workspace: Workspace;
-  asOwner?: boolean;
   children: ReactNode;
 }) {
   const outer = useOrbit();
   const value = useMemo<Ctx>(
-    () =>
-      asOwner
-        ? {
-            ...outer,
-            workspace,
-            workspaces: [workspace],
-            role: "owner",
-            roleTitle: "Owner",
-            permissions: null,
-            assignedChannels: null,
-            isOwner: true,
-            canAccess: () => true,
-            setWorkspace: () => {},
-          }
-        : { ...outer, workspace },
-    [outer, workspace, asOwner],
+    () => ({
+      ...outer,
+      workspace,
+      workspaces: [workspace],
+      role: "owner",
+      roleTitle: "Owner",
+      permissions: null,
+      assignedChannels: null,
+      isOwner: true,
+      canAccess: () => true,
+      setWorkspace: () => {},
+    }),
+    [outer, workspace],
   );
   return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>;
 }

@@ -71,8 +71,7 @@ const ADD_CARDS: Array<{
   { icon: ImageIcon, label: "Photos", hint: "Product photos the AI reads and sends", kind: "image" }, // [KNOWLEDGE-IMAGES · Ahasanul]
 ];
 
-// [ADMIN-KNOWLEDGE · Ahasanul] Exported, with className, for Super Admin → Knowledge base.
-export function KnowledgePage({ className }: { className?: string } = {}) {
+function KnowledgePage() {
   const { data: sources = [], isLoading } = useKnowledgeSources();
   // [KNOWLEDGE-TABLE · Ahasanul] chooseType: only "Add source" asks; a card already says which type.
   const [createOpen, setCreateOpen] = useState<{ open: boolean; kind: Kind; chooseType: boolean }>({
@@ -89,7 +88,6 @@ export function KnowledgePage({ className }: { className?: string } = {}) {
     <PageShell
       title="Knowledge Base"
       description="Everything your AI agents know about your business."
-      className={className}
       actions={
         <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen({ open: true, kind: "text", chooseType: true })}>
           <Plus className="h-4 w-4" /> Add source

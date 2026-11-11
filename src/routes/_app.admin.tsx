@@ -67,8 +67,6 @@ import {
 import { isAdminSectionValue, type AdminSectionValue } from "@/lib/admin-sections";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
 import { AccountingTab } from "@/features/accounting/components/accounting-tab"; // [ACCOUNTING · Ahasanul]
-import { AdminKnowledgeTab } from "@/features/admin-knowledge/components/admin-knowledge-tab"; // [ADMIN-KNOWLEDGE · Ahasanul]
-import { BookOpen } from "lucide-react"; // [ADMIN-KNOWLEDGE · Ahasanul]
 import { LogIn } from "lucide-react"; // [ADMIN-WORKSPACE · Ahasanul]
 import { WorkspaceAccessTab } from "@/features/admin-workspace/components/workspace-access-tab"; // [ADMIN-WORKSPACE · Ahasanul]
 import { AgentDefaultsTab } from "@/features/agent-defaults/components/agent-defaults-tab"; // [AGENT-DEFAULTS · Ahasanul]
@@ -76,12 +74,10 @@ import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({ meta: [{ title: "Super Admin — Orbit Chatbot" }] }),
-  validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue; account?: string } => {
+  validateSearch: (search: Record<string, unknown>): { section: AdminSectionValue } => {
     const raw = typeof search.section === "string" ? search.section : "overview";
     const section = isAdminSectionValue(raw) ? raw : "overview";
-    // [ADMIN-KNOWLEDGE · Ahasanul] The account open in Knowledge base, so a refresh or link keeps it.
-    const account = typeof search.account === "string" ? search.account : undefined;
-    return account ? { section, account } : { section };
+    return { section };
   },
   component: AdminPage,
 });
@@ -172,8 +168,6 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
   // [AGENT-DEFAULTS · Ahasanul] What new agents start with; the module lives in src/features/agent-defaults.
   { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI", render: () => <AgentDefaultsTab /> },
-  // [ADMIN-KNOWLEDGE · Ahasanul] Any account's knowledge base; the module lives in src/features/admin-knowledge.
-  { value: "knowledge", label: "Knowledge base", icon: BookOpen, group: "AI", render: () => <AdminKnowledgeTab /> },
   // [ADMIN-WORKSPACE · Ahasanul] Every workspace, its channels, and Enter workspace; the module lives in src/features/admin-workspace.
   { value: "workspace-access", label: "Workspace access", icon: LogIn, group: "AI", render: () => <WorkspaceAccessTab /> },
 

@@ -52,9 +52,7 @@ export function AdminWorkspaceView({ children }: { children: ReactNode }) {
   }
   return (
     <AdminViewContext.Provider value={data}>
-      <WorkspaceOverride workspace={data} asOwner>
-        {children}
-      </WorkspaceOverride>
+      <WorkspaceOverride workspace={data}>{children}</WorkspaceOverride>
     </AdminViewContext.Provider>
   );
 }

@@ -45,7 +45,7 @@ own use (in its Accounting the rows show the admin as the user).
 | `components/workspace-access-tab.tsx` | The table, the media cards, Enter workspace                                            |
 | `components/admin-workspace-view.tsx` | Wraps the app with the workspace (as owner), the strip, badge, title                   |
 
-`WorkspaceOverride asOwner` in `src/lib/orbit-context.tsx` gives every page
+`WorkspaceOverride` in `src/lib/orbit-context.tsx` gives every page
 that workspace with owner rights. On the server, each check that asked "is
 this user a member?" now also lets a platform admin through, as its owner,
 when they aren't a member. Members' own roles are unchanged, and nobody else
@@ -53,7 +53,7 @@ gets in.
 
 Shared files, each change tagged:
 
-- `src/lib/orbit-context.tsx`: `asOwner` on `WorkspaceOverride`
+- `src/lib/orbit-context.tsx`: `WorkspaceOverride`
 - `src/routes/_app.tsx`: the wrapper, the strip, Super Admin allowed in the app
   while inside, no inactive/overdue lock while inside
 - The menu entry: `src/routes/_app.admin.tsx`, `src/components/orbit/admin-sidebar.tsx`,
