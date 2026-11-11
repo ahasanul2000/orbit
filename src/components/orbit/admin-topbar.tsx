@@ -30,6 +30,7 @@ const SECTION_LABELS: Record<string, string> = {
   admins: "Platform Owners",
   "auth-google": "Google Sign-in",
   "ai-providers": "Model API Keys",
+  "workspace-access": "Workspace access", // [ADMIN-WORKSPACE · Ahasanul]
   social: "Social Overview",
   "social-meta": "Meta App Config",
   "social-accounts": "Connected Accounts",

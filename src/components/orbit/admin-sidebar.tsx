@@ -7,6 +7,7 @@ import {
   FileText, LogOut, Search, X, type LucideIcon,
 } from "lucide-react";
 import { BookOpen } from "lucide-react"; // [ADMIN-KNOWLEDGE · Ahasanul]
+import { LogIn } from "lucide-react"; // [ADMIN-WORKSPACE · Ahasanul]
 
 import {
   Sidebar,
@@ -56,6 +57,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI" },
   { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI" }, // [AGENT-DEFAULTS · Ahasanul]
   { value: "knowledge", label: "Knowledge base", icon: BookOpen, group: "AI" }, // [ADMIN-KNOWLEDGE · Ahasanul]
+  { value: "workspace-access", label: "Workspace access", icon: LogIn, group: "AI" }, // [ADMIN-WORKSPACE · Ahasanul]
 
   { value: "social", label: "Overview", icon: MessageCircle, group: "Social" },
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social" },

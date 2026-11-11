@@ -16,6 +16,7 @@ export const ADMIN_SECTION_VALUES = [
   "ai-providers",
   "agent-defaults", // [AGENT-DEFAULTS · Ahasanul]
   "knowledge", // [ADMIN-KNOWLEDGE · Ahasanul]
+  "workspace-access", // [ADMIN-WORKSPACE · Ahasanul]
   "accounting", // [ACCOUNTING · Ahasanul]
   "social",
   "social-meta",

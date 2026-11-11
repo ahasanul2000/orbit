@@ -84,7 +84,7 @@ export function AdminViewBanner() {
   const owner = [ws.owner_name, ws.owner_email].filter(Boolean).join(" · ");
   const exit = () => {
     exitAdminView();
-    void navigate({ to: "/admin", search: { section: "users" } });
+    void navigate({ to: "/admin", search: { section: "workspace-access" } });
   };
 
   return (

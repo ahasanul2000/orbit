@@ -1,9 +1,18 @@
 # Admin inside a customer's workspace
 
-Super Admin → **Users** → a row's ⋯ menu → **Enter workspace**. The whole app
-(sidebar, every page) then runs on that customer's workspace, and the Super
-Admin works it as its owner: see, add, edit, delete, reply. The customer isn't
-told, and the admin is **not** added as a member (no Team list entry).
+Super Admin → AI → **Workspace access** (`/admin?section=workspace-access`):
+every workspace in a table, with a column per media — Facebook, Instagram,
+WhatsApp, TikTok, Web chat — showing how many are connected in its brand
+colour (a red dot when one is disconnected or has an error). Clicking a count
+opens a card listing each one: name, status, since when, and what's wrong;
+Facebook's card also shows the Facebook accounts that connected the Pages.
+Above the table: totals per media; search (workspace, owner, email or a
+channel's name), a "With …" media filter, sorting, pages of 10/25/50.
+
+**Enter workspace** on a row runs the whole app (sidebar, every page) on that
+customer's workspace, and the Super Admin works it as its owner: see, add,
+edit, delete, reply. The customer isn't told, and the admin is **not** added
+as a member (no Team list entry).
 
 Built by Ahasanul. Every change outside this folder is marked
 `[ADMIN-WORKSPACE · Ahasanul]`:
@@ -19,7 +28,7 @@ grep -rn "ADMIN-WORKSPACE · Ahasanul" src
 - An **Admin view** badge beside the workspace name in the top bar.
 - `[X]` in front of the browser tab's title.
 
-**Exit** goes back to Admin → Users. Being inside is kept for that browser tab
+**Exit** goes back to Workspace access. Being inside is kept for that browser tab
 only (`sessionStorage`): a refresh stays inside; a new tab, Exit or signing
 out leaves. The Super Admin panel (`/admin`) always stays the admin's own.
 
@@ -28,11 +37,13 @@ own use (in its Accounting the rows show the admin as the user).
 
 ## How it works
 
-| Piece                                 | What it does                                                         |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| `admin-view.ts`                       | Which workspace the admin is inside (this tab only)                  |
-| `admin-workspace.functions.ts`        | Loads that workspace and its owner; platform admins only             |
-| `components/admin-workspace-view.tsx` | Wraps the app with the workspace (as owner), the strip, badge, title |
+| Piece                                 | What it does                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `admin-view.ts`                       | Which workspace the admin is inside (this tab only)                                    |
+| `admin-workspace.functions.ts`        | Every workspace with its channels; the one entered and its owner; platform admins only |
+| `media.ts`                            | The media columns: providers and brand colours                                         |
+| `components/workspace-access-tab.tsx` | The table, the media cards, Enter workspace                                            |
+| `components/admin-workspace-view.tsx` | Wraps the app with the workspace (as owner), the strip, badge, title                   |
 
 `WorkspaceOverride asOwner` in `src/lib/orbit-context.tsx` gives every page
 that workspace with owner rights. On the server, each check that asked "is
@@ -45,7 +56,8 @@ Shared files, each change tagged:
 - `src/lib/orbit-context.tsx`: `asOwner` on `WorkspaceOverride`
 - `src/routes/_app.tsx`: the wrapper, the strip, Super Admin allowed in the app
   while inside, no inactive/overdue lock while inside
-- `src/routes/_app.admin.tsx`: Users → Enter workspace
+- The menu entry: `src/routes/_app.admin.tsx`, `src/components/orbit/admin-sidebar.tsx`,
+  `src/components/orbit/admin-topbar.tsx` (its title), `src/lib/admin-sections.ts`
 - `src/components/orbit/app-topbar.tsx`: the Admin view badge
 - `src/features/users/access.server.ts`: `isPlatformAdmin` exported
 - Server checks: `users.server.ts` (`isWorkspaceOwner`), `ai-posts.server.ts`,

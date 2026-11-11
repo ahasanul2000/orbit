@@ -70,8 +70,7 @@ import { AccountingTab } from "@/features/accounting/components/accounting-tab";
 import { AdminKnowledgeTab } from "@/features/admin-knowledge/components/admin-knowledge-tab"; // [ADMIN-KNOWLEDGE · Ahasanul]
 import { BookOpen } from "lucide-react"; // [ADMIN-KNOWLEDGE · Ahasanul]
 import { LogIn } from "lucide-react"; // [ADMIN-WORKSPACE · Ahasanul]
-import { useNavigate } from "@tanstack/react-router"; // [ADMIN-WORKSPACE · Ahasanul]
-import { enterAdminView } from "@/features/admin-workspace/admin-view"; // [ADMIN-WORKSPACE · Ahasanul]
+import { WorkspaceAccessTab } from "@/features/admin-workspace/components/workspace-access-tab"; // [ADMIN-WORKSPACE · Ahasanul]
 import { AgentDefaultsTab } from "@/features/agent-defaults/components/agent-defaults-tab"; // [AGENT-DEFAULTS · Ahasanul]
 import { useOrbit } from "@/lib/orbit-context";
 
@@ -175,6 +174,8 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI", render: () => <AgentDefaultsTab /> },
   // [ADMIN-KNOWLEDGE · Ahasanul] Any account's knowledge base; the module lives in src/features/admin-knowledge.
   { value: "knowledge", label: "Knowledge base", icon: BookOpen, group: "AI", render: () => <AdminKnowledgeTab /> },
+  // [ADMIN-WORKSPACE · Ahasanul] Every workspace, its channels, and Enter workspace; the module lives in src/features/admin-workspace.
+  { value: "workspace-access", label: "Workspace access", icon: LogIn, group: "AI", render: () => <WorkspaceAccessTab /> },
 
   { value: "social-meta", label: "Meta app config", icon: Plug, group: "Social", render: () => <SocialMetaTab /> },
   { value: "social-accounts", label: "Connected accounts", icon: ShieldCheck, group: "Social", render: () => <SocialAccountsTab /> },
@@ -720,7 +721,6 @@ type CombinedUserRow = {
 
 function UsersTab() {
   const [q, setQ] = useState("");
-  const navigate = useNavigate(); // [ADMIN-WORKSPACE · Ahasanul]
   const { data: usersData = [], isLoading: usersLoading } = useAdminUsers();
   const { data: workspacesData = [], isLoading: workspacesLoading } = useAdminWorkspaces();
   const { data: plans = [] } = useAdminPlans();
@@ -967,17 +967,6 @@ function UsersTab() {
                                     </DropdownMenuItem>
                                   )}
                                   <DropdownMenuSeparator />
-                                  {/* [ADMIN-WORKSPACE · Ahasanul] work inside the customer's account */}
-                                  <DropdownMenuItem
-                                    className="cursor-pointer font-medium text-primary focus:text-primary"
-                                    onClick={() => {
-                                      enterAdminView(row.workspace!.id);
-                                      void navigate({ to: "/dashboard" });
-                                    }}
-                                  >
-                                    <LogIn className="mr-2 h-4 w-4" />
-                                    Enter workspace
-                                  </DropdownMenuItem>
                                   <DropdownMenuItem
                                     className="cursor-pointer"
                                     onClick={() => setPlanTarget(row.workspace!)}
