@@ -45,7 +45,7 @@ const ADMIN_NAV: AdminNavItem[] = [
 
   { value: "plans", label: "Plans", icon: Tag, group: "Billing" },
   { value: "billing", label: "Invoices", icon: Receipt, group: "Billing" },
-  { value: "coupons", label: "Coupons", icon: Percent, group: "Billing" },
+  // { value: "coupons", label: "Coupons", icon: Percent, group: "Billing" }, // Temporarily hidden
   { value: "accounting", label: "Accounting", icon: Calculator, group: "Billing" }, // [ACCOUNTING · Ahasanul]
 
   { value: "announcements", label: "Announcements", icon: Megaphone, group: "Platform" },
