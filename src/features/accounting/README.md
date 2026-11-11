@@ -64,8 +64,9 @@ off or unreachable the card is hidden. No migration.
 
 ### Low-balance alert in the top bar
 
-Tagged `[AI-BALANCE-ALERT · Ahasanul]`. Under $2 a red alert icon sits in the
-top bar of every page (`components/balance-alert.tsx`, server function
+Tagged `[AI-BALANCE-ALERT · Ahasanul]`. An alert icon sits in the top bar of
+every page; it is plain and does nothing while the balance is fine. Under $2
+it turns red (`components/balance-alert.tsx`, server function
 `getBalanceAlert`). Hover or click shows the message; it also opens by itself,
 and again every 15 minutes after it is closed, until the balance is topped up.
 

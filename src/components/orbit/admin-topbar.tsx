@@ -73,7 +73,7 @@ export function AdminTopbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2.5">
-        {/* [AI-BALANCE-ALERT · Ahasanul] red alert while the platform's AI balance is low */}
+        {/* [AI-BALANCE-ALERT · Ahasanul] platform AI balance alert icon, red when low */}
         <BalanceAlertIcon workspaceId={null} />
         <Badge
           variant="default"

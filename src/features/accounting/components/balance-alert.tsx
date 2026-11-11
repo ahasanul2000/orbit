@@ -1,6 +1,7 @@
-// [AI-BALANCE-ALERT · Ahasanul] A red alert icon in the top bar of every page
-// while the AI balance is under $2. Hover or click shows the message; it also
-// opens by itself now and every 15 minutes, until the balance is topped up.
+// [AI-BALANCE-ALERT · Ahasanul] An alert icon in the top bar of every page. A
+// plain icon that does nothing while the AI balance is fine; under $2 it turns
+// red, hover or click shows the message, and it opens by itself now and every
+// 15 minutes, until the balance is topped up.
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -67,7 +68,7 @@ export function BalanceAlertIcon({ workspaceId }: { workspaceId: string | null }
     leaveTimer.current = setTimeout(() => setOpen(false), 200);
   };
 
-  const low = !!alert;
+  const low = !!alert?.low;
   useEffect(() => {
     if (!low) {
       setOpen(false);
@@ -86,6 +87,13 @@ export function BalanceAlertIcon({ workspaceId }: { workspaceId: string | null }
   useEffect(() => () => clearTimeout(leaveTimer.current), []);
 
   if (!alert) return null;
+  if (!alert.low) {
+    return (
+      <span className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground">
+        <AlertTriangle className="h-4 w-4" />
+      </span>
+    );
+  }
   const canRecharge = alert.kind !== "orbit";
 
   return (

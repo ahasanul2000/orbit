@@ -124,7 +124,7 @@ export function AppTopbar() {
             <span className="hidden sm:inline">{t("top.create")}</span>
           </Button>
 
-          {/* [AI-BALANCE-ALERT · Ahasanul] red alert while the AI balance is low */}
+          {/* [AI-BALANCE-ALERT · Ahasanul] AI balance alert icon, red when low */}
           <BalanceAlertIcon workspaceId={workspace?.id ?? null} />
 
           <Popover>

@@ -25,10 +25,10 @@ export const getAiBalance = createServerFn({ method: "POST" })
     return { usd, bdt: usd * rate, low: usd < LOW_BALANCE_USD, canAddCredit };
   });
 
-// [AI-BALANCE-ALERT · Ahasanul] The red alert in the top bar. In the Super Admin
+// [AI-BALANCE-ALERT · Ahasanul] The alert icon in the top bar. In the Super Admin
 // panel (no workspace): the platform balance. In a workspace: the money its
-// replies spend — its own OpenRouter key, or Orbit AI's balance. Null when
-// nothing is low, or when it can't be known (own keys of other providers).
+// replies spend — its own OpenRouter key, or Orbit AI's balance. Null when it
+// can't be known (own keys of other providers, AI off), so no icon.
 export const getBalanceAlert = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i: { workspaceId: string | null }) =>
@@ -64,6 +64,6 @@ export const getBalanceAlert = createServerFn({ method: "POST" })
         return null;
       }
     }
-    if (usd === null || usd >= LOW_BALANCE_USD) return null;
-    return { kind, usd, bdt: usd * (await report.usdToBdt()) };
+    if (usd === null) return null;
+    return { kind, usd, bdt: usd * (await report.usdToBdt()), low: usd < LOW_BALANCE_USD };
   });

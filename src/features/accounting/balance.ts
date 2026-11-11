@@ -26,8 +26,8 @@ export function balanceUsd(body: unknown): number | null {
   return Math.max(0, credits - usage);
 }
 
-// [AI-BALANCE-ALERT · Ahasanul] The red alert in the top bar on every page,
-// for whoever's money is running out: the platform's (Super Admin, and
+// [AI-BALANCE-ALERT · Ahasanul] The alert icon in the top bar on every page,
+// red when money is running out: the platform's (Super Admin, and
 // customers answering with Orbit AI) or a customer's own OpenRouter key.
 
 /** Who the alert is for, which decides its words and button. */
@@ -37,6 +37,8 @@ export type BalanceAlert = {
   kind: BalanceAlertKind;
   usd: number;
   bdt: number;
+  /** Under $2: the icon turns red and shows the message. Otherwise it is a plain icon. */
+  low: boolean;
 };
 
 /** The boss's words for each. */
