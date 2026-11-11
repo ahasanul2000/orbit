@@ -70,6 +70,7 @@ import { AccountingTab } from "@/features/accounting/components/accounting-tab";
 import { LogIn } from "lucide-react"; // [ADMIN-WORKSPACE · Ahasanul]
 import { WorkspaceAccessTab } from "@/features/admin-workspace/components/workspace-access-tab"; // [ADMIN-WORKSPACE · Ahasanul]
 import { AgentDefaultsTab } from "@/features/agent-defaults/components/agent-defaults-tab"; // [AGENT-DEFAULTS · Ahasanul]
+import { YouTubeIcon } from "@/components/orbit/youtube-icon";
 import { useOrbit } from "@/lib/orbit-context";
 
 export const Route = createFileRoute("/_app/admin")({
@@ -5988,6 +5989,7 @@ function GoogleAuthCard() {
     (typeof window !== "undefined" ? window.location.origin : "") ||
     "https://orbitchatbot.com";
   const callbackUrl = `${authUrl.replace(/\/$/, "")}/auth/v1/callback`;
+  const dedicatedYoutubeCallback = `${authUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
   const origin = typeof window !== "undefined" ? window.location.origin : "https://orbitchatbot.com";
 
   const copy = (v: string, label = "Copied") => {
@@ -6169,6 +6171,105 @@ function GoogleAuthCard() {
                 Save credentials
               </Button>
             </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* YouTube Automation Integration Details & Setup */}
+      <Card className="p-5 border-red-500/20 bg-gradient-to-br from-card via-card to-red-500/5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-red-600/10 text-red-600 ring-1 ring-red-600/20">
+              <YouTubeIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-base font-semibold">YouTube Automation — Google API Setup</div>
+              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                YouTube Comment Reply Automation uses the Google Client ID &amp; Secret configured above. Ensure YouTube API access, redirect URIs, and scopes are enabled in Google Cloud Console.
+              </p>
+            </div>
+          </div>
+          <Button asChild size="sm" className="bg-red-600 hover:bg-red-700 text-white shrink-0">
+            <a
+              href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Enable YouTube API
+            </a>
+          </Button>
+        </div>
+
+        <div className="mt-5 grid gap-4">
+          {/* Step 1: Enable YouTube Data API v3 */}
+          <div className="rounded-md border bg-secondary/30 p-3 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="font-semibold text-foreground">1. Enable YouTube Data API v3</span>
+              <a
+                href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline text-[11px] flex items-center gap-1 font-normal"
+              >
+                Open in Library <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Open the link above in Google Cloud Console and click <strong>&quot;ENABLE&quot;</strong>. This allows Orbit to access the YouTube Data API for syncing viewer comments and posting automated replies.
+            </p>
+          </div>
+
+          {/* Step 2: Authorized Redirect URIs */}
+          <div className="rounded-md border bg-secondary/30 p-3 space-y-2">
+            <div className="text-xs font-semibold text-foreground">
+              2. Authorized Redirect URIs (Google Cloud → Credentials → OAuth 2.0 Client)
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Ensure both URIs are added under <strong>Authorized redirect URIs</strong> in your OAuth 2.0 Web Client in Google Cloud Console:
+            </p>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Input readOnly value={callbackUrl} className="font-mono text-xs h-8" />
+                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => copy(callbackUrl, "Primary callback copied")}>
+                  <Copy className="h-3.5 w-3.5 mr-1" /> Copy Primary
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input readOnly value={dedicatedYoutubeCallback} className="font-mono text-xs h-8" />
+                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => copy(dedicatedYoutubeCallback, "Dedicated callback copied")}>
+                  <Copy className="h-3.5 w-3.5 mr-1" /> Copy Dedicated
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 3: Required Scopes */}
+          <div className="rounded-md border bg-secondary/30 p-3 space-y-2">
+            <div className="text-xs font-semibold text-foreground">
+              3. Required Scopes (OAuth Consent Screen → Edit App → Scopes)
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Add or verify these two YouTube scopes in your Google OAuth consent screen:
+            </p>
+            <div className="space-y-1 font-mono text-[11px]">
+              <div className="p-1.5 rounded bg-muted/60 border border-border/40 select-all">
+                https://www.googleapis.com/auth/youtube.force-ssl
+              </div>
+              <div className="p-1.5 rounded bg-muted/60 border border-border/40 select-all">
+                https://www.googleapis.com/auth/youtube.readonly
+              </div>
+            </div>
+          </div>
+
+          {/* Step 4: Test Users & Publishing Status Notice */}
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>Publishing Status &amp; Test Users Notice</span>
+            </div>
+            <p className="text-[11px] leading-relaxed">
+              If your Google OAuth Consent Screen publishing status is set to <strong>&quot;Testing&quot;</strong>, Google restricts authentication strictly to accounts listed under <strong>Test Users</strong>. Make sure to add your Google account (e.g. <code>wolverineshishir@gmail.com</code>) under <strong>OAuth consent screen → Test users</strong>, or click <strong>&quot;Publish App&quot;</strong> for public access across all workspace users.
+            </p>
           </div>
         </div>
       </Card>
