@@ -2,7 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 import { sql } from "@/lib/db.server";
-import { extractPhoneNumber, extractAddress } from "@/lib/leads-extraction";
+import {
+  extractPhoneNumber,
+  extractAddress,
+  extractCustomerName,
+  extractProductInterest,
+  isPlaceholderName,
+  isQualifiedLead,
+} from "@/lib/leads-extraction";
 
 export type LeadComment = {
   id: string;
@@ -35,6 +42,9 @@ export type DailyLead = {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  productName?: string | null;
+  isQualified: boolean;
+  isPlaceholderName: boolean;
   metaSenderId?: string | null;
   contactId?: string | null;
   channels: string[];
@@ -64,6 +74,9 @@ export type DailyLeadsResponse = {
   endDate: string; // YYYY-MM-DD
   date: string; // YYYY-MM-DD (backward compat: same as startDate)
   totalLeads: number;
+  allLeadsCount: number;
+  qualifiedLeadsCount: number;
+  withPhoneLeadsCount: number;
   messageLeadsCount: number;
   commentLeadsCount: number;
   bothLeadsCount: number;
@@ -82,6 +95,7 @@ const listDailyLeadsInput = z.object({
   integrationId: z.string().uuid().optional(),
   channel: z.string().optional(),
   search: z.string().optional(),
+  leadFilter: z.enum(["qualified", "all", "with_phone"]).optional().default("qualified"),
   page: z.number().int().min(1).optional().default(1),
   pageSize: z.number().int().min(5).max(100).optional().default(20),
   exportAll: z.boolean().optional(),
@@ -143,6 +157,9 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           endDate,
           date: startDate,
           totalLeads: 0,
+          allLeadsCount: 0,
+          qualifiedLeadsCount: 0,
+          withPhoneLeadsCount: 0,
           messageLeadsCount: 0,
           commentLeadsCount: 0,
           bothLeadsCount: 0,
@@ -249,7 +266,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
         leadId = contactIdToLeadId.get(contactId)!;
       } else if (psid && psidToLeadId.has(psid)) {
         leadId = psidToLeadId.get(psid)!;
-      } else if (normName && !/^(messenger|instagram|whatsapp|tiktok) \S{1,4}$/i.test(normName) && nameToLeadId.has(normName)) {
+      } else if (normName && !isPlaceholderName(normName) && nameToLeadId.has(normName)) {
         leadId = nameToLeadId.get(normName)!;
       }
 
@@ -262,6 +279,9 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           email: m.ct_email || null,
           phone: m.ct_phone || null,
           address: null,
+          productName: null,
+          isQualified: false,
+          isPlaceholderName: isPlaceholderName(fullName),
           metaSenderId: psid,
           contactId,
           channels: [m.channel],
@@ -282,7 +302,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
 
         if (contactId) contactIdToLeadId.set(contactId, leadId);
         if (psid) psidToLeadId.set(psid, leadId);
-        if (normName && !/^(messenger|instagram|whatsapp|tiktok) \S{1,4}$/i.test(normName)) {
+        if (normName && !isPlaceholderName(normName)) {
           nameToLeadId.set(normName, leadId);
         }
       }
@@ -334,7 +354,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       let leadId: string | null = null;
       if (senderId && psidToLeadId.has(senderId)) {
         leadId = psidToLeadId.get(senderId)!;
-      } else if (normName && normName !== "user" && nameToLeadId.has(normName)) {
+      } else if (normName && !isPlaceholderName(normName) && nameToLeadId.has(normName)) {
         leadId = nameToLeadId.get(normName)!;
       }
 
@@ -342,11 +362,14 @@ export const listDailyLeads = createServerFn({ method: "POST" })
         leadId = `comment-sender:${senderId || normName || c.id}`;
         const newLead: DailyLead = {
           id: leadId,
-          name: senderName && senderName !== "User" ? senderName : "Facebook Customer",
+          name: senderName && !isPlaceholderName(senderName) ? senderName : "Customer",
           avatar: c.sender_avatar || null,
           email: null,
           phone: null,
           address: null,
+          productName: null,
+          isQualified: false,
+          isPlaceholderName: isPlaceholderName(senderName),
           metaSenderId: senderId || null,
           contactId: null,
           channels: [c.platform],
@@ -366,7 +389,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
         leadsMap.set(leadId, newLead);
 
         if (senderId) psidToLeadId.set(senderId, leadId);
-        if (normName && normName !== "user") {
+        if (normName && !isPlaceholderName(normName)) {
           nameToLeadId.set(normName, leadId);
         }
       }
@@ -465,9 +488,90 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       }
     }
 
+    // 5. Fetch known catalog product names (if any defined in products table)
+    let catalogNames: string[] = [];
+    try {
+      const prodRes = await sql(`SELECT name FROM public.products WHERE workspace_id = $1 LIMIT 50`, [data.workspaceId]);
+      catalogNames = (prodRes.rows || []).map((r: any) => r.name).filter(Boolean);
+    } catch {
+      // Non-fatal
+    }
+
+    // 6. Enrich each lead with Name upgrade, Product detection, and Lead Qualification
+    for (const lead of leadsMap.values()) {
+      lead.isPlaceholderName = isPlaceholderName(lead.name);
+
+      // Customer-only inbound messages & comments (strictly exclude outbound bot/agent replies)
+      const customerInboundMessages = lead.messages.filter((m) => m.direction === "inbound");
+      const customerInboundTexts = customerInboundMessages.map((m) => m.body).filter(Boolean);
+      const customerCommentsTexts = lead.comments.map((c) => c.message).filter(Boolean);
+      const customerTexts = [...customerInboundTexts, ...customerCommentsTexts];
+      const postCaptions = lead.comments.map((c) => c.postCaption || "").filter(Boolean);
+
+      // Auto-upgrade placeholder names ONLY if customer explicitly shared their name in customer message
+      if (lead.isPlaceholderName) {
+        for (const t of customerTexts) {
+          const extractedName = extractCustomerName(t);
+          if (extractedName) {
+            lead.name = extractedName;
+            lead.isPlaceholderName = false;
+            if (lead.contactId) {
+              sql(
+                `UPDATE public.contacts SET full_name = $1, updated_at = NOW() WHERE id = $2 AND full_name ~* '^(messenger|instagram|whatsapp|tiktok)\\s+\\S{1,6}$'`,
+                [extractedName, lead.contactId],
+              ).catch(() => { });
+            }
+            break;
+          }
+        }
+      }
+
+      // Detect product interest:
+      // 1. Check customer's explicit inquiry text
+      let matchedProduct: string | null = null;
+      for (const t of customerTexts) {
+        matchedProduct = extractProductInterest(t, catalogNames);
+        if (matchedProduct) break;
+      }
+
+      // 2. Check the post caption that the customer engaged with
+      if (!matchedProduct && postCaptions.length > 0) {
+        for (const caption of postCaptions) {
+          matchedProduct = extractProductInterest(caption, catalogNames);
+          if (matchedProduct) break;
+        }
+      }
+
+      // 3. Fallback: check connected integration / page title
+      if (!matchedProduct && lead.integrationNames.length > 0) {
+        for (const integ of lead.integrationNames) {
+          matchedProduct = extractProductInterest(integ, catalogNames);
+          if (matchedProduct) break;
+        }
+      }
+      lead.productName = matchedProduct || null;
+
+      // Sync phone to contacts if contact has missing phone
+      if (lead.contactId && lead.phone) {
+        sql(
+          `UPDATE public.contacts SET phone = $1, updated_at = NOW() WHERE id = $2 AND (phone IS NULL OR phone = '')`,
+          [lead.phone, lead.contactId],
+        ).catch(() => { });
+      }
+
+      // Lead qualification: strictly evaluate customer's inbound messages & comments
+      lead.isQualified = isQualifiedLead({
+        phone: lead.phone,
+        address: lead.address,
+        productName: lead.productName,
+        messagesText: customerInboundTexts.join(" "),
+        commentsText: customerCommentsTexts.join(" "),
+      });
+    }
+
     let allLeads = Array.from(leadsMap.values());
 
-    // 5. Optional channel and search filters
+    // 7. Optional channel and search filters
     if (data.channel) {
       if (data.channel === "facebook") {
         allLeads = allLeads.filter((l) => l.channels.includes("facebook") || l.channels.includes("messenger"));
@@ -484,6 +588,7 @@ export const listDailyLeads = createServerFn({ method: "POST" })
           (l.email && l.email.toLowerCase().includes(q)) ||
           (l.phone && l.phone.includes(q)) ||
           (l.address && l.address.toLowerCase().includes(q)) ||
+          (l.productName && l.productName.toLowerCase().includes(q)) ||
           l.comments.some((c) => c.message.toLowerCase().includes(q)) ||
           l.messages.some((m) => m.body.toLowerCase().includes(q)),
       );
@@ -498,10 +603,24 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       lead.messages.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
-    const totalLeads = allLeads.length;
+    // Summary counts before applying leadFilter
+    const totalAllLeads = allLeads.length;
+    const qualifiedLeadsCount = allLeads.filter((l) => l.isQualified).length;
+    const withPhoneLeadsCount = allLeads.filter((l) => Boolean(l.phone)).length;
     const messageLeadsCount = allLeads.filter((l) => l.hasMessage).length;
     const commentLeadsCount = allLeads.filter((l) => l.hasComment).length;
     const bothLeadsCount = allLeads.filter((l) => l.hasMessage && l.hasComment).length;
+
+    // Apply lead qualification filter (default: "qualified")
+    const filterMode = data.leadFilter || "qualified";
+    let filteredLeads = allLeads;
+    if (filterMode === "qualified") {
+      filteredLeads = allLeads.filter((l) => l.isQualified);
+    } else if (filterMode === "with_phone") {
+      filteredLeads = allLeads.filter((l) => Boolean(l.phone));
+    }
+
+    const totalLeads = filteredLeads.length;
 
     // Server-side Pagination or Full Export
     const isExport = Boolean(data.exportAll);
@@ -510,13 +629,16 @@ export const listDailyLeads = createServerFn({ method: "POST" })
     const totalPages = isExport ? 1 : Math.max(1, Math.ceil(totalLeads / pageSize));
     const currentPage = isExport ? 1 : Math.min(page, totalPages);
     const offset = (currentPage - 1) * pageSize;
-    const pagedLeads = isExport ? allLeads : allLeads.slice(offset, offset + pageSize);
+    const pagedLeads = isExport ? filteredLeads : filteredLeads.slice(offset, offset + pageSize);
 
     return {
       startDate,
       endDate,
       date: startDate,
       totalLeads,
+      allLeadsCount: totalAllLeads,
+      qualifiedLeadsCount,
+      withPhoneLeadsCount,
       messageLeadsCount,
       commentLeadsCount,
       bothLeadsCount,
@@ -526,5 +648,54 @@ export const listDailyLeads = createServerFn({ method: "POST" })
       availablePages,
       leads: pagedLeads,
     };
+  });
+
+export const updateLeadContactName = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        contactId: z.string().uuid().optional().nullable(),
+        metaSenderId: z.string().optional().nullable(),
+        newName: z.string().min(1).max(100),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inbox");
+
+    const cleanName = data.newName.trim();
+    if (!cleanName) {
+      throw new Error("Customer name cannot be empty");
+    }
+
+    if (data.contactId) {
+      await sql(
+        `UPDATE public.contacts SET full_name = $1, updated_at = NOW() WHERE id = $2 AND workspace_id = $3`,
+        [cleanName, data.contactId, data.workspaceId],
+      );
+    }
+
+    if (data.metaSenderId) {
+      // Update social comments for this sender so future lead queries and history show real name
+      await sql(
+        `UPDATE public.social_comments SET sender_name = $1 WHERE workspace_id = $2 AND sender_id = $3`,
+        [cleanName, data.workspaceId, data.metaSenderId],
+      ).catch(() => {});
+
+      // If contact didn't exist yet for this comment sender, insert one
+      if (!data.contactId) {
+        await sql(
+          `INSERT INTO public.contacts (workspace_id, full_name, custom_fields, tags, created_at, updated_at)
+           VALUES ($1, $2, jsonb_build_object('psid', $3::text, 'source', 'lead_rename'), ARRAY['lead'], NOW(), NOW())
+           ON CONFLICT DO NOTHING`,
+          [data.workspaceId, cleanName, data.metaSenderId],
+        ).catch(() => {});
+      }
+    }
+
+    return { success: true, name: cleanName };
   });
 

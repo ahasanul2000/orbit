@@ -10,6 +10,7 @@ export function useDailyLeads(params?: {
   integrationId?: string;
   channel?: string;
   search?: string;
+  leadFilter?: "qualified" | "all" | "with_phone";
   page?: number;
   pageSize?: number;
   exportAll?: boolean;
@@ -26,6 +27,7 @@ export function useDailyLeads(params?: {
       params?.integrationId,
       params?.channel,
       params?.search,
+      params?.leadFilter ?? "qualified",
       params?.page ?? 1,
       params?.pageSize ?? 20,
     ],
@@ -40,6 +42,7 @@ export function useDailyLeads(params?: {
           integrationId: params?.integrationId,
           channel: params?.channel,
           search: params?.search,
+          leadFilter: params?.leadFilter ?? "qualified",
           page: params?.page ?? 1,
           pageSize: params?.pageSize ?? 20,
           exportAll: params?.exportAll,

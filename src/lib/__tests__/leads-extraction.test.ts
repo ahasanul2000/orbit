@@ -3,6 +3,10 @@ import {
   convertBanglaDigitsToEnglish,
   extractPhoneNumber,
   extractAddress,
+  isPlaceholderName,
+  extractCustomerName,
+  extractProductInterest,
+  isQualifiedLead,
 } from "../leads-extraction";
 
 describe("leads-extraction", () => {
@@ -61,11 +65,132 @@ describe("leads-extraction", () => {
     it("extracts recognized district name", () => {
       expect(extractAddress("Ami Sylhet theke bolchi, gari nite chai")).toBe("Sylhet");
       expect(extractAddress("গাড়িটি কি রাজশাহীতে পাওয়া যাবে?")).toBe("রাজশাহী");
+      expect(extractAddress("গাড়ি কি চিটাগাং পাওয়া যাবে?")).toBe("চিটাগাং");
+      expect(extractAddress("আমি ভোলা থেকে বলছি")).toBe("ভোলা");
+      expect(extractAddress("আমার বাড়ি পাবনা জেলা")).toBe("পাবনা");
+    });
+
+    it("does not confuse Bengali verb homonyms with district locations", () => {
+      expect(extractAddress("আমি কি কিস্তি পাবনা?")).toBeNull();
+      expect(extractAddress("ছাড় কি পাবনা?")).toBeNull();
+      expect(extractAddress("কথাটি কখনো ভোলা যায় না")).toBeNull();
     });
 
     it("returns null when no location is present", () => {
       expect(extractAddress("দাম কত")).toBeNull();
       expect(extractAddress("01712345678")).toBeNull();
+    });
+  });
+
+  describe("isPlaceholderName", () => {
+    it("identifies messenger/instagram placeholder IDs", () => {
+      expect(isPlaceholderName("messenger 6719")).toBe(true);
+      expect(isPlaceholderName("instagram 4233")).toBe(true);
+      expect(isPlaceholderName("whatsapp 9988")).toBe(true);
+      expect(isPlaceholderName("User")).toBe(true);
+      expect(isPlaceholderName("Customer")).toBe(true);
+      expect(isPlaceholderName("")).toBe(true);
+      expect(isPlaceholderName(null)).toBe(true);
+    });
+
+    it("identifies genuine customer names", () => {
+      expect(isPlaceholderName("Farid Ahmed")).toBe(false);
+      expect(isPlaceholderName("তানভীর হোসেন")).toBe(false);
+      expect(isPlaceholderName("Mohammad Ali")).toBe(false);
+    });
+  });
+
+  describe("extractCustomerName", () => {
+    it("extracts from Name: prefix", () => {
+      expect(extractCustomerName("Name: Farid Ahmed\nPhone: 01820213436")).toBe("Farid Ahmed");
+      expect(extractCustomerName("নাম: তানভীর হোসেন")).toBe("তানভীর হোসেন");
+      expect(extractCustomerName("Amar nam Shakil")).toBe("Shakil");
+    });
+
+    it("returns null when no name pattern is present or for conversational questions", () => {
+      expect(extractCustomerName("dam koto bhai?")).toBeNull();
+      expect(extractCustomerName("01820213436")).toBeNull();
+      expect(extractCustomerName("apnar name ki?")).toBeNull();
+      expect(extractCustomerName("gari tar name ki bhai")).toBeNull();
+      expect(extractCustomerName("showroom er name ki")).toBeNull();
+      expect(extractCustomerName("username check koren")).toBeNull();
+    });
+  });
+
+  describe("extractProductInterest", () => {
+    it("extracts known vehicle models from text", () => {
+      expect(extractProductInterest("Mahindra Supro T4 er price koto?")).toBe("Mahindra Supro T4");
+      expect(extractProductInterest("ম্যাক্সিমো পিকআপ কিনতে চাই")).toBe("Mahindra Maxximo");
+      expect(extractProductInterest("Mini pickup ache?")).toBe("Mahindra Mini Pickup");
+      expect(extractProductInterest("Foton Aumark gari lagbe")).toBe("Foton Aumark E 1.5 Ton");
+    });
+
+    it("matches against custom workspace catalog names", () => {
+      expect(extractProductInterest("I need Ultra Truck 500", ["Ultra Truck 500", "City Van"])).toBe("Ultra Truck 500");
+    });
+
+    it("returns null when no product is mentioned", () => {
+      expect(extractProductInterest("Hello, can you help me?")).toBeNull();
+    });
+  });
+
+  describe("isQualifiedLead", () => {
+    it("qualifies when phone number is provided", () => {
+      expect(isQualifiedLead({ phone: "01820213436" })).toBe(true);
+    });
+
+    it("qualifies when address is provided", () => {
+      expect(isQualifiedLead({ address: "Muradpur, Chittagong" })).toBe(true);
+    });
+
+    it("qualifies when product is specified with commercial intent", () => {
+      expect(
+        isQualifiedLead({
+          productName: "Mahindra Supro T4",
+          messagesText: "Gari er kisti koto taka ashbe?",
+        }),
+      ).toBe(true);
+    });
+
+    it("qualifies direct pricing inquiries even without explicit product match", () => {
+      expect(
+        isQualifiedLead({
+          messagesText: "bhai gari er dam koto?",
+        }),
+      ).toBe(true);
+      expect(
+        isQualifiedLead({
+          commentsText: "দাম কত ভাই?",
+        }),
+      ).toBe(true);
+      expect(
+        isQualifiedLead({
+          messagesText: "Showroom kothay apnader?",
+        }),
+      ).toBe(true);
+    });
+
+    it("does not qualify a casual greeting without phone/address/product intent", () => {
+      expect(
+        isQualifiedLead({
+          messagesText: "hi, kemon achen?",
+        }),
+      ).toBe(false);
+      expect(
+        isQualifiedLead({
+          messagesText: "Good morning",
+        }),
+      ).toBe(false);
+      expect(
+        isQualifiedLead({
+          commentsText: "Nice pic bro",
+        }),
+      ).toBe(false);
+      expect(
+        isQualifiedLead({
+          commentsText: "ধন্যবাদ ভাই",
+        }),
+      ).toBe(false);
     });
   });
 });
