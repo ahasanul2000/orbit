@@ -83,7 +83,7 @@ export function YouTubeAutomationPage() {
               </div>
               <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Secure and official authentication via Google YouTube Data API v3.
+                Official and secure connection directly with Google.
               </p>
             </CardContent>
           </Card>

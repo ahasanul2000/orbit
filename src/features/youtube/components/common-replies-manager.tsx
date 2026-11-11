@@ -142,7 +142,7 @@ export function CommonRepliesManager({
             Canned &amp; Instant Common Replies
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Predefined answers for common viewer questions (pricing, location, greetings, orders). Triggers instantly when keywords match with zero AI token cost.
+            Predefined answers for common viewer questions (pricing, location, greetings, orders). Triggers instantly when keywords match without consuming AI credits.
           </p>
         </div>
         <Button

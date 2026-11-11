@@ -217,7 +217,7 @@ export function YouTubeChannelCard({
             </Select>
             <p className="text-[11px] text-muted-foreground">
               {replyMode === "hybrid"
-                ? "First matches instant canned replies (0 token cost). If no match is found, AI replies using the channel persona."
+                ? "First matches instant canned replies without consuming AI credits. If no match is found, AI replies using the channel persona."
                 : replyMode === "ai_only"
                 ? "All viewer comments are generated directly using the assigned AI persona."
                 : "Only sends canned replies when specific keywords match; remaining comments stay pending."}

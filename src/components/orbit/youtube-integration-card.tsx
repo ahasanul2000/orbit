@@ -92,11 +92,11 @@ export function YouTubeIntegrationCard() {
               <div className="flex items-center gap-2">
                 <YouTubeIcon className="h-4 w-4" />
                 <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                  Official Google OAuth
+                  Connect with Google
                 </span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Connect your YouTube channel using Google's secure OAuth flow. Orbit requests permissions to read and publish comment replies automatically.
+                Connect your YouTube channel safely with Google. Orbit only requests permission to view incoming comments and publish your automated replies.
               </p>
               <Button
                 onClick={handleConnect}
@@ -170,42 +170,55 @@ export function YouTubeIntegrationCard() {
 
             <Separator />
 
-            {/* Feature Highlights */}
-            <div className="space-y-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                How It Works
+            {/* Setup Guide */}
+            <div>
+              <div className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Setup guide
               </div>
-              <ol className="space-y-2.5 text-xs text-muted-foreground">
-                <li className="flex gap-2.5">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-500/10 text-[10px] font-semibold text-red-600">
-                    1
-                  </span>
-                  <span>Connect one or more YouTube channels under your workspace.</span>
-                </li>
-                <li className="flex gap-2.5">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-500/10 text-[10px] font-semibold text-red-600">
-                    2
-                  </span>
-                  <span>Choose a specialized AI persona (Support, Tech Review, Vlogger, Sales, or Custom) for each channel.</span>
-                </li>
-                <li className="flex gap-2.5">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-500/10 text-[10px] font-semibold text-red-600">
-                    3
-                  </span>
-                  <span>Set up common keyword replies (pricing, showroom address, greetings) for instant 0-token answers.</span>
-                </li>
-                <li className="flex gap-2.5">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-500/10 text-[10px] font-semibold text-red-600">
-                    4
-                  </span>
-                  <span>Sync comments and monitor replies in real-time from the YouTube Automation dashboard.</span>
-                </li>
+              <ol className="space-y-3.5">
+                {[
+                  {
+                    step: "1",
+                    title: "Ensure you have an active YouTube Channel",
+                    body: "Make sure your Google account has a YouTube channel created.\n• If you only have a personal Gmail without a channel: Open youtube.com, click your profile picture at top right, and click 'Create a channel'.",
+                  },
+                  {
+                    step: "2",
+                    title: "Click 'Connect YouTube Channel with Google'",
+                    body: "Click the red button above. In the official Google login popup, select the Google account that owns or manages your YouTube channel.",
+                  },
+                  {
+                    step: "3",
+                    title: "Select your Channel & Grant Permission",
+                    body: "If your Google account has multiple Brand Accounts or channels, select the specific channel you want to automate. Then click 'Allow' to grant permission for Orbit to read viewer comments and send replies on your channel's behalf.",
+                  },
+                  {
+                    step: "4",
+                    title: "Choose Channel Persona & Voice",
+                    body: "Open the YouTube Automation dashboard to customize how AI replies to viewers on each channel. You can select specialized personas (Customer Support, Sales, Tech Reviewer, Vlogger, or Custom) and set custom instructions.",
+                  },
+                  {
+                    step: "5",
+                    title: "Add Canned Answers for Frequent Questions",
+                    body: "Set up instant answers for repeated inquiries like pricing, address, showroom location, or greetings. When viewer comments match these keywords, Orbit replies instantly without consuming AI credits.",
+                  },
+                ].map((d) => (
+                  <li key={d.step} className="flex gap-2.5 text-xs">
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-500/10 text-[10px] font-semibold text-red-600">
+                      {d.step}
+                    </span>
+                    <div className="space-y-1 min-w-0">
+                      {d.title && <div className="font-semibold text-foreground text-xs">{d.title}</div>}
+                      <p className="text-muted-foreground leading-relaxed whitespace-pre-line text-[11px]">{d.body}</p>
+                    </div>
+                  </li>
+                ))}
               </ol>
             </div>
 
             <div className="rounded-lg border border-border/80 bg-muted/30 p-3 text-xs text-muted-foreground flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>Uses official Google YouTube Data API v3 with encrypted OAuth tokens.</span>
+              <span>Official Google connection with end-to-end security. Your channel and viewer data are completely private.</span>
             </div>
           </div>
 
