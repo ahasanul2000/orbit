@@ -25,3 +25,23 @@ export function balanceUsd(body: unknown): number | null {
   if (!Number.isFinite(credits) || !Number.isFinite(usage)) return null;
   return Math.max(0, credits - usage);
 }
+
+// [AI-BALANCE-ALERT · Ahasanul] The red alert in the top bar on every page,
+// for whoever's money is running out: the platform's (Super Admin, and
+// customers answering with Orbit AI) or a customer's own OpenRouter key.
+
+/** Who the alert is for, which decides its words and button. */
+export type BalanceAlertKind = "admin" | "orbit" | "own";
+
+export type BalanceAlert = {
+  kind: BalanceAlertKind;
+  usd: number;
+  bdt: number;
+};
+
+/** The boss's words for each. */
+export const BALANCE_ALERT_MESSAGE: Record<BalanceAlertKind, string> = {
+  admin: "API key balance is low — please recharge it",
+  orbit: "AI balance low — please add personal API Key or contact admin!",
+  own: "Your API key balance is low — please recharge it or contact admin",
+};

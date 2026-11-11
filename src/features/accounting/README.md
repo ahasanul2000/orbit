@@ -62,6 +62,27 @@ credit button, everyone else "please contact admin". The balance is OpenRouter's
 `/credits` (bought minus used), read at most every 15 minutes. With OpenRouter
 off or unreachable the card is hidden. No migration.
 
+### Low-balance alert in the top bar
+
+Tagged `[AI-BALANCE-ALERT · Ahasanul]`. Under $2 a red alert icon sits in the
+top bar of every page (`components/balance-alert.tsx`, server function
+`getBalanceAlert`). Hover or click shows the message; it also opens by itself,
+and again every 15 minutes after it is closed, until the balance is topped up.
+
+| Who                                    | Balance read           | Message                                                           |
+| -------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| Super Admin (admin panel, or Orbit AI) | Platform OpenRouter    | API key balance is low — please recharge it [Add credit]          |
+| Customer answering with Orbit AI       | Platform OpenRouter    | AI balance low — please add personal API Key or contact admin!    |
+| Customer answering with its own key    | Its own OpenRouter key | Your API key balance is low — please recharge it or contact admin |
+
+A customer's own key of another provider has no balance anyone can read, so
+no alert. For the same reason AI keys now offers only OpenRouter for new keys
+(`ADDABLE_PROVIDERS` in `src/features/byok/types.ts`); a key saved before
+stays shown and keeps working.
+
+Shared files: `src/components/orbit/app-topbar.tsx` and
+`src/components/orbit/admin-topbar.tsx` (the icon).
+
 ## Files
 
 | File                                            | What it does                                                    |
@@ -73,6 +94,7 @@ off or unreachable the card is hidden. No migration.
 | `accounting.functions.ts`                       | Server functions (platform admins only)                         |
 | `components/accounting-tab.tsx`                 | The admin page                                                  |
 | `balance*.ts`, `components/ai-balance-card.tsx` | The AI balance card                                             |
+| `components/balance-alert.tsx`                  | The low-balance alert in the top bar                            |
 
 `aiChat()` in `src/lib/ai-provider.server.ts` hands every successful reply
 to `observeUsage()`. Callers pass who it is for as `aiChat(body, usage)`.

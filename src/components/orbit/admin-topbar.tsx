@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useOrbit } from "@/lib/orbit-context";
+import { BalanceAlertIcon } from "@/features/accounting/components/balance-alert"; // [AI-BALANCE-ALERT · Ahasanul]
 
 const SECTION_LABELS: Record<string, string> = {
   overview: "Overview",
@@ -72,6 +73,8 @@ export function AdminTopbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2.5">
+        {/* [AI-BALANCE-ALERT · Ahasanul] red alert while the platform's AI balance is low */}
+        <BalanceAlertIcon workspaceId={null} />
         <Badge
           variant="default"
           className="gap-1 text-xs font-semibold"

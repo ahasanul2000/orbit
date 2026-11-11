@@ -23,7 +23,13 @@ import {
   useSetAiKeyEnabled,
   type CheckResult,
 } from "../hooks";
-import { BYOK_PROVIDERS, PROVIDER_INFO, type ByokProvider, type SavedKey } from "../types";
+import {
+  ADDABLE_PROVIDERS,
+  BYOK_PROVIDERS,
+  PROVIDER_INFO,
+  type ByokProvider,
+  type SavedKey,
+} from "../types";
 import { AiSourceSwitch } from "./ai-source-switch";
 
 const BILLING_SEARCH = { sslcz: undefined, tran: undefined, overdue: undefined };
@@ -52,9 +58,10 @@ export function AiKeysPage() {
           <KeyRound className="h-8 w-8 text-muted-foreground" />
           <p className="font-medium">Use your own AI keys with the Subscription mode</p>
           <p className="max-w-md text-sm text-muted-foreground">
-            On the Subscription mode your agents answer with your own OpenAI, Claude, Gemini,
-            DeepSeek, Qwen or OpenRouter key. You pay the provider directly, and Orbit only charges
-            the monthly fee.
+            {/* [AI-BALANCE-ALERT · Ahasanul] only OpenRouter can be added now */}
+            On the Subscription mode your agents answer with your own OpenRouter key: one key for
+            ChatGPT, Claude, Gemini, DeepSeek and Qwen. You pay OpenRouter directly, and Orbit only
+            charges the monthly fee.
           </p>
           <Button asChild>
             <Link to="/billing" search={BILLING_SEARCH}>
@@ -64,7 +71,11 @@ export function AiKeysPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          <Summary keys={data.keys} validUntil={data.access.subscription_valid_until} />
+          <Summary
+            keys={data.keys}
+            total={shownProviders(data.keys).length}
+            validUntil={data.access.subscription_valid_until}
+          />
           {data.access.billing_mode !== "subscription" && (
             <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
               Billing is on the Plan mode, so replies use Orbit AI. Switch Billing to the
@@ -72,7 +83,7 @@ export function AiKeysPage() {
             </p>
           )}
           <div className="grid gap-3 xl:grid-cols-2">
-            {BYOK_PROVIDERS.map((p) => (
+            {shownProviders(data.keys).map((p) => (
               <ProviderCard key={p} provider={p} saved={data.keys.find((k) => k.provider === p)} />
             ))}
           </div>
@@ -82,7 +93,23 @@ export function AiKeysPage() {
   );
 }
 
-function Summary({ keys, validUntil }: { keys: SavedKey[]; validUntil: string | null }) {
+// [AI-BALANCE-ALERT · Ahasanul] The providers that can be added, and any other
+// whose key was saved before, so it can still be switched off or deleted.
+function shownProviders(keys: SavedKey[]): ByokProvider[] {
+  return BYOK_PROVIDERS.filter(
+    (p) => ADDABLE_PROVIDERS.includes(p) || keys.some((k) => k.provider === p),
+  );
+}
+
+function Summary({
+  keys,
+  total,
+  validUntil,
+}: {
+  keys: SavedKey[];
+  total: number;
+  validUntil: string | null;
+}) {
   const active = keys.filter((k) => k.is_enabled).length;
   return (
     <Card className="p-4">
@@ -104,7 +131,7 @@ function Summary({ keys, validUntil }: { keys: SavedKey[]; validUntil: string | 
           <AiSourceSwitch />
           <div className="shrink-0 text-right">
             <span className="text-2xl font-semibold">{active}</span>
-            <span className="text-sm text-muted-foreground"> / {BYOK_PROVIDERS.length}</span>
+            <span className="text-sm text-muted-foreground"> / {total}</span>
             <div className="text-[11px] text-muted-foreground">active</div>
           </div>
         </div>

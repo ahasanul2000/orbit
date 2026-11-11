@@ -23,6 +23,7 @@ import { useOrbit } from "@/lib/orbit-context";
 import { useNotifications } from "@/hooks/use-notifications";
 import { timeAgo } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { BalanceAlertIcon } from "@/features/accounting/components/balance-alert"; // [AI-BALANCE-ALERT · Ahasanul]
 
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -122,6 +123,9 @@ export function AppTopbar() {
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">{t("top.create")}</span>
           </Button>
+
+          {/* [AI-BALANCE-ALERT · Ahasanul] red alert while the AI balance is low */}
+          <BalanceAlertIcon workspaceId={workspace?.id ?? null} />
 
           <Popover>
             <PopoverTrigger asChild>

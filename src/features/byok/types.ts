@@ -11,6 +11,12 @@ export const BYOK_PROVIDERS = [
 ] as const;
 export type ByokProvider = (typeof BYOK_PROVIDERS)[number];
 
+// [AI-BALANCE-ALERT · Ahasanul] Customers add only an OpenRouter key for now,
+// whose balance can be read for the low-balance alert. A key of another
+// provider saved before stays shown and keeps working. Add a provider back
+// here to offer it again.
+export const ADDABLE_PROVIDERS: readonly ByokProvider[] = ["openrouter"];
+
 export const PROVIDER_INFO: Record<
   ByokProvider,
   {

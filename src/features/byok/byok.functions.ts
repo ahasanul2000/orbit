@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-import { BYOK_PROVIDERS, type AiAccess, type SavedKey } from "./types";
+import { ADDABLE_PROVIDERS, BYOK_PROVIDERS, type AiAccess, type SavedKey } from "./types";
 
 const ws = z.object({ workspaceId: z.string().uuid() });
 const provider = z.enum(BYOK_PROVIDERS);
@@ -62,6 +62,14 @@ export const saveAiKey = createServerFn({ method: "POST" })
     const access = await getAiAccess(data.workspaceId, { fresh: true });
     if (!access.subscription_valid) {
       throw new Error("Your own API keys need the Subscription mode. Buy or renew it in Billing.");
+    }
+    // [AI-BALANCE-ALERT · Ahasanul] A new key only for a provider still offered;
+    // a key saved before may still be replaced.
+    if (
+      !ADDABLE_PROVIDERS.includes(data.provider) &&
+      !(await keys.listKeys(data.workspaceId)).some((k) => k.provider === data.provider)
+    ) {
+      throw new Error("Only an OpenRouter key can be added.");
     }
     await keys.saveKey({
       workspaceId: data.workspaceId,
