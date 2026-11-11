@@ -55,12 +55,12 @@ Not counted: knowledge-base embeddings (self-hosted, free).
 
 ## AI balance
 
-Both Accounting pages show what is left on the OpenRouter account that pays
-for Orbit's AI, in dollars and taka. Under $2 (`LOW_BALANCE_USD`) the card
-turns red: platform admins see "Balance low — add your token" with an Add
-credit button, everyone else "please contact admin". The balance is OpenRouter's
-`/credits` (bought minus used), read at most every 15 minutes. With OpenRouter
-off or unreachable the card is hidden. No migration.
+The admin Accounting page shows what is left on the OpenRouter account that
+pays for Orbit's AI, in dollars only (platform admins only; customers don't see
+it). Under $2 (`LOW_BALANCE_USD`) the card turns red: "Balance low — add your
+token" with an Add credit button. The balance is OpenRouter's `/credits`
+(bought minus used), read at most every 15 minutes. With OpenRouter off or
+unreachable the card is hidden. No migration.
 
 ### Low-balance alert in the top bar
 
@@ -69,6 +69,8 @@ every page; it is plain and does nothing while the balance is fine. Under $2
 it turns red (`components/balance-alert.tsx`, server function
 `getBalanceAlert`). Hover or click shows the message; it also opens by itself,
 and again every 15 minutes after it is closed, until the balance is topped up.
+The Super Admin's message also shows the dollars left; customers see only the
+message.
 
 | Who                                    | Balance read           | Message                                                           |
 | -------------------------------------- | ---------------------- | ----------------------------------------------------------------- |

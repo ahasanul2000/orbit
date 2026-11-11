@@ -1,5 +1,5 @@
-// [ACCOUNTING · Ahasanul] The AI balance card on both Accounting pages. Anyone
-// logged in may see it; only platform admins get the Add credit button.
+// [ACCOUNTING · Ahasanul] The AI balance card on the admin Accounting page,
+// for platform admins only (customers no longer see it).
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -12,17 +12,11 @@ export const getAiBalance = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .handler(async ({ context }): Promise<AiBalance | null> => {
     const { openRouterBalance } = await import("./balance.server");
-    const report = await import("./report.server");
+    const { requirePlatformAdmin } = await import("./report.server");
+    await requirePlatformAdmin(context.userId);
     const usd = await openRouterBalance();
     if (usd === null) return null;
-    const [rate, canAddCredit] = await Promise.all([
-      report.usdToBdt(),
-      report.requirePlatformAdmin(context.userId).then(
-        () => true,
-        () => false,
-      ),
-    ]);
-    return { usd, bdt: usd * rate, low: usd < LOW_BALANCE_USD, canAddCredit };
+    return { usd, low: usd < LOW_BALANCE_USD };
   });
 
 // [AI-BALANCE-ALERT · Ahasanul] The alert icon in the top bar. In the Super Admin
@@ -65,5 +59,5 @@ export const getBalanceAlert = createServerFn({ method: "POST" })
       }
     }
     if (usd === null) return null;
-    return { kind, usd, bdt: usd * (await report.usdToBdt()), low: usd < LOW_BALANCE_USD };
+    return { kind, usd, low: usd < LOW_BALANCE_USD };
   });

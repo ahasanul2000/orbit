@@ -34,8 +34,6 @@ function markShown() {
 }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
-const bdt = (n: number) =>
-  `৳${new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(n)}`;
 
 /** `workspaceId` null is the Super Admin panel: the platform's balance. */
 export function BalanceAlertIcon({ workspaceId }: { workspaceId: string | null }) {
@@ -127,9 +125,8 @@ export function BalanceAlertIcon({ workspaceId }: { workspaceId: string | null }
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1 text-sm">
             <p className="font-semibold">{BALANCE_ALERT_MESSAGE[alert.kind]}</p>
-            <p className="mt-1">
-              {usd(alert.usd)} · {bdt(alert.bdt)} left
-            </p>
+            {/* the amount is for the Super Admin only; customers see just the message */}
+            {alert.kind === "admin" && <p className="mt-1">{usd(alert.usd)} left</p>}
           </div>
           <button
             type="button"

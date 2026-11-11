@@ -1,5 +1,5 @@
-// [ACCOUNTING · Ahasanul] What is left to spend on AI, always shown on the
-// Accounting pages. Red under $2, with Add credit for platform admins.
+// [ACCOUNTING · Ahasanul] What is left to spend on AI, on the admin Accounting
+// page, in dollars. Red under $2, with Add credit.
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, ExternalLink, Wallet } from "lucide-react";
@@ -10,10 +10,6 @@ import { Card } from "@/components/ui/card";
 import { ADD_CREDIT_URL, type AiBalance } from "../balance";
 import { getAiBalance } from "../balance.functions";
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-const bdt = (n: number) =>
-  `৳${new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(n)}`;
-
 export function AiBalanceCard({ className = "" }: { className?: string }) {
   const fetchBalance = useServerFn(getAiBalance);
   const { data } = useQuery({
@@ -23,7 +19,7 @@ export function AiBalanceCard({ className = "" }: { className?: string }) {
   });
   if (!data) return null;
 
-  const amount = `${usd(data.usd)} · ${bdt(data.bdt)}`;
+  const amount = `$${data.usd.toFixed(2)}`;
   if (!data.low) {
     return (
       <Card
@@ -42,20 +38,14 @@ export function AiBalanceCard({ className = "" }: { className?: string }) {
     >
       <AlertTriangle className="h-4 w-4 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">
-          {data.canAddCredit
-            ? "Balance low — add your token"
-            : "AI balance low — please contact admin"}
-        </p>
+        <p className="font-semibold">Balance low — add your token</p>
         <p>{amount}</p>
       </div>
-      {data.canAddCredit && (
-        <Button asChild size="sm" variant="destructive" className="h-8 gap-1.5 text-xs">
-          <a href={ADD_CREDIT_URL} target="_blank" rel="noreferrer">
-            Add credit <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </Button>
-      )}
+      <Button asChild size="sm" variant="destructive" className="h-8 gap-1.5 text-xs">
+        <a href={ADD_CREDIT_URL} target="_blank" rel="noreferrer">
+          Add credit <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      </Button>
     </Card>
   );
 }
