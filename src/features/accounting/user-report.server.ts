@@ -6,6 +6,7 @@
 // Everything leaves here in taka. The page never sees dollars.
 
 import { sql } from "@/lib/db.server";
+import { isPlatformAdmin } from "@/features/users/access.server"; // [ADMIN-WORKSPACE · Ahasanul]
 
 import { getAiAccess } from "@/features/byok/access.server";
 
@@ -32,6 +33,8 @@ export async function workspaceRole(userId: string, workspaceId: string): Promis
      where workspace_id = $1 and user_id = $2 limit 1`,
     [workspaceId, userId],
   );
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (!rows[0] && (await isPlatformAdmin(userId))) return "owner";
   if (!rows[0]) throw new Error("You don't have access to this workspace.");
   return rows[0].role;
 }

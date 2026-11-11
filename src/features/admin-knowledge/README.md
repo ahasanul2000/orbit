@@ -17,7 +17,8 @@ it. The account isn't notified.
   delete, semantic search.
 - No new server rules: the Knowledge functions already let platform admins into
   any workspace (`requireAccess` in `src/features/users/access.server.ts`).
-- AI used while there (photo descriptions, file tidy-up) bills to the admin.
+- AI used while there (photo descriptions, file tidy-up) is billed to that
+  account's workspace; its Accounting shows the admin as the user.
 
 ## Files
 

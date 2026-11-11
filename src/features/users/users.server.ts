@@ -43,6 +43,11 @@ export async function isWorkspaceOwner(workspaceId: string, userId: string): Pro
     `SELECT role FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
     [workspaceId, userId],
   );
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (!res.rows[0]) {
+    const { isPlatformAdmin } = await import("./access.server");
+    return isPlatformAdmin(userId);
+  }
   return res.rows[0]?.role === "owner";
 }
 

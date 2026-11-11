@@ -46,7 +46,11 @@ async function assertWorkspaceAdmin(
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data || !["owner", "admin"].includes(data.role)) {
+  if (
+    (!data || !["owner", "admin"].includes(data.role)) &&
+    // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+    !(await (await import("@/features/users/access.server")).isPlatformAdmin(userId))
+  ) {
     throw new Error("Only workspace owners and admins can manage Web Chat");
   }
 }

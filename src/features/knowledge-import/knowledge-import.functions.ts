@@ -32,6 +32,9 @@ export async function assertCanAdd(workspaceId: string, userId: string) {
     `select role from public.workspace_members where workspace_id = $1 and user_id = $2 limit 1`,
     [workspaceId, userId],
   );
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (!rows[0] && (await (await import("@/features/users/access.server")).isPlatformAdmin(userId)))
+    return;
   if (!rows[0]) throw new Error("You don't have access to this workspace.");
   if (rows[0].role === "viewer") throw new Error("Viewers can't add knowledge.");
   // [ROLE-FIX · Ahasanul]

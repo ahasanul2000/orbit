@@ -175,7 +175,11 @@ export const toggleWorkspaceBillingMode = createServerFn({ method: "POST" })
       .eq("workspace_id", data.workspaceId)
       .eq("user_id", context.userId)
       .maybeSingle();
-    if (!mem || !["owner", "admin"].includes(mem.role)) {
+    if (
+      (!mem || !["owner", "admin"].includes(mem.role)) &&
+      // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
       throw new Error("Only workspace owners or admins can switch the active billing mode.");
     }
 

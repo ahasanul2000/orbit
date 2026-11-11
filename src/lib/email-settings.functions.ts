@@ -26,6 +26,9 @@ async function assertMember(orbit: any, workspaceId: string, userId: string) {
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (!data && (await (await import("@/features/users/access.server")).isPlatformAdmin(userId)))
+    return "owner";
   if (!data) throw new Error("Not a workspace member");
   return data.role as string;
 }

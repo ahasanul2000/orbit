@@ -22,7 +22,8 @@ async function memberOf(workspaceId: string, userId: string): Promise<Member | n
   return rows[0] ?? null;
 }
 
-async function isPlatformAdmin(userId: string): Promise<boolean> {
+/** [ADMIN-WORKSPACE · Ahasanul] exported: other access checks let the Super Admin in too. */
+export async function isPlatformAdmin(userId: string): Promise<boolean> {
   const { rows } = await sql(`select 1 from public.platform_admins where user_id = $1 limit 1`, [
     userId,
   ]);

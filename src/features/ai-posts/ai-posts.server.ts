@@ -5,6 +5,7 @@
 import type { QueryResultRow } from "pg";
 
 import { sql } from "@/lib/db.server";
+import { isPlatformAdmin } from "@/features/users/access.server"; // [ADMIN-WORKSPACE · Ahasanul]
 
 import type { AiPost, ChatMessage, Platform, PostDraft } from "./types";
 
@@ -38,6 +39,8 @@ export async function requireMember(
     [workspaceId, userId],
   );
   const role = rows[0]?.role;
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (!role && (await isPlatformAdmin(userId))) return "owner";
   if (!role) throw new Error("You don't have access to this workspace.");
   if (opts.write && role === "viewer") throw new Error("Viewers can't change posts.");
   // [ROLE-FIX · Ahasanul]

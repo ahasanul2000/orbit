@@ -63,7 +63,11 @@ export const inviteMember = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
-    if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
+    if (
+      (!roleRow || !["owner", "admin"].includes(String(roleRow))) &&
+      // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
       throw new Error("Only owners or admins can invite members");
     }
     const { data: row, error } = await context.orbit
@@ -114,7 +118,11 @@ export const updateMemberRole = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
-    if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
+    if (
+      (!roleRow || !["owner", "admin"].includes(String(roleRow))) &&
+      // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
       throw new Error("Only owners or admins can change roles");
     }
     const { error } = await context.orbit
@@ -136,7 +144,11 @@ export const removeMember = createServerFn({ method: "POST" })
       _workspace_id: data.workspaceId,
       _user_id: context.userId,
     });
-    if (!roleRow || !["owner", "admin"].includes(String(roleRow))) {
+    if (
+      (!roleRow || !["owner", "admin"].includes(String(roleRow))) &&
+      // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
       throw new Error("Only owners or admins can remove members");
     }
     const { error } = await context.orbit

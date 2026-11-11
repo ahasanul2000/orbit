@@ -1,6 +1,7 @@
 // [HUMAN-TOUCH · Ahasanul] Access checks and saving an agent's switches.
 
 import { sql } from "@/lib/db.server";
+import { isPlatformAdmin } from "@/features/users/access.server"; // [ADMIN-WORKSPACE · Ahasanul]
 
 import type { HumanTouch } from "./types";
 
@@ -18,6 +19,14 @@ export async function requireAgentAccess(
     [workspaceId, userId, agentId],
   );
   const role = rows[0]?.role;
+  if (!role && (await isPlatformAdmin(userId))) {
+    // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner, if the agent is the account's
+    const agent = await sql(`select 1 from public.ai_agents where id = $1 and workspace_id = $2`, [
+      agentId,
+      workspaceId,
+    ]);
+    if (agent.rows.length > 0) return;
+  }
   if (!role) throw new Error("You don't have access to this agent.");
   if (opts.write && role === "viewer") throw new Error("Viewers can't change agent settings.");
 }

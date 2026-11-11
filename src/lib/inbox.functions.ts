@@ -323,7 +323,13 @@ export const syncMetaInbox = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .maybeSingle();
     if (memberError) throw new Error(memberError.message);
-    if (!member) throw new Error("Not a member of this workspace");
+    // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+    if (
+      !member &&
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
+      throw new Error("Not a member of this workspace");
+    }
 
     const { syncMetaInboxForWorkspace } = await import("@/lib/meta-inbox-sync.server");
     return syncMetaInboxForWorkspace(data.workspaceId);

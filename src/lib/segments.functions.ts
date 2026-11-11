@@ -22,7 +22,13 @@ async function assertMember(ctx: { orbit: any; userId: string }, workspaceId: st
     _workspace_id: workspaceId,
     _user_id: ctx.userId,
   });
-  if (error || !data) throw new Error("Not a workspace member");
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+  if (
+    (error || !data) &&
+    !(await (await import("@/features/users/access.server")).isPlatformAdmin(ctx.userId))
+  ) {
+    throw new Error("Not a workspace member");
+  }
 }
 
 export const listSegments = createServerFn({ method: "POST" })

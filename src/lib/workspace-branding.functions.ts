@@ -11,7 +11,11 @@ async function assertAdmin(orbit: any, workspaceId: string, userId: string) {
     .eq("workspace_id", workspaceId)
     .eq("user_id", userId)
     .maybeSingle();
-  if (!m || !["owner", "admin"].includes(m.role)) {
+  if (
+    (!m || !["owner", "admin"].includes(m.role)) &&
+    // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+    !(await (await import("@/features/users/access.server")).isPlatformAdmin(userId))
+  ) {
     throw new Error("Only workspace owners/admins can edit branding");
   }
 }

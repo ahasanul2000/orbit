@@ -24,6 +24,7 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { timeAgo } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 import { BalanceAlertIcon } from "@/features/accounting/components/balance-alert"; // [AI-BALANCE-ALERT · Ahasanul]
+import { AdminViewBadge } from "@/features/admin-workspace/components/admin-workspace-view"; // [ADMIN-WORKSPACE · Ahasanul]
 
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -97,6 +98,7 @@ export function AppTopbar() {
               )}
             </div>
             <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
+            <AdminViewBadge /> {/* [ADMIN-WORKSPACE · Ahasanul] */}
           </div>
         )}
 

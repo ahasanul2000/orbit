@@ -26,7 +26,13 @@ export const startTikTokOAuth = createServerFn({ method: "POST" })
       .eq("workspace_id", data.workspace_id)
       .eq("user_id", context.userId)
       .maybeSingle();
-    if (mErr || !member) throw new Error("Not a member of this workspace");
+    // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
+    if (
+      (mErr || !member) &&
+      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
+    ) {
+      throw new Error("Not a member of this workspace");
+    }
 
     const { loadTikTokAppConfig, saveTikTokAppConfig, signTikTokState, buildTikTokAuthorizeUrl } =
       await import("@/lib/tiktok-oauth.server");

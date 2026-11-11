@@ -15,10 +15,21 @@ import { usePlatformRole } from "@/hooks/use-admin";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
 import { AnnouncementBanner } from "@/components/orbit/announcement-banner";
 import { canAccessPath, getDefaultRouteForUser } from "@/features/users/permissions"; // [ROLE-FIX · Ahasanul]
+// [ADMIN-WORKSPACE · Ahasanul]
+import {
+  AdminViewBanner,
+  AdminWorkspaceView,
+  useAdminView,
+} from "@/features/admin-workspace/components/admin-workspace-view";
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
-  component: AppLayout,
+  // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside a customer's account
+  component: () => (
+    <AdminWorkspaceView>
+      <AppLayout />
+    </AdminWorkspaceView>
+  ),
 });
 
 function WorkspaceSuspendedView({ workspace, isSuperAdmin }: { workspace: ReturnType<typeof useOrbit>["workspace"]; isSuperAdmin: boolean }) {
@@ -171,6 +182,7 @@ function AppLayout() {
   const platformRole = usePlatformRole(!!session);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = pathname.startsWith("/admin");
+  const adminView = useAdminView(); // [ADMIN-WORKSPACE · Ahasanul]
   useInboxRealtime();
 
   if (loading || !workspacesLoaded || (!!session && platformRole.isLoading)) {
@@ -186,7 +198,8 @@ function AppLayout() {
     if (!platformRole.data) return <Navigate to="/dashboard" replace />;
   } else {
     // Super admins have NO app panel — only the super admin panel
-    if (platformRole.data) {
+    // [ADMIN-WORKSPACE · Ahasanul] unless they entered a customer's account
+    if (platformRole.data && !adminView) {
       return <Navigate to="/admin" search={{ section: "overview" }} replace />;
     }
 
@@ -216,7 +229,8 @@ function AppLayout() {
     }
 
     // Block access to inactive workspaces (Super Admins can still access /admin)
-    if (activeWorkspace) {
+    // [ADMIN-WORKSPACE · Ahasanul] Inside an account the Super Admin sees every page.
+    if (activeWorkspace && !adminView) {
       const isInactive = activeWorkspace.status === "inactive" || activeWorkspace.status === "canceled" || activeWorkspace.status === "paused";
       if (isInactive) {
         return <WorkspaceSuspendedView workspace={activeWorkspace} isSuperAdmin={!!platformRole.data} />;
@@ -246,6 +260,7 @@ function AppLayout() {
         {isAdmin ? <AdminSidebar /> : <AppSidebar />}
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           {isAdmin ? <AdminTopbar /> : <AppTopbar />}
+          <AdminViewBanner /> {/* [ADMIN-WORKSPACE · Ahasanul] */}
           <AnnouncementBanner />
           <main className="flex-1">
             <Outlet />
