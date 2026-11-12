@@ -323,6 +323,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
           external_thread_id: ev.externalThreadId,
           last_message_at: ev.timestampMs ? new Date(ev.timestampMs).toISOString() : new Date().toISOString(),
           unread_count: 1,
+          ai_reply_enabled: true,
         })
         .select("id")
         .single();

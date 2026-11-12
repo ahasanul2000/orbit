@@ -261,6 +261,7 @@ function InboxPage() {
   const qc = useQueryClient();
   const { data: deployments = [] } = useDeployments();
   const [customTagInput, setCustomTagInput] = useState("");
+  const [isUpdatingAi, setIsUpdatingAi] = useState(false);
 
   const { data: integrationsData } = useQuery({
     queryKey: ["integrations", workspaceId],
@@ -377,7 +378,19 @@ function InboxPage() {
     for (const [cid, list] of Object.entries(data.messagesByConv)) {
       map[cid] = list.map(toMsg);
     }
-    setConversations(convs);
+    setConversations((prevList) => {
+      const prevMap = new Map(prevList.map((p) => [p.id, p]));
+      return convs.map((c) => {
+        const prev = prevMap.get(c.id);
+        if (!prev) return c;
+        return {
+          ...c,
+          starred: prev.starred,
+          pinned: prev.pinned,
+          aiReplyEnabled: isUpdatingAi && c.id === activeId ? prev.aiReplyEnabled : c.aiReplyEnabled,
+        };
+      });
+    });
     setThreads(map);
     setActiveId((prev) => (prev && convs.some((c) => c.id === prev) ? prev : (convs[0]?.id ?? "")));
     setHydrated(true);
@@ -642,10 +655,15 @@ function InboxPage() {
     if (!active) return false;
     const integId = activeMatchedInteg?.id || active.integrationId;
     return deployments.some((d) =>
-      ((integId && d.integration_id === integId) || (active.channel === "webchat" && d.is_enabled)) &&
-      d.is_enabled
+      d.is_enabled &&
+      (
+        (integId && d.integration_id === integId) ||
+        (active.channel === "webchat" && (!d.integration_id || d.integration_id === integId)) ||
+        (activeMatchedInteg && d.integration_id === activeMatchedInteg.id) ||
+        (active.channel && connectedIntegrations.some((i: any) => i.id === d.integration_id && i.provider === active.channel))
+      )
     );
-  }, [active, activeMatchedInteg, deployments]);
+  }, [active, activeMatchedInteg, deployments, connectedIntegrations]);
 
   const isConvAiOn = active ? active.aiReplyEnabled !== false : true;
 
@@ -694,7 +712,8 @@ function InboxPage() {
   }
 
   async function handleToggleAi(enabled: boolean) {
-    if (!workspaceId || !active || !isChannelAiEnabled) return;
+    if (!workspaceId || !active || !isChannelAiEnabled || isUpdatingAi) return;
+    setIsUpdatingAi(true);
     patchConv(active.id, { aiReplyEnabled: enabled });
     try {
       await updateFn({
@@ -713,6 +732,8 @@ function InboxPage() {
     } catch (err) {
       patchConv(active.id, { aiReplyEnabled: !enabled });
       toast.error(err instanceof Error ? err.message : "Failed to update AI setting");
+    } finally {
+      setIsUpdatingAi(false);
     }
   }
 
@@ -1187,6 +1208,14 @@ function InboxPage() {
                           {c.selectedChatAgent.name}
                         </Badge>
                       )}
+                      {c.aiReplyEnabled === false && (
+                        <Badge
+                          variant="outline"
+                          className="text-[9px] px-1 py-0 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 font-medium"
+                        >
+                          AI Off
+                        </Badge>
+                      )}
                       {c.tags.map((t) => (
                         <Badge key={t} variant="outline" className="text-[9px]">
                           {t}
@@ -1324,7 +1353,7 @@ function InboxPage() {
             </span>
             <Switch
               checked={isChannelAiEnabled && isConvAiOn}
-              disabled={!isChannelAiEnabled}
+              disabled={!isChannelAiEnabled || isUpdatingAi}
               onCheckedChange={handleToggleAi}
               className="scale-75 data-[state=checked]:bg-emerald-600"
               aria-label="Toggle AI reply for this conversation"

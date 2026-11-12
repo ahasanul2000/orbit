@@ -385,6 +385,7 @@ async function persistSyncedInbound(orbitAdmin: any, integration: IntegrationRow
         external_thread_id: ev.externalThreadId,
         last_message_at: messageAt,
         unread_count: 0,
+        ai_reply_enabled: true,
       })
       .select("id")
       .single();
