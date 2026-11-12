@@ -1001,7 +1001,7 @@ function InboxPage() {
             </TabsList>
           </Tabs>
 
-          <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1">
             {CHANNEL_OPTIONS.map((ch) => {
               const active = channelFilter === ch;
               const label = ch === "all" ? "All channels" : channelMeta(ch).label;
@@ -1015,10 +1015,10 @@ function InboxPage() {
                       setSelectedIntegrationId(null);
                     }}
                     className={cn(
-                      "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                      "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition select-none",
                       active
-                        ? "border-primary bg-primary/10 text-primary font-medium"
-                        : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
                     )}
                   >
                     {label}
@@ -1041,10 +1041,10 @@ function InboxPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         className={cn(
-                          "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                          "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition select-none",
                           active
-                            ? "border-primary bg-primary/10 text-primary font-medium"
-                            : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
                         )}
                       >
                         <ChannelIcon channel={ch} className="h-3.5 w-3.5" />
@@ -1106,10 +1106,10 @@ function InboxPage() {
                     setSelectedIntegrationId(null);
                   }}
                   className={cn(
-                    "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition",
+                    "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition select-none",
                     active
-                      ? "border-primary bg-primary/10 text-primary font-medium"
-                      : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50",
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-transparent text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
                   )}
                 >
                   <ChannelIcon channel={ch} className="h-3.5 w-3.5" />
@@ -1120,10 +1120,10 @@ function InboxPage() {
             <button
               onClick={() => setUnreadOnly((v) => !v)}
               className={cn(
-                "ml-1 shrink-0 rounded-full border px-2 py-0.5 text-[10px] transition",
+                "ml-1 flex h-7 shrink-0 items-center rounded-full border px-3 text-xs font-semibold transition select-none",
                 unreadOnly
-                  ? "border-primary bg-primary/10 text-primary font-medium"
-                  : "border-border text-muted-foreground hover:bg-secondary/50",
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
               )}
             >
               Unread only
