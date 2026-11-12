@@ -1871,13 +1871,17 @@ function AttachmentView({ a, outbound }: { a: MsgAttachment; outbound: boolean }
 
 function MessageBubble({ m }: { m: DemoMessage }) {
   const out = m.direction === "outbound";
-  const atts = m.attachments ?? [];
+  // Filter duplicate attachments with the same URL to prevent rendering identical images twice
+  const atts = (m.attachments ?? []).filter(
+    (a, idx, arr) => !a?.url || arr.findIndex((x) => x.url === a.url) === idx
+  );
   // A message sent as media alone has no words of its own, so a placeholder
-  // like "[photo]" is stored to label it in the conversation list. Once the
-  // attachment itself is on screen that label is only noise, so hide a body
-  // that is nothing but placeholders.
+  // like "[photo]" or sticker text ("👍", "❤️") is stored to label it in the conversation list.
+  // Once the attachment itself is on screen that label is only noise, so hide a body
+  // that is nothing but placeholders or sticker fallbacks when an attachment is rendered.
   const isPlaceholderOnly = /^(\[[^\]]*\]\s*)+$/.test(m.body ?? "");
-  const showBody = m.body && !(isPlaceholderOnly && atts.length > 0);
+  const isStickerFallback = (isPlaceholderOnly || m.body === "👍" || m.body === "❤️") && atts.length > 0;
+  const showBody = Boolean(m.body && !isStickerFallback);
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")}>
       <div

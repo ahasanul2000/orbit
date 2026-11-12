@@ -120,6 +120,7 @@ function extractAttachments(message: any): MsgAttachment[] {
   const data = message?.attachments?.data;
   if (!Array.isArray(data)) return [];
   const out: MsgAttachment[] = [];
+  const seenUrls = new Set<string>();
   for (const a of data) {
     const url: string | undefined =
       a?.image_data?.url ||
@@ -128,7 +129,8 @@ function extractAttachments(message: any): MsgAttachment[] {
       a?.file_url ||
       a?.url ||
       a?.payload?.url;
-    if (!url || typeof url !== "string") continue;
+    if (!url || typeof url !== "string" || seenUrls.has(url)) continue;
+    seenUrls.add(url);
     out.push({
       type: a?.mime_type?.split("/")?.[0] || a?.type || "file",
       url,

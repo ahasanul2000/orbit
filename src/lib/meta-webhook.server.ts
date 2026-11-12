@@ -64,9 +64,11 @@ function extractWhatsAppMedia(msg: any): RawMedia[] {
 
 function extractMetaMedia(message: any): RawMedia[] {
   const out: RawMedia[] = [];
+  const seenUrls = new Set<string>();
   for (const a of message?.attachments ?? []) {
     const url = a?.payload?.url ?? a?.url;
-    if (!url) continue;
+    if (!url || seenUrls.has(url)) continue;
+    seenUrls.add(url);
     // Messenger reports a kind ("image"/"video"/"audio"/"file") rather than a
     // mime type; map it so the model and the inbox agree on what this is.
     const kind = typeof a?.type === "string" ? a.type : "file";
