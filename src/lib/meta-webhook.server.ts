@@ -210,7 +210,7 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         .from("contacts")
         .select("id, full_name, email, phone, tags, lead_score, custom_fields")
         .eq("workspace_id", integ.workspace_id);
-      const match = (matches ?? []).find((m) => (m.custom_fields as any)?.[key] === ev.externalThreadId);
+      const match = (matches ?? []).find((m: any) => (m.custom_fields as any)?.[key] === ev.externalThreadId);
       if (match) {
         contactId = match.id;
         contactRow = match as ContactRow;
@@ -505,8 +505,8 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       const history = (recent ?? [])
         .reverse()
         .slice(0, -1) // drop the message we just inserted
-        .filter((m) => m.body)
-        .map((m) => ({
+        .filter((m: any) => m.body)
+        .map((m: any) => ({
           role: m.direction === "inbound" ? ("user" as const) : ("assistant" as const),
           content: String(m.body),
         }));

@@ -169,7 +169,7 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
       .select("id, full_name, email, phone, tags, lead_score, custom_fields")
       .eq("workspace_id", integ.workspace_id);
       
-    const match = (matches ?? []).find((m) => (m.custom_fields as any)?.tiktok_open_id === ev.externalThreadId);
+    const match = (matches ?? []).find((m: any) => (m.custom_fields as any)?.tiktok_open_id === ev.externalThreadId);
     if (match) {
       contactId = match.id;
     } else {
@@ -337,8 +337,8 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
       const history = (recent ?? [])
         .reverse()
         .slice(0, -1)
-        .filter((m) => m.body)
-        .map((m) => ({
+        .filter((m: any) => m.body)
+        .map((m: any) => ({
           role: m.direction === "inbound" ? ("user" as const) : ("assistant" as const),
           content: String(m.body),
         }));

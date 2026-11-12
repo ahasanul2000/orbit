@@ -654,7 +654,7 @@ function InboxPage() {
   const isChannelAiEnabled = useMemo(() => {
     if (!active) return false;
     const integId = activeMatchedInteg?.id || active.integrationId;
-    return deployments.some((d) =>
+    return (deployments as any[]).some((d: any) =>
       d.is_enabled &&
       (
         (integId && d.integration_id === integId) ||
@@ -794,7 +794,7 @@ function InboxPage() {
       return;
     }
     const body = draft.trim();
-    if (!body || sending || !workspaceId) return;
+    if (!body || sending || !workspaceId || !active) return;
     const now = new Date();
     const tempId = `tmp-${now.getTime()}`;
     const optimistic: DemoMessage = {

@@ -57,3 +57,4 @@ describe("Inbox Per-Conversation AI Toggle Logic", () => {
     expect(shouldAutoReply(true, false)).toBe(false);
   });
 });
+
