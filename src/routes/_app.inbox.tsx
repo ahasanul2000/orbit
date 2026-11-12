@@ -1327,7 +1327,7 @@ function InboxPage() {
               !isChannelAiEnabled
                 ? "border-border/60 bg-muted/40 opacity-70 text-muted-foreground cursor-not-allowed"
                 : isConvAiOn
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  ? "border-primary/30 bg-primary/10 text-primary"
                   : "border-border bg-muted/50 text-muted-foreground"
             )}
             title={
@@ -1344,7 +1344,7 @@ function InboxPage() {
                 !isChannelAiEnabled
                   ? "text-muted-foreground/60"
                   : isConvAiOn
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-primary"
                     : "text-muted-foreground"
               )}
             />
@@ -1355,7 +1355,7 @@ function InboxPage() {
               checked={isChannelAiEnabled && isConvAiOn}
               disabled={!isChannelAiEnabled || isUpdatingAi}
               onCheckedChange={handleToggleAi}
-              className="scale-75 data-[state=checked]:bg-emerald-600"
+              className="scale-75 data-[state=checked]:bg-primary"
               aria-label="Toggle AI reply for this conversation"
             />
           </div>
