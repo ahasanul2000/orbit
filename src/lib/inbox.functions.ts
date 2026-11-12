@@ -12,6 +12,7 @@ export type InboxConversationDTO = {
   lastAtISO: string;
   tags: string[];
   assignee: string;
+  aiReplyEnabled: boolean;
   integrationId: string | null;
   pageId: string | null;
   externalThreadId: string | null;
@@ -111,6 +112,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         c.selected_agent_name,
         c.selected_chat_agent_key,
         c.selected_chat_agent_name,
+        c.ai_reply_enabled,
         CASE
           WHEN ct.id IS NOT NULL THEN
             json_build_object(
@@ -285,6 +287,7 @@ export const listInboxThreads = createServerFn({ method: "POST" })
         lastAtISO: effectiveAt,
         tags: Array.isArray(c.tags) ? c.tags : [],
         assignee: c.assignee_id ? (assigneeMap.get(c.assignee_id) ?? "Teammate") : "Unassigned",
+        aiReplyEnabled: c.ai_reply_enabled !== false,
         integrationId: c.integration_id,
         pageId,
         externalThreadId: c.external_thread_id,
@@ -449,6 +452,7 @@ export const updateInboxConversation = createServerFn({ method: "POST" })
             unread_count: z.number().int().min(0).optional(),
             tags: z.array(z.string().max(48)).max(24).optional(),
             assignee_id: z.string().uuid().nullable().optional(),
+            ai_reply_enabled: z.boolean().optional(),
           })
           .strict(),
       })

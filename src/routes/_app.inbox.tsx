@@ -20,8 +20,8 @@ import {
   MailOpen,
   MoreHorizontal,
   Paperclip,
-  Phone,
   Pin,
+  Plus,
   Search,
   Send,
   Smile,
@@ -30,8 +30,6 @@ import {
   Star,
   Tag,
   Trash2,
-  User,
-  Video,
   X,
 } from "lucide-react";
 
@@ -54,8 +52,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { ChannelBadge, ChannelIcon, channelMeta } from "@/components/orbit/channel-badge";
-import { QUICK_EMOJIS, SAVED_REPLIES, TEAMMATES, timeAgo } from "@/lib/demo";
+import { QUICK_EMOJIS, SAVED_REPLIES, timeAgo } from "@/lib/demo";
+import { useDeployments } from "@/hooks/use-agent-deployments";
 import {
   listInboxThreads,
   sendInboxReply,
@@ -82,6 +82,7 @@ type ConvState = {
   lastAt: Date;
   tags: string[];
   assignee: string;
+  aiReplyEnabled: boolean;
   selectedAgent: InboxConversationDTO["selectedAgent"];
   selectedChatAgent: InboxConversationDTO["selectedChatAgent"];
   starred: boolean;
@@ -127,6 +128,7 @@ function toConvState(c: InboxConversationDTO): ConvState {
     lastAt: new Date(c.lastAtISO),
     tags: c.tags,
     assignee: c.assignee,
+    aiReplyEnabled: c.aiReplyEnabled ?? true,
     selectedAgent: c.selectedAgent,
     selectedChatAgent: c.selectedChatAgent,
     starred: false,
@@ -257,6 +259,8 @@ function InboxPage() {
   const syncFn = useServerFn(syncMetaInbox);
   const listIntegrationsFn = useServerFn(listIntegrations);
   const qc = useQueryClient();
+  const { data: deployments = [] } = useDeployments();
+  const [customTagInput, setCustomTagInput] = useState("");
 
   const { data: integrationsData } = useQuery({
     queryKey: ["integrations", workspaceId],
@@ -634,6 +638,22 @@ function InboxPage() {
     return filtered.reduce((a, c) => a + c.unread, 0);
   }, [filtered]);
 
+  const isChannelAiEnabled = useMemo(() => {
+    if (!active) return false;
+    const integId = activeMatchedInteg?.id || active.integrationId;
+    return deployments.some((d) =>
+      ((integId && d.integration_id === integId) || (active.channel === "webchat" && d.is_enabled)) &&
+      d.is_enabled
+    );
+  }, [active, activeMatchedInteg, deployments]);
+
+  const isConvAiOn = active ? active.aiReplyEnabled !== false : true;
+
+  const SUGGESTED_TAGS = useMemo(
+    () => ["VIP", "Lead", "Customer", "Urgent", "Follow-Up", "Support", "Trial", "Champion"],
+    [],
+  );
+
   // ---- effects -----------------------------------------------------------
   useEffect(() => {
     const el = scrollRef.current;
@@ -671,6 +691,75 @@ function InboxPage() {
   // ---- mutations ---------------------------------------------------------
   function patchConv(id: string, patch: Partial<ConvState>) {
     setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }
+
+  async function handleToggleAi(enabled: boolean) {
+    if (!workspaceId || !active || !isChannelAiEnabled) return;
+    patchConv(active.id, { aiReplyEnabled: enabled });
+    try {
+      await updateFn({
+        data: {
+          workspaceId,
+          conversationId: active.id,
+          patch: { ai_reply_enabled: enabled },
+        },
+      });
+      toast.success(
+        enabled
+          ? "AI auto-reply enabled for this conversation"
+          : "AI auto-reply paused for this conversation",
+      );
+      qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+    } catch (err) {
+      patchConv(active.id, { aiReplyEnabled: !enabled });
+      toast.error(err instanceof Error ? err.message : "Failed to update AI setting");
+    }
+  }
+
+  async function handleAddTag(tag: string) {
+    const clean = tag.trim();
+    if (!clean || !workspaceId || !active) return;
+    if (active.tags.includes(clean)) {
+      toast.error(`"${clean}" is already added`);
+      return;
+    }
+    const nextTags = [...active.tags, clean];
+    patchConv(active.id, { tags: nextTags });
+    setCustomTagInput("");
+    try {
+      await updateFn({
+        data: {
+          workspaceId,
+          conversationId: active.id,
+          patch: { tags: nextTags },
+        },
+      });
+      toast.success(`Tagged "${clean}"`);
+      qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+    } catch (err) {
+      patchConv(active.id, { tags: active.tags });
+      toast.error(err instanceof Error ? err.message : "Failed to add tag");
+    }
+  }
+
+  async function handleRemoveTag(tag: string) {
+    if (!workspaceId || !active) return;
+    const nextTags = active.tags.filter((t) => t !== tag);
+    patchConv(active.id, { tags: nextTags });
+    try {
+      await updateFn({
+        data: {
+          workspaceId,
+          conversationId: active.id,
+          patch: { tags: nextTags },
+        },
+      });
+      toast.success(`Removed tag "${tag}"`);
+      qc.invalidateQueries({ queryKey: ["inbox-threads", workspaceId] });
+    } catch (err) {
+      patchConv(active.id, { tags: active.tags });
+      toast.error(err instanceof Error ? err.message : "Failed to remove tag");
+    }
   }
 
   function appendMessage(convId: string, msg: DemoMessage) {
@@ -1166,28 +1255,32 @@ function InboxPage() {
                   {active.selectedChatAgent.name}
                 </Badge>
               )}
+              {active.tags.map((t) => (
+                <Badge
+                  key={t}
+                  variant="outline"
+                  className="hidden sm:inline-flex items-center gap-1 text-[10px] px-1.5 py-0 border-primary/30 bg-primary/5 text-foreground"
+                >
+                  {t}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleRemoveTag(t);
+                    }}
+                    className="text-muted-foreground hover:text-destructive"
+                    title={`Remove ${t}`}
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </Badge>
+              ))}
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {active.contact.title} · {active.contact.company}
             </div>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 md:inline-flex"
-            title="Call"
-          >
-            <Phone className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden h-8 w-8 md:inline-flex"
-            title="Video"
-          >
-            <Video className="h-4 w-4" />
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -1198,58 +1291,137 @@ function InboxPage() {
             <Star className={cn("h-4 w-4", active.starred && "fill-yellow-400 text-yellow-400")} />
           </Button>
 
-          {/* Assign */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" className="hidden gap-1.5 md:inline-flex">
-                <User className="h-3.5 w-3.5" /> {active.assignee}
-                <ChevronDown className="h-3 w-3 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Assign conversation</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {TEAMMATES.map((t) => (
-                <DropdownMenuItem
-                  key={t.id}
-                  onClick={() => {
-                    patchConv(active.id, { assignee: t.name });
-                    toast(`Assigned to ${t.name}`);
-                  }}
-                >
-                  <Avatar className="mr-2 h-5 w-5">
-                    <AvatarFallback className="text-[9px]">{t.initials}</AvatarFallback>
-                  </Avatar>
-                  {t.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* AI Auto-reply Switch */}
+          <div
+            className={cn(
+              "flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs transition-colors",
+              !isChannelAiEnabled
+                ? "border-border/60 bg-muted/40 opacity-70 text-muted-foreground cursor-not-allowed"
+                : isConvAiOn
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-border bg-muted/50 text-muted-foreground"
+            )}
+            title={
+              !isChannelAiEnabled
+                ? "AI agent is disabled for this channel in AI Agents > Channel configuration"
+                : isConvAiOn
+                  ? "AI Auto-reply is ON. Click to pause AI for this conversation."
+                  : "AI Auto-reply is OFF. Click to resume automated AI replies."
+            }
+          >
+            <Bot
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                !isChannelAiEnabled
+                  ? "text-muted-foreground/60"
+                  : isConvAiOn
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
+              )}
+            />
+            <span className="font-medium text-[11px] select-none">
+              AI {isChannelAiEnabled ? (isConvAiOn ? "ON" : "OFF") : "OFF"}
+            </span>
+            <Switch
+              checked={isChannelAiEnabled && isConvAiOn}
+              disabled={!isChannelAiEnabled}
+              onCheckedChange={handleToggleAi}
+              className="scale-75 data-[state=checked]:bg-emerald-600"
+              aria-label="Toggle AI reply for this conversation"
+            />
+          </div>
 
           {/* Tag */}
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" variant="outline" className="hidden gap-1.5 md:inline-flex">
+              <Button size="sm" variant="outline" className="hidden gap-1.5 md:inline-flex h-8 text-xs">
                 <Tag className="h-3.5 w-3.5" /> Tag
+                {active.tags.length > 0 && (
+                  <span className="ml-0.5 rounded-full bg-primary/10 text-primary px-1.5 py-0.2 text-[10px] font-semibold">
+                    {active.tags.length}
+                  </span>
+                )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-56">
-              <div className="mb-2 text-xs font-medium">Add tag</div>
-              <div className="flex flex-wrap gap-1">
-                {["VIP", "Enterprise", "Trial", "Renewal", "At-Risk", "Champion"].map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => {
-                      if (!active.tags.includes(t)) {
-                        patchConv(active.id, { tags: [...active.tags, t] });
-                        toast(`Tagged "${t}"`);
-                      }
-                    }}
-                    className="rounded-full border px-2 py-0.5 text-[10px] hover:bg-secondary"
-                  >
-                    + {t}
-                  </button>
-                ))}
+            <PopoverContent align="end" className="w-64 p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-foreground">Conversation Tags</span>
+                {active.tags.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground">{active.tags.length} active</span>
+                )}
+              </div>
+
+              {/* Active tags */}
+              {active.tags.length > 0 ? (
+                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                  {active.tags.map((t) => (
+                    <Badge key={t} variant="secondary" className="text-[11px] gap-1 pl-2 pr-1 py-0.5">
+                      {t}
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveTag(t)}
+                        className="text-muted-foreground hover:text-destructive"
+                        title="Remove tag"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">No tags assigned to this chat yet.</p>
+              )}
+
+              {/* Add custom tag */}
+              <div className="flex gap-1.5">
+                <Input
+                  value={customTagInput}
+                  onChange={(e) => setCustomTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleAddTag(customTagInput);
+                    }
+                  }}
+                  placeholder="Type a new tag..."
+                  className="h-7 text-xs"
+                />
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => void handleAddTag(customTagInput)}
+                  disabled={!customTagInput.trim()}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+
+              {/* Quick suggestions */}
+              <div>
+                <div className="mb-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+                  Quick tags
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {SUGGESTED_TAGS.map((t) => {
+                    const applied = active.tags.includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        disabled={applied}
+                        onClick={() => void handleAddTag(t)}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+                          applied
+                            ? "opacity-40 cursor-default bg-muted"
+                            : "hover:bg-primary/10 hover:border-primary/50 text-foreground cursor-pointer"
+                        )}
+                      >
+                        {applied ? `✓ ${t}` : `+ ${t}`}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </PopoverContent>
           </Popover>

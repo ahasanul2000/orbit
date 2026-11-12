@@ -293,6 +293,17 @@ export async function handleTikTokWebhookPost(request: Request): Promise<Respons
       }
       if (!dep) continue;
 
+      // Check conversation-level AI toggle (ai_reply_enabled)
+      const { data: convAiRow } = await orbitAdmin
+        .from("conversations")
+        .select("ai_reply_enabled")
+        .eq("id", conversationId)
+        .maybeSingle();
+      if (convAiRow && convAiRow.ai_reply_enabled === false) {
+        console.log(`[tiktok-webhook] AI auto-reply paused for conversation ${conversationId}`);
+        continue;
+      }
+
       const kwHit = matchHandoffKeyword(ev.text, dep.handoff_keywords ?? []);
       if (kwHit) {
         await tiktokHandoff(integ, dep, ev, conversationId, `keyword:${kwHit}`);

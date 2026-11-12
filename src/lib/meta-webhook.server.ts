@@ -450,6 +450,17 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         .maybeSingle();
       if (!dep) continue;
 
+      // Check conversation-level AI toggle (ai_reply_enabled)
+      const { data: convAiRow } = await orbitAdmin
+        .from("conversations")
+        .select("ai_reply_enabled")
+        .eq("id", conversationId)
+        .maybeSingle();
+      if (convAiRow && convAiRow.ai_reply_enabled === false) {
+        console.log(`[meta-webhook] AI auto-reply paused for conversation ${conversationId}`);
+        continue;
+      }
+
       // 1. Explicit handoff keyword → mark pending, send handoff message, stop.
       const kwHit = matchHandoffKeyword(ev.text, dep.handoff_keywords ?? []);
       if (kwHit) {

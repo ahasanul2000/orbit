@@ -540,6 +540,17 @@ async function runAutoReplyForSyncedInbound(
       .maybeSingle();
     if (!dep) return;
 
+    // Check conversation-level AI toggle (ai_reply_enabled)
+    const { data: convAiRow } = await orbitAdmin
+      .from("conversations")
+      .select("ai_reply_enabled")
+      .eq("id", conversationId)
+      .maybeSingle();
+    if (convAiRow && convAiRow.ai_reply_enabled === false) {
+      console.log(`[meta-inbox-sync] AI auto-reply paused for conversation ${conversationId}`);
+      return;
+    }
+
 
     const kwHit = matchHandoffKeyword(ev.text, dep.handoff_keywords ?? []);
     if (kwHit) {
