@@ -758,6 +758,7 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
           ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, NOW())
           ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
             sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+            sender_id = CASE WHEN EXCLUDED.sender_id != 'unknown' THEN EXCLUDED.sender_id ELSE social_comments.sender_id END,
             sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
             message = EXCLUDED.message,
             updated_at = NOW()
@@ -776,6 +777,42 @@ async function processMetaCommentChanges(provider: Provider, payload: any) {
             createdTime,
           ],
         );
+
+        // If this is a Page reply to a customer comment, resolve and update the parent comment author if parent is currently 'User'
+        if (parentId && isFromPage) {
+          try {
+            const { sanitizeSocialSenderName, extractNameFromReplyText } = await import("@/lib/comments.server");
+            let parentName: string | null = null;
+            let parentUserId: string | null = null;
+
+            if (Array.isArray(val.message_tags)) {
+              const userTag = val.message_tags.find(
+                (t: any) => t.type === "user" && t.id !== externalAccountId && sanitizeSocialSenderName(t.name),
+              );
+              if (userTag) {
+                parentName = sanitizeSocialSenderName(userTag.name);
+                parentUserId = userTag.id || null;
+              }
+            }
+            if (!parentName && message) {
+              parentName = extractNameFromReplyText(message);
+            }
+
+            if (parentName) {
+              await sql(
+                `UPDATE public.social_comments
+                 SET sender_name = $1,
+                     sender_id = CASE WHEN sender_id = 'unknown' AND $2::text IS NOT NULL THEN $2 ELSE sender_id END,
+                     sender_avatar = COALESCE(sender_avatar, CASE WHEN $2::text IS NOT NULL THEN 'https://graph.facebook.com/' || $2 || '/picture?type=small' ELSE NULL END),
+                     updated_at = NOW()
+                 WHERE integration_id = $3 AND external_comment_id = $4 AND sender_name = 'User';`,
+                [parentName, parentUserId, integ.id, parentId],
+              );
+            }
+          } catch (nameErr) {
+            console.warn("[meta-webhook] Failed to resolve parent comment name on reply:", nameErr);
+          }
+        }
 
         const newCommentId = commentRowRes.rows[0]?.id;
 

@@ -201,6 +201,14 @@ export const syncSocialAccountPosts = createServerFn({ method: "POST" })
           });
           totalPosts += res.postsSynced;
           totalComments += res.commentsSynced;
+
+          // Automatically resolve customer names for existing comments from stored Page replies
+          try {
+            const { resolveCommentsFromStoredReplies } = await import("@/lib/comments.server");
+            await resolveCommentsFromStoredReplies(acc.id);
+          } catch (rErr) {
+            console.warn("[comments.functions] Stored replies name resolver warning:", rErr);
+          }
         } else if (acc.provider === "instagram") {
           const res = await syncInstagramMediaAndComments({
             workspaceId: data.workspaceId,

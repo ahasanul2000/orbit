@@ -33,6 +33,84 @@ export async function graphGetJson(path: string, accessToken: string) {
   return { ok: res.ok, body };
 }
 
+/** Clean and validate customer names from Facebook/Instagram */
+export function sanitizeSocialSenderName(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const n = name.trim().replace(/\s+/g, " ");
+  if (
+    n.length < 2 ||
+    n.length > 80 ||
+    /^(user|facebook user|dear|hello|hi|sir|madam|সম্মানিত|প্রিয়|স্যার|জনাব)$/i.test(n)
+  ) {
+    return null;
+  }
+  return n;
+}
+
+/** Extract customer name from Page reply text (e.g. "Mohammad Mijan স্যার, ধন্যবাদ..." -> "Mohammad Mijan") */
+export function extractNameFromReplyText(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const trimmed = text.trim();
+  const match = trimmed.match(/^([A-Za-z\u0980-\u09FF\s.'-]{2,50}?)\s+(?:স্যার|sir)(?:[\s,।:!-।\n]|$)/iu);
+  if (match && match[1]) {
+    const rawName = match[1].trim();
+    if (
+      !/^(dear|hello|hi|sir|madam|সম্মানিত|প্রিয়|স্যার|জনাব)$/i.test(rawName) &&
+      !rawName.toLowerCase().includes("foton") &&
+      !rawName.toLowerCase().includes("mahindra") &&
+      !rawName.toLowerCase().includes("aci motors")
+    ) {
+      return sanitizeSocialSenderName(rawName);
+    }
+  }
+  return null;
+}
+
+/**
+ * Backfill & resolve customer names for existing comments whose sender_name is currently 'User',
+ * using stored replies from the Page and reply message_tags.
+ */
+export async function resolveCommentsFromStoredReplies(integrationId?: string): Promise<{ resolved: number }> {
+  const whereClause = integrationId ? `AND c.integration_id = $1` : ``;
+  const params = integrationId ? [integrationId] : [];
+
+  const candidateComments = await sql<{
+    comment_id: string;
+    integration_id: string;
+    external_comment_id: string;
+    reply_message: string;
+  }>(
+    `SELECT 
+       c.id as comment_id,
+       c.integration_id,
+       c.external_comment_id,
+       r.message as reply_message
+     FROM public.social_comments c
+     JOIN public.social_comments r ON r.parent_external_id = c.external_comment_id AND r.is_from_page = true
+     WHERE c.sender_name = 'User' AND c.is_from_page = false ${whereClause}
+     ORDER BY c.created_at DESC;`,
+    params,
+  );
+
+  let resolved = 0;
+  for (const row of candidateComments.rows) {
+    const extracted = extractNameFromReplyText(row.reply_message);
+    if (extracted) {
+      const res = await sql(
+        `UPDATE public.social_comments
+         SET sender_name = $1, updated_at = NOW()
+         WHERE id = $2 AND sender_name = 'User';`,
+        [extracted, row.comment_id],
+      );
+      if (res.rowCount && res.rowCount > 0) {
+        resolved++;
+      }
+    }
+  }
+
+  return { resolved };
+}
+
 /** Sync recent posts and comments for a Facebook Page (default 20 posts batch per Meta guidelines) */
 export async function syncFacebookPostsAndComments(opts: {
   workspaceId: string;
@@ -218,9 +296,9 @@ export async function syncFacebookPostsAndComments(opts: {
 
     if (!internalPostId) continue;
 
-    // Fetch comments for this post with user profile details
+    // Fetch comments for this post with user profile details and message_tags for user resolution
     const commentsRes = await graphGetJson(
-      `/${p.id}/comments?fields=id,from{id,name,picture},message,created_time,parent,is_hidden,comment_count,comments{id,from{id,name,picture},message,created_time,is_hidden}&limit=50`,
+      `/${p.id}/comments?fields=id,from{id,name,picture},message,message_tags,created_time,parent,is_hidden,comment_count,comments{id,from{id,name,picture},message,message_tags,created_time,is_hidden}&limit=50`,
       opts.pageAccessToken,
     );
 
@@ -237,9 +315,38 @@ export async function syncFacebookPostsAndComments(opts: {
     if (commentsRes.ok && Array.isArray(commentsRes.body?.data)) {
       for (const c of commentsRes.body.data) {
         commentsCount++;
-        const senderId = c.from?.id || "unknown";
-        const senderName = c.from?.name || "User";
-        const senderAvatar = c.from?.picture?.data?.url || (senderId && senderId !== "unknown" ? `https://graph.facebook.com/${senderId}/picture?type=small` : null);
+        let senderId = c.from?.id || "unknown";
+        let senderName = sanitizeSocialSenderName(c.from?.name) || "User";
+        let senderAvatar =
+          c.from?.picture?.data?.url ||
+          (senderId && senderId !== "unknown" ? `https://graph.facebook.com/${senderId}/picture?type=small` : null);
+
+        // If author was omitted/masked by Meta due to permission status, resolve from Page replies with message_tags or greeting
+        if (senderName === "User" && Array.isArray(c.comments?.data)) {
+          for (const sub of c.comments.data) {
+            if (Array.isArray(sub.message_tags)) {
+              const userTag = sub.message_tags.find(
+                (t: any) => t.type === "user" && t.id !== opts.pageId && sanitizeSocialSenderName(t.name),
+              );
+              if (userTag) {
+                senderName = sanitizeSocialSenderName(userTag.name) || "User";
+                if (userTag.id && senderId === "unknown") {
+                  senderId = userTag.id;
+                  senderAvatar = `https://graph.facebook.com/${userTag.id}/picture?type=small`;
+                }
+                break;
+              }
+            }
+            if (senderName === "User" && sub.message) {
+              const extracted = extractNameFromReplyText(sub.message);
+              if (extracted) {
+                senderName = extracted;
+                break;
+              }
+            }
+          }
+        }
+
         const isFromPage = senderId === opts.pageId;
 
         await sql(
@@ -248,6 +355,7 @@ export async function syncFacebookPostsAndComments(opts: {
           ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
           ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
             sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+            sender_id = CASE WHEN EXCLUDED.sender_id != 'unknown' THEN EXCLUDED.sender_id ELSE social_comments.sender_id END,
             sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
             message = EXCLUDED.message,
             is_hidden = EXCLUDED.is_hidden,
@@ -272,10 +380,45 @@ export async function syncFacebookPostsAndComments(opts: {
         if (c.comments?.data && Array.isArray(c.comments.data)) {
           for (const sub of c.comments.data) {
             commentsCount++;
-            const subSenderId = sub.from?.id || "unknown";
-            const subSenderName = sub.from?.name || "User";
-            const subSenderAvatar = sub.from?.picture?.data?.url || (subSenderId && subSenderId !== "unknown" ? `https://graph.facebook.com/${subSenderId}/picture?type=small` : null);
+            let subSenderId = sub.from?.id || "unknown";
+            let subSenderName = sanitizeSocialSenderName(sub.from?.name) || "User";
+            let subSenderAvatar =
+              sub.from?.picture?.data?.url ||
+              (subSenderId && subSenderId !== "unknown" ? `https://graph.facebook.com/${subSenderId}/picture?type=small` : null);
             const subIsFromPage = subSenderId === opts.pageId;
+
+            // If this reply is from the Page, check if it tagged the customer and propagate to parent if parent is still 'User'
+            if (subIsFromPage) {
+              if (Array.isArray(sub.message_tags)) {
+                const userTag = sub.message_tags.find(
+                  (t: any) => t.type === "user" && t.id !== opts.pageId && sanitizeSocialSenderName(t.name),
+                );
+                if (userTag) {
+                  const resolvedParentName = sanitizeSocialSenderName(userTag.name);
+                  if (resolvedParentName) {
+                    await sql(
+                      `UPDATE public.social_comments
+                       SET sender_name = $1,
+                           sender_id = CASE WHEN sender_id = 'unknown' AND $2::text IS NOT NULL THEN $2 ELSE sender_id END,
+                           sender_avatar = COALESCE(sender_avatar, CASE WHEN $2::text IS NOT NULL THEN 'https://graph.facebook.com/' || $2 || '/picture?type=small' ELSE NULL END),
+                           updated_at = NOW()
+                       WHERE integration_id = $3 AND external_comment_id = $4 AND sender_name = 'User';`,
+                      [resolvedParentName, userTag.id || null, opts.integrationId, c.id],
+                    );
+                  }
+                }
+              } else if (sub.message) {
+                const extracted = extractNameFromReplyText(sub.message);
+                if (extracted) {
+                  await sql(
+                    `UPDATE public.social_comments
+                     SET sender_name = $1, updated_at = NOW()
+                     WHERE integration_id = $2 AND external_comment_id = $3 AND sender_name = 'User';`,
+                    [extracted, opts.integrationId, c.id],
+                  );
+                }
+              }
+            }
 
             await sql(
               `INSERT INTO public.social_comments (
@@ -283,6 +426,7 @@ export async function syncFacebookPostsAndComments(opts: {
               ) VALUES ($1, $2, $3, 'facebook', $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
               ON CONFLICT (integration_id, external_comment_id) DO UPDATE SET
                 sender_name = CASE WHEN EXCLUDED.sender_name != 'User' THEN EXCLUDED.sender_name ELSE social_comments.sender_name END,
+                sender_id = CASE WHEN EXCLUDED.sender_id != 'unknown' THEN EXCLUDED.sender_id ELSE social_comments.sender_id END,
                 sender_avatar = COALESCE(EXCLUDED.sender_avatar, social_comments.sender_avatar),
                 message = EXCLUDED.message,
                 is_hidden = EXCLUDED.is_hidden,
