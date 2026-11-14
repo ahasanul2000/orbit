@@ -71,18 +71,30 @@ Shared files, each change tagged:
 
 Not opened to the admin: starting a payment (`sslcommerz.functions.ts`).
 
-## Known gaps (need a database change)
+## Database functions
 
-A few database functions check membership themselves (`auth.uid()`), so they
-still refuse the admin inside an account: Segments preview and count
-(`match_contacts_for_segment`, `recount_segment`), the Billing page's plan
-details (`workspace_plan_snapshot`), Web Chat agent deployment
-(`configure_webchat_chat_agents`, `disable_webchat_chat_agents`), changing the
-plan (`change_workspace_plan`) and the playground's usage counter
-(`increment_usage`, already ignored on failure).
+Some database functions check membership themselves (`auth.uid()`), so they
+refused the admin inside an account. Migration
+`migrations/20261114000000_admin_workspace_db_access.sql` lets a platform admin
+through in six of them, the same way the server code does:
 
-No migration.
+| Function                                                       | Where                       |
+| -------------------------------------------------------------- | --------------------------- |
+| `match_contacts_for_segment`, `recount_segment`                | Segments preview and count  |
+| `workspace_plan_snapshot`                                      | Billing page's plan details |
+| `configure_webchat_chat_agents`, `disable_webchat_chat_agents` | Web Chat agent deploy / off |
+| `increment_usage`                                              | Playground usage counter    |
+
+Only the membership check changes; it doesn't copy the function bodies but
+edits each one as it is in that database (live and local differ), and stops
+without changing anything if a check isn't where expected. Members are
+unaffected.
+
+Left closed on purpose: changing the plan (`change_workspace_plan`) stays the
+workspace's owners and admins only.
 
 ## Undo
 
-`git revert <commit>`; nothing in the database to undo.
+- Code: `git revert <commit>`.
+- Database: run `migrations/20261114000000_admin_workspace_db_access.rollback.sql`
+  (puts the six checks back exactly as they were).
