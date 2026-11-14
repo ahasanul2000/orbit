@@ -77,6 +77,8 @@ const MODULE_DEFINITIONS: { key: keyof HelperUserPermissions; label: string; des
   { key: "billing", label: "Billing", description: "View subscription, licenses, and payments" },
   { key: "accounting", label: "Accounting", description: "Monitor token consumption and AI costs" },
   { key: "integrations", label: "Channel Integrations", description: "Connect and manage social channels in Settings" },
+  // [ORDERS · Ahasanul]
+  { key: "orders", label: "Orders", description: "View, create and update orders of their channels" },
 ];
 
 function initials(name?: string | null, email?: string | null) {
@@ -255,6 +257,7 @@ export function UsersPage() {
         billing: false,
         accounting: false,
         integrations: false,
+        orders: true, // [ORDERS · Ahasanul]
       });
     } else if (preset === "clear") {
       setPermissions({
@@ -268,6 +271,7 @@ export function UsersPage() {
         billing: false,
         accounting: false,
         integrations: false,
+        orders: false, // [ORDERS · Ahasanul]
       });
     }
   }

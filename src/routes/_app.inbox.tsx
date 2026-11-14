@@ -67,6 +67,8 @@ import {
 import { listIntegrations } from "@/lib/integrations.functions";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { cn } from "@/lib/utils";
+// [ORDERS · Ahasanul]
+import { CreateOrderButton } from "@/features/orders/components/create-order-button";
 
 export const Route = createFileRoute("/_app/inbox")({
   head: () => ({ meta: [{ title: "Inbox — Orbit Chatbot" }] }),
@@ -1454,6 +1456,9 @@ function InboxPage() {
               </div>
             </PopoverContent>
           </Popover>
+
+          {/* [ORDERS · Ahasanul] Create order from this chat */}
+          <CreateOrderButton conversationId={active.id} />
 
           {/* Status */}
           <DropdownMenu>

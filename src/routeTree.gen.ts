@@ -25,6 +25,7 @@ import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
 import { Route as AppPostsRouteImport } from './routes/_app.posts'
+import { Route as AppOrdersRouteImport } from './routes/_app.orders'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
 import { Route as AppLeadsRouteImport } from './routes/_app.leads'
 import { Route as AppKnowledgeRouteImport } from './routes/_app.knowledge'
@@ -158,6 +159,11 @@ const AppSegmentsRoute = AppSegmentsRouteImport.update({
 const AppPostsRoute = AppPostsRouteImport.update({
   id: '/posts',
   path: '/posts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersRoute = AppOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMarketingRoute = AppMarketingRouteImport.update({
@@ -481,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/knowledge': typeof AppKnowledgeRoute
   '/leads': typeof AppLeadsRoute
   '/marketing': typeof AppMarketingRoute
+  '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
@@ -553,6 +560,7 @@ export interface FileRoutesByTo {
   '/knowledge': typeof AppKnowledgeRoute
   '/leads': typeof AppLeadsRoute
   '/marketing': typeof AppMarketingRoute
+  '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
@@ -627,6 +635,7 @@ export interface FileRoutesById {
   '/_app/knowledge': typeof AppKnowledgeRoute
   '/_app/leads': typeof AppLeadsRoute
   '/_app/marketing': typeof AppMarketingRoute
+  '/_app/orders': typeof AppOrdersRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -701,6 +710,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/leads'
     | '/marketing'
+    | '/orders'
     | '/posts'
     | '/segments'
     | '/settings'
@@ -773,6 +783,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/leads'
     | '/marketing'
+    | '/orders'
     | '/posts'
     | '/segments'
     | '/settings'
@@ -846,6 +857,7 @@ export interface FileRouteTypes {
     | '/_app/knowledge'
     | '/_app/leads'
     | '/_app/marketing'
+    | '/_app/orders'
     | '/_app/posts'
     | '/_app/segments'
     | '/_app/settings'
@@ -1051,6 +1063,13 @@ declare module '@tanstack/react-router' {
       path: '/posts'
       fullPath: '/posts'
       preLoaderRoute: typeof AppPostsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders': {
+      id: '/_app/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof AppOrdersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/marketing': {
@@ -1461,6 +1480,7 @@ interface AppRouteChildren {
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppLeadsRoute: typeof AppLeadsRoute
   AppMarketingRoute: typeof AppMarketingRoute
+  AppOrdersRoute: typeof AppOrdersRoute
   AppPostsRoute: typeof AppPostsRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -1490,6 +1510,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppLeadsRoute: AppLeadsRoute,
   AppMarketingRoute: AppMarketingRoute,
+  AppOrdersRoute: AppOrdersRoute,
   AppPostsRoute: AppPostsRoute,
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,

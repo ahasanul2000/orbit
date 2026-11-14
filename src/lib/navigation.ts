@@ -24,6 +24,7 @@ import {
   History,
   UserCheck,
   Youtube,
+  ShoppingBag, // [ORDERS · Ahasanul] icon for the Orders menu item
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -44,6 +45,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
   { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
+  // [ORDERS · Ahasanul] Orders made from the inbox, with customer messages (src/features/orders)
+  { title: "Orders", to: "/orders", icon: ShoppingBag, section: "workspace" },
   // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
   { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },

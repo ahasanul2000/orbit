@@ -9,6 +9,7 @@ export type HelperUserPermissions = {
   billing: boolean;
   accounting: boolean;
   integrations: boolean;
+  orders: boolean; // [ORDERS · Ahasanul] Orders page and Create order in the inbox
 };
 
 export const DEFAULT_HELPER_PERMISSIONS: HelperUserPermissions = {
@@ -22,6 +23,7 @@ export const DEFAULT_HELPER_PERMISSIONS: HelperUserPermissions = {
   billing: false,
   accounting: false,
   integrations: false,
+  orders: false, // [ORDERS · Ahasanul]
 };
 
 export type WorkspaceChannelDTO = {

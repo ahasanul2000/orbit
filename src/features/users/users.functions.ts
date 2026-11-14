@@ -24,6 +24,7 @@ const permissionsSchema = z.object({
   billing: z.boolean().default(false),
   accounting: z.boolean().default(false),
   integrations: z.boolean().default(false),
+  orders: z.boolean().default(false), // [ORDERS · Ahasanul]
 });
 
 export const listWorkspaceUsersFn = createServerFn({ method: "POST" })
