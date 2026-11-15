@@ -9,12 +9,15 @@ import {
   editOrderFn,
   getOrderDraftFn,
   getOrderFn,
+  listMetaPagesFn,
   listOrderChannelsFn,
   listOrderProductsFn,
   listOrdersFn,
   listOrderTemplatesFn,
+  refreshMetaTemplatesFn,
   saveOrderTemplateFn,
   setOrderStatusFn,
+  submitMetaTemplatesFn,
 } from "./orders.functions";
 import type { OrderItem, OrderLanguage, OrderStatus, OrderTemplate } from "./types";
 
@@ -149,5 +152,30 @@ export function useSaveOrderTemplate() {
   return useMutation({
     mutationFn: (t: OrderTemplate) => fn({ data: { workspaceId: workspaceId!, ...t } }),
     onSettled: refresh,
+  });
+}
+
+export function useMetaPages() {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(listMetaPagesFn);
+  return useQuery({
+    queryKey: [ROOT, "meta-pages", workspaceId],
+    queryFn: () => fn({ data: { workspaceId: workspaceId! } }),
+    enabled: !!workspaceId,
+  });
+}
+
+/** Send a page's templates to Meta, or ask Meta where they stand. */
+export function useMetaPageAction(kind: "submit" | "refresh") {
+  const workspaceId = useWorkspaceId();
+  const submit = useServerFn(submitMetaTemplatesFn);
+  const refresh = useServerFn(refreshMetaTemplatesFn);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (integrationId: string) =>
+      (kind === "submit" ? submit : refresh)({
+        data: { workspaceId: workspaceId!, integrationId },
+      }),
+    onSettled: () => qc.invalidateQueries({ queryKey: [ROOT, "meta-pages", workspaceId] }),
   });
 }

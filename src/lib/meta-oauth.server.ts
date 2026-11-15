@@ -108,6 +108,8 @@ export function buildAuthorizeUrl(opts: {
   state: string;
   provider: Provider;
   configId?: string | null;
+  /** [ORDERS · Ahasanul] ask for pages_utility_messaging (see below). */
+  utilityMessaging?: boolean;
 }): string {
   const scopes: Record<Provider, string[]> = {
     whatsapp: ["whatsapp_business_management", "whatsapp_business_messaging", "business_management"],
@@ -150,6 +152,16 @@ export function buildAuthorizeUrl(opts: {
     }
     if (!scopes.instagram.includes("instagram_manage_insights")) {
       scopes.instagram.push("instagram_manage_insights");
+    }
+  }
+
+  // [ORDERS · Ahasanul] Order updates after 24 hours use Meta utility templates,
+  // which need pages_utility_messaging. Until Meta approves it for the app it
+  // is asked only when the caller says so (the Super Admin, who has a role in
+  // the app); set META_REQUEST_UTILITY_SCOPE="true" to ask everyone after approval.
+  if (opts.utilityMessaging || process.env.META_REQUEST_UTILITY_SCOPE === "true") {
+    if (!scopes.messenger.includes("pages_utility_messaging")) {
+      scopes.messenger.push("pages_utility_messaging");
     }
   }
 

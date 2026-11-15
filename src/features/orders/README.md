@@ -22,15 +22,33 @@ per workspace. Prices are in Taka.
 
 ## Meta's rules
 
-- The message goes into the chat the order came from, as a normal message, only
-  within the reply window: 24 hours after the customer's last message on
-  Messenger, Instagram and WhatsApp (48 on TikTok, none on Web chat). Outside it
-  nothing is sent; the history shows why.
-- It is never sent with the `HUMAN_AGENT` tag (it isn't typed by a person).
-- Only order updates, no offers. The customer can be turned off per order.
+- Within the reply window (24 hours after the customer's last message on
+  Messenger, Instagram and WhatsApp; 48 on TikTok; none on Web chat) the message
+  goes into the chat the order came from as a normal message, in the order's
+  language.
+- After that, only on **Messenger** and only with the page's **Meta-approved
+  utility template** for that status, in English (Bangla templates risk
+  rejection). Without one nothing is sent; the history says why.
+- Never with the `HUMAN_AGENT` tag (it isn't typed by a person).
+- Only order updates, no offers. The customer can be turned off per order, and
+  a customer who writes only "stop" / "বন্ধ" / "unsubscribe" in the chat gets no
+  more messages for that order (turned off automatically).
 
-**Next phase:** sending after 24 hours needs Meta-approved utility templates
-(`pages_utility_messaging`). Not built yet.
+### After 24 hours: Meta utility templates
+
+Orders → Customer messages → **After 24 hours (Messenger)**: each connected
+Facebook Page with its five templates at Meta. **Send to Meta** (owner) sends
+the English texts as utility templates (named fields `{{name}}` …); **Check
+Meta's answer** fetches Approved / Waiting / Rejected and why. An edited text is
+sent as a new template (its name follows the text); until it's approved the old
+approved one is still used. Meta calling one "marketing" shows it as rejected.
+
+The page must be connected with `pages_utility_messaging`. Until Meta approves
+that permission for the app, it's asked only when a Super Admin connects a page
+(an app role can use it in development); after approval set
+`META_REQUEST_UTILITY_SCOPE=true` on the server so every customer's connection
+asks for it. Video script and App Review texts:
+`permission_video/PAGES_UTILITY_MESSAGING_SCRIPT.md`.
 
 ## Who can do what
 
@@ -47,6 +65,8 @@ per workspace. Prices are in Taka.
 | `orders.functions.ts`                | Server functions and the access checks                      |
 | `orders.server.ts`                   | Database: orders, history, numbering, templates             |
 | `send.server.ts`                     | Sends the message into the chat, with the reply-window rule |
+| `meta-templates.server.ts`           | Meta utility templates: send, check, send with one          |
+| `components/meta-approval-panel.tsx` | After 24 hours: each page's templates at Meta               |
 | `hooks.ts`                           | Data hooks                                                  |
 | `components/orders-page.tsx`         | The page: list, filters, tabs                               |
 | `components/order-detail-sheet.tsx`  | One order: status, details, history                         |
@@ -57,7 +77,8 @@ per workspace. Prices are in Taka.
 Database: `migrations/20261114010000_add_order_management.sql` adds columns to
 the existing `orders` table (its own columns, and Analytics' revenue from it,
 are unchanged) and two tables: `order_events` (history) and
-`order_message_templates`.
+`order_message_templates`. `migrations/20261115000000_add_order_meta_templates.sql`
+adds `order_meta_templates` (each page's templates at Meta).
 
 Built by Ahasanul. Every change outside this folder is marked
 `[ORDERS · Ahasanul]`:
@@ -71,11 +92,15 @@ grep -rn "ORDERS · Ahasanul" src
 - `src/routes/_app.inbox.tsx`: the Create order button (2 lines)
 - `src/features/users/`: the Orders permission (`types.ts`, `users.functions.ts`,
   `permissions.ts`, `components/users-page.tsx`)
+- `src/lib/meta-oauth.server.ts`, `src/lib/meta-oauth.functions.ts`: ask for
+  `pages_utility_messaging` (Super Admin, or everyone with the env setting)
 
 Not changed: Inventory stock (an order doesn't reduce it).
 
 ## Undo
 
 - Code: `git revert <commit>`.
-- Database: `migrations/20261114010000_add_order_management.rollback.sql`
-  (removes the added columns and the two tables; deletes their data).
+- Database: `migrations/20261115000000_add_order_meta_templates.rollback.sql`,
+  then `migrations/20261114010000_add_order_management.rollback.sql` (removes
+  the added columns and tables; deletes their data). Templates already at Meta
+  stay there.

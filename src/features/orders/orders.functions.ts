@@ -16,6 +16,7 @@ import {
   MAX_TEMPLATE_LENGTH,
   ORDER_LANGUAGES,
   ORDER_STATUSES,
+  type MetaPage,
   type Order,
   type OrderDraft,
   type OrderEvent,
@@ -188,4 +189,36 @@ export const saveOrderTemplateFn = createServerFn({ method: "POST" })
     const { workspaceId, ...template } = data;
     await db.saveTemplate(workspaceId, template);
     return { ok: true };
+  });
+
+// Messages after 24 hours: each Facebook Page's copy of the templates at Meta.
+
+export const listMetaPagesFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => z.object({ workspaceId: ws }).parse(i))
+  .handler(async ({ data, context }): Promise<MetaPage[]> => {
+    await orderScope(context.userId, data.workspaceId);
+    const meta = await import("./meta-templates.server");
+    return meta.listMetaPages(data.workspaceId);
+  });
+
+const metaPageInput = z.object({ workspaceId: ws, integrationId: z.string().uuid() });
+
+export const submitMetaTemplatesFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => metaPageInput.parse(i))
+  .handler(async ({ data, context }): Promise<MetaPage> => {
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
+    const meta = await import("./meta-templates.server");
+    return meta.submitToMeta(data.workspaceId, data.integrationId);
+  });
+
+export const refreshMetaTemplatesFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) => metaPageInput.parse(i))
+  .handler(async ({ data, context }): Promise<MetaPage> => {
+    await orderScope(context.userId, data.workspaceId);
+    const meta = await import("./meta-templates.server");
+    return meta.refreshFromMeta(data.workspaceId, data.integrationId);
   });

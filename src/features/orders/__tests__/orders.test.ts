@@ -7,10 +7,14 @@ import { NAV_ITEMS } from "@/lib/navigation";
 
 import {
   DEFAULT_TEMPLATES,
+  OPT_OUT_PATTERN,
   ORDER_STATUSES,
   REPLY_WINDOW_HOURS,
   itemsTotal,
+  fieldValues,
+  renderMetaText,
   renderTemplate,
+  toMetaTemplate,
   withDefaults,
   type OrderItem,
 } from "../types";
@@ -96,5 +100,60 @@ describe("Orders permission", () => {
 
   it("sends an Orders-only helper to the Orders page", () => {
     expect(getDefaultRouteForUser(false, helper({ inbox: false, orders: true }))).toBe("/orders");
+  });
+});
+
+describe("Meta templates (after 24 hours)", () => {
+  it("every default English message is accepted by Meta's rules", () => {
+    for (const s of ORDER_STATUSES)
+      expect(toMetaTemplate(s, DEFAULT_TEMPLATES[s].en).ok).toBe(true);
+  });
+
+  it("turns {fields} into Meta's {{fields}} and lists them", () => {
+    const r = toMetaTemplate("confirmed", "Hi {name}, order #{order} is ৳{total}. Thanks!");
+    expect(r.ok && r.draft.text).toBe("Hi {{name}}, order #{{order}} is ৳{{total}}. Thanks!");
+    expect(r.ok && r.draft.params).toEqual(["name", "order", "total"]);
+    expect(r.ok && r.draft.name).toMatch(/^orbit_order_confirmed_[a-z0-9]{1,6}$/);
+  });
+
+  it("an edited text gets a new name; the same text keeps its name", () => {
+    const a = toMetaTemplate("paid", "Paid {order}. Thanks!");
+    const b = toMetaTemplate("paid", "Paid {order}. Thanks!");
+    const c = toMetaTemplate("paid", "Payment for {order} received. Thanks!");
+    expect(a.ok && b.ok && a.draft.name === b.draft.name).toBe(true);
+    expect(a.ok && c.ok && a.draft.name !== c.draft.name).toBe(true);
+  });
+
+  it("refuses what Meta refuses: a field at the start or end, unknown fields", () => {
+    expect(toMetaTemplate("paid", "{name}, paid.").ok).toBe(false);
+    expect(toMetaTemplate("paid", "Your order is {order}").ok).toBe(false);
+    expect(toMetaTemplate("paid", "Hi {phone}, paid.").ok).toBe(false);
+  });
+
+  it("fills a Meta template the same way as ours", () => {
+    const order = {
+      customer_name: "Rahim",
+      order_number: "1024",
+      total: 1500,
+      items,
+      language: "en" as const,
+    };
+    expect(renderMetaText("Hi {{name}}, #{{order}} ৳{{total}}.", fieldValues(order))).toBe(
+      renderTemplate("Hi {name}, #{order} ৳{total}.", order),
+    );
+  });
+});
+
+describe("customer asks to stop", () => {
+  const re = new RegExp(OPT_OUT_PATTERN, "i");
+  it("matches a message that is only stop / বন্ধ", () => {
+    for (const m of ["STOP", " stop! ", "Unsubscribe", "বন্ধ", "বন্ধ করুন।", "message dio na"]) {
+      expect(re.test(m)).toBe(true);
+    }
+  });
+  it("doesn't match ordinary messages", () => {
+    for (const m of ["don't stop the delivery", "bus stop er kache", "kobe pabo?"]) {
+      expect(re.test(m)).toBe(false);
+    }
   });
 });

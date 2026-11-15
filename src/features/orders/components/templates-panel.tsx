@@ -19,6 +19,7 @@ import {
   TEMPLATE_FIELDS,
   type OrderTemplate,
 } from "../types";
+import { MetaApprovalPanel } from "./meta-approval-panel";
 import { StatusBadge } from "./status-badge";
 
 function TemplateCard({ template, canEdit }: { template: OrderTemplate; canEdit: boolean }) {
@@ -111,9 +112,10 @@ export function TemplatesPanel() {
           order came from, in the order's language. Only order updates, never offers.
         </p>
         <p className="text-muted-foreground">
-          It's sent only within 24 hours of the customer's last message (Meta's rule); later ones
-          are shown as "Not sent" in the order's history. Sending after 24 hours needs Meta-approved
-          templates, coming next.
+          Within 24 hours of the customer's last message it goes as a normal message. After that
+          Meta allows only its approved templates (English, Messenger only; see "After 24 hours"
+          below); without one it isn't sent and the order's history says why. A customer who writes
+          "stop" gets no more messages for that order.
         </p>
         <p className="text-muted-foreground">
           You can use:{" "}
@@ -132,7 +134,12 @@ export function TemplatesPanel() {
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        data?.map((t) => <TemplateCard key={t.status} template={t} canEdit={isOwner} />)
+        <>
+          {data?.map((t) => (
+            <TemplateCard key={t.status} template={t} canEdit={isOwner} />
+          ))}
+          {data && <MetaApprovalPanel templates={data} isOwner={isOwner} />}
+        </>
       )}
     </div>
   );

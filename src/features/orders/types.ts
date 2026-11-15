@@ -145,19 +145,89 @@ export function formatMoney(n: number): string {
 }
 
 /** The message for an order: the template with its fields filled in. */
-export function renderTemplate(
-  body: string,
-  order: Pick<Order, "customer_name" | "order_number" | "total" | "items" | "language">,
-): string {
-  const name = order.customer_name?.trim() || (order.language === "bn" ? "গ্রাহক" : "there");
-  const items = order.items.map((i) => `${i.name} × ${i.qty}`).join(", ");
-  return body
-    .replaceAll("{name}", name)
-    .replaceAll("{order}", order.order_number)
-    .replaceAll("{total}", formatMoney(order.total))
-    .replaceAll("{items}", items)
-    .trim();
+type MessageOrder = Pick<Order, "customer_name" | "order_number" | "total" | "items" | "language">;
+
+/** The value of each template field for this order. */
+export function fieldValues(order: MessageOrder): Record<TemplateField, string> {
+  return {
+    name: order.customer_name?.trim() || (order.language === "bn" ? "গ্রাহক" : "there"),
+    order: order.order_number,
+    total: formatMoney(order.total),
+    items: order.items.map((i) => `${i.name} × ${i.qty}`).join(", "),
+  };
 }
+
+export function renderTemplate(body: string, order: MessageOrder): string {
+  const values = fieldValues(order);
+  return TEMPLATE_KEYS.reduce((text, k) => text.replaceAll(`{${k}}`, values[k]), body).trim();
+}
+
+// ---------------------------------------------------------------------------
+// Meta utility templates (messages after 24 hours). English only, one copy per
+// Facebook Page. Meta's rules: fields as {{name}}, the text may not start or
+// end with a field, and template names are lowercase letters, digits and _.
+
+export type TemplateField = "name" | "order" | "total" | "items";
+export const TEMPLATE_KEYS: TemplateField[] = ["name", "order", "total", "items"];
+
+/** Sample values Meta reviews the template with. */
+export const META_EXAMPLES: Record<TemplateField, string> = {
+  name: "Rahim",
+  order: "1024",
+  total: "1,500",
+  items: "Helmet × 2",
+};
+
+export type MetaTemplateDraft = { name: string; text: string; params: TemplateField[] };
+
+/** Short, stable fingerprint of a text, so an edited text gets a new template name. */
+function fingerprint(text: string): string {
+  let h = 5381;
+  for (const ch of text) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0;
+  return h.toString(36).slice(0, 6);
+}
+
+/** Our English text as a Meta template, or the reason Meta wouldn't accept it. */
+export function toMetaTemplate(
+  status: OrderStatus,
+  bodyEn: string,
+): { ok: true; draft: MetaTemplateDraft } | { ok: false; error: string } {
+  const text = bodyEn.trim();
+  const unknown = [...text.matchAll(/\{([^{}]*)\}/g)]
+    .map((m) => m[1])
+    .filter((k) => !TEMPLATE_KEYS.includes(k as TemplateField));
+  if (unknown.length) return { ok: false, error: `Unknown field {${unknown[0]}}.` };
+  if (/^\{\w+\}/.test(text) || /\{\w+\}$/.test(text)) {
+    return { ok: false, error: "Meta doesn't allow a field like {name} at the very start or end." };
+  }
+  const params = TEMPLATE_KEYS.filter((k) => text.includes(`{${k}}`));
+  const metaText = TEMPLATE_KEYS.reduce((t, k) => t.replaceAll(`{${k}}`, `{{${k}}}`), text);
+  return {
+    ok: true,
+    draft: { name: `orbit_order_${status}_${fingerprint(metaText)}`, text: metaText, params },
+  };
+}
+
+/** A Meta template's text filled in for an order (what the customer reads). */
+export function renderMetaText(text: string, values: Record<TemplateField, string>): string {
+  return TEMPLATE_KEYS.reduce((t, k) => t.replaceAll(`{{${k}}}`, values[k]), text);
+}
+
+/** Where a page's template stands at Meta, as shown on the page. */
+export type MetaTemplateRow = {
+  integration_id: string;
+  status: OrderStatus;
+  meta_name: string;
+  meta_status: string;
+  reason: string | null;
+  updated_at: string;
+};
+
+export type MetaPage = { id: string; name: string; templates: MetaTemplateRow[] };
+
+/** A customer who writes only this has asked us to stop order messages. */
+export const OPT_OUT_PATTERN =
+  "^\\s*(stop|unsubscribe|বন্ধ|বন্ধ করুন|stop messages?|message (dio|diben) na)\\s*[.!।]*\\s*$";
 
 /** How long after the customer's last message a channel still allows a normal message. */
 export const REPLY_WINDOW_HOURS: Record<string, number | null> = {

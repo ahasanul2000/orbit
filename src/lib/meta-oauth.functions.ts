@@ -55,6 +55,10 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
       state,
       provider: data.provider,
       configId: cfg.config_id,
+      // [ORDERS · Ahasanul] the Super Admin (an app role) connects with the order-update permission
+      utilityMessaging: await (
+        await import("@/features/users/access.server")
+      ).isPlatformAdmin(context.userId),
     });
     return { url };
   });

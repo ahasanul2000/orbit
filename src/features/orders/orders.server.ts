@@ -8,7 +8,9 @@ import { sql, transaction } from "@/lib/db.server";
 
 import { sendOrderMessage } from "./send.server";
 import {
+  fieldValues,
   itemsTotal,
+  OPT_OUT_PATTERN,
   renderTemplate,
   withDefaults,
   type Order,
@@ -180,16 +182,49 @@ async function notify(order: Order, status: OrderStatus, actorId: string): Promi
       detail,
     });
   if (!order.notify_customer) return record("skipped", "Customer messages are off for this order.");
+  if (await customerOptedOut(order)) {
+    await sql(
+      `update public.orders set notify_customer = false, updated_at = now() where id = $1`,
+      [order.id],
+    );
+    return record(
+      "skipped",
+      "The customer asked to stop these messages, so they're now off for this order.",
+    );
+  }
   if (!template?.is_enabled) return record("skipped", "This status message is switched off.");
   const text = renderTemplate(order.language === "en" ? template.body_en : template.body_bn, order);
   try {
-    const sent = await sendOrderMessage(order.workspace_id, order.conversation_id, text, actorId);
-    await record(sent.delivery, sent.detail, text);
+    const sent = await sendOrderMessage(order.workspace_id, order.conversation_id, text, actorId, {
+      status,
+      values: fieldValues(order),
+    });
+    await record(sent.delivery, sent.detail, sent.text ?? text);
   } catch (err) {
     // The order is already saved; a message problem must not undo it.
     console.error("[orders] message", err);
     await record("failed", err instanceof Error ? err.message : String(err), text);
   }
+}
+
+/**
+ * The customer wrote only "stop" (or বন্ধ, unsubscribe, ...) in this chat since
+ * the order was made, or since the team last edited it (which can switch
+ * messages back on).
+ */
+async function customerOptedOut(order: Order): Promise<boolean> {
+  if (!order.conversation_id) return false;
+  const { rows } = await sql(
+    `select 1 from public.messages m
+      where m.conversation_id = $1 and m.direction = 'inbound'
+        and m.created_at > greatest($2::timestamptz, coalesce(
+              (select max(e.created_at) from public.order_events e
+                where e.order_id = $3 and e.kind = 'edited'), $2::timestamptz))
+        and m.body ~* $4
+      limit 1`,
+    [order.conversation_id, order.created_at, order.id, OPT_OUT_PATTERN],
+  );
+  return rows.length > 0;
 }
 
 export type OrderInput = {
