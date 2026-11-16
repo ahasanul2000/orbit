@@ -122,7 +122,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
     const otherConnectedSet = new Set((otherConnectedRows ?? []).map((r: any) => r.external_account_id));
 
     // [CLAIMED-PAGE · Ahasanul] Whose account a claimed page is in: the Super Admin
-    // sees the workspace and owner's email, everyone else a hidden email.
+    // sees the workspace and owner's email, everyone else the workspace name only.
     const { claimOwners } = await import("@/features/claimed-page/owner.server");
     const { claimLabel } = await import("@/features/claimed-page/owner");
     const owners = await claimOwners(data.provider, data.workspace_id);

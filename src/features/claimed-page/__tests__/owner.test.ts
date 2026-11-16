@@ -1,35 +1,22 @@
 // [CLAIMED-PAGE · Ahasanul]
 import { describe, expect, it } from "vitest";
 
-import { claimLabel, maskEmail } from "../owner";
-
-describe("maskEmail", () => {
-  it.each([
-    ["didar@gmail.com", "di***@gmail.com"],
-    ["ab@x.com", "a***@x.com"],
-    ["a@x.com", "a***@x.com"],
-    ["  rahim.uddin@aci-bd.com ", "ra***@aci-bd.com"],
-  ])("%s → %s", (input, out) => expect(maskEmail(input)).toBe(out));
-
-  it.each([null, undefined, "", "no-at-sign", "@x.com"])("nothing for %s", (input) =>
-    expect(maskEmail(input)).toBeNull(),
-  );
-});
+import { claimLabel } from "../owner";
 
 describe("claimLabel", () => {
   const owner = { workspace: "Didar's Workspace", email: "didar@gmail.com" };
 
-  it("the Super Admin sees the workspace and the full email", () => {
+  it("the Super Admin sees the workspace and the owner's email", () => {
     expect(claimLabel(owner, true)).toBe("Didar's Workspace · didar@gmail.com");
   });
 
-  it("everyone else sees only a hidden email, never the workspace", () => {
-    expect(claimLabel(owner, false)).toBe("di***@gmail.com");
+  it("everyone else sees only the workspace name, never the email", () => {
+    expect(claimLabel(owner, false)).toBe("Didar's Workspace");
   });
 
   it("nothing when the owner isn't known", () => {
     expect(claimLabel(undefined, true)).toBeNull();
-    expect(claimLabel({ workspace: null, email: null }, false)).toBeNull();
-    expect(claimLabel({ workspace: "W", email: null }, true)).toBe("W");
+    expect(claimLabel({ workspace: null, email: "a@b.com" }, false)).toBeNull();
+    expect(claimLabel({ workspace: null, email: "a@b.com" }, true)).toBe("a@b.com");
   });
 });
