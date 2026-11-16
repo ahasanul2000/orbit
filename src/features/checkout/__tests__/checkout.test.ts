@@ -115,6 +115,14 @@ describe("order intent", () => {
     "I want to order this",
     "how can I order?",
     "order please",
+    // How customers really type it
+    "Ordar dibo",
+    "Ordar template?",
+    "ordr korbo",
+    "odar dimu",
+    "অডার দিব",
+    "অরডার করতে চাই",
+    "অর্ডার ফর্ম দেন",
   ])("yes: %s", (t) => expect(wantsToOrder(t)).toBe(true));
 
   it.each([
@@ -123,6 +131,8 @@ describe("order intent", () => {
     "Where is my order?",
     "order kobe pabo?",
     "delivery charge koto",
+    "oder dibo na",
+    "ordar ta kobe pabo?",
     "",
   ])("no: %s", (t) => expect(wantsToOrder(t)).toBe(false));
 });
