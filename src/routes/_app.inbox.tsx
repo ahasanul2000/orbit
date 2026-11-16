@@ -69,6 +69,8 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 import { cn } from "@/lib/utils";
 // [ORDERS · Ahasanul]
 import { CreateOrderButton } from "@/features/orders/components/create-order-button";
+// [CHECKOUT · Ahasanul]
+import { SendOrderButton } from "@/features/checkout/components/send-order-button";
 
 export const Route = createFileRoute("/_app/inbox")({
   head: () => ({ meta: [{ title: "Inbox — Orbit Chatbot" }] }),
@@ -1459,6 +1461,8 @@ function InboxPage() {
 
           {/* [ORDERS · Ahasanul] Create order from this chat */}
           <CreateOrderButton conversationId={active.id} />
+          {/* [CHECKOUT · Ahasanul] Order Now / Cancel buttons to the customer */}
+          <SendOrderButton conversationId={active.id} channel={active.channel} />
 
           {/* Status */}
           <DropdownMenu>

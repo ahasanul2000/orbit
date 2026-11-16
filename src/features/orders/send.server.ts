@@ -35,16 +35,22 @@ type Conv = {
 /** For messages after 24 hours: which template, and the order's values. */
 export type TemplateFallback = { status: OrderStatus; values: Record<TemplateField, string> };
 
-export async function sendOrderMessage(
+/** The chat an automatic message goes to, or why nothing can be sent there. */
+export type ChatTarget = {
+  channel: string;
+  integrationId: string | null;
+  threadId: string | null;
+  credentials: Record<string, unknown> | null;
+  windowHours: number | null;
+  /** The customer's last message is older than the channel's reply window. */
+  outsideWindow: boolean;
+};
+
+// [CHECKOUT · Ahasanul] Shared with the order button (src/features/checkout).
+export async function loadChat(
   workspaceId: string,
-  conversationId: string | null,
-  text: string,
-  actorId: string,
-  fallback?: TemplateFallback,
-): Promise<SendResult> {
-  if (!conversationId) {
-    return { delivery: "skipped", detail: "This order isn't linked to a chat." };
-  }
+  conversationId: string,
+): Promise<{ ok: true; chat: ChatTarget } | { ok: false; detail: string }> {
   const { rows } = await sql<Conv>(
     `select c.channel, c.integration_id, c.external_thread_id,
             (select max(m.created_at) from public.messages m
@@ -58,43 +64,68 @@ export async function sendOrderMessage(
     [conversationId, workspaceId],
   );
   const conv = rows[0];
-  if (!conv) return { delivery: "skipped", detail: "The chat no longer exists." };
+  if (!conv) return { ok: false, detail: "The chat no longer exists." };
 
   const channel = conv.provider ?? conv.channel;
   const windowHours = REPLY_WINDOW_HOURS[channel];
   if (windowHours === undefined) {
-    return { delivery: "skipped", detail: `Order messages aren't sent on ${channel}.` };
+    return { ok: false, detail: `Order messages aren't sent on ${channel}.` };
   }
   if (channel !== "webchat") {
     if (!conv.integration_id || !conv.external_thread_id) {
-      return { delivery: "skipped", detail: "The chat has no channel to send through." };
+      return { ok: false, detail: "The chat has no channel to send through." };
     }
     if (conv.suspended || conv.integ_status === "suspended") {
-      return { delivery: "skipped", detail: "This channel is paused by the platform admin." };
+      return { ok: false, detail: "This channel is paused by the platform admin." };
     }
     if (conv.integ_status !== "connected") {
-      return { delivery: "skipped", detail: "This channel is disconnected." };
+      return { ok: false, detail: "This channel is disconnected." };
     }
   }
+  const last = conv.last_inbound_at ? new Date(conv.last_inbound_at).getTime() : 0;
+  return {
+    ok: true,
+    chat: {
+      channel,
+      integrationId: conv.integration_id,
+      threadId: conv.external_thread_id,
+      credentials: conv.credentials,
+      windowHours,
+      outsideWindow: windowHours !== null && Date.now() - last > windowHours * 3_600_000,
+    },
+  };
+}
+
+export async function sendOrderMessage(
+  workspaceId: string,
+  conversationId: string | null,
+  text: string,
+  actorId: string | null,
+  fallback?: TemplateFallback,
+): Promise<SendResult> {
+  if (!conversationId) {
+    return { delivery: "skipped", detail: "This order isn't linked to a chat." };
+  }
+  const found = await loadChat(workspaceId, conversationId);
+  if (!found.ok) return { delivery: "skipped", detail: found.detail };
+  const { chat } = found;
+  const { channel, windowHours } = chat;
 
   let delivery: "sent" | "failed" = "sent";
   let detail: string | null = null;
   let externalId: string | null = null;
   let sentText = text;
 
-  const last = conv.last_inbound_at ? new Date(conv.last_inbound_at).getTime() : 0;
-  const outsideWindow = windowHours !== null && Date.now() - last > windowHours * 3_600_000;
-
-  if (outsideWindow) {
+  if (chat.outsideWindow) {
     const tooOld = `The customer's last message was more than ${windowHours} hours ago`;
     if (channel !== "messenger" || !fallback) {
       return { delivery: "skipped", detail: `${tooOld}; only Messenger can send after that.` };
     }
     const meta = await import("./meta-templates.server");
     const sent = await meta.sendWithTemplate(
-      conv.integration_id!,
+      chat.integrationId!,
       fallback.status,
-      conv.external_thread_id!,
+      chat.threadId!,
       fallback.values,
     );
     if (!sent) {
@@ -117,13 +148,13 @@ export async function sendOrderMessage(
         channel === "tiktok"
           ? await (
               await import("@/lib/tiktok.server")
-            ).sendTikTokMessage((conv.credentials ?? {}) as never, conv.external_thread_id!, text)
+            ).sendTikTokMessage((chat.credentials ?? {}) as never, chat.threadId!, text)
           : await (
               await import("@/lib/meta.server")
             ).sendProviderMessage(
               channel as "messenger" | "instagram" | "whatsapp",
-              (conv.credentials ?? {}) as never,
-              conv.external_thread_id!,
+              (chat.credentials ?? {}) as never,
+              chat.threadId!,
               text,
               { isAi: true },
             );

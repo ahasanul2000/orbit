@@ -524,12 +524,16 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
       }
       const aiMedia = ev.sticker ? [] : voices.withoutReadVoices(attachments); // [VOICE · Ahasanul]
       const turn = await modelForMediaTurn(agent.model, aiMedia);
+      // [CHECKOUT · Ahasanul] A customer asking to order gets the order button after the reply (if switched on).
+      const checkoutAi = await import("@/features/checkout/ai.server");
+      const orderButton = await checkoutAi.orderButtonDue(ev.provider, integ.id, conversationId, ev.text);
+      const basePrompt = humanTouchPrompt(agent.system_prompt, touch); // [HUMAN-TOUCH · Ahasanul]
 
       const result = await runAgentTurn({
         model: turn.model,
         canReadMedia: turn.canReadMedia,
         temperature: Number(agent.temperature),
-        systemPrompt: humanTouchPrompt(agent.system_prompt, touch), // [HUMAN-TOUCH · Ahasanul]
+        systemPrompt: orderButton ? checkoutAi.withOrderButtonNote(basePrompt) : basePrompt, // [CHECKOUT · Ahasanul]
         userText: messageBody,
         attachments: aiMedia.length > 0 ? aiMedia : undefined, // [HUMAN-TOUCH · Ahasanul]
         history,
@@ -568,8 +572,20 @@ export async function handleWebhookPost(provider: Provider, request: Request): P
         workspaceId: integ.workspace_id,
         conversationId,
       });
+      // [CHECKOUT · Ahasanul] The Order Now / Cancel buttons, after the AI's answer.
+      if (orderButton) await checkoutAi.sendOrderButtonForAi(integ.workspace_id, conversationId);
     } catch (err) {
       console.error("[auto-reply] failed", err);
+    }
+  }
+
+  // [CHECKOUT · Ahasanul] "Cancel" on the order button (other button taps are still ignored).
+  if (provider === "messenger") {
+    try {
+      const { handleCancelTaps } = await import("@/features/checkout/postback.server");
+      await handleCancelTaps(payload, raw, signatureHeader);
+    } catch (err) {
+      console.error("[meta-webhook] order button cancel error:", err);
     }
   }
 

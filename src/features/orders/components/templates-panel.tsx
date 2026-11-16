@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrbit } from "@/lib/orbit-context";
+// [CHECKOUT · Ahasanul]
+import { AiButtonPanel } from "@/features/checkout/components/ai-button-panel";
 
 import { useOrderTemplates, useSaveOrderTemplate } from "../hooks";
 import {
@@ -139,6 +141,8 @@ export function TemplatesPanel() {
             <TemplateCard key={t.status} template={t} canEdit={isOwner} />
           ))}
           {data && <MetaApprovalPanel templates={data} isOwner={isOwner} />}
+          {/* [CHECKOUT · Ahasanul] AI sends the order button */}
+          <AiButtonPanel isOwner={isOwner} />
         </>
       )}
     </div>

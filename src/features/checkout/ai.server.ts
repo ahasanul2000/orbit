@@ -1,0 +1,95 @@
+// [CHECKOUT · Ahasanul] The AI sends the order button. Off by default; the
+// owner switches it on per Facebook Page (Orders → Customer messages), saved
+// in that page's integrations.metadata as ai_order_button.
+//
+// When on, a Messenger customer who clearly asks to order (see intent.ts)
+// gets the AI's answer and then the Order Now / Cancel message, at most once
+// a day per chat.
+
+import { sql } from "@/lib/db.server";
+
+import { sendOrderButton } from "./button.server";
+import { ORDER_BUTTON_PROMPT, wantsToOrder } from "./intent";
+import { BUTTON_TITLES } from "./types";
+
+/** The metadata key for the per-page switch. */
+export const AI_BUTTON_KEY = "ai_order_button";
+
+/** Should the order button follow this AI reply? */
+export async function orderButtonDue(
+  provider: string,
+  integrationId: string,
+  conversationId: string,
+  text: string,
+): Promise<boolean> {
+  if (provider !== "messenger" || !wantsToOrder(text)) return false;
+  try {
+    return await buttonAllowed(integrationId, conversationId);
+  } catch (err) {
+    // Never in the way of the AI's answer.
+    console.warn("[checkout] order button check", err);
+    return false;
+  }
+}
+
+async function buttonAllowed(integrationId: string, conversationId: string): Promise<boolean> {
+  const { rows } = await sql<{ on: boolean; recent: boolean }>(
+    `select coalesce((i.metadata->>'${AI_BUTTON_KEY}')::boolean, false) as on,
+            exists (select 1 from public.messages m
+                     where m.conversation_id = $2 and m.direction = 'outbound'
+                       and m.body like '%' || $3 || '%'
+                       and m.created_at > now() - interval '24 hours') as recent
+       from public.integrations i where i.id = $1`,
+    [integrationId, conversationId, `[${BUTTON_TITLES.order}]`],
+  );
+  return !!rows[0]?.on && !rows[0].recent;
+}
+
+/** The AI's instructions with the order-button note added. */
+export function withOrderButtonNote(systemPrompt: string): string {
+  return `${systemPrompt}\n\n${ORDER_BUTTON_PROMPT}`;
+}
+
+export async function sendOrderButtonForAi(
+  workspaceId: string,
+  conversationId: string,
+): Promise<void> {
+  try {
+    const r = await sendOrderButton(workspaceId, conversationId, {
+      productId: null,
+      actorId: null,
+    });
+    if (!r.sent) console.warn("[checkout] AI order button not sent:", r.reason);
+  } catch (err) {
+    console.warn("[checkout] AI order button", err);
+  }
+}
+
+/** Messenger pages and whether the AI sends the button on each. */
+export async function listAiButtonPages(
+  workspaceId: string,
+): Promise<{ id: string; name: string; on: boolean }[]> {
+  const { rows } = await sql<{ id: string; name: string; on: boolean }>(
+    `select id, coalesce(metadata->>'display_name', 'Facebook Page') as name,
+            coalesce((metadata->>'${AI_BUTTON_KEY}')::boolean, false) as on
+       from public.integrations
+      where workspace_id = $1 and provider = 'messenger'
+      order by name`,
+    [workspaceId],
+  );
+  return rows;
+}
+
+export async function setAiButton(
+  workspaceId: string,
+  integrationId: string,
+  on: boolean,
+): Promise<void> {
+  const { rowCount } = await sql(
+    `update public.integrations
+        set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('${AI_BUTTON_KEY}', $3::boolean)
+      where id = $2 and workspace_id = $1 and provider = 'messenger'`,
+    [workspaceId, integrationId, on],
+  );
+  if (!rowCount) throw new Error("Page not found.");
+}

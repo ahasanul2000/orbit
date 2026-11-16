@@ -23,6 +23,9 @@ import {
   type OrderTemplate,
 } from "./types";
 
+/** [CHECKOUT · Ahasanul] The error when a checkout link already made its order. */
+export const ORDER_LINK_USED = "This order link was already used.";
+
 /** Channels a helper is assigned; null = no limit. */
 export type Scope = string[] | null;
 
@@ -128,7 +131,7 @@ export async function getOrder(
 async function addEvent(
   workspaceId: string,
   orderId: string,
-  actorId: string,
+  actorId: string | null,
   e: Partial<Pick<OrderEvent, "status" | "body" | "delivery" | "detail">> & {
     kind: OrderEvent["kind"];
   },
@@ -171,7 +174,7 @@ export async function saveTemplate(workspaceId: string, t: OrderTemplate): Promi
 }
 
 /** The customer's message for this status, sent and written in the history. */
-async function notify(order: Order, status: OrderStatus, actorId: string): Promise<void> {
+async function notify(order: Order, status: OrderStatus, actorId: string | null): Promise<void> {
   const template = (await listTemplates(order.workspace_id)).find((t) => t.status === status);
   const record = (delivery: "sent" | "failed" | "skipped", detail: string | null, body?: string) =>
     addEvent(order.workspace_id, order.id, actorId, {
@@ -239,16 +242,34 @@ export type OrderInput = {
   notify_customer: boolean;
 };
 
+/** [CHECKOUT · Ahasanul] An order the customer placed: no agent, one per checkout link. */
+export type CustomerOrder = {
+  /** When the link was made; a chat order made by the customer since then means it was used. */
+  linkIssuedAt: Date;
+};
+
 export async function createOrder(
   workspaceId: string,
-  actorId: string,
+  actorId: string | null,
   input: OrderInput,
   link: { contact_id: string | null; integration_id: string | null },
+  customer?: CustomerOrder,
 ): Promise<Order> {
   const total = itemsTotal(input.items) + input.delivery_charge;
   const id = await transaction(async (client) => {
     // One number at a time per workspace: 1001, 1002, ...
     await client.query(`select pg_advisory_xact_lock(hashtext('orders:' || $1))`, [workspaceId]);
+    // [CHECKOUT · Ahasanul] Inside the lock, so a double tap can't make two orders.
+    if (customer) {
+      const used = await client.query(
+        `select 1 from public.orders
+          where workspace_id = $1 and conversation_id = $2 and created_by is null
+            and created_at >= $3
+          limit 1`,
+        [workspaceId, input.conversation_id, customer.linkIssuedAt],
+      );
+      if (used.rows.length) throw new Error(ORDER_LINK_USED);
+    }
     const next = await client.query<{ n: string }>(
       `select coalesce(max(order_number::bigint) filter (where order_number ~ '^[0-9]{1,15}$'), 1000) + 1 as n
          from public.orders where workspace_id = $1`,
