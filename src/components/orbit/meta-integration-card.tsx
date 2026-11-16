@@ -477,8 +477,9 @@ export function MetaIntegrationCard({
                                 <span className="text-amber-600 font-medium">No Instagram linked to this page</span>
                               ))}
                           </div>
+                          {/* [CLAIMED-PAGE · Ahasanul] Red, so it isn't missed */}
                           {selectedPage.isClaimedByOther && (
-                            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
+                            <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-red-700 dark:text-red-300">
                               ⚠️ This {provider === "whatsapp" ? "WhatsApp number" : provider === "instagram" ? "Instagram account" : "Facebook Page"} is already connected to another Orbit account. To move it here, please disconnect it from that account first.
                               {/* [CLAIMED-PAGE · Ahasanul] Which workspace (plus owner email for the Super Admin) */}
                               {selectedPage.claimedBy && (
