@@ -22,6 +22,13 @@ export const CANCEL_REPLY: Record<OrderLanguage, string> = {
   en: "Your order has been cancelled. Let us know if you need anything. 😊",
 };
 
+/** Cancel tapped after the customer already ordered: the order stays, the team decides. */
+export function alreadyOrderedReply(language: OrderLanguage, orderNumber: string): string {
+  return language === "en"
+    ? `Your order #${orderNumber} has already been placed. If you'd like to cancel it, just tell us here and our team will take care of it. 🙏`
+    : `আপনার অর্ডার #${orderNumber} ইতিমধ্যে নেওয়া হয়েছে। বাতিল করতে চাইলে এখানে লিখে জানান, আমাদের প্রতিনিধি দেখে নেবেন। 🙏`;
+}
+
 /** The text above the two buttons. */
 export function buttonText(
   language: OrderLanguage,

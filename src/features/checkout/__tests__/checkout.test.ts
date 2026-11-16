@@ -9,6 +9,7 @@ import {
   CANCEL_ORDER_PAYLOAD,
   CHECKOUT_LINK_HOURS,
   CHECKOUT_TEXT,
+  alreadyOrderedReply,
   buttonText,
   isEmail,
   normalizeBdPhone,
@@ -130,6 +131,11 @@ describe("order button message", () => {
   it("names the product and price when there is one", () => {
     expect(buttonText("bn", { name: "Helmet", price: 1500 })).toMatch(/^Helmet — ৳1,500\n/);
     expect(buttonText("en", null)).toBe("Tap Order Now to place your order 👇");
+  });
+
+  it("tells a customer who already ordered that the order stays", () => {
+    expect(alreadyOrderedReply("bn", "1005")).toContain("#1005");
+    expect(alreadyOrderedReply("en", "1005")).toMatch(/^Your order #1005 has already been placed/);
   });
 
   it("keeps button titles within Meta's 20 characters", () => {

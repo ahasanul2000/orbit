@@ -15,6 +15,7 @@ import { ORDER_LINK_USED, createOrder, listProducts } from "@/features/orders/or
 import type { OrderItem, OrderLanguage } from "@/features/orders/types";
 
 import { chatLanguage } from "./button.server";
+import { notifyTeam } from "./notify.server";
 import { readCheckoutToken, type CheckoutClaims } from "./token.server";
 import {
   CANCEL_TAP_TEXT,
@@ -191,39 +192,11 @@ async function tellTheTeam(
   conversationId: string,
   o: { number: string; customer: string },
 ): Promise<void> {
-  try {
-    const { hearsAboutChannel } = await import("@/features/users/channel-access");
-    const { rows: members } = await sql<{
-      user_id: string;
-      role: string;
-      permissions: { inbox?: boolean } | null;
-      assigned_channels: string[] | null;
-    }>(
-      // The owner too, even without a members row.
-      `select user_id, role, permissions, assigned_channels from public.workspace_members
-        where workspace_id = $1
-       union
-       select w.owner_id, 'owner', null, null from public.workspaces w
-        where w.id = $1
-          and not exists (select 1 from public.workspace_members m
-                           where m.workspace_id = w.id and m.user_id = w.owner_id)`,
-      [workspaceId],
-    );
-    for (const m of members.filter((x) => hearsAboutChannel(x, integrationId ?? ""))) {
-      await sql(
-        `insert into public.notifications (workspace_id, user_id, type, title, body, link)
-         values ($1, $2, 'message', $3, $4, '/orders')`,
-        [
-          workspaceId,
-          m.user_id,
-          `New order #${o.number} from Messenger`,
-          `${o.customer} placed an order with the order form.`,
-        ],
-      );
-    }
-  } catch (e) {
-    console.warn("[checkout] notification", e);
-  }
+  await notifyTeam(workspaceId, integrationId, {
+    title: `New order #${o.number} from Messenger`,
+    body: `${o.customer} placed an order with the order form.`,
+    link: "/orders",
+  });
   try {
     const { inboxEvents } = await import("@/lib/inbox-events.server");
     inboxEvents.emit(`inbox:${workspaceId}`, {

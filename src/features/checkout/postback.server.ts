@@ -4,12 +4,22 @@
 //
 // The tap is saved in the chat (so the agent sees it, and the checkout link
 // stops working), then one polite reply goes back. The AI doesn't run on it.
+// If the customer already ordered from that button, the order is NOT
+// cancelled: they're told it's placed and to write if they want it cancelled,
+// and the team gets a notification to decide.
 
 import { sql } from "@/lib/db.server";
 import { sendProviderMessage, verifyMetaSignature } from "@/lib/meta.server";
 
 import { chatLanguage } from "./button.server";
-import { CANCEL_ORDER_PAYLOAD, CANCEL_REPLY, CANCEL_TAP_TEXT } from "./types";
+import { notifyTeam } from "./notify.server";
+import {
+  BUTTON_TITLES,
+  CANCEL_ORDER_PAYLOAD,
+  CANCEL_REPLY,
+  CANCEL_TAP_TEXT,
+  alreadyOrderedReply,
+} from "./types";
 
 type Tap = { pageId: string; psid: string; mid: string };
 
@@ -33,6 +43,23 @@ export function cancelTaps(payload: MessengerPayload): Tap[] {
     }
   }
   return taps;
+}
+
+/** The order the customer placed since the chat's latest order button, if any. */
+async function orderSinceLastButton(
+  conversationId: string,
+): Promise<{ order_number: string; customer_name: string | null } | null> {
+  const { rows } = await sql<{ order_number: string; customer_name: string | null }>(
+    `select o.order_number, o.customer_name from public.orders o
+      where o.conversation_id = $1 and o.created_by is null
+        and o.created_at >= coalesce(
+              (select max(m.created_at) from public.messages m
+                where m.conversation_id = $1 and m.direction = 'outbound'
+                  and m.body like '%' || $2 || '%'), '-infinity'::timestamptz)
+      order by o.created_at desc limit 1`,
+    [conversationId, `[${BUTTON_TITLES.order}]`],
+  );
+  return rows[0] ?? null;
 }
 
 export async function handleCancelTaps(
@@ -78,7 +105,19 @@ export async function handleCancelTaps(
       [integ.workspace_id, conversationId, CANCEL_TAP_TEXT, tap.mid],
     );
 
-    const reply = CANCEL_REPLY[await chatLanguage(conversationId)];
+    // Already ordered from the latest button? The order stays; the team decides.
+    const language = await chatLanguage(conversationId);
+    const ordered = await orderSinceLastButton(conversationId);
+    const reply = ordered
+      ? alreadyOrderedReply(language, ordered.order_number)
+      : CANCEL_REPLY[language];
+    if (ordered) {
+      await notifyTeam(integ.workspace_id, integ.id, {
+        title: `Order #${ordered.order_number}: customer tapped Cancel`,
+        body: `${ordered.customer_name ?? "The customer"} tapped Cancel after ordering. The order is unchanged; check the chat and cancel it on the Orders page if they want.`,
+        link: "/orders",
+      });
+    }
     const send = await sendProviderMessage(
       "messenger",
       (integ.credentials ?? {}) as Parameters<typeof sendProviderMessage>[1],

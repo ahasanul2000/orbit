@@ -7,6 +7,9 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 1. **Order button** — a Messenger message with two buttons:
    - **🛒 Order Now** opens the checkout page (a tall Messenger webview).
    - **❌ Cancel** sends the customer one polite reply (Bangla or English).
+     If they already ordered from that button, the order is **not** cancelled: the reply says
+     order #… is placed and to write here to cancel it, and the team gets a notification to
+     decide (cancel it on the Orders page if needed).
 
    Who sends it:
    - An agent, from the inbox chat header ("Order button"). Needs the Orders permission and the channel, same as "Create order". The agent can pick a product, or let the customer choose.
@@ -53,6 +56,7 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 | `token.server.ts`                | Make / read the signed link                                         |
 | `button.server.ts`               | Send the button message (uses Orders' `loadChat` for the 24h check) |
 | `postback.server.ts`             | Cancel tap from the webhook                                         |
+| `notify.server.ts`               | Notification for the team                                           |
 | `checkout.server.ts`             | Checkout page data, placing the order, contact + notifications      |
 | `intent.ts`, `ai.server.ts`      | AI: "wants to order?" and the per-page switch                       |
 | `checkout.functions.ts`          | Server functions                                                    |
