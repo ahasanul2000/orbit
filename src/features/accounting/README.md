@@ -39,6 +39,15 @@ lists them under "Pick who pays for these Pages" until an owner is picked.
 The owner is worked out when the report is read, so picking one also bills
 that Page's earlier replies.
 
+`connected_by` is saved on every way of connecting: the Facebook login, picking
+a Page from the list, and entering credentials. Reconnecting keeps the first
+person who connected it.
+
+A reply whose Page is gone has no Page to bill: disconnecting a Page deletes
+it, and that clears the reply's `integration_id`. Such a reply, and any other
+reply with no user and no Page, goes to its workspace's owner. Only replies
+with no workspace at all stay "Not assigned".
+
 ## What it costs
 
 | Route                    | Cost                                                           |

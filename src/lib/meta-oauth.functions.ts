@@ -316,6 +316,8 @@ export const connectSelectedMetaPage = createServerFn({ method: "POST" })
           metadata: {
             display_name: displayName,
             connected_via: "meta_oauth_page_selector",
+            // [ACCOUNTING · Ahasanul] Who pays for this Page's AI replies: whoever first connected it.
+            connected_by: (existingPage?.metadata as any)?.connected_by ?? context.userId,
             webhook_subscribed: sub.ok,
             webhook_error: sub.ok ? null : sub.error,
           } as any,

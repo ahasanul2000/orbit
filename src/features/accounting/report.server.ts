@@ -115,7 +115,8 @@ type Grouped = {
 };
 
 // Who pays for each row: the person who ran it, else the owner set for its
-// connection, else whoever connected the Page.
+// connection, else whoever connected the Page. A row whose Page is gone
+// (disconnected, so integration_id was cleared) goes to its workspace's owner.
 // Columns are listed so cost_usd can be what we bill: [BYOK · Ahasanul]
 // replies on a workspace's own key cost us nothing (raw_cost_usd keeps the
 // provider's estimate for the workspace to see).
@@ -128,11 +129,13 @@ export const BILLED_ROWS = `
       a.user_id,
       o.user_id,
       case when i.metadata->>'connected_by' ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'
-           then (i.metadata->>'connected_by')::uuid end
+           then (i.metadata->>'connected_by')::uuid end,
+      case when a.integration_id is null then w.owner_id end
     ) as billed
   from public.ai_usage a
   left join public.ai_usage_owners o on o.integration_id = a.integration_id
   left join public.integrations i on i.id = a.integration_id
+  left join public.workspaces w on w.id = a.workspace_id
   where a.created_at >= $1 and a.created_at < $2`;
 
 export type Person = { id: string; email: string | null; name: string | null };

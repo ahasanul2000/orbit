@@ -180,7 +180,11 @@ export const connectIntegration = createServerFn({ method: "POST" })
           status: "connected",
           credentials: data.credentials as any,
           external_account_id: externalId,
-          metadata: { display_name: ping.displayName ?? null } as any,
+          metadata: {
+            display_name: ping.displayName ?? null,
+            // [ACCOUNTING · Ahasanul] Who pays for its AI replies: whoever first connected it.
+            connected_by: (existing.metadata as any)?.connected_by ?? context.userId,
+          } as any,
           last_error: null,
           connected_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -207,7 +211,10 @@ export const connectIntegration = createServerFn({ method: "POST" })
         status: "connected",
         credentials: data.credentials as any,
         external_account_id: externalId,
-        metadata: { display_name: ping.displayName ?? null } as any,
+        metadata: {
+          display_name: ping.displayName ?? null,
+          connected_by: context.userId, // [ACCOUNTING · Ahasanul] who pays for its AI replies
+        } as any,
         last_error: null,
         connected_at: new Date().toISOString(),
       })
