@@ -480,6 +480,10 @@ export function MetaIntegrationCard({
                           {selectedPage.isClaimedByOther && (
                             <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
                               ⚠️ This {provider === "whatsapp" ? "WhatsApp number" : provider === "instagram" ? "Instagram account" : "Facebook Page"} is already connected to another Orbit account. To move it here, please disconnect it from that account first.
+                              {/* [CLAIMED-PAGE · Ahasanul] Which account (hidden email unless Super Admin) */}
+                              {selectedPage.claimedBy && (
+                                <div className="mt-1 font-medium">Connected to: {selectedPage.claimedBy}</div>
+                              )}
                             </div>
                           )}
                         </div>

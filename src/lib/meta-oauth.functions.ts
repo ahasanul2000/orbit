@@ -121,6 +121,14 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
 
     const otherConnectedSet = new Set((otherConnectedRows ?? []).map((r: any) => r.external_account_id));
 
+    // [CLAIMED-PAGE · Ahasanul] Whose account a claimed page is in: the Super Admin
+    // sees the workspace and owner's email, everyone else a hidden email.
+    const { claimOwners } = await import("@/features/claimed-page/owner.server");
+    const { claimLabel } = await import("@/features/claimed-page/owner");
+    const owners = await claimOwners(data.provider, data.workspace_id);
+    const superAdmin = await access.isPlatformAdmin(context.userId);
+    const claimedBy = (id: string | undefined) => (id ? claimLabel(owners.get(id), superAdmin) : null);
+
     if (data.provider === "whatsapp") {
       const { discoverAllAccounts } = await import("@/lib/meta-oauth.server");
       const res = await discoverAllAccounts("whatsapp", userToken);
@@ -137,6 +145,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
           ig_username: null,
           isConnected: targetId ? connectedSet.has(targetId) : false,
           isClaimedByOther: targetId ? otherConnectedSet.has(targetId) : false,
+          claimedBy: claimedBy(targetId), // [CLAIMED-PAGE · Ahasanul]
         };
       });
       return { connected: true, userName, pages };
@@ -164,6 +173,7 @@ export const getDiscoveredMetaPages = createServerFn({ method: "GET" })
         ig_username: ig?.username ?? null,
         isConnected: targetId ? connectedSet.has(targetId) : false,
         isClaimedByOther: targetId ? otherConnectedSet.has(targetId) : false,
+        claimedBy: claimedBy(targetId), // [CLAIMED-PAGE · Ahasanul]
       };
     });
 
