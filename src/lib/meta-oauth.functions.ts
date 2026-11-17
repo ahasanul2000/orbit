@@ -28,10 +28,8 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .maybeSingle();
     // [ADMIN-WORKSPACE · Ahasanul] the Super Admin inside the account works as its owner
-    if (
-      (mErr || !member) &&
-      !(await (await import("@/features/users/access.server")).isPlatformAdmin(context.userId))
-    ) {
+    const isPlatformAdmin = await access.isPlatformAdmin(context.userId);
+    if ((mErr || !member) && !isPlatformAdmin) {
       throw new Error("Not a member of this workspace");
     }
 
@@ -56,9 +54,8 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
       provider: data.provider,
       configId: cfg.config_id,
       // [ORDERS · Ahasanul] the Super Admin (an app role) connects with the order-update permission
-      utilityMessaging: await (
-        await import("@/features/users/access.server")
-      ).isPlatformAdmin(context.userId),
+      utilityMessaging: isPlatformAdmin,
+      isPlatformAdmin,
     });
     return { url };
   });

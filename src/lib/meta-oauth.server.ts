@@ -110,7 +110,10 @@ export function buildAuthorizeUrl(opts: {
   configId?: string | null;
   /** [ORDERS · Ahasanul] ask for pages_utility_messaging (see below). */
   utilityMessaging?: boolean;
+  /** [APP-ROLES] whether caller is a platform admin / app developer with an app role */
+  isPlatformAdmin?: boolean;
 }): string {
+  // Base approved scopes that regular users can authorize without Meta error:
   const scopes: Record<Provider, string[]> = {
     whatsapp: ["whatsapp_business_management", "whatsapp_business_messaging", "business_management"],
     messenger: [
@@ -118,8 +121,6 @@ export function buildAuthorizeUrl(opts: {
       "pages_manage_metadata",
       "pages_show_list",
       "business_management",
-      "pages_read_engagement",
-      "pages_manage_engagement",
     ],
     instagram: [
       "instagram_basic",
@@ -131,10 +132,27 @@ export function buildAuthorizeUrl(opts: {
     ],
   };
 
+  // Engagement scopes (read/manage comments):
+  // Until Meta approves them for public Advanced Access, request only for Platform Admins (or if explicitly enabled in .env)
+  const allowEngagement = opts.isPlatformAdmin
+    ? process.env.META_REQUEST_ENGAGEMENT_SCOPES !== "false"
+    : process.env.META_REQUEST_ENGAGEMENT_SCOPES === "true";
+  if (allowEngagement) {
+    if (!scopes.messenger.includes("pages_read_engagement")) {
+      scopes.messenger.push("pages_read_engagement");
+    }
+    if (!scopes.messenger.includes("pages_manage_engagement")) {
+      scopes.messenger.push("pages_manage_engagement");
+    }
+  }
+
   // [AI-POSTS · Ahasanul] AI Posts publishes through the Page connected here,
   // so one connection covers both the inbox and posting.
-  // Enabled by default unless explicitly set to "false" via META_REQUEST_POSTING_SCOPES="false".
-  if (process.env.META_REQUEST_POSTING_SCOPES !== "false") {
+  // Until Meta approves pages_manage_posts for public Advanced Access, request only for Platform Admins (or if explicitly enabled in .env).
+  const allowPosting = opts.isPlatformAdmin
+    ? process.env.META_REQUEST_POSTING_SCOPES !== "false"
+    : process.env.META_REQUEST_POSTING_SCOPES === "true";
+  if (allowPosting) {
     if (!scopes.messenger.includes("pages_manage_posts")) {
       scopes.messenger.push("pages_manage_posts");
     }
@@ -145,8 +163,11 @@ export function buildAuthorizeUrl(opts: {
 
   // [POST-ANALYTICS · Ahasanul] The Analytics tab in AI Posts shows each post's
   // reach and views, which Meta gives with insights permissions.
-  // Enabled by default unless explicitly set to "false" via META_REQUEST_INSIGHTS_SCOPES="false".
-  if (process.env.META_REQUEST_INSIGHTS_SCOPES !== "false") {
+  // Until Meta approves read_insights for public Advanced Access, request only for Platform Admins (or if explicitly enabled in .env).
+  const allowInsights = opts.isPlatformAdmin
+    ? process.env.META_REQUEST_INSIGHTS_SCOPES !== "false"
+    : process.env.META_REQUEST_INSIGHTS_SCOPES === "true";
+  if (allowInsights) {
     if (!scopes.messenger.includes("read_insights")) {
       scopes.messenger.push("read_insights");
     }
@@ -159,7 +180,12 @@ export function buildAuthorizeUrl(opts: {
   // which need pages_utility_messaging. Until Meta approves it for the app it
   // is asked only when the caller says so (the Super Admin, who has a role in
   // the app); set META_REQUEST_UTILITY_SCOPE="true" to ask everyone after approval.
-  if (opts.utilityMessaging || process.env.META_REQUEST_UTILITY_SCOPE === "true") {
+  const allowUtility =
+    opts.utilityMessaging ||
+    (opts.isPlatformAdmin
+      ? process.env.META_REQUEST_UTILITY_SCOPE !== "false"
+      : process.env.META_REQUEST_UTILITY_SCOPE === "true");
+  if (allowUtility) {
     if (!scopes.messenger.includes("pages_utility_messaging")) {
       scopes.messenger.push("pages_utility_messaging");
     }
@@ -433,12 +459,26 @@ export async function autoSubscribe(
     return { ok: r.ok, error: r.ok ? undefined : r.body?.error?.message };
   }
   if ((provider === "messenger" || provider === "instagram") && ids.page_id) {
+    const defaultFields =
+      provider === "messenger"
+        ? "messages,messaging_postbacks,message_deliveries,feed"
+        : "messages,messaging_postbacks,comments";
     const r = await graphPost(`/${ids.page_id}/subscribed_apps`, token, {
-      subscribed_fields:
-        provider === "messenger"
-          ? "messages,messaging_postbacks,message_deliveries,feed"
-          : "messages,messaging_postbacks,comments",
+      subscribed_fields: defaultFields,
     });
+    // If feed/comments subscription fails (e.g. page lacks engagement permission), gracefully fallback to core messaging fields:
+    if (!r.ok && provider === "messenger") {
+      const fallback = await graphPost(`/${ids.page_id}/subscribed_apps`, token, {
+        subscribed_fields: "messages,messaging_postbacks,message_deliveries",
+      });
+      if (fallback.ok) return { ok: true };
+    }
+    if (!r.ok && provider === "instagram") {
+      const fallback = await graphPost(`/${ids.page_id}/subscribed_apps`, token, {
+        subscribed_fields: "messages,messaging_postbacks",
+      });
+      if (fallback.ok) return { ok: true };
+    }
     return { ok: r.ok, error: r.ok ? undefined : r.body?.error?.message };
   }
   return { ok: false, error: "missing ids for subscribe" };
