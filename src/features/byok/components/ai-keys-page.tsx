@@ -228,10 +228,20 @@ function ProviderCard({ provider, saved }: { provider: ByokProvider; saved?: Sav
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <Label className="text-xs">API key</Label>
+          {/* Not type="password": Chrome ignores autoComplete="off" there and fills
+              the saved Orbit login (email into the sidebar search, password here).
+              Masked with CSS instead, and password managers told to skip it. */}
           <Input
-            className="mt-1 h-9 font-mono"
-            type="password"
+            className="mt-1 h-9 font-mono [-webkit-text-security:disc]"
+            type="text"
+            name={`${provider}-api-key`}
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore
+            data-lpignore="true"
+            data-form-type="other"
             placeholder={saved ? `•••••••• ${saved.last4} (saved)` : info.keyHint}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
