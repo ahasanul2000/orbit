@@ -438,6 +438,44 @@ export async function getUserFromSessionToken(token: string): Promise<AuthUser |
   };
 }
 
+// [SESSION-EXPIRY · Ahasanul] A fresh 30-day token for a signed-in user, so an
+// active user is never logged out mid-work. Accepts a token that is still
+// valid, or one that ran out at most RENEW_GRACE_DAYS ago (its signature must
+// still be ours and the user must still exist); anything older means log in.
+export const RENEW_GRACE_DAYS = 7;
+
+export async function renewSession(token: string): Promise<AuthSession | null> {
+  let decoded: { sub?: string; email?: string; role?: string; exp?: number };
+  try {
+    decoded = jwt.verify(token, JWT_SECRET, { ignoreExpiration: true }) as typeof decoded;
+  } catch {
+    return null;
+  }
+  if (!decoded?.sub || !decoded.exp) return null;
+  if (Date.now() / 1000 - decoded.exp > RENEW_GRACE_DAYS * 24 * 3600) return null;
+
+  const res = await sql<{ id: string; email: string; raw_user_meta_data: any }>(
+    `SELECT id, email, raw_user_meta_data FROM auth.users WHERE id = $1 LIMIT 1`,
+    [decoded.sub],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  const user: AuthUser = {
+    id: row.id,
+    email: row.email,
+    user_metadata:
+      typeof row.raw_user_meta_data === "string"
+        ? JSON.parse(row.raw_user_meta_data)
+        : row.raw_user_meta_data || {},
+  };
+  return {
+    access_token: createJwt({ id: row.id, email: row.email, role: decoded.role }),
+    token_type: "bearer",
+    expires_in: 30 * 24 * 3600,
+    user,
+  };
+}
+
 export async function requestMagicLink(
   email: string,
 ): Promise<{ success: boolean; error?: string }> {

@@ -225,6 +225,36 @@ class ClientQuery<T = any> implements PromiseLike<{
   }
 }
 
+// [SESSION-EXPIRY · Ahasanul] Login tokens last 30 days. The browser renews
+// one a week before it runs out (or up to a week after, see renewSession), and
+// when it can't be renewed it signs out and sends the user to log in, instead
+// of showing pages whose data fails with "Unauthorized: Invalid token".
+const RENEW_BEFORE_MS = 7 * 24 * 3600 * 1000;
+
+/** When the token stops working (ms), from its own payload; null if unreadable. */
+function tokenExpiry(token: string): number | null {
+  try {
+    const part = token.split(".")[1];
+    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
+    const exp = JSON.parse(json)?.exp;
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+let renewing: Promise<boolean> | null = null;
+
+function emit(event: AuthChangeEvent, session: any) {
+  listeners.forEach((cb) => {
+    try {
+      cb(event, session);
+    } catch (e) {
+      console.error("[auth] listener error", e);
+    }
+  });
+}
+
 export const nativeAuth = {
   async signInWithPassword({ email, password }: { email: string; password: string }) {
     try {
@@ -360,6 +390,54 @@ export const nativeAuth = {
     }
   },
 
+  /**
+   * [SESSION-EXPIRY · Ahasanul] Renew the login if it is near its end (or
+   * always, with force). False when the user has been signed out because it
+   * can't be renewed. Calls made together share one request.
+   */
+  async keepSessionFresh(force = false): Promise<boolean> {
+    const token = storage.getToken();
+    if (!token) return false;
+    const exp = tokenExpiry(token);
+    if (!force && exp && exp - Date.now() > RENEW_BEFORE_MS) return true;
+    renewing ??= (async () => {
+      try {
+        const res = await fetch("/api/auth/refresh", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json?.session?.access_token) {
+            storage.setSession(json.session);
+            emit("TOKEN_REFRESHED", json.session);
+            return true;
+          }
+        }
+        if (res.status === 401) {
+          storage.setSession(null);
+          emit("SIGNED_OUT", null);
+          if (typeof window !== "undefined") {
+            const { toast } = await import("sonner");
+            // After the login page (and its toaster) is on screen.
+            setTimeout(
+              () => toast.error("Your login has expired. Please log in again.", { duration: 10_000 }),
+              1500,
+            );
+          }
+          return false;
+        }
+        // Server or network trouble: keep the login while it still works.
+        return !exp || exp > Date.now();
+      } catch {
+        return !exp || exp > Date.now();
+      } finally {
+        renewing = null;
+      }
+    })();
+    return renewing;
+  },
+
   async signOut() {
     storage.setSession(null);
     listeners.forEach((cb) => {
@@ -377,14 +455,20 @@ export const nativeAuth = {
 
     // Initial check
     if (typeof window !== "undefined") {
-      const currentSession = storage.getSession();
-      setTimeout(() => {
+      // [SESSION-EXPIRY · Ahasanul] An ended login is renewed (or cleared) first,
+      // so pages never start with a token the server refuses.
+      const token = storage.getToken();
+      const exp = token ? tokenExpiry(token) : null;
+      const expired = !!exp && exp <= Date.now();
+      const ready = expired ? nativeAuth.keepSessionFresh() : Promise.resolve(true);
+      if (!expired && token) void nativeAuth.keepSessionFresh();
+      void ready.then(() => {
         try {
-          callback("INITIAL_SESSION", currentSession);
+          callback("INITIAL_SESSION", storage.getSession());
         } catch (e) {
           console.error("[auth] initial session listener error", e);
         }
-      }, 0);
+      });
     }
 
     return {

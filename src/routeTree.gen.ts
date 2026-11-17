@@ -52,6 +52,7 @@ import { Route as ApiAuthVerifyRouteImport } from './routes/api/auth/verify'
 import { Route as ApiAuthUserRouteImport } from './routes/api/auth/user'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth/signup'
 import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
+import { Route as ApiAuthRefreshRouteImport } from './routes/api/auth/refresh'
 import { Route as ApiAuthMagicLinkRouteImport } from './routes/api/auth/magic-link'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
 import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
@@ -297,6 +298,11 @@ const ApiAuthResetPasswordRoute = ApiAuthResetPasswordRouteImport.update({
   path: '/api/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthRefreshRoute = ApiAuthRefreshRouteImport.update({
+  id: '/api/auth/refresh',
+  path: '/api/auth/refresh',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthMagicLinkRoute = ApiAuthMagicLinkRouteImport.update({
   id: '/api/auth/magic-link',
   path: '/api/auth/magic-link',
@@ -508,6 +514,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
+  '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
@@ -582,6 +589,7 @@ export interface FileRoutesByTo {
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
+  '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
@@ -658,6 +666,7 @@ export interface FileRoutesById {
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/magic-link': typeof ApiAuthMagicLinkRoute
+  '/api/auth/refresh': typeof ApiAuthRefreshRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/auth/user': typeof ApiAuthUserRoute
@@ -734,6 +743,7 @@ export interface FileRouteTypes {
     | '/api/auth/forgot-password'
     | '/api/auth/login'
     | '/api/auth/magic-link'
+    | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
@@ -808,6 +818,7 @@ export interface FileRouteTypes {
     | '/api/auth/forgot-password'
     | '/api/auth/login'
     | '/api/auth/magic-link'
+    | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
@@ -883,6 +894,7 @@ export interface FileRouteTypes {
     | '/api/auth/forgot-password'
     | '/api/auth/login'
     | '/api/auth/magic-link'
+    | '/api/auth/refresh'
     | '/api/auth/reset-password'
     | '/api/auth/signup'
     | '/api/auth/user'
@@ -932,6 +944,7 @@ export interface RootRouteChildren {
   ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthMagicLinkRoute: typeof ApiAuthMagicLinkRoute
+  ApiAuthRefreshRoute: typeof ApiAuthRefreshRoute
   ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiAuthUserRoute: typeof ApiAuthUserRoute
@@ -1267,6 +1280,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/refresh': {
+      id: '/api/auth/refresh'
+      path: '/api/auth/refresh'
+      fullPath: '/api/auth/refresh'
+      preLoaderRoute: typeof ApiAuthRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/magic-link': {
       id: '/api/auth/magic-link'
       path: '/api/auth/magic-link'
@@ -1568,6 +1588,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthMagicLinkRoute: ApiAuthMagicLinkRoute,
+  ApiAuthRefreshRoute: ApiAuthRefreshRoute,
   ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiAuthUserRoute: ApiAuthUserRoute,
