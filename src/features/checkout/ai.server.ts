@@ -1,5 +1,5 @@
-// [CHECKOUT · Ahasanul] The AI sends the order button. Off by default; the
-// owner switches it on per Facebook Page (Orders → Customer messages), saved
+// [CHECKOUT · Ahasanul] The AI sends the order button. On by default; the
+// owner can switch it off per Facebook Page (Orders → Customer messages), saved
 // in that page's integrations.metadata as ai_order_button.
 //
 // When on, a Messenger customer who clearly asks to order (see intent.ts)
@@ -14,6 +14,12 @@ import { BUTTON_TITLES } from "./types";
 
 /** The metadata key for the per-page switch. */
 export const AI_BUTTON_KEY = "ai_order_button";
+
+/** Per-page switch helper: defaults to ON if unset. */
+export function isAiButtonOn(raw: string | boolean | null | undefined): boolean {
+  if (raw === false || raw === "false") return false;
+  return true;
+}
 
 /** Should the order button follow this AI reply? */
 export async function orderButtonDue(
@@ -34,7 +40,7 @@ export async function orderButtonDue(
 
 async function buttonAllowed(integrationId: string, conversationId: string): Promise<boolean> {
   const { rows } = await sql<{ on: boolean; recent: boolean }>(
-    `select coalesce((i.metadata->>'${AI_BUTTON_KEY}')::boolean, false) as on,
+    `select coalesce((i.metadata->>'${AI_BUTTON_KEY}')::boolean, true) as on,
             exists (select 1 from public.messages m
                      where m.conversation_id = $2 and m.direction = 'outbound'
                        and m.body like '%' || $3 || '%'
@@ -71,7 +77,7 @@ export async function listAiButtonPages(
 ): Promise<{ id: string; name: string; on: boolean }[]> {
   const { rows } = await sql<{ id: string; name: string; on: boolean }>(
     `select id, coalesce(metadata->>'display_name', 'Facebook Page') as name,
-            coalesce((metadata->>'${AI_BUTTON_KEY}')::boolean, false) as on
+            coalesce((metadata->>'${AI_BUTTON_KEY}')::boolean, true) as on
        from public.integrations
       where workspace_id = $1 and provider = 'messenger'
       order by name`,

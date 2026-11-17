@@ -25,8 +25,8 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
      - The Confirmed message goes out through the normal order messages (24-hour rule, Meta template after that, customer STOP).
    - The contact gets the phone, email (`contacts.email`) and address (`custom_fields.address`), lead score 90 and tag `order`, so it shows as a hot lead on the Leads page.
    - Every member who handles that channel (and the owner) gets a notification, and an open inbox refreshes.
-4. **AI sends the button** — off by default.
-   - Turn it on per Facebook Page in **Orders → Customer messages → "Order button from the AI"** (owner only). The setting is saved as `integrations.metadata.ai_order_button`.
+4. **AI sends the button** — on by default.
+   - Per Facebook Page in **Orders → Customer messages → "Order button from the AI"** (owner only). Can be turned off if not wanted. The setting is saved as `integrations.metadata.ai_order_button`.
    - When on, and a Messenger customer clearly asks to order (`intent.ts`: "অর্ডার করতে চাই", "order korbo", "I want to order", …):
      - The AI is told to point them to Order Now and never to say the order is placed.
      - After its reply the button goes out, at most once a day per chat.

@@ -1,6 +1,7 @@
 // [CHECKOUT · Ahasanul]
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { isAiButtonOn } from "../ai.server";
 import { wantsToOrder } from "../intent";
 import { cancelTaps } from "../postback.server";
 import { checkoutUrl, makeCheckoutToken, readCheckoutToken } from "../token.server";
@@ -172,5 +173,19 @@ describe("Cancel taps in a webhook delivery", () => {
       ],
     });
     expect(taps).toEqual([{ pageId: "PAGE", psid: "PSID", mid: "m1" }]);
+  });
+});
+
+describe("AI order button setting", () => {
+  it("defaults to ON when unset or null", () => {
+    expect(isAiButtonOn(null)).toBe(true);
+    expect(isAiButtonOn(undefined)).toBe(true);
+  });
+
+  it("respects explicit true or false", () => {
+    expect(isAiButtonOn(true)).toBe(true);
+    expect(isAiButtonOn("true")).toBe(true);
+    expect(isAiButtonOn(false)).toBe(false);
+    expect(isAiButtonOn("false")).toBe(false);
   });
 });

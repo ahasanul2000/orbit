@@ -1,6 +1,6 @@
 // [CHECKOUT · Ahasanul] Orders → Customer messages: per Facebook Page, whether
-// the AI sends the Order Now button when a customer asks to order. Off until
-// the owner switches it on.
+// the AI sends the Order Now button when a customer asks to order. On by default;
+// the owner can turn it off.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
