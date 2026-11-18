@@ -3,10 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db.server", () => ({ sql: vi.fn(), transaction: vi.fn() }));
 
+import { sql } from "@/lib/db.server";
+import { NAV_ITEMS } from "@/lib/navigation";
+import { canAccessNavItem, canAccessPath } from "@/features/users/permissions";
+import type { HelperUserPermissions } from "@/features/users/types";
+
 import { planStock, wantedStock } from "../stock";
 import { SLUG_PATTERN, slugify } from "../types";
 
-const { toShopProduct } = await import("../shop.server");
+const { listShopPages, toShopProduct } = await import("../shop.server");
 
 const item = (id: string, qty: number) => ({ catalog_item_id: id, name: id, price: 10, qty });
 const stock = (id: string, n: number, track = true) => ({
@@ -152,5 +157,32 @@ describe("toShopProduct", () => {
 
   it("hides a compare price that isn't higher", () => {
     expect(toShopProduct({ ...row, compare_at_price: "800" }).compareAt).toBeNull();
+  });
+});
+
+describe("Sales page access", () => {
+  const sales = NAV_ITEMS.find((i) => i.to === "/sales")!;
+  const helper = (perms: Partial<HelperUserPermissions>) => (p: keyof HelperUserPermissions) =>
+    perms[p] === true;
+
+  it("is in the sidebar for the owner and helpers with Orders", () => {
+    expect(sales).toBeDefined();
+    expect(canAccessNavItem(sales, true, () => false)).toBe(true);
+    expect(canAccessNavItem(sales, false, helper({ orders: true }))).toBe(true);
+  });
+
+  it("is hidden, and closed by its link, for helpers without Orders", () => {
+    expect(canAccessNavItem(sales, false, helper({ inbox: true }))).toBe(false);
+    expect(canAccessPath("/sales", false, helper({ inbox: true }))).toBe(false);
+  });
+
+  it("lists every Page for the owner and only assigned Pages for a helper", async () => {
+    const run = vi.mocked(sql);
+    run.mockResolvedValue({ rows: [] } as never);
+    await listShopPages("w1", null);
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", null]);
+    await listShopPages("w1", ["i1", "i2"]);
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", ["i1", "i2"]]);
+    expect(String(run.mock.calls.at(-1)?.[0])).toContain("i.id::text = any($2::text[])");
   });
 });

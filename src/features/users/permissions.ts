@@ -22,6 +22,7 @@ export function canAccessNavItem(
   if (to === "/knowledge") return canAccess("knowledge");
   if (to === "/inventory") return canAccess("inventory");
   if (to === "/orders") return canAccess("orders"); // [ORDERS · Ahasanul]
+  if (to === "/sales") return canAccess("orders"); // [SHOP · Ahasanul] only their assigned Pages
   if (to === "/billing") return canAccess("billing");
   if (to === "/accounting") return canAccess("accounting");
   // [ROLE-FIX · Ahasanul] Owner only: the workspace's AI keys, and contacts have no channel filter yet.

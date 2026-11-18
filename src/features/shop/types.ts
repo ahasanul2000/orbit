@@ -149,7 +149,7 @@ export const SHOP_TEXT: Record<OrderLanguage, Record<string, string>> = {
   },
 };
 
-/** One Facebook Page's shop, for Orders → Shop. */
+/** One Facebook Page's shop, for the Sales page. */
 export type ShopPage = {
   integrationId: string;
   name: string;

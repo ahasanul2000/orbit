@@ -5,10 +5,13 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 
 ## For the team
 
-- **Orders → Shop**: one row per Facebook Page. The owner switches a shop on;
-  the first time, it gets its link `/shop/<page-name>` (for example
-  `/shop/foton-bangladesh-aci-motors-ltd`). Anyone with Orders can copy it.
-  Switching off closes the shop; the link stays the same when it's back on.
+- **Sales** (sidebar, `/sales`): one row per Facebook Page. The owner (and the
+  Super Admin) sees every Page; a helper with the **Orders** permission sees
+  only the Pages assigned to them, and the server checks the same.
+- The owner switches a shop on; the first time, it gets its link
+  `/shop/<page-name>` (for example `/shop/foton-bangladesh-aci-motors-ltd`).
+  Anyone who sees the Page can copy it. Switching off closes the shop; the link
+  stays the same when it's back on.
 - **Which products**: active Inventory _products_ (not services) assigned to
   that Page, plus the common ones (assigned to no Page).
 - A product can be ordered only with a **fixed price above 0** and **stock**
@@ -48,7 +51,7 @@ don't track stock are left alone.
   transaction; called from `orders.server.ts`).
 - `shop.server.ts`, `shop.functions.ts`, `types.ts`.
 - `components/shop-page.tsx` (public page, route `src/routes/shop.$slug.tsx`)
-  and `components/shop-panel.tsx` (Orders → Shop tab).
+  and `components/sales-page.tsx` (Sales page, route `src/routes/_app.sales.tsx`).
 - Migration `migrations/20261118000000_add_shop_pages.sql` (+ rollback):
   table `shops`, column `orders.stock_taken`.
 

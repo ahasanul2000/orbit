@@ -187,8 +187,12 @@ async function tooManyFrom(integrationId: string, phone: string): Promise<boolea
   return Number(rows[0]?.n ?? 0) >= SHOP_ORDERS_PER_HOUR;
 }
 
-/** Each Facebook Page in the workspace, with its shop (if made) and product counts. */
-export async function listShopPages(workspaceId: string): Promise<ShopPage[]> {
+/** Each Facebook Page in the workspace, with its shop (if made) and product
+ *  counts. `only`: just these Pages (a helper's assigned ones); null for all. */
+export async function listShopPages(
+  workspaceId: string,
+  only: string[] | null,
+): Promise<ShopPage[]> {
   const { rows } = await sql<{
     id: string;
     name: string;
@@ -209,9 +213,10 @@ export async function listShopPages(workspaceId: string): Promise<ShopPage[]> {
         and (c.assigned_channels is null or c.assigned_channels in ('[]'::jsonb, '{}'::jsonb)
              or c.assigned_channels ? i.id::text)
       where i.workspace_id = $1 and i.provider = 'messenger'
+        and ($2::text[] is null or i.id::text = any($2::text[]))
       group by i.id, s.is_enabled, s.slug
       order by name`,
-    [workspaceId],
+    [workspaceId, only],
   );
   return rows.map((r) => ({
     integrationId: r.id,

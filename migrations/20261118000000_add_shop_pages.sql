@@ -7,7 +7,7 @@
 -- that exists is changed.
 
 -- 1. One shop per Facebook Page (integration). The slug is the public link:
---    /shop/<slug>. The owner switches it on or off in Orders → Shop.
+--    /shop/<slug>. The owner switches it on or off on the Sales page.
 CREATE TABLE IF NOT EXISTS public.shops (
   integration_id uuid PRIMARY KEY REFERENCES public.integrations(id) ON DELETE CASCADE,
   workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,

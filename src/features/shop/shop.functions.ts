@@ -1,5 +1,5 @@
 // [SHOP · Ahasanul] Server functions: the public shop page (no login; the
-// shop's link is checked on every call) and Orders → Shop (signed in). Server
+// shop's link is checked on every call) and the Sales page (signed in). Server
 // modules are imported inside each handler so none reach the browser bundle.
 
 import { createServerFn } from "@tanstack/react-start";
@@ -62,15 +62,16 @@ export const placeShopOrderFn = createServerFn({ method: "POST" })
     return placeShopOrder(data);
   });
 
-/** Facebook Pages and their shops (anyone with Orders). */
+/** Facebook Pages and their shops: the owner gets every Page, a helper with
+ *  Orders only the Pages assigned to them. */
 export const listShopPagesFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) => z.object({ workspaceId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }): Promise<ShopPage[]> => {
     const access = await import("@/features/users/access.server");
-    await access.requireAccess(context.userId, data.workspaceId, "orders");
+    const member = await access.requireAccess(context.userId, data.workspaceId, "orders");
     const { listShopPages } = await import("./shop.server");
-    return listShopPages(data.workspaceId);
+    return listShopPages(data.workspaceId, member ? access.assignedChannels(member) : null);
   });
 
 /** Only the owner switches a shop on or off. */

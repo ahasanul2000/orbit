@@ -26,6 +26,7 @@ import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
+import { Route as AppSalesRouteImport } from './routes/_app.sales'
 import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppOrdersRouteImport } from './routes/_app.orders'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
@@ -167,6 +168,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppSegmentsRoute = AppSegmentsRouteImport.update({
   id: '/segments',
   path: '/segments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSalesRoute = AppSalesRouteImport.update({
+  id: '/sales',
+  path: '/sales',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPostsRoute = AppPostsRouteImport.update({
@@ -507,6 +513,7 @@ export interface FileRoutesByFullPath {
   '/marketing': typeof AppMarketingRoute
   '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
+  '/sales': typeof AppSalesRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -583,6 +590,7 @@ export interface FileRoutesByTo {
   '/marketing': typeof AppMarketingRoute
   '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
+  '/sales': typeof AppSalesRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -661,6 +669,7 @@ export interface FileRoutesById {
   '/_app/marketing': typeof AppMarketingRoute
   '/_app/orders': typeof AppOrdersRoute
   '/_app/posts': typeof AppPostsRoute
+  '/_app/sales': typeof AppSalesRoute
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
@@ -739,6 +748,7 @@ export interface FileRouteTypes {
     | '/marketing'
     | '/orders'
     | '/posts'
+    | '/sales'
     | '/segments'
     | '/settings'
     | '/team'
@@ -815,6 +825,7 @@ export interface FileRouteTypes {
     | '/marketing'
     | '/orders'
     | '/posts'
+    | '/sales'
     | '/segments'
     | '/settings'
     | '/team'
@@ -892,6 +903,7 @@ export interface FileRouteTypes {
     | '/_app/marketing'
     | '/_app/orders'
     | '/_app/posts'
+    | '/_app/sales'
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
@@ -1109,6 +1121,13 @@ declare module '@tanstack/react-router' {
       path: '/segments'
       fullPath: '/segments'
       preLoaderRoute: typeof AppSegmentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sales': {
+      id: '/_app/sales'
+      path: '/sales'
+      fullPath: '/sales'
+      preLoaderRoute: typeof AppSalesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/posts': {
@@ -1542,6 +1561,7 @@ interface AppRouteChildren {
   AppMarketingRoute: typeof AppMarketingRoute
   AppOrdersRoute: typeof AppOrdersRoute
   AppPostsRoute: typeof AppPostsRoute
+  AppSalesRoute: typeof AppSalesRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -1572,6 +1592,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMarketingRoute: AppMarketingRoute,
   AppOrdersRoute: AppOrdersRoute,
   AppPostsRoute: AppPostsRoute,
+  AppSalesRoute: AppSalesRoute,
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
