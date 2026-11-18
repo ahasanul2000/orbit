@@ -13,6 +13,7 @@ import {
   wordRanking,
   withinBudget,
 } from "../context.server";
+import { soundKey, soundKeys } from "../sound";
 
 /** A tiny stand-in for the orbit query builder over fixed tables. */
 function fakeOrbit(tables: Record<string, Record<string, unknown>[]>) {
@@ -35,6 +36,36 @@ const contacts = "নকলা (শেরপুর) প্রতিনিধি:
 const maximo = "Mahindra Maximo (800 kg) price: 11,70,000 taka";
 
 beforeEach(() => searchChunks.mockReset());
+
+describe("soundKey", () => {
+  it("is the same in Bangla and in English letters", () => {
+    for (const [bn, en] of [
+      ["পরশুরাম", "parshuram"],
+      ["পরশুরাম", "porshuram"],
+      ["ফেনী", "feni"],
+      ["ময়মনসিংহ", "mymensingh"],
+      ["কিশোরগঞ্জ", "kishoreganj"],
+      ["চট্টগ্রাম", "chattogram"],
+      ["ব্রাহ্মণবাড়িয়া", "brahmanbaria"],
+      ["ঈশ্বরদী", "ishwardi"],
+      ["কুমিল্লা", "comilla"],
+      ["ঠাকুরগাঁও", "thakurgaon"],
+      ["বগুড়া", "bogura"],
+    ]) {
+      expect(soundKey(bn), `${bn} / ${en}`).toBe(soundKey(en));
+    }
+  });
+
+  it("also gives the sound without a common ending", () => {
+    expect(soundKeys("ফেনীর")).toContain(soundKey("feni"));
+    expect(soundKeys("parshuramer")).toContain(soundKey("পরশুরাম"));
+  });
+
+  it("leaves out sounds too short to mean anything, and plain numbers", () => {
+    expect(soundKeys("ke")).toEqual([]);
+    expect(soundKeys("2024")).toEqual([]);
+  });
+});
 
 describe("joinChunks", () => {
   it("drops the overlap the knowledge base repeats at the start of each chunk", () => {
@@ -165,6 +196,54 @@ describe("search of a large knowledge base", () => {
     const picked = withinBudget([...big, price]);
     expect(picked.reduce((n, r) => n + r.content.length, 0)).toBeLessThanOrEqual(16_000);
     expect(picked).toContain(price);
+  });
+});
+
+// [KNOWLEDGE-CONTEXT · Ahasanul] Bangla written in English letters, and back.
+describe("search by sound", () => {
+  // Like the real list: Bangla only, many upazilas per line, every line alike.
+  const line = (areas: string, phone: string) => ({
+    source_id: "tools",
+    content: `স্যার, বিস্তারিত জানতে ও কিনতে আমাদের ${areas} প্রতিনিধির সাথে যোগাযোগ করুন।। মোবাইল নাম্বারঃ ${phone}`,
+  });
+  const feni = line("ফেনী সদর (ফেনী) / পরশুরাম (ফেনী) / ছাগলনাইয়া (ফেনী)", "01700-000001");
+  const chunks = [
+    feni,
+    line("ময়মনসিংহ সদর (ময়মনসিংহ) / গৌরীপুর (ময়মনসিংহ)", "01700-000002"),
+    line("শ্রীপুর (গাজীপুর) / কাপাসিয়া (গাজীপুর)", "01700-000003"),
+    line("মিরপুর (ঢাকা) / মোহাম্মদপুর (ঢাকা)", "01700-000004"),
+    line("সিলেট সদর (সিলেট) / বিশ্বনাথ (সিলেট)", "01700-000005"),
+    ...Array.from({ length: 10 }, (_, i) => line(`থানা ${i} (জেলা ${i})`, `01800-00000${i}`)),
+  ];
+  const first = (q: string) => wordRanking(chunks, q)[0]?.content;
+
+  it("finds a Bangla place asked in Banglish or English", () => {
+    expect(first("parshuram , feni")).toBe(feni.content);
+    expect(first("porshuram feni te dealer ke?")).toBe(feni.content);
+    expect(first("Parshuram Feni representative number")).toBe(feni.content);
+    expect(first("mymensingh sadar")).toContain("01700-000002");
+    expect(first("gazipur sreepur e ke ache")).toContain("01700-000003");
+    expect(first("sylhet")).toContain("01700-000005");
+  });
+
+  it("still finds it in Bangla, with an ending", () => {
+    expect(first("ফেনীর পরশুরামে কে আছে")).toBe(feni.content);
+  });
+
+  it("finds English letters asked in Bangla", () => {
+    const products = [
+      { source_id: "p", content: "Product Name: ACI Hammer Drill 13 mm, Price: 2,960 TAKA" },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        source_id: "p",
+        content: `Product Name: Scale ${i}`,
+      })),
+    ];
+    expect(wordRanking(products, "ড্রিল এর দাম কত")[0]).toBe(products[0]);
+  });
+
+  it("gives the Feni line within the size limit", () => {
+    const picked = pickForQuestion({ chunks, meaning: [], query: "parshuram feni", recent: [] });
+    expect(picked).toContain(feni);
   });
 });
 
