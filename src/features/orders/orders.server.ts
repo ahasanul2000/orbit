@@ -6,6 +6,9 @@ import type { QueryResultRow } from "pg";
 
 import { sql, transaction } from "@/lib/db.server";
 
+// [SHOP · Ahasanul] Stock follows orders.
+import { syncStock } from "@/features/shop/stock.server";
+
 import { sendOrderMessage } from "./send.server";
 import {
   fieldValues,
@@ -254,6 +257,8 @@ export async function createOrder(
   input: OrderInput,
   link: { contact_id: string | null; integration_id: string | null },
   customer?: CustomerOrder,
+  // [SHOP · Ahasanul] strictStock: refuse (OutOfStockError) instead of taking stock below zero.
+  options: { strictStock?: boolean } = {},
 ): Promise<Order> {
   const total = itemsTotal(input.items) + input.delivery_charge;
   const id = await transaction(async (client) => {
@@ -300,6 +305,8 @@ export async function createOrder(
         actorId,
       ],
     );
+    // [SHOP · Ahasanul] The new order takes its products out of stock.
+    await syncStock(client, inserted.rows[0].id, { strict: options.strictStock });
     return inserted.rows[0].id;
   });
   await addEvent(workspaceId, id, actorId, { kind: "created", status: "confirmed" });
@@ -317,10 +324,14 @@ export async function setStatus(
 ): Promise<void> {
   const { order } = await getOrder(workspaceId, orderId, scope);
   if (order.status === status) return;
-  await sql(
-    `update public.orders set status = $3, updated_at = now() where workspace_id = $1 and id = $2`,
-    [workspaceId, orderId, status],
-  );
+  // [SHOP · Ahasanul] Cancelling puts the stock back; un-cancelling takes it again.
+  await transaction(async (client) => {
+    await client.query(
+      `update public.orders set status = $3, updated_at = now() where workspace_id = $1 and id = $2`,
+      [workspaceId, orderId, status],
+    );
+    await syncStock(client, orderId);
+  });
   await addEvent(workspaceId, orderId, actorId, { kind: "status", status });
   await notify({ ...order, status }, status, actorId);
 }
@@ -336,26 +347,30 @@ export async function editOrder(
   scope: Scope,
 ): Promise<void> {
   await getOrder(workspaceId, orderId, scope);
-  await sql(
-    `update public.orders
-        set customer_name = $3, phone = $4, address = $5, notes = $6, items = $7::jsonb,
-            delivery_charge = $8, total = $9, language = $10, notify_customer = $11,
-            updated_at = now()
-      where workspace_id = $1 and id = $2`,
-    [
-      workspaceId,
-      orderId,
-      input.customer_name || null,
-      input.phone || null,
-      input.address || null,
-      input.notes || null,
-      JSON.stringify(input.items),
-      input.delivery_charge,
-      itemsTotal(input.items) + input.delivery_charge,
-      input.language,
-      input.notify_customer,
-    ],
-  );
+  // [SHOP · Ahasanul] Changed items or quantities move only the difference in stock.
+  await transaction(async (client) => {
+    await client.query(
+      `update public.orders
+          set customer_name = $3, phone = $4, address = $5, notes = $6, items = $7::jsonb,
+              delivery_charge = $8, total = $9, language = $10, notify_customer = $11,
+              updated_at = now()
+        where workspace_id = $1 and id = $2`,
+      [
+        workspaceId,
+        orderId,
+        input.customer_name || null,
+        input.phone || null,
+        input.address || null,
+        input.notes || null,
+        JSON.stringify(input.items),
+        input.delivery_charge,
+        itemsTotal(input.items) + input.delivery_charge,
+        input.language,
+        input.notify_customer,
+      ],
+    );
+    await syncStock(client, orderId);
+  });
   await addEvent(workspaceId, orderId, actorId, { kind: "edited" });
 }
 

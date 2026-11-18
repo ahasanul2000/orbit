@@ -95,7 +95,7 @@ grep -rn "ORDERS · Ahasanul" src
 - `src/lib/meta-oauth.server.ts`, `src/lib/meta-oauth.functions.ts`: ask for
   `pages_utility_messaging` (Super Admin, or everyone with the env setting)
 
-Not changed: Inventory stock (an order doesn't reduce it).
+Inventory stock follows orders (taken on create, put back on cancel): see `src/features/shop/README.md` `[SHOP · Ahasanul]`.
 
 ## Undo
 

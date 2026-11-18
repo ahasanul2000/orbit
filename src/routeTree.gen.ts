@@ -18,6 +18,7 @@ import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
+import { Route as ShopSlugRouteImport } from './routes/shop.$slug'
 import { Route as CheckoutTokenRouteImport } from './routes/checkout.$token'
 import { Route as AppYoutubeRouteImport } from './routes/_app.youtube'
 import { Route as AppUsersActivitiesRouteImport } from './routes/_app.users-activities'
@@ -126,6 +127,11 @@ const IndexRoute = IndexRouteImport.update({
 const UploadsSplatRoute = UploadsSplatRouteImport.update({
   id: '/uploads/$',
   path: '/uploads/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopSlugRoute = ShopSlugRouteImport.update({
+  id: '/shop/$slug',
+  path: '/shop/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CheckoutTokenRoute = CheckoutTokenRouteImport.update({
@@ -508,6 +514,7 @@ export interface FileRoutesByFullPath {
   '/users-activities': typeof AppUsersActivitiesRoute
   '/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -583,6 +590,7 @@ export interface FileRoutesByTo {
   '/users-activities': typeof AppUsersActivitiesRoute
   '/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -660,6 +668,7 @@ export interface FileRoutesById {
   '/_app/users-activities': typeof AppUsersActivitiesRoute
   '/_app/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -737,6 +746,7 @@ export interface FileRouteTypes {
     | '/users-activities'
     | '/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -812,6 +822,7 @@ export interface FileRouteTypes {
     | '/users-activities'
     | '/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -888,6 +899,7 @@ export interface FileRouteTypes {
     | '/_app/users-activities'
     | '/_app/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -938,6 +950,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   CheckoutTokenRoute: typeof CheckoutTokenRoute
+  ShopSlugRoute: typeof ShopSlugRoute
   UploadsSplatRoute: typeof UploadsSplatRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAuthChangePasswordRoute: typeof ApiAuthChangePasswordRoute
@@ -1040,6 +1053,13 @@ declare module '@tanstack/react-router' {
       path: '/uploads/$'
       fullPath: '/uploads/$'
       preLoaderRoute: typeof UploadsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop/$slug': {
+      id: '/shop/$slug'
+      path: '/shop/$slug'
+      fullPath: '/shop/$slug'
+      preLoaderRoute: typeof ShopSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/checkout/$token': {
@@ -1582,6 +1602,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   CheckoutTokenRoute: CheckoutTokenRoute,
+  ShopSlugRoute: ShopSlugRoute,
   UploadsSplatRoute: UploadsSplatRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAuthChangePasswordRoute: ApiAuthChangePasswordRoute,

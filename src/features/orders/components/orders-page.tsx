@@ -23,6 +23,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+// [SHOP · Ahasanul]
+import { ShopPanel } from "@/features/shop/components/shop-panel";
 
 import { useOrderChannels, useOrders, type OrderListFilters } from "../hooks";
 import { formatMoney, ORDER_STATUSES, STATUS_LABEL, type Order } from "../types";
@@ -244,12 +246,18 @@ export function OrdersPage() {
         <TabsList>
           <TabsTrigger value="orders">Orders</TabsTrigger>
           <TabsTrigger value="messages">Customer messages</TabsTrigger>
+          {/* [SHOP · Ahasanul] */}
+          <TabsTrigger value="shop">Shop</TabsTrigger>
         </TabsList>
         <TabsContent value="orders" className="mt-4">
           <OrdersList />
         </TabsContent>
         <TabsContent value="messages" className="mt-4">
           <TemplatesPanel />
+        </TabsContent>
+        {/* [SHOP · Ahasanul] */}
+        <TabsContent value="shop" className="mt-4">
+          <ShopPanel />
         </TabsContent>
       </Tabs>
     </PageShell>

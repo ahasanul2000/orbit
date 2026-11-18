@@ -1,0 +1,59 @@
+# Shop pages `[SHOP · Ahasanul]`
+
+A public shop for each Facebook Page: its Inventory products, a cart, and a
+Cash on Delivery order form. Orders land on the Orders page like any other.
+
+## For the team
+
+- **Orders → Shop**: one row per Facebook Page. The owner switches a shop on;
+  the first time, it gets its link `/shop/<page-name>` (for example
+  `/shop/foton-bangladesh-aci-motors-ltd`). Anyone with Orders can copy it.
+  Switching off closes the shop; the link stays the same when it's back on.
+- **Which products**: active Inventory _products_ (not services) assigned to
+  that Page, plus the common ones (assigned to no Page).
+- A product can be ordered only with a **fixed price above 0** and **stock**
+  (or stock tracking off). Others show "Message us for the price" or
+  "Out of stock".
+
+## Stock follows orders
+
+Every order that isn't cancelled holds its Inventory products out of stock:
+orders from the inbox, the Messenger order button and the shop alike.
+
+| Change                       | Stock               |
+| ---------------------------- | ------------------- |
+| New order (starts Confirmed) | taken               |
+| Cancelled                    | put back            |
+| Un-cancelled                 | taken again         |
+| Items or quantities edited   | only the difference |
+| Paid / Shipped / Delivered   | no change           |
+
+Each order remembers what it took (`orders.stock_taken`), so nothing is taken
+twice. Orders made before this feature have `NULL` there and never touch
+stock. A shop order can't take more than is in stock (the customer is told
+what's left); the team's own orders can take it below zero. Products that
+don't track stock are left alone.
+
+## Safety
+
+- No login on the shop. Prices and names always come from Inventory, never
+  from the browser.
+- One phone number: at most 3 shop orders per Page per hour.
+- Shop orders have no chat, so the customer gets no status messages; the
+  team gets a notification and calls the number.
+
+## Files
+
+- `stock.ts` (rules) and `stock.server.ts` (runs inside the order's
+  transaction; called from `orders.server.ts`).
+- `shop.server.ts`, `shop.functions.ts`, `types.ts`.
+- `components/shop-page.tsx` (public page, route `src/routes/shop.$slug.tsx`)
+  and `components/shop-panel.tsx` (Orders → Shop tab).
+- Migration `migrations/20261118000000_add_shop_pages.sql` (+ rollback):
+  table `shops`, column `orders.stock_taken`.
+
+## Later
+
+- Delivery charge (inside / outside Dhaka).
+- Product variants (none in use yet).
+- Let the AI send the shop link in Messenger.
