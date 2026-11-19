@@ -484,7 +484,8 @@ export function UsersPage() {
 
       {/* CREATE USER DIALOG */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        {/* [USERS-DIALOG · Ahasanul] wide enough to fit without scrolling; Save always in view */}
+        <DialogContent className="flex max-h-[94vh] max-w-6xl flex-col">
           <DialogHeader>
             <DialogTitle>Create Team User</DialogTitle>
             <DialogDescription>
@@ -500,9 +501,10 @@ export function UsersPage() {
             </div>
           )}
 
-          <div className="space-y-5 py-2">
+          <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-1">
             {/* User Basics */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* [USERS-DIALOG · Ahasanul] name, role, email and passwords in one row */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="space-y-1.5">
                 <Label htmlFor="create-name">Full Name *</Label>
                 <Input
@@ -521,23 +523,19 @@ export function UsersPage() {
                   onChange={(e) => setRoleTitle(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="create-email">Email Address *</Label>
-              <Input
-                id="create-email"
-                type="email"
-                placeholder="teammate@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Must be an unregistered email address. Login details will be emailed here.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+                <Label htmlFor="create-email">Email Address *</Label>
+                <Input
+                  id="create-email"
+                  type="email"
+                  placeholder="teammate@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Must be an unregistered email address. Login details will be emailed here.
+                </p>
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="create-pass">Password *</Label>
                 <div className="relative">
@@ -571,72 +569,69 @@ export function UsersPage() {
               </div>
             </div>
 
-            {/* Quick Role Presets */}
-            <div className="space-y-2 pt-2 border-t">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Quick Role Presets
-                </Label>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-7"
-                  onClick={() => applyPreset("support")}
-                >
-                  Customer Support
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-7"
-                  onClick={() => applyPreset("social")}
-                >
-                  Social Media Manager
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-7"
-                  onClick={() => applyPreset("inventory")}
-                >
-                  Inventory Manager
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-7"
-                  onClick={() => applyPreset("ai")}
-                >
-                  AI Agent Manager
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs h-7 text-muted-foreground"
-                  onClick={() => applyPreset("clear")}
-                >
-                  Clear All
-                </Button>
-              </div>
-            </div>
-
             {/* Module Permissions Checkboxes */}
             <div className="space-y-2 pt-2 border-t">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Granted Module Permissions
-              </Label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* [USERS-DIALOG · Ahasanul] Quick Role Presets beside the title, to save a row */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Granted Module Permissions
+                </Label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Quick Role Presets
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-7"
+                    onClick={() => applyPreset("support")}
+                  >
+                    Customer Support
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-7"
+                    onClick={() => applyPreset("social")}
+                  >
+                    Social Media Manager
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-7"
+                    onClick={() => applyPreset("inventory")}
+                  >
+                    Inventory Manager
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs h-7"
+                    onClick={() => applyPreset("ai")}
+                  >
+                    AI Agent Manager
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs h-7 text-muted-foreground"
+                    onClick={() => applyPreset("clear")}
+                  >
+                    Clear All
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {MODULE_DEFINITIONS.map((mod) => (
                   <label
                     key={mod.key}
-                    className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card hover:bg-muted/40 cursor-pointer transition-colors"
+                    className="flex items-start gap-3 p-2.5 rounded-lg border border-border bg-card hover:bg-muted/40 cursor-pointer transition-colors"
                   >
                     <Checkbox
                       checked={Boolean(permissions[mod.key])}
@@ -696,7 +691,7 @@ export function UsersPage() {
                   WebChat under Settings → Integrations.
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {channels.map((ch) => {
                     const isChecked = assignedChannels.includes(ch.id);
                     return (
@@ -745,7 +740,8 @@ export function UsersPage() {
 
       {/* EDIT USER DIALOG */}
       <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        {/* [USERS-DIALOG · Ahasanul] wide enough to fit without scrolling; Save always in view */}
+        <DialogContent className="flex max-h-[94vh] max-w-6xl flex-col">
           <DialogHeader>
             <DialogTitle>Edit Team User</DialogTitle>
             <DialogDescription>
@@ -753,7 +749,7 @@ export function UsersPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-5 py-2">
+          <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-1">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="edit-name">Full Name</Label>
@@ -778,11 +774,11 @@ export function UsersPage() {
               <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Granted Module Permissions
               </Label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {MODULE_DEFINITIONS.map((mod) => (
                   <label
                     key={mod.key}
-                    className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card hover:bg-muted/40 cursor-pointer transition-colors"
+                    className="flex items-start gap-3 p-2.5 rounded-lg border border-border bg-card hover:bg-muted/40 cursor-pointer transition-colors"
                   >
                     <Checkbox
                       checked={Boolean(editPermissions[mod.key])}
@@ -834,7 +830,7 @@ export function UsersPage() {
                 </div>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {channels.map((ch) => {
                   const isChecked = editAssignedChannels.includes(ch.id);
                   return (
