@@ -50,7 +50,7 @@ import {
   useAdminAnnouncements, useAdminAuditLogs, useAdminCoupons, useAdminInvoices,
   useAdminPlans, useAdminStats, useAdminSubscriptions, useAdminUsers,
   useAdminWorkspaces, useAiCostLeaderboard, useClaimSuperAdmin, useDeleteAnnouncement,
-  useDeleteCoupon, useDeleteWorkspace, useDeleteWorkspaceFlag, useGrantPlatformAdmin, useCreatePlatformAdmin,
+  useDeleteCoupon, useDeleteWorkspace, useDeleteAdminUser, useDeleteWorkspaceFlag, useGrantPlatformAdmin, useCreatePlatformAdmin,
   useGrowthDaily, usePlatformAdmins, usePlatformRole, useRefundInvoice,
   useRevenueTrend, useRevokePlatformAdmin, useSetWorkspaceFlag, useSetWorkspacePlan,
   useSystemHealth, useUpdateAdminPlan, useCreateAdminPlan, useDeleteAdminPlan, useUpsertAnnouncement, useUpsertCoupon,
@@ -703,6 +703,16 @@ function WorkspaceDetailSheet({ workspaceId, onClose }: { workspaceId: string | 
 
 /* =============== USERS =============== */
 
+type SubUserWorkspaceInfo = {
+  workspace_id: string;
+  workspace_name: string;
+  member_role: string;
+  role_title?: string;
+  owner_id: string;
+  owner_name: string;
+  owner_email: string;
+};
+
 type CombinedUserRow = {
   id: string;
   name: string;
@@ -711,6 +721,8 @@ type CombinedUserRow = {
   createdAt: string;
   status: string;
   isPlatformAdmin: boolean;
+  isSubUser: boolean;
+  subUserWorkspaces?: SubUserWorkspaceInfo[] | null;
   workspace?: WorkspaceRow;
 };
 
@@ -723,10 +735,17 @@ function UsersTab() {
   const setPlan = useSetWorkspacePlan();
   const setStatus = useSetWorkspaceStatus();
   const del = useDeleteWorkspace();
+  const delUser = useDeleteAdminUser();
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [planTarget, setPlanTarget] = useState<WorkspaceRow | null>(null);
   const [delTarget, setDelTarget] = useState<WorkspaceRow | null>(null);
+  const [userDelTarget, setUserDelTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    isSubUser: boolean;
+  } | null>(null);
 
   const isLoading = usersLoading || workspacesLoading;
 
@@ -737,6 +756,8 @@ function UsersTab() {
     created_at: string;
     workspace_count: number;
     is_platform_admin: boolean;
+    is_workspace_owner?: boolean;
+    sub_user_workspaces?: SubUserWorkspaceInfo[] | null;
   }>;
 
   const workspaces = workspacesData as WorkspaceRow[];
@@ -747,23 +768,31 @@ function UsersTab() {
     const seenWorkspaces = new Set<string>();
 
     for (const u of users) {
+      const isSubUser =
+        !u.is_platform_admin &&
+        !u.is_workspace_owner &&
+        Boolean(u.sub_user_workspaces && u.sub_user_workspaces.length > 0);
+
       // Super admin / Owner accounts only have admin panel access, no client workspace
-      const ws = u.is_platform_admin
+      // Sub-users do not own client workspaces directly
+      const ws = (u.is_platform_admin || isSubUser)
         ? undefined
         : workspaces.find(
             (w) =>
               (w.owner_id && w.owner_id === u.id) ||
-              (w.owner_email && w.owner_email.toLowerCase() === u.email.toLowerCase())
+              (w.owner_email && w.owner_email.toLowerCase() === u.email.toLowerCase()),
           );
       if (ws) seenWorkspaces.add(ws.id);
 
       const plan = u.is_platform_admin
         ? "Owner"
-        : ws?.active_billing_mode === "subscription"
-          ? (ws?.plan_name || "Special System License")
-          : (ws?.plan_name || ws?.plan || "free");
+        : isSubUser
+          ? "Sub-User"
+          : ws?.active_billing_mode === "subscription"
+            ? (ws?.plan_name || "Special System License")
+            : (ws?.plan_name || ws?.plan || "free");
       const status = u.is_platform_admin ? "active" : (ws?.subscription_status || "active");
-      const name = u.full_name || ws?.name || u.email.split("@")[0];
+      const name = u.full_name || (isSubUser ? u.email.split("@")[0] : ws?.name) || u.email.split("@")[0];
 
       list.push({
         id: u.id,
@@ -773,6 +802,8 @@ function UsersTab() {
         createdAt: u.created_at,
         status,
         isPlatformAdmin: u.is_platform_admin,
+        isSubUser,
+        subUserWorkspaces: u.sub_user_workspaces,
         workspace: ws,
       });
     }
@@ -790,6 +821,8 @@ function UsersTab() {
           createdAt: ws.created_at,
           status: ws.subscription_status || "active",
           isPlatformAdmin: false,
+          isSubUser: false,
+          subUserWorkspaces: null,
           workspace: ws,
         });
       }
@@ -806,7 +839,16 @@ function UsersTab() {
         r.name.toLowerCase().includes(query) ||
         r.email.toLowerCase().includes(query) ||
         r.plan.toLowerCase().includes(query) ||
-        r.status.toLowerCase().includes(query)
+        r.status.toLowerCase().includes(query) ||
+        (r.isSubUser && ("sub-user".includes(query) || "sub user".includes(query) || "subuser".includes(query))) ||
+        (r.subUserWorkspaces &&
+          r.subUserWorkspaces.some(
+            (sw) =>
+              sw.workspace_name.toLowerCase().includes(query) ||
+              sw.owner_name.toLowerCase().includes(query) ||
+              sw.owner_email.toLowerCase().includes(query) ||
+              (sw.role_title && sw.role_title.toLowerCase().includes(query)),
+          )),
     );
   }, [mergedRows, q]);
 
@@ -875,8 +917,32 @@ function UsersTab() {
                                   Admin
                                 </Badge>
                               )}
+                              {row.isSubUser && (
+                                <Badge
+                                  variant="outline"
+                                  className="h-4 px-1.5 text-[10px] bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30 font-semibold"
+                                >
+                                  Sub-User
+                                </Badge>
+                              )}
                             </div>
                             <div className="text-xs text-muted-foreground truncate">{row.email}</div>
+                            {row.isSubUser && row.subUserWorkspaces && row.subUserWorkspaces.length > 0 && (
+                              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                                <span className="font-semibold text-sky-600 dark:text-sky-400">Sub-user of:</span>
+                                {row.subUserWorkspaces.map((sw, idx) => (
+                                  <span
+                                    key={sw.workspace_id}
+                                    className="inline-flex items-center gap-1 bg-secondary/80 px-1.5 py-0.5 rounded text-[11px] text-foreground border border-border/60"
+                                    title={`Owner: ${sw.owner_name} (${sw.owner_email})\nWorkspace: ${sw.workspace_name}\nRole: ${sw.role_title || sw.member_role}`}
+                                  >
+                                    <span className="font-semibold text-foreground">{sw.owner_name || sw.owner_email}</span>
+                                    <span className="text-muted-foreground text-[10px]">({sw.workspace_name})</span>
+                                    {idx < row.subUserWorkspaces!.length - 1 && <span>,</span>}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -886,6 +952,8 @@ function UsersTab() {
                           variant="outline"
                           className={cn(
                             "capitalize font-medium text-xs",
+                            row.isSubUser &&
+                              "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30 font-semibold",
                             (row.plan.toLowerCase().includes("special") || row.plan.toLowerCase().includes("license") || row.plan.toLowerCase().includes("subscription")) &&
                               "bg-primary/10 text-primary border-primary/30",
                             row.plan.toLowerCase() === "enterprise" &&
@@ -934,7 +1002,7 @@ function UsersTab() {
                                 <span className="sr-only">Actions</span>
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuContent align="end" className="w-52">
                               <DropdownMenuLabel className="truncate">{row.name}</DropdownMenuLabel>
                               {row.workspace ? (
                                 <>
@@ -985,6 +1053,28 @@ function UsersTab() {
                                   <DropdownMenuSeparator />
                                 </>
                               ) : null}
+
+                              {/* Delete sub-user or orphan user account */}
+                              {(row.isSubUser || !row.workspace) && (
+                                <>
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive cursor-pointer font-medium"
+                                    onClick={() =>
+                                      setUserDelTarget({
+                                        id: row.id,
+                                        name: row.name,
+                                        email: row.email,
+                                        isSubUser: row.isSubUser,
+                                      })
+                                    }
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    {row.isSubUser ? "Delete sub-user" : "Delete user"}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+
                               <DropdownMenuItem
                                 className="cursor-pointer"
                                 onClick={() => {
@@ -1064,6 +1154,44 @@ function UsersTab() {
               }}
             >
               {del.isPending ? "Deleting…" : "Delete workspace"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!userDelTarget} onOpenChange={(o) => !o && setUserDelTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {userDelTarget?.isSubUser ? "Delete sub-user" : "Delete user"}
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete <b>{userDelTarget?.name}</b> ({userDelTarget?.email})?
+              {userDelTarget?.isSubUser
+                ? " This will permanently delete their account and revoke their access from all workspaces."
+                : " This action cannot be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUserDelTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={delUser.isPending}
+              onClick={() => {
+                if (!userDelTarget) return;
+                delUser.mutate(
+                  { userId: userDelTarget.id },
+                  { onSuccess: () => setUserDelTarget(null) },
+                );
+              }}
+            >
+              {delUser.isPending
+                ? "Deleting…"
+                : userDelTarget?.isSubUser
+                  ? "Delete sub-user"
+                  : "Delete user"}
             </Button>
           </DialogFooter>
         </DialogContent>
