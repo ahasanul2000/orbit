@@ -244,7 +244,7 @@ function EmptyInbox({ onSync, isSyncing }: { onSync: () => void; isSyncing: bool
             )}
             Sync messages
           </Button>
-          <Link to="/settings">
+          <Link to="/settings" search={{ tab: "integrations" }}>
             <Button size="sm" className="gap-1.5">
               <Sparkles className="h-3.5 w-3.5" /> Connect a channel
             </Button>

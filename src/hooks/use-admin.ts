@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   claimSuperAdmin,
   createPlatformAdmin,
+  deleteAdminUser,
   deleteAnnouncement,
   deleteCoupon,
   deleteWorkspace,
@@ -284,6 +285,19 @@ export function useDeleteWorkspace() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin"] });
       toast.success("Workspace deleted");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useDeleteAdminUser() {
+  const qc = useQueryClient();
+  const fn = useServerFn(deleteAdminUser);
+  return useMutation({
+    mutationFn: (input: { userId: string }) => fn({ data: input }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("User deleted successfully");
     },
     onError: (e: Error) => toast.error(e.message),
   });

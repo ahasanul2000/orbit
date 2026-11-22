@@ -120,11 +120,41 @@ export const listAdminUsers = createServerFn({ method: "POST" })
     }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.orbit.rpc("admin_list_users", {
-      _limit: data.limit, _offset: data.offset, _search: data.search,
-    });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    const res = await sql(
+      `SELECT 
+        u.id, 
+        u.email::text, 
+        pr.full_name, 
+        u.created_at,
+        (SELECT count(*) FROM public.workspace_members m WHERE m.user_id = u.id)::int AS workspace_count,
+        EXISTS(SELECT 1 FROM public.platform_admins pa WHERE pa.user_id = u.id) AS is_platform_admin,
+        EXISTS(SELECT 1 FROM public.workspaces w WHERE w.owner_id = u.id) AS is_workspace_owner,
+        (
+          SELECT json_agg(json_build_object(
+            'workspace_id', wm.workspace_id,
+            'workspace_name', w.name,
+            'member_role', wm.role,
+            'role_title', wm.role_title,
+            'owner_id', w.owner_id,
+            'owner_name', COALESCE(op.full_name, ow.email),
+            'owner_email', ow.email
+          ))
+          FROM public.workspace_members wm
+          JOIN public.workspaces w ON wm.workspace_id = w.id
+          LEFT JOIN auth.users ow ON w.owner_id = ow.id
+          LEFT JOIN public.profiles op ON w.owner_id = op.id
+          WHERE wm.user_id = u.id AND (wm.role != 'owner' OR w.owner_id != u.id)
+        ) AS sub_user_workspaces
+      FROM auth.users u
+      LEFT JOIN public.profiles pr ON pr.id = u.id
+      WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR pr.full_name ILIKE '%'||$1||'%')
+      ORDER BY u.created_at DESC
+      LIMIT $2 OFFSET $3`,
+      [data.search ? data.search : null, data.limit, data.offset],
+    );
+    return res.rows ?? [];
   });
 
 export const listAdminSubscriptions = createServerFn({ method: "POST" })
@@ -897,6 +927,87 @@ export const deleteWorkspace = createServerFn({ method: "POST" })
       workspaceId: data.workspaceId,
       action: "workspace.deleted",
       target: data.workspaceId,
+    });
+
+    return { ok: true };
+  });
+
+export const deleteAdminUser = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({ userId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context, "super_admin");
+    const { sql } = await import("@/lib/db.server");
+
+    if (data.userId === context.userId) {
+      throw new Error("You cannot delete your own account from the admin panel");
+    }
+
+    const adminCheck = await sql(
+      `SELECT 1 FROM public.platform_admins WHERE user_id = $1 LIMIT 1`,
+      [data.userId],
+    );
+    if (adminCheck.rows.length > 0) {
+      throw new Error("Cannot delete platform administrators");
+    }
+
+    const userRes = await sql(
+      `SELECT u.email, p.full_name FROM auth.users u LEFT JOIN public.profiles p ON p.id = u.id WHERE u.id = $1 LIMIT 1`,
+      [data.userId],
+    );
+    if (!userRes.rows[0]) {
+      throw new Error("User not found");
+    }
+    const targetEmail = userRes.rows[0].email;
+    const targetName = userRes.rows[0].full_name || targetEmail;
+
+    // Check workspaces this user belongs to for real-time SSE notification
+    const memberWsRes = await sql(
+      `SELECT workspace_id FROM public.workspace_members WHERE user_id = $1`,
+      [data.userId],
+    );
+
+    // If user owns workspaces, cascade delete those workspaces
+    const ownedWs = await sql(
+      `SELECT id FROM public.workspaces WHERE owner_id = $1`,
+      [data.userId],
+    );
+    for (const ws of ownedWs.rows) {
+      await context.orbit.rpc("admin_delete_workspace", { _workspace_id: ws.id });
+    }
+
+    // Set foreign keys with NO ACTION to NULL
+    await sql(`UPDATE public.contact_segments SET created_by = NULL WHERE created_by = $1`, [data.userId]);
+    await sql(`UPDATE public.email_journeys SET created_by = NULL WHERE created_by = $1`, [data.userId]);
+    await sql(`UPDATE public.platform_admins SET created_by = NULL WHERE created_by = $1`, [data.userId]);
+
+    // Remove workspace memberships
+    await sql(`DELETE FROM public.workspace_members WHERE user_id = $1`, [data.userId]);
+
+    // Delete from auth.users (cascades to profiles, sessions, etc.)
+    await sql(`DELETE FROM auth.users WHERE id = $1`, [data.userId]);
+
+    // Broadcast real-time deletion
+    try {
+      const { inboxEvents } = await import("@/lib/inbox-events.server");
+      for (const row of memberWsRes.rows) {
+        inboxEvents.emit(`inbox:${row.workspace_id}`, {
+          type: "user_deleted",
+          userId: data.userId,
+        });
+      }
+    } catch (err) {
+      console.warn("[deleteAdminUser] could not broadcast event:", err);
+    }
+
+    // Log admin audit
+    await logAuditEvent({
+      actorId: context.userId,
+      action: "user.deleted",
+      target: `${targetName} (${targetEmail})`,
+      metadata: { deleted_user_id: data.userId, email: targetEmail },
     });
 
     return { ok: true };

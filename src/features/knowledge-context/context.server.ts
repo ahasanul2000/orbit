@@ -8,6 +8,8 @@
 //  - by words: a chunk naming the question's rarer words ("শ্রীবরদী", a
 //    product code) comes first; words most chunks have ("number") don't count,
 //    and a word with a different ending ("সদরের") still finds its stem;
+//    a word in English letters finds it in Bangla and back by how it sounds
+//    ("parshuram feni" finds "পরশুরাম (ফেনী)"), see sound.ts;
 //  - by meaning (embeddings), for questions put in other words or languages.
 // The two rankings are merged, and the best chunks are given up to a size
 // limit, at least one from every source. The search also reads the customer's
@@ -15,6 +17,8 @@
 
 import { PHOTO_RULES } from "@/features/knowledge-images/types"; // [KNOWLEDGE-IMAGES · Ahasanul]
 import { searchChunks } from "@/lib/embedding.server";
+
+import { soundKeys } from "./sound";
 
 /** Up to this many characters of knowledge are given whole. A list like a
  *  contacts file has many look-alike chunks that search can miss, so the
@@ -91,9 +95,14 @@ export const words = (text: string) =>
  *  different ending still matches: "সদরের" finds "সদর", "mymensingg" "mymensingh". */
 const forms = (w: string) => [w, w.slice(0, -1), w.slice(0, -2)].filter((f) => f.length >= 3);
 
+/** Each chunk's words by how they sound, for words written in the other script. */
+const chunkSounds = (text: string) => new Set(words(text).flatMap(soundKeys));
+
 /** Chunks that have the question's rarer words, best first. Each word counts
  *  by how few chunks have it; one in most chunks ("প্রতিনিধির") counts for
- *  nothing. Words of the earlier messages count half. */
+ *  nothing. Words of the earlier messages count half. A word also finds the
+ *  chunks that have it by sound in Bangla or English letters ("feni", "ফেনী");
+ *  a two-letter sound like that counts half, as it can be another word. */
 export function wordRanking<C extends { content: string }>(
   chunks: C[],
   query: string,
@@ -103,19 +112,32 @@ export function wordRanking<C extends { content: string }>(
   const weight = new Map<string, number>();
   for (const w of words(recent.join(" "))) weight.set(w, 0.5);
   for (const w of words(query)) weight.set(w, 1);
+  let sounds: Set<string>[] | null = null;
   const score = new Array<number>(chunks.length).fill(0);
   for (const [word, w] of weight) {
     // The word as written if any chunk has it, else its shortened forms.
+    let asWritten = new Array<boolean>(chunks.length).fill(false);
     for (const form of forms(word)) {
-      const hits = text.map((t) => t.includes(form));
-      const found = hits.filter(Boolean).length;
-      if (found === 0) continue;
-      if (found <= chunks.length * COMMON_SHARE) {
-        const rarity = Math.log(chunks.length / found);
-        hits.forEach((hit, i) => hit && (score[i] += w * rarity));
+      const found = text.map((t) => t.includes(form));
+      if (found.some(Boolean)) {
+        asWritten = found;
+        break;
       }
-      break;
     }
+    // And the chunks that have it by sound, in either script.
+    const keys = soundKeys(word);
+    const bySound = keys.length
+      ? (sounds ??= text.map(chunkSounds)).map((set) => keys.some((k) => set.has(k)))
+      : asWritten.map(() => false);
+    const soundWeight = keys.every((k) => k.length < 3) ? w / 2 : w;
+
+    const found = asWritten.filter((hit, i) => hit || bySound[i]).length;
+    if (found === 0 || found > chunks.length * COMMON_SHARE) continue;
+    const rarity = Math.log(chunks.length / found);
+    asWritten.forEach((hit, i) => {
+      if (hit) score[i] += w * rarity;
+      else if (bySound[i]) score[i] += soundWeight * rarity;
+    });
   }
   return chunks
     .map((c, i) => ({ c, s: score[i] }))
