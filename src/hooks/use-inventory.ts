@@ -12,8 +12,10 @@ import {
   getCatalogItem,
   listCatalogCategories,
   listCatalogItems,
+  rollbackCatalogImportBatch,
   updateCatalogItem,
   uploadAndParseCatalogFile,
+  uploadCatalogMedia,
 } from "@/lib/inventory.functions";
 import type { CatalogCategoryInput, CatalogItem, CatalogItemInput, ParsedCatalogItem } from "@/lib/inventory.types";
 
@@ -163,8 +165,37 @@ export function useBulkCreateCatalogItems() {
   const fn = useServerFn(bulkCreateCatalogItems);
 
   return useMutation({
-    mutationFn: (items: ParsedCatalogItem[]) =>
-      fn({ data: { workspaceId: workspaceId!, items } }),
+    mutationFn: (payload: ParsedCatalogItem[] | { items: ParsedCatalogItem[]; defaultAssignedChannels?: string[] }) => {
+      const data = Array.isArray(payload)
+        ? { workspaceId: workspaceId!, items: payload, defaultAssignedChannels: [] }
+        : { workspaceId: workspaceId!, items: payload.items, defaultAssignedChannels: payload.defaultAssignedChannels || [] };
+      return fn({ data });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["plan-snapshot", workspaceId] });
+    },
+  });
+}
+
+export function useUploadCatalogMedia() {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(uploadCatalogMedia);
+
+  return useMutation({
+    mutationFn: (payload: { fileName: string; fileBase64: string }) =>
+      fn({ data: { workspaceId: workspaceId!, ...payload } }),
+  });
+}
+
+export function useRollbackCatalogImportBatch() {
+  const workspaceId = useWorkspaceId();
+  const qc = useQueryClient();
+  const fn = useServerFn(rollbackCatalogImportBatch);
+
+  return useMutation({
+    mutationFn: (payload: { itemIds: string[] }) =>
+      fn({ data: { workspaceId: workspaceId!, itemIds: payload.itemIds } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["catalog-items", workspaceId] });
       qc.invalidateQueries({ queryKey: ["plan-snapshot", workspaceId] });

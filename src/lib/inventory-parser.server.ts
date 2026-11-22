@@ -213,61 +213,38 @@ export function parseSpreadsheetBuffer(buffer: Buffer, fileName: string): Parsed
     allItems.push(...items);
   }
 
-  return allItems;
-}
-
-/**
- * Parses PDF buffer using pdf-parse and extracts text
- */
-export async function parsePdfBuffer(buffer: Buffer): Promise<string> {
-  // [KNOWLEDGE-UPLOAD · Ahasanul] pdf-parse 2.x has no default function (it threw
-  // "pdfParse is not a function"); it's a PDFParse class now.
-  const { PDFParse } = await import("pdf-parse");
-  const parser = new PDFParse({ data: buffer });
-  try {
-    const result = await parser.getText();
-    return result.text || "";
-  } finally {
-    await parser.destroy();
-  }
-}
-
-/**
- * Parses DOCX buffer using mammoth and extracts text
- */
-export async function parseDocxBuffer(buffer: Buffer): Promise<string> {
-  const mammoth = await import("mammoth");
-  const result = await mammoth.extractRawText({ buffer });
-  return result.value || "";
-}
-
-/**
- * Extracts printable text strings from binary DOC or unknown files as fallback
- */
-export function extractTextFromBinary(buffer: Buffer): string {
-  const str = buffer.toString("utf8");
-  return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, " ").trim();
-}
-
-/**
- * Uses AI to structure raw unstructured document text into product catalog items
- */
-export async function extractProductsFromTextViaAi(
-  text: string,
-  workspaceId?: string,
-): Promise<ParsedCatalogItem[]> {
-  const trimmed = text.slice(0, 40000).trim();
-  if (!trimmed) return [];
-
-  // Check if text already looks like a table or CSV
-  if (trimmed.includes(",") && trimmed.includes("\n")) {
-    const grid = parseCsv(trimmed);
-    const parsed = mapGridToCatalogItems(grid);
-    if (parsed.length > 0) {
-      return parsed;
+  // Fallback if headers were not recognized: extract via AI from sheet text
+  if (allItems.length === 0) {
+    let sheetText = "";
+    for (const sheetName of workbook.SheetNames) {
+      const sheet = workbook.Sheets[sheetName];
+      if (!sheet) continue;
+      const csv = XLSX.utils.sheet_to_csv(sheet);
+      sheetText += `\n--- Sheet: ${sheetName} ---\n${csv}\n`;
+    }
+    if (sheetText.trim()) {
+      return extractProductsFromTextViaAiSyncFallback(sheetText);
     }
   }
 
+  return allItems;
+}
+
+function extractProductsFromTextViaSync(text: string): ParsedCatalogItem[] {
+  const grid = parseCsv(text);
+  const parsed = mapGridToCatalogItems(grid);
+  if (parsed.length > 0) return parsed;
+  return parseTextRegexFallback(text);
+}
+
+function extractProductsFromTextViaAiSyncFallback(text: string): ParsedCatalogItem[] {
+  return extractProductsFromTextViaSync(text);
+}
+
+async function extractProductsFromSingleChunk(
+  chunk: string,
+  workspaceId?: string,
+): Promise<ParsedCatalogItem[]> {
   const systemPrompt = `You are a strict data extraction assistant.
 Extract all product items from the provided catalog text into a JSON array of objects.
 Each object in the array MUST have the following structure:
@@ -293,7 +270,7 @@ Guidelines:
         model: "brand/gemini",
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `Here is the document text to extract products from:\n\n${trimmed}` },
+          { role: "user", content: `Here is the document text to extract products from:\n\n${chunk}` },
         ],
         temperature: 0.1,
       },
@@ -323,10 +300,78 @@ Guidelines:
       }
     }
   } catch (err) {
-    console.warn("[inventory-parser] AI extraction error, falling back to line parsing:", err);
+    console.warn("[inventory-parser] AI extraction error on chunk, falling back to line parsing:", err);
   }
 
-  return parseTextRegexFallback(trimmed);
+  return parseTextRegexFallback(chunk);
+}
+
+/**
+ * Uses AI to structure raw unstructured document text into product catalog items.
+ * Handles large text files of ANY size by intelligent chunking and parallel processing.
+ */
+export async function extractProductsFromTextViaAi(
+  text: string,
+  workspaceId?: string,
+): Promise<ParsedCatalogItem[]> {
+  const clean = text.trim();
+  if (!clean) return [];
+
+  // Check if text already looks like a table or CSV
+  if (clean.includes(",") && clean.includes("\n")) {
+    const grid = parseCsv(clean);
+    const parsed = mapGridToCatalogItems(grid);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  }
+
+  // Chunk text into segments of ~12,000 characters to prevent token limits and context loss
+  const CHUNK_SIZE = 12000;
+  const CHUNK_OVERLAP = 400;
+  const chunks: string[] = [];
+
+  if (clean.length <= CHUNK_SIZE) {
+    chunks.push(clean);
+  } else {
+    let start = 0;
+    while (start < clean.length) {
+      let end = Math.min(start + CHUNK_SIZE, clean.length);
+      if (end < clean.length) {
+        const nextBreak = clean.lastIndexOf("\n", end);
+        if (nextBreak > start + CHUNK_SIZE / 2) {
+          end = nextBreak + 1;
+        }
+      }
+      const slice = clean.slice(start, end).trim();
+      if (slice) chunks.push(slice);
+      if (end >= clean.length) break;
+      start = Math.max(start + 1, end - CHUNK_OVERLAP);
+    }
+  }
+
+  const allItems: ParsedCatalogItem[] = [];
+  const seenKeys = new Set<string>();
+
+  // Process chunks in parallel batches of 3
+  const BATCH_SIZE = 3;
+  for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+    const batch = chunks.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map((chunk) => extractProductsFromSingleChunk(chunk, workspaceId)),
+    );
+    for (const items of results) {
+      for (const item of items) {
+        const key = `${(item.sku || "").toLowerCase()}:::${item.name.toLowerCase()}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          allItems.push(item);
+        }
+      }
+    }
+  }
+
+  return allItems;
 }
 
 /**
@@ -367,6 +412,37 @@ export function parseTextRegexFallback(text: string): ParsedCatalogItem[] {
 }
 
 /**
+ * Parses PDF buffer using pdf-parse and extracts text
+ */
+export async function parsePdfBuffer(buffer: Buffer): Promise<string> {
+  const { PDFParse } = await import("pdf-parse");
+  const parser = new PDFParse({ data: buffer });
+  try {
+    const result = await parser.getText();
+    return result.text || "";
+  } finally {
+    await parser.destroy();
+  }
+}
+
+/**
+ * Parses DOCX buffer using mammoth and extracts text
+ */
+export async function parseDocxBuffer(buffer: Buffer): Promise<string> {
+  const mammoth = await import("mammoth");
+  const result = await mammoth.extractRawText({ buffer });
+  return result.value || "";
+}
+
+/**
+ * Extracts printable text strings from binary DOC or unknown files as fallback
+ */
+export function extractTextFromBinary(buffer: Buffer): string {
+  const str = buffer.toString("utf8");
+  return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, " ").trim();
+}
+
+/**
  * Universal catalog file parser: handles XLSX, XLS, CSV, PDF, DOCX, DOC, TXT
  */
 export async function parseCatalogFile(
@@ -377,7 +453,25 @@ export async function parseCatalogFile(
   const ext = (fileName.split(".").pop() || "").toLowerCase();
 
   if (["xlsx", "xls", "csv", "tsv"].includes(ext)) {
-    return parseSpreadsheetBuffer(buffer, fileName);
+    const items = parseSpreadsheetBuffer(buffer, fileName);
+    if (items.length > 0) return items;
+    // If standard column matching found 0 items, run full sheet text through AI extraction
+    try {
+      const workbook = XLSX.read(buffer, { type: "buffer" });
+      let sheetText = "";
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        if (!sheet) continue;
+        const csv = XLSX.utils.sheet_to_csv(sheet);
+        sheetText += `\n--- Sheet: ${sheetName} ---\n${csv}\n`;
+      }
+      if (sheetText.trim()) {
+        return await extractProductsFromTextViaAi(sheetText, workspaceId);
+      }
+    } catch (err) {
+      console.warn("[inventory-parser] Sheet AI fallback error:", err);
+    }
+    return items;
   }
 
   if (ext === "pdf") {

@@ -37,7 +37,11 @@ import type { CatalogItem } from "@/lib/inventory.types";
 import { InventoryItemCard } from "@/components/orbit/inventory/inventory-item-card";
 import { InventoryItemDialog } from "@/components/orbit/inventory/inventory-item-dialog";
 import { InventoryCategoryDialog } from "@/components/orbit/inventory/inventory-category-dialog";
-import { InventoryFileUploadDialog } from "@/components/orbit/inventory/inventory-file-upload-dialog";
+import {
+  InventoryFileUploadDialog,
+  InventoryBackgroundImportBar,
+  useInventoryImportTask,
+} from "@/components/orbit/inventory/inventory-file-upload-dialog";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/inventory")({
@@ -56,6 +60,8 @@ function InventoryPage() {
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+
+  const importTask = useInventoryImportTask();
 
   const { isOwner, assignedChannels } = useOrbit();
   const { data: allChannels = [] } = useWorkspaceChannels();
@@ -137,7 +143,10 @@ function InventoryPage() {
             size="sm"
             variant="outline"
             className="gap-1.5 h-8 text-xs border-primary/30 text-primary hover:bg-primary/5 hover:text-primary font-medium"
-            onClick={() => setUploadDialogOpen(true)}
+            onClick={() => {
+              importTask.setIsMinimized(false);
+              setUploadDialogOpen(true);
+            }}
           >
             <UploadCloud className="h-3.5 w-3.5" /> Upload File (XLS/PDF/DOC)
           </Button>
@@ -324,7 +333,15 @@ function InventoryPage() {
               : "Start by adding your first product, machinery, service package, or consultation."}
           </p>
           <div className="flex items-center gap-2 mt-4 flex-wrap justify-center">
-            <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs border-primary/30 text-primary hover:bg-primary/5" onClick={() => setUploadDialogOpen(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5 h-8 text-xs border-primary/30 text-primary hover:bg-primary/5"
+              onClick={() => {
+                importTask.setIsMinimized(false);
+                setUploadDialogOpen(true);
+              }}
+            >
               <UploadCloud className="h-3.5 w-3.5" /> Upload File (XLS/PDF/DOC)
             </Button>
             <Button size="sm" className="gap-1.5 h-8 text-xs" onClick={handleOpenCreate}>
@@ -355,6 +372,17 @@ function InventoryPage() {
       <InventoryFileUploadDialog
         open={uploadDialogOpen}
         onOpenChange={setUploadDialogOpen}
+        task={importTask}
+        channels={availableChannels}
+      />
+
+      {/* Floating Background Progress Bar */}
+      <InventoryBackgroundImportBar
+        task={importTask}
+        onOpenDialog={() => {
+          importTask.setIsMinimized(false);
+          setUploadDialogOpen(true);
+        }}
       />
     </PageShell>
   );

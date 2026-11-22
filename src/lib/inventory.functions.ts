@@ -265,12 +265,55 @@ export const uploadAndParseCatalogFile = createServerFn({ method: "POST" })
     };
   });
 
+export const uploadCatalogMedia = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        fileName: z.string().min(1),
+        fileBase64: z.string().min(1),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
+
+    const base64Clean = data.fileBase64.replace(/^data:.*?;base64,/, "");
+    const buffer = Buffer.from(base64Clean, "base64");
+
+    if (buffer.length > 10 * 1024 * 1024) {
+      throw new Error("Image file size exceeds 10MB limit.");
+    }
+
+    const ext = (data.fileName.split(".").pop() || "jpg").toLowerCase();
+    const allowed = ["jpg", "jpeg", "png", "webp", "gif"];
+    if (!allowed.includes(ext)) {
+      throw new Error("Invalid image format. Supported formats: JPG, PNG, WEBP, GIF.");
+    }
+
+    const safeName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const filePath = `${data.workspaceId}/${safeName}`;
+
+    const { orbitAdmin } = await import("@/integrations/orbit/client.server");
+    const { error } = await orbitAdmin.storage.from("catalog-media").upload(filePath, buffer, {
+      contentType: `image/${ext === "jpg" ? "jpeg" : ext}`,
+      upsert: true,
+    });
+    if (error) throw new Error(error.message);
+
+    const publicUrl = orbitAdmin.storage.from("catalog-media").getPublicUrl(filePath).data.publicUrl;
+    return { url: publicUrl };
+  });
+
 export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
       .object({
         workspaceId: z.string().uuid(),
+        defaultAssignedChannels: z.array(z.string()).optional().default([]),
         items: z.array(
           z.object({
             sku: z.string().nullable().optional().default(""),
@@ -283,6 +326,8 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
             stock_quantity: z.number().int().optional().default(0),
             track_stock: z.boolean().optional().default(true),
             unit: z.string().optional().default("pcs"),
+            assigned_channels: z.array(z.string()).optional(),
+            media: z.array(z.string()).optional().default([]),
           }),
         ),
       })
@@ -292,7 +337,7 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
     // [ROLE-FIX · Ahasanul]
     const access = await import("@/features/users/access.server");
     await access.requireAccess(context.userId, data.workspaceId, "inventory");
-    if (data.items.length === 0) return { inserted: 0 };
+    if (data.items.length === 0) return { inserted: 0, updated: 0, total: 0, insertedIds: [] };
 
     // Existing items in workspace to detect updates vs new items
     const { rows: existingRows } = await sql<{ id: string; sku: string | null; name: string }>(
@@ -320,6 +365,11 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
         attrs["Warranty"] = item.warranty;
       }
 
+      const assignedChannels =
+        Array.isArray(item.assigned_channels) && item.assigned_channels.length > 0
+          ? item.assigned_channels
+          : data.defaultAssignedChannels || [];
+
       const itemPayload = {
         workspace_id: data.workspaceId,
         type: "product",
@@ -338,8 +388,9 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
         attributes: attrs,
         variants: [],
         deliverables: [],
-        media: [],
+        media: Array.isArray(item.media) ? item.media : [],
         tags: [],
+        assigned_channels: assignedChannels,
         updated_at: new Date().toISOString(),
       };
 
@@ -384,17 +435,49 @@ export const bulkCreateCatalogItems = createServerFn({ method: "POST" })
         .eq("id", update.id);
     }
 
-    // Perform inserts
+    // Perform inserts and return inserted IDs
+    let insertedRows: Array<{ id: string }> = [];
     if (itemsToInsert.length > 0) {
-      const { error } = await context.orbit.from("catalog_items").insert(itemsToInsert as never);
+      const { data: inserted, error } = await context.orbit
+        .from("catalog_items")
+        .insert(itemsToInsert as never)
+        .select("id");
       if (error) throw new Error(error.message);
+      insertedRows = (inserted as unknown as Array<{ id: string }>) || [];
     }
 
     return {
       inserted: itemsToInsert.length,
       updated: itemsToUpdate.length,
       total: data.items.length,
+      insertedIds: insertedRows.map((r) => r.id),
+      updatedIds: itemsToUpdate.map((u) => u.id),
     };
+  });
+
+export const rollbackCatalogImportBatch = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        itemIds: z.array(z.string().uuid()),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "inventory");
+
+    if (!data.itemIds || data.itemIds.length === 0) return { deleted: 0 };
+
+    const { rowCount } = await sql(
+      `DELETE FROM public.catalog_items 
+       WHERE id = ANY($1::uuid[]) AND workspace_id = $2`,
+      [data.itemIds, data.workspaceId],
+    );
+
+    return { deleted: rowCount ?? 0 };
   });
 
 export const deleteCatalogItem = createServerFn({ method: "POST" })

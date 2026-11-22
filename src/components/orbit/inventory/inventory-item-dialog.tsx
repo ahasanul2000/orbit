@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, Package, Sparkles, Wrench, X } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { Plus, Trash2, Loader2, Package, Sparkles, Wrench, X, UploadCloud, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -27,6 +27,7 @@ import {
   useCatalogCategories,
   useCreateCatalogItem,
   useUpdateCatalogItem,
+  useUploadCatalogMedia,
 } from "@/hooks/use-inventory";
 import { useWorkspaceChannels } from "@/features/users/hooks";
 import type { CatalogItem, CatalogItemInput, CatalogVariant } from "@/lib/inventory.types";
@@ -74,12 +75,15 @@ export function InventoryItemDialog({
   const { data: channels = [] } = useWorkspaceChannels();
   const createMut = useCreateCatalogItem();
   const updateMut = useUpdateCatalogItem();
+  const uploadMediaMut = useUploadCatalogMedia();
 
   const [form, setForm] = useState<CatalogItemInput>(EMPTY_ITEM);
   const [attributeList, setAttributeList] = useState<Array<{ key: string; value: string }>>([]);
   const [deliverableInput, setDeliverableInput] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [mediaInput, setMediaInput] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
 
   const isEditing = !!initialItem;
   const isProduct = form.type === "product";
@@ -188,6 +192,56 @@ export function InventoryItemDialog({
 
   function removeMedia(idx: number) {
     setForm((f) => ({ ...f, media: f.media.filter((_, i) => i !== idx) }));
+  }
+
+  async function handleImageFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setIsUploadingImage(true);
+    let uploadedCount = 0;
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith("image/")) {
+          toast.error(`${file.name} is not a valid image`);
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          toast.error(`${file.name} exceeds 10MB limit`);
+          continue;
+        }
+
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        const res = await uploadMediaMut.mutateAsync({
+          fileName: file.name,
+          fileBase64: dataUrl,
+        });
+
+        if (res && res.url) {
+          setForm((f) => ({
+            ...f,
+            media: [...(f.media || []), res.url],
+          }));
+          uploadedCount++;
+        }
+      }
+      if (uploadedCount > 0) {
+        toast.success(`Uploaded ${uploadedCount} image${uploadedCount > 1 ? "s" : ""} successfully!`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload image.");
+    } finally {
+      setIsUploadingImage(false);
+      if (imageFileInputRef.current) {
+        imageFileInputRef.current.value = "";
+      }
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -788,9 +842,44 @@ export function InventoryItemDialog({
           </div>
 
           {/* Media / Images */}
-          <div>
-            <Label className="text-xs">Images / Media URLs</Label>
-            <div className="flex gap-2 mt-1">
+          <div className="space-y-2 rounded-lg border p-3 bg-muted/10">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5 text-primary" /> Product Images / Media
+                </Label>
+                <div className="text-[11px] text-muted-foreground">
+                  Upload images from your device or paste image URLs. The first image is used as the primary thumbnail.
+                </div>
+              </div>
+              <div>
+                <input
+                  type="file"
+                  ref={imageFileInputRef}
+                  onChange={handleImageFileUpload}
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => imageFileInputRef.current?.click()}
+                  disabled={isUploadingImage}
+                  className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
+                >
+                  {isUploadingImage ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="h-3.5 w-3.5" />
+                  )}
+                  Upload Image
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
               <Input
                 value={mediaInput}
                 onChange={(e) => setMediaInput(e.target.value)}
@@ -800,21 +889,28 @@ export function InventoryItemDialog({
                     addMedia();
                   }
                 }}
-                placeholder="https://example.com/image.jpg"
+                placeholder="Or paste image URL (https://example.com/photo.jpg)..."
                 className="h-8 text-xs flex-1"
               />
-              <Button type="button" size="sm" onClick={addMedia} className="h-8 text-xs gap-1">
-                <Plus className="h-3 w-3" /> Add Image
+              <Button type="button" size="sm" variant="secondary" onClick={addMedia} className="h-8 text-xs gap-1">
+                <Plus className="h-3 w-3" /> Add URL
               </Button>
             </div>
+
             {form.media.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
+              <div className="flex flex-wrap gap-2.5 pt-1">
                 {form.media.map((url, idx) => (
-                  <div key={idx} className="relative group rounded border overflow-hidden h-14 w-14 bg-muted">
-                    <img src={url} alt="" className="h-full w-full object-cover" />
+                  <div key={idx} className="relative group rounded-md border overflow-hidden h-16 w-16 bg-muted shadow-xs">
+                    <img src={url} alt={`Media ${idx + 1}`} className="h-full w-full object-cover" />
+                    {idx === 0 && (
+                      <span className="absolute bottom-0 inset-x-0 bg-primary/90 text-primary-foreground text-[9px] text-center font-medium py-0.5 leading-none">
+                        Primary
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => removeMedia(idx)}
+                      title="Remove image"
                       className="absolute inset-0 bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
                     >
                       <X className="h-4 w-4" />

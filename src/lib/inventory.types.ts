@@ -64,6 +64,8 @@ export interface ParsedCatalogItem {
   stock_quantity?: number;
   attributes?: Record<string, string>;
   category_id?: string | null;
+  assigned_channels?: string[];
+  media?: string[];
 }
 
 export interface CatalogCategory {
