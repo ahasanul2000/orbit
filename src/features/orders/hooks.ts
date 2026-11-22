@@ -19,7 +19,7 @@ import {
   setOrderStatusFn,
   submitMetaTemplatesFn,
 } from "./orders.functions";
-import type { OrderItem, OrderLanguage, OrderStatus, OrderTemplate } from "./types";
+import type { OrderItem, OrderLanguage, OrderTemplate, StatusTarget } from "./types";
 
 export type OrderFormValues = {
   customer_name: string;
@@ -139,7 +139,7 @@ export function useSetOrderStatus() {
   const fn = useServerFn(setOrderStatusFn);
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (v: { orderId: string; status: OrderStatus }) =>
+    mutationFn: (v: { orderId: string; status: StatusTarget }) =>
       fn({ data: { workspaceId: workspaceId!, ...v } }),
     onSettled: refresh,
   });

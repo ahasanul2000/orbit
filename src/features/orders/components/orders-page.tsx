@@ -1,7 +1,7 @@
 // [ORDERS · Ahasanul] The Orders page: every order with search and filters,
 // one order's details and history in a side panel, and the customer messages.
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Search, ShoppingBag } from "lucide-react";
+import { Clock, Loader2, Plus, Search, ShoppingBag } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
@@ -23,9 +23,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+// [SALES · Ahasanul] Pending orders to confirm, and each customer's flag.
+import { CustomerFlagBadge } from "@/features/sales/components/customer-record";
+import { usePendingCount } from "@/features/sales/hooks";
 
 import { useOrderChannels, useOrders, type OrderListFilters } from "../hooks";
-import { formatMoney, ORDER_STATUSES, STATUS_LABEL, type Order } from "../types";
+import { formatMoney, ORDER_STATUSES, SOLD_STATUSES, STATUS_LABEL, type Order } from "../types";
 import { OrderDetailSheet } from "./order-detail-sheet";
 import { OrderFormDialog } from "./order-form-dialog";
 import { StatusBadge } from "./status-badge";
@@ -76,12 +79,13 @@ function OrdersList() {
   );
   const { data: orders, isLoading, isError, error } = useOrders(filters);
   const { data: channels } = useOrderChannels();
+  const { data: pending } = usePendingCount();
 
   const totals = useMemo(() => {
     const list = orders ?? [];
     return {
       count: list.length,
-      value: list.filter((o) => o.status !== "cancelled").reduce((s, o) => s + o.total, 0),
+      value: list.filter((o) => SOLD_STATUSES.includes(o.status)).reduce((s, o) => s + o.total, 0),
     };
   }, [orders]);
 
@@ -148,9 +152,21 @@ function OrdersList() {
         </Button>
       </div>
 
+      {!!pending && status !== "pending" && (
+        <button
+          type="button"
+          className="flex items-center gap-2 rounded-md border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-left text-sm text-orange-800 hover:bg-orange-500/15 dark:text-orange-200"
+          onClick={() => setStatus("pending")}
+        >
+          <Clock className="h-4 w-4 shrink-0" />
+          {pending} pending order{pending === 1 ? "" : "s"} to confirm. Call the customer, then open
+          the order and press Confirm.
+        </button>
+      )}
+
       <p className="text-sm text-muted-foreground">
         {totals.count} order{totals.count === 1 ? "" : "s"} · ৳{formatMoney(totals.value)} (not
-        counting cancelled)
+        counting pending, cancelled or returned)
       </p>
 
       <Card className="overflow-hidden">
@@ -196,7 +212,10 @@ function OrdersList() {
                   >
                     <TableCell className="font-medium">#{o.order_number}</TableCell>
                     <TableCell>
-                      <div className="max-w-[12rem] truncate">{o.customer_name || "—"}</div>
+                      <div className="flex max-w-[12rem] items-center gap-1.5">
+                        <span className="truncate">{o.customer_name || "—"}</span>
+                        <CustomerFlagBadge record={o.customer} />
+                      </div>
                       {o.phone && <div className="text-xs text-muted-foreground">{o.phone}</div>}
                     </TableCell>
                     <TableCell className="max-w-[14rem] truncate text-sm">

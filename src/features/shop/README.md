@@ -5,7 +5,7 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 
 ## For the team
 
-- **Sales** (sidebar, `/sales`): one row per Facebook Page. The owner (and the
+- **Sales** (sidebar, `/sales`) → **Shops** tab: one row per Facebook Page. The owner (and the
   Super Admin) sees every Page; a helper with the **Orders** permission sees
   only the Pages assigned to them, and the server checks the same.
 - The owner switches a shop on; the first time, it gets its link
@@ -20,21 +20,26 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 
 ## Stock follows orders
 
-Every order that isn't cancelled holds its Inventory products out of stock:
-orders from the inbox, the Messenger order button and the shop alike.
+Every confirmed order (and one further on) holds its Inventory products out
+of stock: orders from the inbox, the Messenger order button and the shop alike.
+`[SALES · Ahasanul]` A shop order starts **Pending** and holds nothing until
+the team confirms it.
 
-| Change                       | Stock               |
-| ---------------------------- | ------------------- |
-| New order (starts Confirmed) | taken               |
-| Cancelled                    | put back            |
-| Un-cancelled                 | taken again         |
-| Items or quantities edited   | only the difference |
-| Paid / Shipped / Delivered   | no change           |
+| Change                              | Stock               |
+| ----------------------------------- | ------------------- |
+| New order from the team (Confirmed) | taken               |
+| New shop order (Pending)            | nothing yet         |
+| Pending → Confirmed                 | taken               |
+| Cancelled, or Returned              | put back            |
+| Un-cancelled                        | taken again         |
+| Items or quantities edited          | only the difference |
+| Paid / Shipped / Delivered          | no change           |
 
 Each order remembers what it took (`orders.stock_taken`), so nothing is taken
 twice. Orders made before this feature have `NULL` there and never touch
-stock. A shop order can't take more than is in stock (the customer is told
-what's left); the team's own orders can take it below zero. Products that
+stock. A shop order can't ask for more than is in stock, even while Pending
+(the customer is told what's left); the team's own orders, and confirming a
+Pending one, can take it below zero (the page warns). Products that
 don't track stock are left alone.
 
 ## Safety
@@ -51,9 +56,11 @@ don't track stock are left alone.
   transaction; called from `orders.server.ts`).
 - `shop.server.ts`, `shop.functions.ts`, `types.ts`.
 - `components/shop-page.tsx` (public page, route `src/routes/shop.$slug.tsx`)
-  and `components/sales-page.tsx` (Sales page, route `src/routes/_app.sales.tsx`).
+  and `components/shops-panel.tsx` (the Sales page's Shops tab; the page is
+  `src/features/sales/components/sales-page.tsx`, route `src/routes/_app.sales.tsx`).
 - Migration `migrations/20261118000000_add_shop_pages.sql` (+ rollback):
-  table `shops`, column `orders.stock_taken`.
+  table `shops`, column `orders.stock_taken`, and the index
+  `orders_workspace_phone_key_idx` for the customer record.
 
 ## Later
 

@@ -5,11 +5,13 @@ import { cn } from "@/lib/utils";
 import { STATUS_LABEL } from "../types";
 
 const STATUS_STYLE: Record<string, string> = {
-  pending: "bg-muted text-muted-foreground",
+  // [SALES · Ahasanul] Pending waits for the team, so it stands out; Returned.
+  pending: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
   confirmed: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
   paid: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
   shipped: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   delivered: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  returned: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
   cancelled: "bg-destructive/15 text-destructive",
 };
 

@@ -1,0 +1,201 @@
+// [SALES · Ahasanul]
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db.server", () => ({ sql: vi.fn(), transaction: vi.fn() }));
+
+import { sql } from "@/lib/db.server";
+import { canMoveTo, hasMessage, SOLD_STATUSES, STATUS_TARGETS } from "@/features/orders/types";
+
+import {
+  averageOrder,
+  cancelRate,
+  customerFlag,
+  fillDays,
+  phoneKey,
+  reportHeadingRows,
+  reportRows,
+  returnRate,
+  type CustomerRecord,
+  type SalesReport,
+} from "../types";
+
+const { customerByPhone, listCustomers, salesReport, countPending, CUSTOMER_MADE } =
+  await import("../sales.server");
+
+const record = (r: Partial<CustomerRecord>): CustomerRecord => ({
+  orders: 0,
+  pending: 0,
+  delivered: 0,
+  cancelled: 0,
+  returned: 0,
+  spent: 0,
+  last_order_at: null,
+  ...r,
+});
+
+describe("order statuses", () => {
+  it("never moves an order back to Pending", () => {
+    expect(STATUS_TARGETS).not.toContain("pending");
+  });
+
+  it("confirms or cancels a Pending order", () => {
+    expect(canMoveTo("pending", "confirmed")).toBe(true);
+    expect(canMoveTo("pending", "cancelled")).toBe(true);
+  });
+
+  it("returns only a parcel that went out", () => {
+    expect(canMoveTo("shipped", "returned")).toBe(true);
+    expect(canMoveTo("delivered", "returned")).toBe(true);
+    expect(canMoveTo("pending", "returned")).toBe(false);
+    expect(canMoveTo("confirmed", "returned")).toBe(false);
+    expect(canMoveTo("returned", "returned")).toBe(false);
+  });
+
+  it("sends no customer message for Pending or Returned", () => {
+    expect(hasMessage("pending")).toBe(false);
+    expect(hasMessage("returned")).toBe(false);
+    expect(hasMessage("confirmed")).toBe(true);
+  });
+
+  it("counts as sold only from Confirmed to Delivered", () => {
+    expect(SOLD_STATUSES).toEqual(["confirmed", "paid", "shipped", "delivered"]);
+  });
+});
+
+describe("phoneKey", () => {
+  it("is the same customer however the number is written", () => {
+    const key = "1711000000";
+    expect(phoneKey("01711000000")).toBe(key);
+    expect(phoneKey("+880 1711-000000")).toBe(key);
+    expect(phoneKey("8801711000000")).toBe(key);
+    expect(phoneKey("০১৭১১০০০০০০")).toBe(key);
+  });
+
+  it("is null for too few digits", () => {
+    expect(phoneKey("")).toBeNull();
+    expect(phoneKey(null)).toBeNull();
+    expect(phoneKey("12345")).toBeNull();
+  });
+});
+
+describe("customerFlag", () => {
+  it("has nothing to say without a record", () => {
+    expect(customerFlag(null)).toBeNull();
+  });
+
+  it("calls a number with no other order new", () => {
+    expect(customerFlag(record({}))).toBe("new");
+  });
+
+  it("warns when half the orders were cancelled or returned", () => {
+    expect(customerFlag(record({ orders: 1, returned: 1 }))).toBe("risky");
+    expect(customerFlag(record({ orders: 4, cancelled: 1, returned: 1 }))).toBe("risky");
+  });
+
+  it("is quiet for a good customer", () => {
+    expect(customerFlag(record({ orders: 5, delivered: 4, returned: 1 }))).toBeNull();
+  });
+});
+
+describe("sales numbers", () => {
+  const totals = {
+    orders: 10,
+    sold: 6,
+    sales: 6000,
+    delivered: 3,
+    deliveredAmount: 3000,
+    pending: 1,
+    cancelled: 2,
+    returned: 1,
+  };
+
+  it("works out the average and the rates", () => {
+    expect(averageOrder(totals)).toBe(1000);
+    expect(cancelRate(totals)).toBe(20);
+    expect(returnRate(totals)).toBe(25);
+  });
+
+  it("is zero, not NaN, with no orders", () => {
+    const none = { ...totals, orders: 0, sold: 0, delivered: 0, returned: 0, cancelled: 0 };
+    expect(averageOrder(none)).toBe(0);
+    expect(cancelRate(none)).toBe(0);
+    expect(returnRate(none)).toBe(0);
+  });
+
+  it("fills the days without a sale", () => {
+    const days = fillDays("2026-11-01", "2026-11-03", [
+      { day: "2026-11-02", sales: 500, orders: 1 },
+    ]);
+    expect(days).toEqual([
+      { day: "2026-11-01", sales: 0, orders: 0 },
+      { day: "2026-11-02", sales: 500, orders: 1 },
+      { day: "2026-11-03", sales: 0, orders: 0 },
+    ]);
+  });
+
+  it("makes the Excel rows with bold headings", () => {
+    const report: SalesReport = {
+      totals,
+      days: [{ day: "2026-11-02", sales: 500, orders: 1 }],
+      pages: [{ id: "i1", name: "Page A", orders: 1, sales: 500 }],
+      products: [{ name: "Helmet", qty: 2, sales: 500 }],
+      people: [{ id: null, name: CUSTOMER_MADE, orders: 1, sales: 500 }],
+    };
+    const rows = reportRows(report, { from: "2026-11-01", to: "2026-11-03" });
+    expect(rows).toContainEqual(["Sales (৳)", 6000]);
+    expect(rows).toContainEqual(["Helmet", 2, 500]);
+    const bold = reportHeadingRows(rows).map((i) => rows[i][0]);
+    expect(bold).toEqual(["Sales report", "Day", "Page", "Product", "Made by"]);
+  });
+});
+
+describe("who sees what", () => {
+  const run = vi.mocked(sql);
+
+  it("counts only a helper's channels (and orders with none)", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    await countPending("w1", ["i1"]);
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", ["i1"]]);
+    expect(String(run.mock.calls.at(-1)?.[0])).toContain(
+      "o.integration_id is null or o.integration_id = any($2::uuid[])",
+    );
+    await countPending("w1", null);
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1"]);
+    expect(String(run.mock.calls.at(-1)?.[0])).not.toContain("any(");
+  });
+
+  it("limits the report and the customers to the helper's channels", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    run.mockClear();
+    await salesReport("w1", ["i1"], { from: "2026-11-01", to: "2026-11-30" });
+    expect(run).toHaveBeenCalledTimes(5);
+    for (const call of run.mock.calls) {
+      expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
+      expect(String(call[0])).toContain("o.integration_id = any($4::uuid[])");
+    }
+    await listCustomers("w1", ["i1"], { sort: "recent" });
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", ["i1"]]);
+  });
+
+  it("looks up a phone number by its key", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    expect(await customerByPhone("w1", null, "12")).toBeNull();
+    await customerByPhone("w1", null, "+8801711000000");
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "1711000000"]);
+  });
+
+  it("names orders no one on the team made", async () => {
+    run.mockReset();
+    run
+      .mockResolvedValueOnce({ rows: [{}] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({
+        rows: [{ id: null, name: null, orders: "2", sales: "900" }],
+      } as never);
+    const r = await salesReport("w1", null, { from: "2026-11-01", to: "2026-11-30" });
+    expect(r.people).toEqual([{ id: null, name: CUSTOMER_MADE, orders: 2, sales: 900 }]);
+    expect(r.totals.sales).toBe(0);
+  });
+});

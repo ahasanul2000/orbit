@@ -1,9 +1,51 @@
 // [ORDERS · Ahasanul] Order management: shared types, statuses, the default
 // customer messages and how a message is filled in. No server code here.
 
-/** A new order starts Confirmed; "pending" is only for orders made before this feature. */
-export const ORDER_STATUSES = ["confirmed", "paid", "shipped", "delivered", "cancelled"] as const;
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
+import type { CustomerRecord } from "@/features/sales/types";
+
+/** The statuses the customer gets a message for. A team's new order starts Confirmed. */
+export const MESSAGE_STATUSES = ["confirmed", "paid", "shipped", "delivered", "cancelled"] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+
+// [SALES · Ahasanul] Every status an order can have, in order. Pending: a shop
+// order waiting for the team to call and confirm (it holds no stock yet).
+// Returned: the parcel came back (its stock is put back). Neither sends the
+// customer a message.
+export const ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "paid",
+  "shipped",
+  "delivered",
+  "returned",
+  "cancelled",
+] as const;
+
+/** Statuses the team can move an order to; nothing goes back to Pending. */
+export const STATUS_TARGETS = [
+  "confirmed",
+  "paid",
+  "shipped",
+  "delivered",
+  "returned",
+  "cancelled",
+] as const;
+export type StatusTarget = (typeof STATUS_TARGETS)[number];
+/** Only a parcel that went out can come back. */
+const RETURNABLE = ["shipped", "delivered"];
+
+/** Whether the team may move an order from `from` to `to`. */
+export function canMoveTo(from: string, to: StatusTarget): boolean {
+  if (from === to) return false;
+  return to !== "returned" || RETURNABLE.includes(from);
+}
+
+/** Orders that count as sold: not waiting, cancelled or returned. */
+export const SOLD_STATUSES = ["confirmed", "paid", "shipped", "delivered"];
+
+export function hasMessage(status: string): status is MessageStatus {
+  return (MESSAGE_STATUSES as readonly string[]).includes(status);
+}
 
 export const STATUS_LABEL: Record<string, string> = {
   pending: "Pending",
@@ -11,6 +53,7 @@ export const STATUS_LABEL: Record<string, string> = {
   paid: "Paid",
   shipped: "Shipped",
   delivered: "Delivered",
+  returned: "Returned",
   cancelled: "Cancelled",
 };
 
@@ -48,6 +91,8 @@ export type Order = {
   created_by_name: string | null;
   created_at: string;
   updated_at: string;
+  /** [SALES · Ahasanul] The customer's other orders by phone; null without a usable phone. */
+  customer?: CustomerRecord | null;
 };
 
 export type OrderEvent = {
@@ -62,7 +107,7 @@ export type OrderEvent = {
 };
 
 export type OrderTemplate = {
-  status: OrderStatus;
+  status: MessageStatus;
   body_bn: string;
   body_en: string;
   is_enabled: boolean;
@@ -98,7 +143,7 @@ export const TEMPLATE_FIELDS = [
   { key: "{items}", label: "Items" },
 ] as const;
 
-export const DEFAULT_TEMPLATES: Record<OrderStatus, { bn: string; en: string }> = {
+export const DEFAULT_TEMPLATES: Record<MessageStatus, { bn: string; en: string }> = {
   confirmed: {
     bn: "প্রিয় {name}, আপনার অর্ডার #{order} কনফার্ম হয়েছে। মোট: ৳{total}। ধন্যবাদ!",
     en: "Hi {name}, your order #{order} is confirmed. Total: ৳{total}. Thank you!",
@@ -123,7 +168,7 @@ export const DEFAULT_TEMPLATES: Record<OrderStatus, { bn: string; en: string }> 
 
 /** The five templates, the workspace's own text where saved, defaults otherwise. */
 export function withDefaults(saved: OrderTemplate[]): OrderTemplate[] {
-  return ORDER_STATUSES.map((status) => {
+  return MESSAGE_STATUSES.map((status) => {
     const own = saved.find((t) => t.status === status);
     return (
       own ?? {
@@ -189,7 +234,7 @@ function fingerprint(text: string): string {
 
 /** Our English text as a Meta template, or the reason Meta wouldn't accept it. */
 export function toMetaTemplate(
-  status: OrderStatus,
+  status: MessageStatus,
   bodyEn: string,
 ): { ok: true; draft: MetaTemplateDraft } | { ok: false; error: string } {
   const text = bodyEn.trim();
@@ -216,7 +261,7 @@ export function renderMetaText(text: string, values: Record<TemplateField, strin
 /** Where a page's template stands at Meta, as shown on the page. */
 export type MetaTemplateRow = {
   integration_id: string;
-  status: OrderStatus;
+  status: MessageStatus;
   meta_name: string;
   meta_status: string;
   reason: string | null;

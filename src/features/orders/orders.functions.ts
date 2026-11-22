@@ -14,8 +14,9 @@ import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 import {
   MAX_ITEMS,
   MAX_TEMPLATE_LENGTH,
+  MESSAGE_STATUSES,
   ORDER_LANGUAGES,
-  ORDER_STATUSES,
+  STATUS_TARGETS,
   type MetaPage,
   type Order,
   type OrderDraft,
@@ -137,14 +138,21 @@ export const setOrderStatusFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) =>
     z
-      .object({ workspaceId: ws, orderId: z.string().uuid(), status: z.enum(ORDER_STATUSES) })
+      .object({ workspaceId: ws, orderId: z.string().uuid(), status: z.enum(STATUS_TARGETS) })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
     const scope = await orderScope(context.userId, data.workspaceId);
     const db = await import("./orders.server");
-    await db.setStatus(data.workspaceId, data.orderId, data.status, context.userId, scope);
-    return { ok: true };
+    // [SALES · Ahasanul] short: products that went below zero stock.
+    const { short } = await db.setStatus(
+      data.workspaceId,
+      data.orderId,
+      data.status,
+      context.userId,
+      scope,
+    );
+    return { ok: true, short };
   });
 
 export const editOrderFn = createServerFn({ method: "POST" })
@@ -175,7 +183,7 @@ export const saveOrderTemplateFn = createServerFn({ method: "POST" })
     z
       .object({
         workspaceId: ws,
-        status: z.enum(ORDER_STATUSES),
+        status: z.enum(MESSAGE_STATUSES),
         body_bn: z.string().trim().min(1, "Write the Bangla message.").max(MAX_TEMPLATE_LENGTH),
         body_en: z.string().trim().min(1, "Write the English message.").max(MAX_TEMPLATE_LENGTH),
         is_enabled: z.boolean(),

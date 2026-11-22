@@ -1,0 +1,246 @@
+// [SALES · Ahasanul] Database side of Sales: the customer record (a phone
+// number's orders) and the sales numbers. Access is checked in
+// sales.functions.ts (and orders.functions.ts) before anything here runs;
+// `scope` is a helper's channels (null = everything, for the owner and the
+// Super Admin). Like the Orders page, a helper also sees orders that aren't
+// tied to any channel.
+
+import { sql } from "@/lib/db.server";
+
+import { SOLD_STATUSES } from "@/features/orders/types";
+
+import {
+  phoneKey,
+  phoneKeySql,
+  type CustomerRecord,
+  type CustomerRow,
+  type CustomerSort,
+  type SalesDay,
+  type SalesGroup,
+  type SalesProduct,
+  type SalesReport,
+  type SalesTotals,
+} from "./types";
+
+export type Scope = string[] | null;
+
+/** Days are Bangladesh days, whatever the server's clock says. */
+const ZONE = "Asia/Dhaka";
+
+const SOLD_SQL = `array[${SOLD_STATUSES.map((s) => `'${s}'`).join(", ")}]::text[]`;
+
+/** The record's numbers over the orders aliased `a`, for json_build_object. */
+const recordFields = (a: string) => `
+  'orders', count(*),
+  'pending', count(*) filter (where ${a}.status = 'pending'),
+  'delivered', count(*) filter (where ${a}.status = 'delivered'),
+  'cancelled', count(*) filter (where ${a}.status = 'cancelled'),
+  'returned', count(*) filter (where ${a}.status = 'returned'),
+  'spent', coalesce(sum(${a}.total) filter (where ${a}.status = any(${SOLD_SQL})), 0),
+  'last_order_at', max(${a}.created_at)`;
+
+function scopeOn(alias: string, param: number | null): string {
+  return param
+    ? ` and (${alias}.integration_id is null or ${alias}.integration_id = any($${param}::uuid[]))`
+    : "";
+}
+
+/**
+ * A select column: the customer's other orders (same phone number, this order
+ * left out) as a CustomerRecord, or null when the order has no usable phone.
+ * `scopeParam`: the query's parameter number holding the helper's channels.
+ */
+export function customerRecordColumn(orderAlias: string, scopeParam: number | null): string {
+  const key = phoneKeySql(`${orderAlias}.phone`);
+  return `case when length(${key}) >= 6 then (
+      select json_build_object(${recordFields("c")})
+        from public.orders c
+       where c.workspace_id = ${orderAlias}.workspace_id and c.id <> ${orderAlias}.id
+         and ${phoneKeySql("c.phone")} = ${key}${scopeOn("c", scopeParam)}
+    ) end as customer`;
+}
+
+/** A phone number's orders (for a new order, before it exists). */
+export async function customerByPhone(
+  workspaceId: string,
+  scope: Scope,
+  phone: string,
+): Promise<CustomerRecord | null> {
+  const key = phoneKey(phone);
+  if (!key) return null;
+  const params: unknown[] = [workspaceId, key];
+  if (scope) params.push(scope);
+  const { rows } = await sql<{ record: CustomerRecord }>(
+    `select json_build_object(${recordFields("c")}) as record
+       from public.orders c
+      where c.workspace_id = $1 and ${phoneKeySql("c.phone")} = $2${scopeOn("c", scope ? 3 : null)}`,
+    params as never[],
+  );
+  return rows[0]?.record ?? null;
+}
+
+const SORT_SQL: Record<CustomerSort, string> = {
+  recent: "max(o.created_at) desc",
+  spent: "coalesce(sum(o.total) filter (where o.status = any(" + SOLD_SQL + ")), 0) desc",
+  orders: "count(*) desc",
+  returned:
+    "count(*) filter (where o.status in ('returned', 'cancelled')) desc, max(o.created_at) desc",
+};
+
+/** Every customer (one per phone number) with their record, at most 200. */
+export async function listCustomers(
+  workspaceId: string,
+  scope: Scope,
+  opts: { search?: string; sort: CustomerSort },
+): Promise<CustomerRow[]> {
+  const params: unknown[] = [workspaceId];
+  if (scope) params.push(scope);
+  let having = "";
+  const search = opts.search?.trim();
+  if (search) {
+    params.push(`%${search}%`);
+    const p = `$${params.length}`;
+    having = ` having bool_or(o.customer_name ilike ${p} or o.phone ilike ${p})`;
+  }
+  const key = phoneKeySql("o.phone");
+  const { rows } = await sql<{ phone: string; name: string | null; record: CustomerRecord }>(
+    `select (array_agg(o.phone order by o.created_at desc))[1] as phone,
+            (array_agg(o.customer_name order by o.created_at desc)
+               filter (where coalesce(o.customer_name, '') <> ''))[1] as name,
+            json_build_object(${recordFields("o")}) as record
+       from public.orders o
+      where o.workspace_id = $1${scopeOn("o", scope ? 2 : null)} and length(${key}) >= 6
+      group by ${key}${having}
+      order by ${SORT_SQL[opts.sort]}
+      limit 200`,
+    params as never[],
+  );
+  return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name }));
+}
+
+/** Who made an order that no one on the team made. */
+export const CUSTOMER_MADE = "Customer (shop or Order button)";
+
+/**
+ * The sales numbers for a range of days (YYYY-MM-DD, both included, Bangladesh
+ * days). `integrationId`: one Page only.
+ */
+export async function salesReport(
+  workspaceId: string,
+  scope: Scope,
+  range: { from: string; to: string; integrationId?: string },
+): Promise<SalesReport> {
+  const params: unknown[] = [workspaceId, range.from, range.to];
+  let where = `o.workspace_id = $1
+      and o.created_at >= ($2::date)::timestamp at time zone '${ZONE}'
+      and o.created_at < ($3::date + 1)::timestamp at time zone '${ZONE}'`;
+  if (scope) {
+    params.push(scope);
+    where += scopeOn("o", params.length);
+  }
+  if (range.integrationId) {
+    params.push(range.integrationId);
+    where += ` and o.integration_id = $${params.length}`;
+  }
+  const sold = `o.status = any(${SOLD_SQL})`;
+  const p = params as never[];
+  const num = (v: unknown) => Number(v ?? 0);
+
+  const [totals, days, pages, products, people] = await Promise.all([
+    sql<Record<keyof SalesTotals, string>>(
+      `select count(*) as orders,
+              count(*) filter (where ${sold}) as sold,
+              coalesce(sum(o.total) filter (where ${sold}), 0) as sales,
+              count(*) filter (where o.status = 'delivered') as delivered,
+              coalesce(sum(o.total) filter (where o.status = 'delivered'), 0) as "deliveredAmount",
+              count(*) filter (where o.status = 'pending') as pending,
+              count(*) filter (where o.status = 'cancelled') as cancelled,
+              count(*) filter (where o.status = 'returned') as returned
+         from public.orders o where ${where}`,
+      p,
+    ),
+    sql<{ day: string; sales: string; orders: string }>(
+      `select to_char((o.created_at at time zone '${ZONE}')::date, 'YYYY-MM-DD') as day,
+              coalesce(sum(o.total), 0) as sales, count(*) as orders
+         from public.orders o where ${where} and ${sold}
+        group by 1 order by 1`,
+      p,
+    ),
+    sql<{ id: string | null; name: string; orders: string; sales: string }>(
+      `select o.integration_id as id,
+              coalesce(max(i.metadata->>'display_name'), max(i.provider), 'No page') as name,
+              count(*) as orders, coalesce(sum(o.total), 0) as sales
+         from public.orders o
+         left join public.integrations i on i.id = o.integration_id
+        where ${where} and ${sold}
+        group by o.integration_id order by sales desc`,
+      p,
+    ),
+    sql<{ name: string; qty: string; sales: string }>(
+      `select max(it->>'name') as name,
+              sum((it->>'qty')::numeric) as qty,
+              sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales
+         from public.orders o, jsonb_array_elements(o.items) it
+        where ${where} and ${sold}
+        group by coalesce(it->>'catalog_item_id', lower(it->>'name'))
+        order by sales desc limit 10`,
+      p,
+    ),
+    sql<{ id: string | null; name: string | null; orders: string; sales: string }>(
+      `select o.created_by as id, max(pr.full_name) as name,
+              count(*) as orders, coalesce(sum(o.total), 0) as sales
+         from public.orders o
+         left join public.profiles pr on pr.id = o.created_by
+        where ${where} and ${sold}
+        group by o.created_by order by sales desc`,
+      p,
+    ),
+  ]);
+
+  const t = totals.rows[0];
+  const group = (r: { id: string | null; name: string | null; orders: string; sales: string }) => ({
+    id: r.id,
+    name: r.name ?? "",
+    orders: num(r.orders),
+    sales: num(r.sales),
+  });
+  return {
+    totals: {
+      orders: num(t?.orders),
+      sold: num(t?.sold),
+      sales: num(t?.sales),
+      delivered: num(t?.delivered),
+      deliveredAmount: num(t?.deliveredAmount),
+      pending: num(t?.pending),
+      cancelled: num(t?.cancelled),
+      returned: num(t?.returned),
+    },
+    days: days.rows.map((r): SalesDay => ({
+      day: r.day,
+      sales: num(r.sales),
+      orders: num(r.orders),
+    })),
+    pages: pages.rows.map(group),
+    products: products.rows.map((r): SalesProduct => ({
+      name: r.name,
+      qty: num(r.qty),
+      sales: num(r.sales),
+    })),
+    people: people.rows.map((r): SalesGroup => ({
+      ...group(r),
+      name: r.id ? r.name || "Team member" : CUSTOMER_MADE,
+    })),
+  };
+}
+
+/** Orders waiting for the team to confirm. */
+export async function countPending(workspaceId: string, scope: Scope): Promise<number> {
+  const params: unknown[] = [workspaceId];
+  if (scope) params.push(scope);
+  const { rows } = await sql<{ n: string }>(
+    `select count(*) as n from public.orders o
+      where o.workspace_id = $1 and o.status = 'pending'${scopeOn("o", scope ? 2 : null)}`,
+    params as never[],
+  );
+  return Number(rows[0]?.n ?? 0);
+}

@@ -29,9 +29,10 @@ describe("wantedStock", () => {
     });
   });
 
-  it("holds nothing while cancelled or an old pending order", () => {
+  it("holds nothing while pending, cancelled or returned", () => {
     expect(wantedStock("cancelled", [item("a", 2)])).toEqual({});
     expect(wantedStock("pending", [item("a", 2)])).toEqual({});
+    expect(wantedStock("returned", [item("a", 2)])).toEqual({}); // [SALES · Ahasanul]
   });
 
   it("holds stock for every other status", () => {

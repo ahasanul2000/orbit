@@ -161,7 +161,8 @@ export async function placeShopOrder(form: ShopForm): Promise<ShopResult> {
       },
       { contact_id: null, integration_id: shop.integration_id },
       undefined,
-      { strictStock: true },
+      // [SALES · Ahasanul] Waits as Pending until the team calls and confirms.
+      { strictStock: true, pending: true },
     );
   } catch (err) {
     if (err instanceof OutOfStockError) return { ok: false, problem: "stock", short: err.short };
@@ -170,7 +171,7 @@ export async function placeShopOrder(form: ShopForm): Promise<ShopResult> {
 
   await notifyTeam(shop.workspace_id, shop.integration_id, {
     title: `New order #${order.order_number} from the shop`,
-    body: `${form.customer_name} (${phone}) ordered from ${shop.page_name}'s shop. Cash on Delivery.`,
+    body: `${form.customer_name} (${phone}) ordered from ${shop.page_name}'s shop. Cash on Delivery. Call to confirm it.`,
     link: "/orders",
   });
   return { ok: true, orderNumber: order.order_number, total: order.total };

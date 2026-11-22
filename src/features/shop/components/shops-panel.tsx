@@ -1,4 +1,4 @@
-// [SHOP · Ahasanul] The Sales page (sidebar): each Facebook Page's public shop
+// [SHOP · Ahasanul] The Sales page's Shops tab: each Facebook Page's public shop
 // link, on or off. The owner sees every Page and switches shops on or off; a
 // helper with Orders sees only the Pages assigned to them and copies the link.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { Copy, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,7 +20,7 @@ function shopUrl(slug: string): string {
   return `${origin}/shop/${slug}`;
 }
 
-export function SalesPage() {
+export function ShopsPanel() {
   const workspaceId = useWorkspaceId();
   const { isOwner } = useOrbit();
   const qc = useQueryClient();
@@ -41,51 +40,48 @@ export function SalesPage() {
   });
 
   return (
-    <PageShell
-      title="Sales"
-      description="A public shop for each Facebook Page: customers add Inventory products to a cart and order with Cash on Delivery."
-    >
-      <div className="grid gap-4">
-        <Card className="grid gap-1 p-4 text-sm">
-          <p className="text-muted-foreground">
-            Each Page's shop shows the products assigned to that Page and the common ones. Orders
-            from the shop show up on the Orders page like any other order.
-          </p>
-          <p className="text-muted-foreground">
-            Stock follows orders: every order that isn't cancelled (from a chat or the shop) takes
-            its products out of Inventory's stock, and cancelling puts them back. A product with no
-            stock shows "Out of stock" and can't be ordered from the shop.
-          </p>
-        </Card>
+    <div className="grid gap-4">
+      <Card className="grid gap-1 p-4 text-sm">
+        <p className="text-muted-foreground">
+          A public shop for each Facebook Page: customers add Inventory products to a cart and order
+          with Cash on Delivery. Each Page's shop shows the products assigned to that Page and the
+          common ones.
+        </p>
+        <p className="text-muted-foreground">
+          A shop order lands on the Orders page as Pending: call the customer, then Confirm it. A
+          confirmed order takes its products out of Inventory's stock; cancelling or a return puts
+          them back. A product with no stock shows "Out of stock" and can't be ordered from the
+          shop.
+        </p>
+      </Card>
 
-        {pages.isPending ? (
-          <div className="grid place-items-center py-10 text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin" />
-          </div>
-        ) : !pages.data?.length ? (
-          <Card className="p-4 text-sm text-muted-foreground">
-            {isOwner
-              ? "Connect a Facebook Page first; each Page gets its own shop."
-              : "No Facebook Page is assigned to you yet. Ask the workspace owner."}
-          </Card>
-        ) : (
-          pages.data.map((p) => (
-            <ShopRow
-              key={p.integrationId}
-              page={p}
-              canEdit={isOwner}
-              busy={toggle.isPending}
-              onToggle={(on) => toggle.mutate({ integrationId: p.integrationId, on })}
-            />
-          ))
-        )}
-        {!isOwner && (
-          <p className="text-sm text-muted-foreground">
-            Only the workspace owner can switch a shop on or off.
-          </p>
-        )}
-      </div>
-    </PageShell>
+      {pages.isPending ? (
+        <div className="grid place-items-center py-10 text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin" />
+        </div>
+      ) : !pages.data?.length ? (
+        <Card className="p-4 text-sm text-muted-foreground">
+          {isOwner
+            ? "Connect a Facebook Page first; each Page gets its own shop."
+            : "No Facebook Page is assigned to you yet. Ask the workspace owner."}
+        </Card>
+      ) : (
+        pages.data.map((p) => (
+          <ShopRow
+            key={p.integrationId}
+            page={p}
+            canEdit={isOwner}
+            busy={toggle.isPending}
+            onToggle={(on) => toggle.mutate({ integrationId: p.integrationId, on })}
+          />
+        ))
+      )}
+      {!isOwner && (
+        <p className="text-sm text-muted-foreground">
+          Only the workspace owner can switch a shop on or off.
+        </p>
+      )}
+    </div>
   );
 }
 

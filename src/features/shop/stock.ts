@@ -1,6 +1,7 @@
-// [SHOP · Ahasanul] Stock follows orders. An order that isn't cancelled holds
-// its products out of Inventory's stock; cancelling gives them back, and
-// editing the items or the quantities moves only the difference.
+// [SHOP · Ahasanul] Stock follows orders. A confirmed order (or one further
+// on) holds its products out of Inventory's stock; cancelling or a return
+// gives them back, and editing the items or the quantities moves only the
+// difference. A Pending order holds nothing until the team confirms it.
 //
 // Each order remembers what it took (orders.stock_taken), so running the sync
 // twice never takes twice. Orders made before this feature have NULL there and
@@ -11,9 +12,12 @@ import type { OrderItem } from "@/features/orders/types";
 /** Product id → how many units. */
 export type StockMap = Record<string, number>;
 
-/** What an order should be holding: nothing while cancelled (or an old pending one). */
+/** Statuses that hold no stock. [SALES · Ahasanul] returned: the parcel came back. */
+const HOLDS_NOTHING = new Set(["pending", "cancelled", "returned"]);
+
+/** What an order should be holding: nothing while pending, cancelled or returned. */
 export function wantedStock(status: string, items: OrderItem[]): StockMap {
-  if (status === "cancelled" || status === "pending") return {};
+  if (HOLDS_NOTHING.has(status)) return {};
   const wanted: StockMap = {};
   for (const item of items) {
     if (!item.catalog_item_id || !(item.qty > 0)) continue;

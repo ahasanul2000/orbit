@@ -8,7 +8,7 @@ import { NAV_ITEMS } from "@/lib/navigation";
 import {
   DEFAULT_TEMPLATES,
   OPT_OUT_PATTERN,
-  ORDER_STATUSES,
+  MESSAGE_STATUSES,
   REPLY_WINDOW_HOURS,
   itemsTotal,
   fieldValues,
@@ -54,7 +54,7 @@ describe("customer message", () => {
   });
 
   it("every default message is an order update in both languages", () => {
-    for (const s of ORDER_STATUSES) {
+    for (const s of MESSAGE_STATUSES) {
       expect(DEFAULT_TEMPLATES[s].bn).toContain("{order}");
       expect(DEFAULT_TEMPLATES[s].en).toContain("{order}");
     }
@@ -65,7 +65,7 @@ describe("templates", () => {
   it("uses the default text, switched on, where nothing is saved", () => {
     const own = { status: "paid" as const, body_bn: "x", body_en: "y", is_enabled: false };
     const list = withDefaults([own]);
-    expect(list.map((t) => t.status)).toEqual([...ORDER_STATUSES]);
+    expect(list.map((t) => t.status)).toEqual([...MESSAGE_STATUSES]);
     expect(list.find((t) => t.status === "paid")).toEqual(own);
     expect(list.find((t) => t.status === "shipped")).toMatchObject({
       body_en: DEFAULT_TEMPLATES.shipped.en,
@@ -105,7 +105,7 @@ describe("Orders permission", () => {
 
 describe("Meta templates (after 24 hours)", () => {
   it("every default English message is accepted by Meta's rules", () => {
-    for (const s of ORDER_STATUSES)
+    for (const s of MESSAGE_STATUSES)
       expect(toMetaTemplate(s, DEFAULT_TEMPLATES[s].en).ok).toBe(true);
   });
 

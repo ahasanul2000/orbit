@@ -13,10 +13,11 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const { workspaceId } = data;
 
     // 1. Overview counts: Revenue, Orders, Convs, Messages
+    // [SALES · Ahasanul] Revenue leaves out Pending (not confirmed) and Returned orders too.
     const res = await sql(
       `
       SELECT
-        (SELECT COALESCE(SUM(total), 0) FROM public.orders WHERE workspace_id = $1 AND status != 'cancelled') as total_revenue,
+        (SELECT COALESCE(SUM(total), 0) FROM public.orders WHERE workspace_id = $1 AND status NOT IN ('cancelled', 'pending', 'returned')) as total_revenue,
         (SELECT count(*) FROM public.orders WHERE workspace_id = $1) as order_count,
         (SELECT count(*) FROM public.conversations WHERE workspace_id = $1) as total_convs,
         (SELECT count(*) FROM public.conversations WHERE workspace_id = $1 AND status = 'resolved') as resolved_convs,
@@ -248,6 +249,7 @@ export const getAnalyticsCharts = createServerFn({ method: "POST" })
       };
     });
 
+    // [SALES · Ahasanul] Leaves out Pending and Returned orders too.
     const revRes = await sql(
       `
       SELECT 
@@ -256,7 +258,7 @@ export const getAnalyticsCharts = createServerFn({ method: "POST" })
         COUNT(*) as order_count
       FROM public.orders
       WHERE workspace_id = $1 
-        AND status != 'cancelled'
+        AND status NOT IN ('cancelled', 'pending', 'returned')
         AND created_at >= now() - interval '12 months'
       GROUP BY 1
       ORDER BY 1
