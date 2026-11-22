@@ -181,9 +181,10 @@ export async function salesReport(
               sum((it->>'qty')::numeric) as qty,
               sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales
          from public.orders o, jsonb_array_elements(o.items) it
-        where ${where} and ${sold}
+        where ${where} and ${sold} and jsonb_typeof(it) = 'object'
+          and coalesce(it->>'name', '') <> ''
         group by coalesce(it->>'catalog_item_id', lower(it->>'name'))
-        order by sales desc limit 10`,
+        order by sales desc nulls last limit 10`,
       p,
     ),
     sql<{ id: string | null; name: string | null; orders: string; sales: string }>(
