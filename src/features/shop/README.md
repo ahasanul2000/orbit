@@ -18,6 +18,16 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
   (or stock tracking off). Others show "Message us for the price" or
   "Out of stock".
 
+## The shop page
+
+Looks like an online store: a header with the page's name, search, language,
+Messenger and a cart with its count; a welcome banner with "Cash on Delivery";
+filters (category, quick price ranges or min/max, in stock only, on sale) in
+a side bar on wide screens and a panel on phones; sorting by price; product
+cards with the discount %, stock and a soft colour when there's no photo; and
+a checkout with the delivery details and the order summary side by side on
+wide screens. Texts are in Bangla and English (`SHOP_TEXT` in `types.ts`).
+
 ## Stock follows orders
 
 Every confirmed order (and one further on) holds its Inventory products out
