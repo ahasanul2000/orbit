@@ -2,8 +2,9 @@
 // link, on or off. The owner sees every Page and switches shops on or off; a
 // helper with Orders sees only the Pages assigned to them and copies the link.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, ExternalLink, Loader2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2, Plug } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -60,10 +61,19 @@ export function ShopsPanel() {
           <Loader2 className="h-5 w-5 animate-spin" />
         </div>
       ) : !pages.data?.length ? (
-        <Card className="p-4 text-sm text-muted-foreground">
-          {isOwner
-            ? "Connect a Facebook Page first; each Page gets its own shop."
-            : "No Facebook Page is assigned to you yet. Ask the workspace owner."}
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-muted-foreground">
+          {isOwner ? (
+            <>
+              <span>Connect a Facebook Page first; each Page gets its own shop.</span>
+              <Button size="sm" className="gap-1.5" asChild>
+                <Link to="/settings" search={{ tab: "integrations" }}>
+                  <Plug className="h-4 w-4" /> Connect a Page
+                </Link>
+              </Button>
+            </>
+          ) : (
+            "No Facebook Page is assigned to you yet. Ask the workspace owner."
+          )}
         </Card>
       ) : (
         pages.data.map((p) => (
