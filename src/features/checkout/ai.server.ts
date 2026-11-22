@@ -4,12 +4,14 @@
 //
 // When on, a Messenger customer who clearly asks to order (see intent.ts)
 // gets the AI's answer and then the Order Now / Cancel message, at most once
-// a day per chat.
+// a day per chat. The product the chat was about (pick-product.ts) comes
+// picked in the checkout; when it isn't clear, the customer picks.
 
 import { sql } from "@/lib/db.server";
 
 import { sendOrderButton } from "./button.server";
 import { ORDER_BUTTON_PROMPT, wantsToOrder } from "./intent";
+import { pickProduct, type PickableProduct } from "./pick-product";
 import { BUTTON_TITLES } from "./types";
 
 /** The metadata key for the per-page switch. */
@@ -56,13 +58,50 @@ export function withOrderButtonNote(systemPrompt: string): string {
   return `${systemPrompt}\n\n${ORDER_BUTTON_PROMPT}`;
 }
 
+/** How many of the chat's latest messages are read to find the product. */
+const PRODUCT_LOOKBACK = 6;
+
+/**
+ * The Inventory product the chat's latest messages name (the AI's answer
+ * first), or null when none or several do: then the customer picks.
+ */
+export async function productFromChat(
+  workspaceId: string,
+  conversationId: string,
+): Promise<string | null> {
+  const [{ rows: messages }, { rows: products }] = await Promise.all([
+    sql<{ body: string }>(
+      `select body from public.messages
+        where conversation_id = $1 and workspace_id = $2
+        order by created_at desc
+        limit ${PRODUCT_LOOKBACK}`,
+      [conversationId, workspaceId],
+    ),
+    sql<PickableProduct>(
+      `select id, name, sku from public.catalog_items
+        where workspace_id = $1 and status = 'active'
+        limit 2000`,
+      [workspaceId],
+    ),
+  ]);
+  return pickProduct(
+    messages.map((m) => m.body ?? ""),
+    products,
+  );
+}
+
 export async function sendOrderButtonForAi(
   workspaceId: string,
   conversationId: string,
 ): Promise<void> {
   try {
+    // The product the chat was about, so the checkout opens with it picked.
+    const productId = await productFromChat(workspaceId, conversationId).catch((err) => {
+      console.warn("[checkout] AI order button product", err);
+      return null;
+    });
     const r = await sendOrderButton(workspaceId, conversationId, {
-      productId: null,
+      productId,
       actorId: null,
     });
     if (!r.sent) console.warn("[checkout] AI order button not sent:", r.reason);

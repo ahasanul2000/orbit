@@ -30,6 +30,10 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
    - When on, and a Messenger customer clearly asks to order (`intent.ts`: "অর্ডার করতে চাই", "order korbo", "I want to order", …):
      - The AI is told to point them to Order Now and never to say the order is placed.
      - After its reply the button goes out, at most once a day per chat.
+     - The product the chat was about comes already picked in the checkout
+       (`pick-product.ts`): the newest of the chat's last 6 messages that names
+       one Inventory product, by its name or its code (e.g. "J113"). When a
+       message names several (9mm and 19mm), or none do, the customer picks.
 
 ## Meta rules kept
 
@@ -54,6 +58,7 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 | -------------------------------- | ------------------------------------------------------------------- |
 | `types.ts`                       | Texts (bn/en), phone/email checks, shared types                     |
 | `token.server.ts`                | Make / read the signed link                                         |
+| `pick-product.ts`                | Which product the chat named (for the AI's button)                  |
 | `button.server.ts`               | Send the button message (uses Orders' `loadChat` for the 24h check) |
 | `postback.server.ts`             | Cancel tap from the webhook                                         |
 | `notify.server.ts`               | Notification for the team                                           |
