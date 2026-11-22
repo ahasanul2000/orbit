@@ -3,8 +3,9 @@
 // in that page's integrations.metadata as ai_order_button.
 //
 // When on, a Messenger customer who clearly asks to order (see intent.ts)
-// gets the AI's answer and then the Order Now / Cancel message, at most once
-// a day per chat. The product the chat was about (pick-product.ts) comes
+// gets the AI's answer and then the Order Now / Cancel message: not again
+// while the last one (24 hours) is still open, again once it's ordered from
+// or cancelled. The product the chat was about (pick-product.ts) comes
 // picked in the checkout; when it isn't clear, the customer picks.
 
 import { sql } from "@/lib/db.server";
@@ -12,7 +13,7 @@ import { sql } from "@/lib/db.server";
 import { sendOrderButton } from "./button.server";
 import { ORDER_BUTTON_PROMPT, wantsToOrder } from "./intent";
 import { pickProduct, type PickableProduct } from "./pick-product";
-import { BUTTON_TITLES } from "./types";
+import { BUTTON_TITLES, CANCEL_TAP_TEXT } from "./types";
 
 /** The metadata key for the per-page switch. */
 export const AI_BUTTON_KEY = "ai_order_button";
@@ -40,17 +41,31 @@ export async function orderButtonDue(
   }
 }
 
+/**
+ * On for the page, and no open button in this chat: none in the last 24
+ * hours, or the last one is done (the customer ordered from it or tapped
+ * Cancel), so a second order or a change of mind gets a new one.
+ */
 async function buttonAllowed(integrationId: string, conversationId: string): Promise<boolean> {
-  const { rows } = await sql<{ on: boolean; recent: boolean }>(
-    `select coalesce((i.metadata->>'${AI_BUTTON_KEY}')::boolean, true) as on,
-            exists (select 1 from public.messages m
-                     where m.conversation_id = $2 and m.direction = 'outbound'
-                       and m.body like '%' || $3 || '%'
-                       and m.created_at > now() - interval '24 hours') as recent
+  const { rows } = await sql<{ on: boolean; open: boolean }>(
+    `with last as (
+       select max(m.created_at) as at from public.messages m
+        where m.conversation_id = $2 and m.direction = 'outbound'
+          and m.body like '%' || $3 || '%'
+          and m.created_at > now() - interval '24 hours')
+     select coalesce((i.metadata->>'${AI_BUTTON_KEY}')::boolean, true) as on,
+            (select at from last) is not null
+              and not exists (select 1 from public.orders o
+                               where o.conversation_id = $2 and o.created_by is null
+                                 and o.created_at >= (select at from last))
+              and not exists (select 1 from public.messages m
+                               where m.conversation_id = $2 and m.direction = 'inbound'
+                                 and m.body = $4 and m.created_at >= (select at from last))
+              as open
        from public.integrations i where i.id = $1`,
-    [integrationId, conversationId, `[${BUTTON_TITLES.order}]`],
+    [integrationId, conversationId, `[${BUTTON_TITLES.order}]`, CANCEL_TAP_TEXT],
   );
-  return !!rows[0]?.on && !rows[0].recent;
+  return !!rows[0]?.on && !rows[0].open;
 }
 
 /** The AI's instructions with the order-button note added. */

@@ -29,7 +29,9 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
    - Per Facebook Page in **Orders → Customer messages → "Order button from the AI"** (owner only). Can be turned off if not wanted. The setting is saved as `integrations.metadata.ai_order_button`.
    - When on, and a Messenger customer clearly asks to order (`intent.ts`: "অর্ডার করতে চাই", "order korbo", "I want to order", …):
      - The AI is told to point them to Order Now and never to say the order is placed.
-     - After its reply the button goes out, at most once a day per chat.
+     - After its reply the button goes out. Not again while the chat's last
+       button (24 hours) is still open; once the customer orders from it or taps
+       Cancel, the next ask gets a new button (a second order, a change of mind).
      - The product the chat was about comes already picked in the checkout
        (`pick-product.ts`): the newest of the chat's last 6 messages that names
        one Inventory product, by its name or its code (e.g. "J113"). When a
