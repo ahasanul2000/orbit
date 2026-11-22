@@ -8,6 +8,7 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 import {
   customerByPhoneFn,
   listCustomersFn,
+  listSalesOrdersFn,
   listSoldProductsFn,
   pendingCountFn,
   salesReportFn,
@@ -44,6 +45,19 @@ export function useCustomers(filter: SalesFilter, opts: { search?: string; sort:
   const fn = useServerFn(listCustomersFn);
   return useQuery({
     queryKey: [...ROOT, "customers", workspaceId, filter, opts],
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter, ...opts } }),
+    enabled: !!workspaceId && ready(filter),
+  });
+}
+
+export function useSalesOrders(
+  filter: SalesFilter,
+  opts: { status?: string; product?: string; phone?: string; search?: string },
+) {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(listSalesOrdersFn);
+  return useQuery({
+    queryKey: [...ROOT, "orders", workspaceId, filter, opts],
     queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter, ...opts } }),
     enabled: !!workspaceId && ready(filter),
   });

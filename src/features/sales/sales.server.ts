@@ -20,10 +20,12 @@ import {
   type SalesDay,
   type SalesFilter,
   type SalesGroup,
+  type SalesOrder,
   type SalesProduct,
   type SalesReport,
   type SalesTotals,
   type SoldProduct,
+  MAX_SALES_ORDERS,
 } from "./types";
 
 export type Scope = string[] | null;
@@ -58,6 +60,9 @@ const SOURCE_SQL: Record<Exclude<OrderSource, "all">, string> = {
   // The customer, from a Page's public shop (no chat, but a Page).
   shop: "o.created_by is null and o.conversation_id is null and o.integration_id is not null",
 };
+
+/** An order line's product key in SQL, the same as itemKey() in types.ts. */
+const ITEM_KEY_SQL = "coalesce(it->>'catalog_item_id', 'name:' || lower(it->>'name'))";
 
 /** The orders the Sales page's filter picks, on orders aliased `o`. */
 function filterWhere(
@@ -292,6 +297,7 @@ export async function listSoldProducts(
     having = ` having max(it->>'name') ilike ${p} or max(c.sku) ilike ${p}`;
   }
   const { rows } = await sql<{
+    key: string;
     id: string | null;
     name: string;
     sku: string | null;
@@ -300,7 +306,8 @@ export async function listSoldProducts(
     orders: string;
     last_sold_at: Date | string | null;
   }>(
-    `select max(it->>'catalog_item_id') as id, max(it->>'name') as name, max(c.sku) as sku,
+    `select ${ITEM_KEY_SQL} as key,
+            max(it->>'catalog_item_id') as id, max(it->>'name') as name, max(c.sku) as sku,
             sum((it->>'qty')::numeric) as qty,
             sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales,
             count(distinct o.id) as orders, max(o.created_at) as last_sold_at
@@ -309,12 +316,13 @@ export async function listSoldProducts(
        left join public.catalog_items c on c.id::text = it->>'catalog_item_id'
       where ${where} and o.status = any(${SOLD_SQL}) and jsonb_typeof(it) = 'object'
         and coalesce(it->>'name', '') <> ''
-      group by coalesce(it->>'catalog_item_id', lower(it->>'name'))${having}
+      group by ${ITEM_KEY_SQL}${having}
       order by ${PRODUCT_SORT_SQL[opts.sort]}
       limit 1000`,
     params as never[],
   );
   return rows.map((r) => ({
+    key: r.key,
     id: r.id,
     name: r.name,
     sku: r.sku,
@@ -323,6 +331,72 @@ export async function listSoldProducts(
     orders: Number(r.orders ?? 0),
     last_sold_at:
       r.last_sold_at instanceof Date ? r.last_sold_at.toISOString() : (r.last_sold_at ?? null),
+  }));
+}
+
+/**
+ * Every order the filter picks (any status), newest first, at most
+ * MAX_SALES_ORDERS: optionally one status, one product (its key), one
+ * customer (their phone), or a search by order number, name or phone.
+ */
+export async function listSalesOrders(
+  workspaceId: string,
+  scope: Scope,
+  opts: SalesFilter & { status?: string; product?: string; phone?: string; search?: string },
+): Promise<SalesOrder[]> {
+  const { where: base, params } = filterWhere(workspaceId, scope, opts);
+  let where = base;
+  if (opts.status) {
+    params.push(opts.status);
+    where += ` and o.status = $${params.length}`;
+  }
+  if (opts.product) {
+    params.push(opts.product);
+    where += ` and exists (select 1 from jsonb_array_elements(o.items) it
+                where jsonb_typeof(it) = 'object' and ${ITEM_KEY_SQL} = $${params.length})`;
+  }
+  if (opts.phone) {
+    const key = phoneKey(opts.phone);
+    if (!key) return [];
+    params.push(key);
+    where += ` and ${phoneKeySql("o.phone")} = $${params.length}`;
+  }
+  const search = opts.search?.trim();
+  if (search) {
+    params.push(`%${search}%`);
+    const p = `$${params.length}`;
+    where += ` and (o.order_number ilike ${p} or o.customer_name ilike ${p} or o.phone ilike ${p})`;
+  }
+  const { rows } = await sql<
+    Omit<SalesOrder, "created_at" | "total" | "delivery_charge"> & {
+      created_at: Date | string;
+      total: string;
+      delivery_charge: string;
+    }
+  >(
+    `select o.id, o.order_number, o.created_at, o.status, o.items, o.total, o.delivery_charge,
+            o.customer_name, o.phone, o.address,
+            coalesce(i.metadata->>'display_name', i.provider) as page,
+            case when ${SOURCE_SQL.team} then 'team'
+                 when ${SOURCE_SQL.button} then 'button'
+                 when ${SOURCE_SQL.shop} then 'shop' end as source,
+            pr.full_name as made_by
+       from public.orders o
+       left join public.integrations i on i.id = o.integration_id
+       left join public.profiles pr on pr.id = o.created_by
+      where ${where}
+      order by o.created_at desc
+      limit ${MAX_SALES_ORDERS}`,
+    params as never[],
+  );
+  return rows.map((r) => ({
+    ...r,
+    created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    total: Number(r.total),
+    delivery_charge: Number(r.delivery_charge),
+    items: (Array.isArray(r.items) ? r.items : [])
+      .filter((it) => it && typeof it === "object" && it.name)
+      .map((it) => ({ ...it, price: Number(it.price), qty: Number(it.qty) })),
   }));
 }
 

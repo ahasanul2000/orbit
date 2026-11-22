@@ -58,6 +58,8 @@ export type CustomerRow = CustomerRecord & {
 export const CUSTOMER_SORTS = ["recent", "spent", "orders", "returned"] as const;
 export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
 
+type Cell = string | number | null;
+
 // ---------------------------------------------------------------------------
 // The Sales page's filter: days, one Page (shop) and where the orders came from.
 
@@ -126,6 +128,8 @@ export function returnRate(t: SalesTotals): number {
 
 /** A product's sales in the filter's orders (Products tab). */
 export type SoldProduct = {
+  /** What finds this product's orders: its Inventory id, or "name:<name>". */
+  key: string;
   /** The Inventory product; null for an item typed in by hand. */
   id: string | null;
   name: string;
@@ -138,6 +142,86 @@ export type SoldProduct = {
 
 export const PRODUCT_SORTS = ["sales", "qty", "orders", "recent"] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
+
+/** The key of an order line's product, the same as SoldProduct.key. */
+export function itemKey(item: { catalog_item_id: string | null; name: string }): string {
+  return item.catalog_item_id ?? `name:${item.name.toLowerCase()}`;
+}
+
+/** One order on the Sales page's Orders tab (every status). */
+export type SalesOrder = {
+  id: string;
+  order_number: string;
+  created_at: string;
+  status: string;
+  items: { catalog_item_id: string | null; name: string; price: number; qty: number }[];
+  total: number;
+  delivery_charge: number;
+  customer_name: string | null;
+  phone: string | null;
+  address: string | null;
+  page: string | null;
+  source: Exclude<OrderSource, "all"> | null;
+  made_by: string | null;
+};
+
+/** Only one product's or one customer's orders (picked on Products or Customers). */
+export type OrdersFocus =
+  | { kind: "product"; key: string; label: string }
+  | { kind: "customer"; phone: string; label: string };
+
+/** The most orders the Orders tab (and its Excel) shows at once. */
+export const MAX_SALES_ORDERS = 2000;
+
+/**
+ * The Orders tab as spreadsheet rows: one row per product line, the order's
+ * details on each, so it sorts and adds up in Excel.
+ */
+export function orderRows(orders: SalesOrder[], statusLabel: Record<string, string>): Cell[][] {
+  const head: Cell[] = [
+    "Order",
+    "Date",
+    "Status",
+    "Page",
+    "From",
+    "Customer",
+    "Phone",
+    "Address",
+    "Product",
+    "Price (৳)",
+    "Qty",
+    "Line (৳)",
+    "Delivery (৳)",
+    "Order total (৳)",
+    "Made by",
+  ];
+  const rows: Cell[][] = [head];
+  for (const o of orders) {
+    const date = o.created_at.slice(0, 10);
+    const lines = o.items.length ? o.items : [null];
+    lines.forEach((it, i) => {
+      rows.push([
+        o.order_number,
+        date,
+        statusLabel[o.status] ?? o.status,
+        o.page,
+        o.source ? SOURCE_LABEL[o.source] : null,
+        o.customer_name,
+        o.phone,
+        o.address,
+        it?.name ?? null,
+        it ? it.price : null,
+        it ? it.qty : null,
+        it ? it.price * it.qty : null,
+        // The order's own numbers once, on its first line, so the sums stay right.
+        i === 0 ? o.delivery_charge : null,
+        i === 0 ? o.total : null,
+        o.made_by,
+      ]);
+    });
+  }
+  return rows;
+}
 
 /** Every day from `from` to `to` (YYYY-MM-DD, both included), with the days
  *  that had no sale as 0, so the chart has no gaps. */
@@ -152,8 +236,6 @@ export function fillDays(from: string, to: string, days: SalesDay[]): SalesDay[]
   }
   return out;
 }
-
-type Cell = string | number | null;
 
 /**
  * The Sales report as spreadsheet rows (Excel download), and which rows are

@@ -5,7 +5,7 @@ orders.
 
 ## For the team
 
-One **filter** at the top is shared by Overview, Products and Customers, so a
+One **filter** at the top is shared by Overview, Orders, Products and Customers, so a
 Page's shop can be seen on its own everywhere:
 
 - **Days**: Today, the last 7 or 30 days, this month, or any dates.
@@ -23,14 +23,21 @@ Tabs:
   Products), Orders made by (each team member; "Customer (shop or Order
   button)" for orders the customer placed). **Excel**: the numbers, with
   every sold product (code, pieces, orders, sales) and what the filter picked.
+- **Orders**: every order the filter picks, any status (status filter, search
+  by order number, name or phone): date, customer, items, total, status, Page,
+  where it came from and who made it. Click an order for its full details and
+  status buttons (the Orders page's panel). **Excel**: one row per product
+  line with the order's details, delivery and total once per order.
 - **Products**: every product sold: pieces, orders, sales (product prices, no
   delivery charge), share of the sales, last sold. Search by name or code;
   sort by sales, pieces, orders or latest. Items typed in by hand count by
-  their name.
+  their name. Click a product to see its orders (every status, so there can be
+  more than the sold count).
 - **Customers**: one row per phone number with the Pages (shops) they bought
   through, their orders, delivered, cancelled, returned and what they bought,
   over the filter's orders. Search by name or phone; sort by latest order,
-  bought the most, most orders, or most cancelled / returned.
+  bought the most, most orders, or most cancelled / returned. Click a customer
+  to see their orders.
 - **Shops**: each Facebook Page's public shop (see `src/features/shop`). The
   filter isn't shown here.
 
@@ -62,10 +69,10 @@ it. Their customer records count only those orders too.
 
 - `types.ts`: phone key, flags, the report's types and sums, Excel rows.
 - `sales.server.ts`: database (customer record, Customers, report, sold
-  products, Pending count). `sales.functions.ts`: server functions and the access check.
+  products, the Orders tab, Pending count). `sales.functions.ts`: server functions and the access check.
 - `filter-state.ts` (the shared filter) and `hooks.ts`;
   `components/sales-page.tsx` (the page and its tabs), `sales-filters.tsx`
-  (the filter bar), `overview-panel.tsx`, `products-panel.tsx`,
+  (the filter bar), `overview-panel.tsx`, `orders-panel.tsx`, `products-panel.tsx`,
   `customers-panel.tsx`, `customer-record.tsx`.
 - Phone lookups use the index `orders_workspace_phone_key_idx` (migration
   `20261118000000_add_shop_pages.sql`); its expression must match

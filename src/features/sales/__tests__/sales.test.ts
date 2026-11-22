@@ -11,17 +11,21 @@ import {
   cancelRate,
   customerFlag,
   fillDays,
+  itemKey,
+  orderRows,
   phoneKey,
   reportRows,
   returnRate,
   type CustomerRecord,
   type SalesFilter,
+  type SalesOrder,
   type SalesReport,
 } from "../types";
 
 const {
   customerByPhone,
   listCustomers,
+  listSalesOrders,
   listSoldProducts,
   salesReport,
   countPending,
@@ -164,8 +168,26 @@ describe("sales numbers", () => {
   it("puts every sold product in the Excel file when given", () => {
     const report: SalesReport = { totals, days: [], pages: [], products: [], people: [] };
     const all = [
-      { id: "p1", name: "Wrench", sku: "J113", qty: 3, sales: 705, orders: 2, last_sold_at: null },
-      { id: null, name: "Typed item", sku: null, qty: 1, sales: 50, orders: 1, last_sold_at: null },
+      {
+        key: "p1",
+        id: "p1",
+        name: "Wrench",
+        sku: "J113",
+        qty: 3,
+        sales: 705,
+        orders: 2,
+        last_sold_at: null,
+      },
+      {
+        key: "name:typed item",
+        id: null,
+        name: "Typed item",
+        sku: null,
+        qty: 1,
+        sales: 50,
+        orders: 1,
+        last_sold_at: null,
+      },
     ];
     const { rows, bold } = reportRows(report, NOV, all, "Page A · Shop link");
     expect(rows[0]).toEqual(["Sales report", "2026-11-01 to 2026-11-30", "Page A · Shop link"]);
@@ -173,6 +195,59 @@ describe("sales numbers", () => {
     expect(rows).toContainEqual(["Wrench", "J113", 3, 2, 705]);
     expect(rows).toContainEqual(["Typed item", null, 1, 1, 50]);
     expect(bold.map((i) => rows[i][0])).toContain("Product");
+  });
+});
+
+describe("orders as spreadsheet rows", () => {
+  const order: SalesOrder = {
+    id: "o1",
+    order_number: "1042",
+    created_at: "2026-11-20T08:00:00.000Z",
+    status: "delivered",
+    items: [
+      { catalog_item_id: "p1", name: "Wrench", price: 235, qty: 2 },
+      { catalog_item_id: null, name: "Gift box", price: 50, qty: 1 },
+    ],
+    total: 580,
+    delivery_charge: 60,
+    customer_name: "Rahim",
+    phone: "01711000000",
+    address: "Feni",
+    page: "Open Space",
+    source: "shop",
+    made_by: null,
+  };
+
+  it("has one row per product line, the order's totals once", () => {
+    const rows = orderRows([order], { delivered: "Delivered" });
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toEqual([
+      "1042",
+      "2026-11-20",
+      "Delivered",
+      "Open Space",
+      "Shop link",
+      "Rahim",
+      "01711000000",
+      "Feni",
+      "Wrench",
+      235,
+      2,
+      470,
+      60,
+      580,
+      null,
+    ]);
+    expect(rows[2].slice(8, 14)).toEqual(["Gift box", 50, 1, 50, null, null]);
+  });
+
+  it("keeps an order with no items as one row", () => {
+    expect(orderRows([{ ...order, items: [] }], {})).toHaveLength(2);
+  });
+
+  it("keys a product the same way the server does", () => {
+    expect(itemKey({ catalog_item_id: "p1", name: "Wrench" })).toBe("p1");
+    expect(itemKey({ catalog_item_id: null, name: "Gift Box" })).toBe("name:gift box");
   });
 });
 
@@ -242,6 +317,21 @@ describe("who sees what", () => {
     expect(await customerByPhone("w1", null, "12")).toBeNull();
     await customerByPhone("w1", null, "+8801711000000");
     expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "1711000000"]);
+  });
+
+  it("finds one product's or one customer's orders", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    await listSalesOrders("w1", ["i1"], { ...NOV, product: "p1", status: "returned" });
+    let [text, params] = run.mock.calls.at(-1)!;
+    expect(params).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"], "returned", "p1"]);
+    expect(String(text)).toContain("o.integration_id = any($4::uuid[])");
+    expect(String(text)).toContain("'name:' || lower(it->>'name')) = $6");
+    await listSalesOrders("w1", null, { ...NOV, phone: "+880 1711-000000" });
+    [, params] = run.mock.calls.at(-1)!;
+    expect(params).toEqual(["w1", "2026-11-01", "2026-11-30", "1711000000"]);
+    run.mockClear();
+    expect(await listSalesOrders("w1", null, { ...NOV, phone: "12" })).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("names orders no one on the team made", async () => {

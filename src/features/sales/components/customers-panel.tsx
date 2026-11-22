@@ -25,7 +25,7 @@ import {
 import { formatMoney } from "@/features/orders/types";
 
 import { useCustomers } from "../hooks";
-import { CUSTOMER_SORTS, type CustomerSort, type SalesFilter } from "../types";
+import { CUSTOMER_SORTS, type CustomerRow, type CustomerSort, type SalesFilter } from "../types";
 import { CustomerFlagBadge } from "./customer-record";
 
 const SORT_LABEL: Record<CustomerSort, string> = {
@@ -35,7 +35,16 @@ const SORT_LABEL: Record<CustomerSort, string> = {
   returned: "Most cancelled / returned",
 };
 
-export function CustomersPanel({ filter, label }: { filter: SalesFilter; label: string }) {
+export function CustomersPanel({
+  filter,
+  label,
+  onOpen,
+}: {
+  filter: SalesFilter;
+  label: string;
+  /** Shows this customer's orders (the Orders tab). */
+  onOpen: (c: CustomerRow) => void;
+}) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CustomerSort>("recent");
@@ -120,7 +129,14 @@ export function CustomersPanel({ filter, label }: { filter: SalesFilter; label: 
               </TableHeader>
               <TableBody>
                 {data.map((c) => (
-                  <TableRow key={c.phone}>
+                  <TableRow
+                    key={c.phone}
+                    className="cursor-pointer"
+                    tabIndex={0}
+                    title="See this customer's orders"
+                    onClick={() => onOpen(c)}
+                    onKeyDown={(e) => e.key === "Enter" && onOpen(c)}
+                  >
                     <TableCell>
                       <div className="flex max-w-[14rem] items-center gap-1.5">
                         <span className="truncate">{c.name || "—"}</span>

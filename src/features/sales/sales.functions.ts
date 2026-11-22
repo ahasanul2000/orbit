@@ -18,6 +18,7 @@ import {
   PRODUCT_SORTS,
   type CustomerRecord,
   type CustomerRow,
+  type SalesOrder,
   type SalesReport,
   type SoldProduct,
 } from "./types";
@@ -81,6 +82,26 @@ export const listCustomersFn = createServerFn({ method: "POST" })
     const db = await import("./sales.server");
     const { workspaceId, ...opts } = data;
     return db.listCustomers(workspaceId, scope, opts);
+  });
+
+export const listSalesOrdersFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    filter
+      .extend({
+        status: z.string().max(20).optional(),
+        product: z.string().max(300).optional(),
+        phone: z.string().max(40).optional(),
+        search: z.string().max(100).optional(),
+      })
+      .refine(dayOrder, DAY_ORDER)
+      .parse(i),
+  )
+  .handler(async ({ data, context }): Promise<SalesOrder[]> => {
+    const scope = await salesScope(context.userId, data.workspaceId);
+    const db = await import("./sales.server");
+    const { workspaceId, ...opts } = data;
+    return db.listSalesOrders(workspaceId, scope, opts);
   });
 
 /** A phone number's orders, for the order form while it's being filled in. */

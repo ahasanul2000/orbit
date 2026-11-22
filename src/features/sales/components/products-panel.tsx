@@ -24,7 +24,7 @@ import {
 import { formatMoney } from "@/features/orders/types";
 
 import { useSoldProducts } from "../hooks";
-import { PRODUCT_SORTS, type ProductSort, type SalesFilter } from "../types";
+import { PRODUCT_SORTS, type ProductSort, type SalesFilter, type SoldProduct } from "../types";
 
 const SORT_LABEL: Record<ProductSort, string> = {
   sales: "Most sales (৳)",
@@ -33,7 +33,16 @@ const SORT_LABEL: Record<ProductSort, string> = {
   recent: "Sold most recently",
 };
 
-export function ProductsPanel({ filter, label }: { filter: SalesFilter; label: string }) {
+export function ProductsPanel({
+  filter,
+  label,
+  onOpen,
+}: {
+  filter: SalesFilter;
+  label: string;
+  /** Shows this product's orders (the Orders tab). */
+  onOpen: (p: SoldProduct) => void;
+}) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ProductSort>("sales");
@@ -120,7 +129,14 @@ export function ProductsPanel({ filter, label }: { filter: SalesFilter; label: s
               </TableHeader>
               <TableBody>
                 {data.map((p, i) => (
-                  <TableRow key={p.id ?? `name:${p.name}`}>
+                  <TableRow
+                    key={p.key}
+                    className="cursor-pointer"
+                    tabIndex={0}
+                    title="See this product's orders"
+                    onClick={() => onOpen(p)}
+                    onKeyDown={(e) => e.key === "Enter" && onOpen(p)}
+                  >
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                       {i + 1}
                     </TableCell>
@@ -156,8 +172,9 @@ export function ProductsPanel({ filter, label }: { filter: SalesFilter; label: s
         )}
       </Card>
       <p className="text-xs text-muted-foreground">
-        Counts Confirmed, Paid, Shipped and Delivered orders. Sales here are the products' prices
-        (no delivery charge), so they can be a little less than the Overview's.
+        Click a product to see its orders. Counts Confirmed, Paid, Shipped and Delivered orders.
+        Sales here are the products' prices (no delivery charge), so they can be a little less than
+        the Overview's.
       </p>
     </div>
   );
