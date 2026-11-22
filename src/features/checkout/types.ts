@@ -74,6 +74,8 @@ export type CheckoutView =
       products: OrderProduct[];
       /** The product the button was sent for, if any. */
       productId: string | null;
+      /** [SHOP · Ahasanul] The Page's public shop (/shop/<slug>), when it's on. */
+      shopSlug: string | null;
     };
 
 export type CheckoutForm = {

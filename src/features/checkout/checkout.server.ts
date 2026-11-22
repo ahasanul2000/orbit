@@ -38,6 +38,8 @@ type Chat = {
   customer_name: string | null;
   phone: string | null;
   email: string | null;
+  /** [SHOP · Ahasanul] This Page's public shop, when it's on. */
+  shop_slug: string | null;
 };
 
 type Checked =
@@ -52,11 +54,12 @@ async function check(token: string): Promise<Checked> {
   const { rows } = await sql<Chat>(
     `select c.integration_id, c.contact_id, i.provider, i.status as integ_status,
             coalesce(i.metadata->>'display_name', w.name) as business_name,
-            ct.full_name as customer_name, ct.phone, ct.email
+            ct.full_name as customer_name, ct.phone, ct.email, s.slug as shop_slug
        from public.conversations c
        join public.workspaces w on w.id = c.workspace_id
        left join public.integrations i on i.id = c.integration_id
        left join public.contacts ct on ct.id = c.contact_id
+       left join public.shops s on s.integration_id = c.integration_id and s.is_enabled
       where c.id = $1 and c.workspace_id = $2
       limit 1`,
     [claims.conversationId, claims.workspaceId],
@@ -98,6 +101,7 @@ export async function loadCheckout(token: string): Promise<CheckoutView> {
     email: c.chat.email ?? "",
     products,
     productId,
+    shopSlug: c.chat.shop_slug,
   };
 }
 
