@@ -13,18 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { formatMoney } from "@/features/orders/types";
 
 import { useSoldProducts } from "../hooks";
 import { PRODUCT_SORTS, type ProductSort, type SalesFilter, type SoldProduct } from "../types";
+import { DataTable } from "./data-table";
 
 const SORT_LABEL: Record<ProductSort, string> = {
   sales: "Most sales (৳)",
@@ -113,62 +106,90 @@ export function ProductsPanel({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10 text-right">#</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead className="text-right">Pieces</TableHead>
-                  <TableHead className="text-right">Orders</TableHead>
-                  <TableHead className="text-right">Sales</TableHead>
-                  <TableHead className="text-right">Share</TableHead>
-                  <TableHead>Last sold</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((p, i) => (
-                  <TableRow
-                    key={p.key}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    title="See this product's orders"
-                    onClick={() => onOpen(p)}
-                    onKeyDown={(e) => e.key === "Enter" && onOpen(p)}
-                  >
-                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                      {i + 1}
-                    </TableCell>
-                    <TableCell>
-                      <div className="max-w-[18rem] truncate">{p.name}</div>
-                      {!p.id && (
-                        <div className="text-xs text-muted-foreground">Typed in, not Inventory</div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{p.sku || "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(p.qty)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.orders}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ৳{formatMoney(p.sales)}
-                    </TableCell>
-                    <TableCell className="text-right text-sm text-muted-foreground tabular-nums">
-                      {totals.sales ? `${((p.sales / totals.sales) * 100).toFixed(1)}%` : "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {p.last_sold_at
-                        ? new Date(p.last_sold_at).toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            rows={data}
+            rowKey={(p) => p.key}
+            onRowClick={onOpen}
+            rowTitle="See this product's orders"
+            columns={[
+              {
+                key: "n",
+                header: "#",
+                align: "right",
+                className: "w-10 text-xs text-muted-foreground",
+                cell: (_, i) => i + 1,
+              },
+              {
+                key: "name",
+                header: "Product",
+                sort: (p) => p.name.toLowerCase(),
+                cell: (p) => (
+                  <>
+                    <div className="max-w-[18rem] truncate">{p.name}</div>
+                    {!p.id && (
+                      <div className="text-xs text-muted-foreground">Typed in, not Inventory</div>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "sku",
+                header: "Code",
+                sort: (p) => p.sku,
+                className: "text-sm text-muted-foreground",
+                cell: (p) => p.sku || "—",
+              },
+              {
+                key: "qty",
+                header: "Pieces",
+                align: "right",
+                sort: (p) => p.qty,
+                firstDir: "desc",
+                cell: (p) => formatMoney(p.qty),
+              },
+              {
+                key: "orders",
+                header: "Orders",
+                align: "right",
+                sort: (p) => p.orders,
+                firstDir: "desc",
+                cell: (p) => p.orders,
+              },
+              {
+                key: "sales",
+                header: "Sales",
+                align: "right",
+                sort: (p) => p.sales,
+                firstDir: "desc",
+                cell: (p) => `৳${formatMoney(p.sales)}`,
+              },
+              {
+                key: "share",
+                header: "Share",
+                align: "right",
+                sort: (p) => p.sales,
+                firstDir: "desc",
+                className: "text-sm text-muted-foreground",
+                cell: (p) =>
+                  totals.sales ? `${((p.sales / totals.sales) * 100).toFixed(1)}%` : "—",
+              },
+              {
+                key: "last",
+                header: "Last sold",
+                sort: (p) => p.last_sold_at,
+                firstDir: "desc",
+                className: "whitespace-nowrap text-sm text-muted-foreground",
+                cell: (p) =>
+                  p.last_sold_at
+                    ? new Date(p.last_sold_at).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "—",
+              },
+            ]}
+          />
         )}
       </Card>
       <p className="text-xs text-muted-foreground">

@@ -25,6 +25,7 @@ import {
   type SalesReport,
   type SalesTotals,
   type SoldProduct,
+  MAX_CUSTOMERS,
   MAX_SALES_ORDERS,
 } from "./types";
 
@@ -129,7 +130,7 @@ const SORT_SQL: Record<CustomerSort, string> = {
 };
 
 /** Every customer (one per phone number) with their record over the filter's
- *  orders, and the Pages they bought from; at most 200. */
+ *  orders, and the Pages they bought from; at most MAX_CUSTOMERS. */
 export async function listCustomers(
   workspaceId: string,
   scope: Scope,
@@ -161,7 +162,7 @@ export async function listCustomers(
       where ${where} and length(${key}) >= 6
       group by ${key}${having}
       order by ${SORT_SQL[opts.sort]}
-      limit 200`,
+      limit ${MAX_CUSTOMERS}`,
     params as never[],
   );
   return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name, pages: r.pages ?? [] }));

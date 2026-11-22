@@ -6,6 +6,8 @@ vi.mock("@/lib/db.server", () => ({ sql: vi.fn(), transaction: vi.fn() }));
 import { sql } from "@/lib/db.server";
 import { canMoveTo, hasMessage, SOLD_STATUSES, STATUS_TARGETS } from "@/features/orders/types";
 
+import { nextSort, pageCount, pageWindow, sortRows } from "../table";
+
 import {
   averageOrder,
   cancelRate,
@@ -322,13 +324,13 @@ describe("who sees what", () => {
   it("finds one product's or one customer's orders", async () => {
     run.mockResolvedValue({ rows: [] } as never);
     await listSalesOrders("w1", ["i1"], { ...NOV, product: "p1", status: "returned" });
-    let [text, params] = run.mock.calls.at(-1)!;
+    const [text, params] = run.mock.calls.at(-1)!;
     expect(params).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"], "returned", "p1"]);
     expect(String(text)).toContain("o.integration_id = any($4::uuid[])");
     expect(String(text)).toContain("'name:' || lower(it->>'name')) = $6");
     await listSalesOrders("w1", null, { ...NOV, phone: "+880 1711-000000" });
-    [, params] = run.mock.calls.at(-1)!;
-    expect(params).toEqual(["w1", "2026-11-01", "2026-11-30", "1711000000"]);
+    const [, byPhone] = run.mock.calls.at(-1)!;
+    expect(byPhone).toEqual(["w1", "2026-11-01", "2026-11-30", "1711000000"]);
     run.mockClear();
     expect(await listSalesOrders("w1", null, { ...NOV, phone: "12" })).toEqual([]);
     expect(run).not.toHaveBeenCalled();
@@ -347,5 +349,43 @@ describe("who sees what", () => {
     const r = await salesReport("w1", null, NOV);
     expect(r.people).toEqual([{ id: null, name: CUSTOMER_MADE, orders: 2, sales: 900 }]);
     expect(r.totals.sales).toBe(0);
+  });
+});
+
+describe("data table", () => {
+  it("sorts by a click: first way, the other way, then back to the list's order", () => {
+    expect(nextSort(null, "total", "desc")).toEqual({ key: "total", dir: "desc" });
+    expect(nextSort({ key: "total", dir: "desc" }, "total", "desc")).toEqual({
+      key: "total",
+      dir: "asc",
+    });
+    expect(nextSort({ key: "total", dir: "asc" }, "total", "desc")).toBeNull();
+    expect(nextSort({ key: "total", dir: "asc" }, "name")).toEqual({ key: "name", dir: "asc" });
+  });
+
+  it("sorts numbers, text and dates, empty ones last", () => {
+    const rows = [{ v: 5 }, { v: null }, { v: 20 }, { v: 3 }];
+    expect(sortRows(rows, (r) => r.v, "asc").map((r) => r.v)).toEqual([3, 5, 20, null]);
+    expect(sortRows(rows, (r) => r.v, "desc").map((r) => r.v)).toEqual([20, 5, 3, null]);
+    const names = [{ v: "#1010" }, { v: "#1002" }, { v: "" }];
+    expect(sortRows(names, (r) => r.v, "asc").map((r) => r.v)).toEqual(["#1002", "#1010", ""]);
+  });
+
+  it("keeps equal rows in the list's own order", () => {
+    const rows = [
+      { id: "a", v: 1 },
+      { id: "b", v: 1 },
+      { id: "c", v: 0 },
+    ];
+    expect(sortRows(rows, (r) => r.v, "desc").map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("counts pages and picks the page numbers to show", () => {
+    expect(pageCount(0, 25)).toBe(1);
+    expect(pageCount(51, 25)).toBe(3);
+    expect(pageWindow(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(pageWindow(1, 20)).toEqual([1, 2, 3, 4, "…", 20]);
+    expect(pageWindow(10, 20)).toEqual([1, "…", 9, 10, 11, "…", 20]);
+    expect(pageWindow(20, 20)).toEqual([1, "…", 17, 18, 19, 20]);
   });
 });

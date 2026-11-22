@@ -170,6 +170,9 @@ export type OrdersFocus =
   | { kind: "product"; key: string; label: string }
   | { kind: "customer"; phone: string; label: string };
 
+/** The most customers the Customers tab shows at once. */
+export const MAX_CUSTOMERS = 1000;
+
 /** The most orders the Orders tab (and its Excel) shows at once. */
 export const MAX_SALES_ORDERS = 2000;
 

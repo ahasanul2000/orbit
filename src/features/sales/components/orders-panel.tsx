@@ -17,14 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { buildXlsx } from "@/features/accounting/xlsx";
 import { downloadXlsx } from "@/features/accounting/browser-files";
 import { OrderDetailSheet } from "@/features/orders/components/order-detail-sheet";
@@ -40,6 +32,7 @@ import {
   type SalesFilter,
   type SalesOrder,
 } from "../types";
+import { DataTable } from "./data-table";
 
 const ALL = "all";
 
@@ -177,62 +170,84 @@ export function OrdersPanel({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Items</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Page</TableHead>
-                  <TableHead>From</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((o) => (
-                  <TableRow
-                    key={o.id}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    onClick={() => setOpenId(o.id)}
-                    onKeyDown={(e) => e.key === "Enter" && setOpenId(o.id)}
-                  >
-                    <TableCell className="font-medium">#{o.order_number}</TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {new Date(o.created_at).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      <div className="max-w-[12rem] truncate">{o.customer_name || "—"}</div>
-                      {o.phone && <div className="text-xs text-muted-foreground">{o.phone}</div>}
-                    </TableCell>
-                    <TableCell className="max-w-[14rem] truncate text-sm">
-                      {itemsSummary(o)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ৳{formatMoney(o.total)}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={o.status} />
-                    </TableCell>
-                    <TableCell className="max-w-[10rem] truncate text-sm text-muted-foreground">
-                      {o.page ?? "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {o.source ? SOURCE_LABEL[o.source] : "—"}
-                      {o.made_by && <div className="text-xs">{o.made_by}</div>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            rows={data}
+            rowKey={(o) => o.id}
+            onRowClick={(o) => setOpenId(o.id)}
+            columns={[
+              {
+                key: "order",
+                header: "Order",
+                sort: (o) => Number(o.order_number) || o.order_number,
+                firstDir: "desc",
+                className: "font-medium",
+                cell: (o) => `#${o.order_number}`,
+              },
+              {
+                key: "date",
+                header: "Date",
+                sort: (o) => o.created_at,
+                firstDir: "desc",
+                className: "whitespace-nowrap text-sm text-muted-foreground",
+                cell: (o) =>
+                  new Date(o.created_at).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  }),
+              },
+              {
+                key: "customer",
+                header: "Customer",
+                sort: (o) => o.customer_name?.toLowerCase(),
+                cell: (o) => (
+                  <>
+                    <div className="max-w-[12rem] truncate">{o.customer_name || "—"}</div>
+                    {o.phone && <div className="text-xs text-muted-foreground">{o.phone}</div>}
+                  </>
+                ),
+              },
+              {
+                key: "items",
+                header: "Items",
+                className: "max-w-[14rem] truncate text-sm",
+                cell: (o) => itemsSummary(o),
+              },
+              {
+                key: "total",
+                header: "Total",
+                align: "right",
+                sort: (o) => o.total,
+                firstDir: "desc",
+                cell: (o) => `৳${formatMoney(o.total)}`,
+              },
+              {
+                key: "status",
+                header: "Status",
+                sort: (o) => STATUS_LABEL[o.status] ?? o.status,
+                cell: (o) => <StatusBadge status={o.status} />,
+              },
+              {
+                key: "page",
+                header: "Page",
+                sort: (o) => o.page,
+                className: "max-w-[10rem] truncate text-sm text-muted-foreground",
+                cell: (o) => o.page ?? "—",
+              },
+              {
+                key: "from",
+                header: "From",
+                sort: (o) => (o.source ? SOURCE_LABEL[o.source] : null),
+                className: "whitespace-nowrap text-sm text-muted-foreground",
+                cell: (o) => (
+                  <>
+                    {o.source ? SOURCE_LABEL[o.source] : "—"}
+                    {o.made_by && <div className="text-xs">{o.made_by}</div>}
+                  </>
+                ),
+              },
+            ]}
+          />
         )}
       </Card>
       {data && data.length >= MAX_SALES_ORDERS && (

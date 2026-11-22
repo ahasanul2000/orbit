@@ -14,19 +14,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { formatMoney } from "@/features/orders/types";
 
 import { useCustomers } from "../hooks";
-import { CUSTOMER_SORTS, type CustomerRow, type CustomerSort, type SalesFilter } from "../types";
+import {
+  CUSTOMER_SORTS,
+  MAX_CUSTOMERS,
+  type CustomerRow,
+  type CustomerSort,
+  type SalesFilter,
+} from "../types";
 import { CustomerFlagBadge } from "./customer-record";
+import { DataTable } from "./data-table";
 
 const SORT_LABEL: Record<CustomerSort, string> = {
   recent: "Latest order",
@@ -113,74 +112,107 @@ export function CustomersPanel({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Page</TableHead>
-                  <TableHead className="text-right">Orders</TableHead>
-                  <TableHead className="text-right">Delivered</TableHead>
-                  <TableHead className="text-right">Cancelled</TableHead>
-                  <TableHead className="text-right">Returned</TableHead>
-                  <TableHead className="text-right">Bought</TableHead>
-                  <TableHead>Last order</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((c) => (
-                  <TableRow
-                    key={c.phone}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    title="See this customer's orders"
-                    onClick={() => onOpen(c)}
-                    onKeyDown={(e) => e.key === "Enter" && onOpen(c)}
-                  >
-                    <TableCell>
-                      <div className="flex max-w-[14rem] items-center gap-1.5">
-                        <span className="truncate">{c.name || "—"}</span>
-                        {/* Every row has an order, so only "Risky" shows here. */}
-                        <CustomerFlagBadge record={c} />
-                      </div>
-                      <div className="text-xs text-muted-foreground">{c.phone}</div>
-                    </TableCell>
-                    <TableCell className="max-w-[12rem] text-sm text-muted-foreground">
-                      <div className="truncate" title={c.pages.join(", ")}>
-                        {c.pages.join(", ") || "—"}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {c.orders}
-                      {c.pending > 0 && (
-                        <span className="ml-1 text-xs text-orange-600">({c.pending} pending)</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{c.delivered}</TableCell>
-                    <TableCell className="text-right tabular-nums">{c.cancelled}</TableCell>
-                    <TableCell className="text-right tabular-nums">{c.returned}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ৳{formatMoney(c.spent)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {c.last_order_at
-                        ? new Date(c.last_order_at).toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            rows={data}
+            rowKey={(c) => c.phone}
+            onRowClick={onOpen}
+            rowTitle="See this customer's orders"
+            columns={[
+              {
+                key: "name",
+                header: "Customer",
+                sort: (c) => c.name?.toLowerCase(),
+                cell: (c) => (
+                  <>
+                    <div className="flex max-w-[14rem] items-center gap-1.5">
+                      <span className="truncate">{c.name || "—"}</span>
+                      {/* Every row has an order, so only "Risky" shows here. */}
+                      <CustomerFlagBadge record={c} />
+                    </div>
+                    <div className="text-xs text-muted-foreground">{c.phone}</div>
+                  </>
+                ),
+              },
+              {
+                key: "page",
+                header: "Page",
+                sort: (c) => c.pages.join(", "),
+                className: "max-w-[12rem] text-sm text-muted-foreground",
+                cell: (c) => (
+                  <div className="truncate" title={c.pages.join(", ")}>
+                    {c.pages.join(", ") || "—"}
+                  </div>
+                ),
+              },
+              {
+                key: "orders",
+                header: "Orders",
+                align: "right",
+                sort: (c) => c.orders,
+                firstDir: "desc",
+                cell: (c) => (
+                  <>
+                    {c.orders}
+                    {c.pending > 0 && (
+                      <span className="ml-1 text-xs text-orange-600">({c.pending} pending)</span>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "delivered",
+                header: "Delivered",
+                align: "right",
+                sort: (c) => c.delivered,
+                firstDir: "desc",
+                cell: (c) => c.delivered,
+              },
+              {
+                key: "cancelled",
+                header: "Cancelled",
+                align: "right",
+                sort: (c) => c.cancelled,
+                firstDir: "desc",
+                cell: (c) => c.cancelled,
+              },
+              {
+                key: "returned",
+                header: "Returned",
+                align: "right",
+                sort: (c) => c.returned,
+                firstDir: "desc",
+                cell: (c) => c.returned,
+              },
+              {
+                key: "spent",
+                header: "Bought",
+                align: "right",
+                sort: (c) => c.spent,
+                firstDir: "desc",
+                cell: (c) => `৳${formatMoney(c.spent)}`,
+              },
+              {
+                key: "last",
+                header: "Last order",
+                sort: (c) => c.last_order_at,
+                firstDir: "desc",
+                className: "whitespace-nowrap text-sm text-muted-foreground",
+                cell: (c) =>
+                  c.last_order_at
+                    ? new Date(c.last_order_at).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "—",
+              },
+            ]}
+          />
         )}
       </Card>
-      {data && data.length >= 200 && (
+      {data && data.length >= MAX_CUSTOMERS && (
         <p className="text-xs text-muted-foreground">
-          Showing the first 200. Search to find someone else.
+          Showing the first {MAX_CUSTOMERS}. Search to find someone else.
         </p>
       )}
     </div>

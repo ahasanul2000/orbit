@@ -15,6 +15,12 @@ Page's shop can be seen on its own everywhere:
   link. Told by who made the order and whether it has a chat; nothing extra is
   stored.
 
+The Orders, Products and Customers tables are data tables: click a column
+heading to sort by it (again for the other way, a third time for the list's
+own order), and the rows come in pages (10, 25, 50 or 100 a page). Up to
+2000 orders, 1000 products and 1000 customers are loaded; narrow the days or
+search for the rest.
+
 Tabs:
 
 - **Overview**: cards (Sales, Orders and how many are pending, Average order,
@@ -72,7 +78,8 @@ it. Their customer records count only those orders too.
   products, the Orders tab, Pending count). `sales.functions.ts`: server functions and the access check.
 - `filter-state.ts` (the shared filter) and `hooks.ts`;
   `components/sales-page.tsx` (the page and its tabs), `sales-filters.tsx`
-  (the filter bar), `overview-panel.tsx`, `orders-panel.tsx`, `products-panel.tsx`,
+  (the filter bar), `data-table.tsx` (sorting and pages; rules in
+  `../table.ts`), `overview-panel.tsx`, `orders-panel.tsx`, `products-panel.tsx`,
   `customers-panel.tsx`, `customer-record.tsx`.
 - Phone lookups use the index `orders_workspace_phone_key_idx` (migration
   `20261118000000_add_shop_pages.sql`); its expression must match
