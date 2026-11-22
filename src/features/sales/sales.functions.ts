@@ -12,10 +12,29 @@ import { z } from "zod";
 
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
 
-import { CUSTOMER_SORTS, type CustomerRecord, type CustomerRow, type SalesReport } from "./types";
+import {
+  CUSTOMER_SORTS,
+  ORDER_SOURCES,
+  PRODUCT_SORTS,
+  type CustomerRecord,
+  type CustomerRow,
+  type SalesReport,
+  type SoldProduct,
+} from "./types";
 
 const ws = z.string().uuid();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
+
+/** The Sales page's filter: days, one Page, where the orders came from. */
+const filter = z.object({
+  workspaceId: ws,
+  from: day,
+  to: day,
+  integrationId: z.string().uuid().optional(),
+  source: z.enum(ORDER_SOURCES),
+});
+const dayOrder = (v: { from: string; to: string }) => v.from <= v.to;
+const DAY_ORDER = "The start date is after the end date.";
 
 /** Checks the Orders permission; returns the helper's channels, or null for no limit. */
 async function salesScope(userId: string, workspaceId: string): Promise<string[] | null> {
@@ -26,39 +45,42 @@ async function salesScope(userId: string, workspaceId: string): Promise<string[]
 
 export const salesReportFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
-  .inputValidator((i) =>
-    z
-      .object({
-        workspaceId: ws,
-        from: day,
-        to: day,
-        integrationId: z.string().uuid().optional(),
-      })
-      .refine((v) => v.from <= v.to, "The start date is after the end date.")
-      .parse(i),
-  )
+  .inputValidator((i) => filter.refine(dayOrder, DAY_ORDER).parse(i))
   .handler(async ({ data, context }): Promise<SalesReport> => {
     const scope = await salesScope(context.userId, data.workspaceId);
     const db = await import("./sales.server");
-    const { workspaceId, ...range } = data;
-    return db.salesReport(workspaceId, scope, range);
+    const { workspaceId, ...f } = data;
+    return db.salesReport(workspaceId, scope, f);
+  });
+
+export const listSoldProductsFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    filter
+      .extend({ search: z.string().max(100).optional(), sort: z.enum(PRODUCT_SORTS) })
+      .refine(dayOrder, DAY_ORDER)
+      .parse(i),
+  )
+  .handler(async ({ data, context }): Promise<SoldProduct[]> => {
+    const scope = await salesScope(context.userId, data.workspaceId);
+    const db = await import("./sales.server");
+    const { workspaceId, ...opts } = data;
+    return db.listSoldProducts(workspaceId, scope, opts);
   });
 
 export const listCustomersFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
   .inputValidator((i) =>
-    z
-      .object({
-        workspaceId: ws,
-        search: z.string().max(100).optional(),
-        sort: z.enum(CUSTOMER_SORTS),
-      })
+    filter
+      .extend({ search: z.string().max(100).optional(), sort: z.enum(CUSTOMER_SORTS) })
+      .refine(dayOrder, DAY_ORDER)
       .parse(i),
   )
   .handler(async ({ data, context }): Promise<CustomerRow[]> => {
     const scope = await salesScope(context.userId, data.workspaceId);
     const db = await import("./sales.server");
-    return db.listCustomers(data.workspaceId, scope, data);
+    const { workspaceId, ...opts } = data;
+    return db.listCustomers(workspaceId, scope, opts);
   });
 
 /** A phone number's orders, for the order form while it's being filled in. */

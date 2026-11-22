@@ -12,15 +12,23 @@ import {
   customerFlag,
   fillDays,
   phoneKey,
-  reportHeadingRows,
   reportRows,
   returnRate,
   type CustomerRecord,
+  type SalesFilter,
   type SalesReport,
 } from "../types";
 
-const { customerByPhone, listCustomers, salesReport, countPending, CUSTOMER_MADE } =
-  await import("../sales.server");
+const {
+  customerByPhone,
+  listCustomers,
+  listSoldProducts,
+  salesReport,
+  countPending,
+  CUSTOMER_MADE,
+} = await import("../sales.server");
+
+const NOV: SalesFilter = { from: "2026-11-01", to: "2026-11-30", source: "all" };
 
 const record = (r: Partial<CustomerRecord>): CustomerRecord => ({
   orders: 0,
@@ -141,11 +149,30 @@ describe("sales numbers", () => {
       products: [{ name: "Helmet", qty: 2, sales: 500 }],
       people: [{ id: null, name: CUSTOMER_MADE, orders: 1, sales: 500 }],
     };
-    const rows = reportRows(report, { from: "2026-11-01", to: "2026-11-03" });
+    const { rows, bold } = reportRows(report, { from: "2026-11-01", to: "2026-11-03" });
     expect(rows).toContainEqual(["Sales (৳)", 6000]);
     expect(rows).toContainEqual(["Helmet", 2, 500]);
-    const bold = reportHeadingRows(rows).map((i) => rows[i][0]);
-    expect(bold).toEqual(["Sales report", "Day", "Page", "Product", "Made by"]);
+    expect(bold.map((i) => rows[i][0])).toEqual([
+      "Sales report",
+      "Day",
+      "Page",
+      "Product",
+      "Made by",
+    ]);
+  });
+
+  it("puts every sold product in the Excel file when given", () => {
+    const report: SalesReport = { totals, days: [], pages: [], products: [], people: [] };
+    const all = [
+      { id: "p1", name: "Wrench", sku: "J113", qty: 3, sales: 705, orders: 2, last_sold_at: null },
+      { id: null, name: "Typed item", sku: null, qty: 1, sales: 50, orders: 1, last_sold_at: null },
+    ];
+    const { rows, bold } = reportRows(report, NOV, all, "Page A · Shop link");
+    expect(rows[0]).toEqual(["Sales report", "2026-11-01 to 2026-11-30", "Page A · Shop link"]);
+    expect(rows).toContainEqual(["Product", "Code", "Quantity", "Orders", "Sales (৳)"]);
+    expect(rows).toContainEqual(["Wrench", "J113", 3, 2, 705]);
+    expect(rows).toContainEqual(["Typed item", null, 1, 1, 50]);
+    expect(bold.map((i) => rows[i][0])).toContain("Product");
   });
 });
 
@@ -167,14 +194,47 @@ describe("who sees what", () => {
   it("limits the report and the customers to the helper's channels", async () => {
     run.mockResolvedValue({ rows: [] } as never);
     run.mockClear();
-    await salesReport("w1", ["i1"], { from: "2026-11-01", to: "2026-11-30" });
+    await salesReport("w1", ["i1"], NOV);
     expect(run).toHaveBeenCalledTimes(5);
     for (const call of run.mock.calls) {
       expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
       expect(String(call[0])).toContain("o.integration_id = any($4::uuid[])");
     }
-    await listCustomers("w1", ["i1"], { sort: "recent" });
-    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", ["i1"]]);
+    await listCustomers("w1", ["i1"], { ...NOV, sort: "recent" });
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
+    await listSoldProducts("w1", ["i1"], { ...NOV, sort: "sales" });
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
+    expect(String(run.mock.calls.at(-1)?.[0])).toContain("o.integration_id = any($4::uuid[])");
+  });
+
+  it("shows one Page's shop on its own", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    run.mockClear();
+    await salesReport("w1", null, { ...NOV, integrationId: "page-a" });
+    for (const call of run.mock.calls) {
+      expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", "page-a"]);
+      expect(String(call[0])).toContain("o.integration_id = $4");
+    }
+    await listCustomers("w1", null, { ...NOV, integrationId: "page-a", sort: "recent" });
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "2026-11-01", "2026-11-30", "page-a"]);
+    await listSoldProducts("w1", null, { ...NOV, integrationId: "page-a", sort: "qty" });
+    expect(String(run.mock.calls.at(-1)?.[0])).toContain("o.integration_id = $4");
+  });
+
+  it("tells where the orders came from", async () => {
+    run.mockResolvedValue({ rows: [] } as never);
+    const sqlFor = async (source: SalesFilter["source"]) => {
+      await listSoldProducts("w1", null, { ...NOV, source, sort: "sales" });
+      return String(run.mock.calls.at(-1)?.[0]);
+    };
+    expect(await sqlFor("team")).toContain("o.created_by is not null");
+    expect(await sqlFor("button")).toContain(
+      "o.created_by is null and o.conversation_id is not null",
+    );
+    expect(await sqlFor("shop")).toContain(
+      "o.created_by is null and o.conversation_id is null and o.integration_id is not null",
+    );
+    expect(await sqlFor("all")).not.toContain("o.created_by is");
   });
 
   it("looks up a phone number by its key", async () => {
@@ -194,7 +254,7 @@ describe("who sees what", () => {
       .mockResolvedValueOnce({
         rows: [{ id: null, name: null, orders: "2", sales: "900" }],
       } as never);
-    const r = await salesReport("w1", null, { from: "2026-11-01", to: "2026-11-30" });
+    const r = await salesReport("w1", null, NOV);
     expect(r.people).toEqual([{ id: null, name: CUSTOMER_MADE, orders: 2, sales: 900 }]);
     expect(r.totals.sales).toBe(0);
   });

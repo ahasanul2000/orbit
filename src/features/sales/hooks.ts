@@ -8,31 +8,44 @@ import { useWorkspaceId } from "@/lib/orbit-context";
 import {
   customerByPhoneFn,
   listCustomersFn,
+  listSoldProductsFn,
   pendingCountFn,
   salesReportFn,
 } from "./sales.functions";
-import { phoneKey, type CustomerSort } from "./types";
+import { phoneKey, type CustomerSort, type ProductSort, type SalesFilter } from "./types";
 
 /** Under "orders", so every order change refreshes these too. */
 const ROOT = ["orders", "sales"];
 
-export function useSalesReport(range: { from: string; to: string; integrationId?: string }) {
+const ready = (f: SalesFilter) => !!f.from && !!f.to && f.from <= f.to;
+
+export function useSalesReport(filter: SalesFilter) {
   const workspaceId = useWorkspaceId();
   const fn = useServerFn(salesReportFn);
   return useQuery({
-    queryKey: [...ROOT, "report", workspaceId, range],
-    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...range } }),
-    enabled: !!workspaceId && !!range.from && !!range.to && range.from <= range.to,
+    queryKey: [...ROOT, "report", workspaceId, filter],
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter } }),
+    enabled: !!workspaceId && ready(filter),
   });
 }
 
-export function useCustomers(opts: { search?: string; sort: CustomerSort }) {
+export function useSoldProducts(filter: SalesFilter, opts: { search?: string; sort: ProductSort }) {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(listSoldProductsFn);
+  return useQuery({
+    queryKey: [...ROOT, "products", workspaceId, filter, opts],
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter, ...opts } }),
+    enabled: !!workspaceId && ready(filter),
+  });
+}
+
+export function useCustomers(filter: SalesFilter, opts: { search?: string; sort: CustomerSort }) {
   const workspaceId = useWorkspaceId();
   const fn = useServerFn(listCustomersFn);
   return useQuery({
-    queryKey: [...ROOT, "customers", workspaceId, opts],
-    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...opts } }),
-    enabled: !!workspaceId,
+    queryKey: [...ROOT, "customers", workspaceId, filter, opts],
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter, ...opts } }),
+    enabled: !!workspaceId && ready(filter),
   });
 }
 

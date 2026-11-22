@@ -15,11 +15,15 @@ import {
   type CustomerRecord,
   type CustomerRow,
   type CustomerSort,
+  type OrderSource,
+  type ProductSort,
   type SalesDay,
+  type SalesFilter,
   type SalesGroup,
   type SalesProduct,
   type SalesReport,
   type SalesTotals,
+  type SoldProduct,
 } from "./types";
 
 export type Scope = string[] | null;
@@ -43,6 +47,38 @@ function scopeOn(alias: string, param: number | null): string {
   return param
     ? ` and (${alias}.integration_id is null or ${alias}.integration_id = any($${param}::uuid[]))`
     : "";
+}
+
+/** Where an order came from, told by who made it and whether it has a chat. */
+const SOURCE_SQL: Record<Exclude<OrderSource, "all">, string> = {
+  // Made by someone on the team (inbox Create order, Orders page New order).
+  team: "o.created_by is not null",
+  // The customer, from the Messenger order button (the checkout has the chat).
+  button: "o.created_by is null and o.conversation_id is not null",
+  // The customer, from a Page's public shop (no chat, but a Page).
+  shop: "o.created_by is null and o.conversation_id is null and o.integration_id is not null",
+};
+
+/** The orders the Sales page's filter picks, on orders aliased `o`. */
+function filterWhere(
+  workspaceId: string,
+  scope: Scope,
+  f: SalesFilter,
+): { where: string; params: unknown[] } {
+  const params: unknown[] = [workspaceId, f.from, f.to];
+  let where = `o.workspace_id = $1
+      and o.created_at >= ($2::date)::timestamp at time zone '${ZONE}'
+      and o.created_at < ($3::date + 1)::timestamp at time zone '${ZONE}'`;
+  if (scope) {
+    params.push(scope);
+    where += scopeOn("o", params.length);
+  }
+  if (f.integrationId) {
+    params.push(f.integrationId);
+    where += ` and o.integration_id = $${params.length}`;
+  }
+  if (f.source !== "all") where += ` and ${SOURCE_SQL[f.source]}`;
+  return { where, params };
 }
 
 /**
@@ -87,14 +123,14 @@ const SORT_SQL: Record<CustomerSort, string> = {
     "count(*) filter (where o.status in ('returned', 'cancelled')) desc, max(o.created_at) desc",
 };
 
-/** Every customer (one per phone number) with their record, at most 200. */
+/** Every customer (one per phone number) with their record over the filter's
+ *  orders, and the Pages they bought from; at most 200. */
 export async function listCustomers(
   workspaceId: string,
   scope: Scope,
-  opts: { search?: string; sort: CustomerSort },
+  opts: SalesFilter & { search?: string; sort: CustomerSort },
 ): Promise<CustomerRow[]> {
-  const params: unknown[] = [workspaceId];
-  if (scope) params.push(scope);
+  const { where, params } = filterWhere(workspaceId, scope, opts);
   let having = "";
   const search = opts.search?.trim();
   if (search) {
@@ -103,19 +139,27 @@ export async function listCustomers(
     having = ` having bool_or(o.customer_name ilike ${p} or o.phone ilike ${p})`;
   }
   const key = phoneKeySql("o.phone");
-  const { rows } = await sql<{ phone: string; name: string | null; record: CustomerRecord }>(
+  const { rows } = await sql<{
+    phone: string;
+    name: string | null;
+    pages: string[] | null;
+    record: CustomerRecord;
+  }>(
     `select (array_agg(o.phone order by o.created_at desc))[1] as phone,
             (array_agg(o.customer_name order by o.created_at desc)
                filter (where coalesce(o.customer_name, '') <> ''))[1] as name,
+            array_agg(distinct coalesce(i.metadata->>'display_name', i.provider))
+              filter (where i.id is not null) as pages,
             json_build_object(${recordFields("o")}) as record
        from public.orders o
-      where o.workspace_id = $1${scopeOn("o", scope ? 2 : null)} and length(${key}) >= 6
+       left join public.integrations i on i.id = o.integration_id
+      where ${where} and length(${key}) >= 6
       group by ${key}${having}
       order by ${SORT_SQL[opts.sort]}
       limit 200`,
     params as never[],
   );
-  return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name }));
+  return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name, pages: r.pages ?? [] }));
 }
 
 /** Who made an order that no one on the team made. */
@@ -123,25 +167,14 @@ export const CUSTOMER_MADE = "Customer (shop or Order button)";
 
 /**
  * The sales numbers for a range of days (YYYY-MM-DD, both included, Bangladesh
- * days). `integrationId`: one Page only.
+ * days), one Page and one source if picked.
  */
 export async function salesReport(
   workspaceId: string,
   scope: Scope,
-  range: { from: string; to: string; integrationId?: string },
+  filter: SalesFilter,
 ): Promise<SalesReport> {
-  const params: unknown[] = [workspaceId, range.from, range.to];
-  let where = `o.workspace_id = $1
-      and o.created_at >= ($2::date)::timestamp at time zone '${ZONE}'
-      and o.created_at < ($3::date + 1)::timestamp at time zone '${ZONE}'`;
-  if (scope) {
-    params.push(scope);
-    where += scopeOn("o", params.length);
-  }
-  if (range.integrationId) {
-    params.push(range.integrationId);
-    where += ` and o.integration_id = $${params.length}`;
-  }
+  const { where, params } = filterWhere(workspaceId, scope, filter);
   const sold = `o.status = any(${SOLD_SQL})`;
   const p = params as never[];
   const num = (v: unknown) => Number(v ?? 0);
@@ -232,6 +265,65 @@ export async function salesReport(
       name: r.id ? r.name || "Team member" : CUSTOMER_MADE,
     })),
   };
+}
+
+const PRODUCT_SORT_SQL: Record<ProductSort, string> = {
+  sales: "sales desc nulls last, qty desc",
+  qty: "qty desc nulls last, sales desc",
+  orders: "orders desc, sales desc",
+  recent: "last_sold_at desc",
+};
+
+/**
+ * Every product sold in the filter's orders: how many, for how much, in how
+ * many orders and when last. Items typed in by hand count by their name.
+ */
+export async function listSoldProducts(
+  workspaceId: string,
+  scope: Scope,
+  opts: SalesFilter & { search?: string; sort: ProductSort },
+): Promise<SoldProduct[]> {
+  const { where, params } = filterWhere(workspaceId, scope, opts);
+  let having = "";
+  const search = opts.search?.trim();
+  if (search) {
+    params.push(`%${search}%`);
+    const p = `$${params.length}`;
+    having = ` having max(it->>'name') ilike ${p} or max(c.sku) ilike ${p}`;
+  }
+  const { rows } = await sql<{
+    id: string | null;
+    name: string;
+    sku: string | null;
+    qty: string;
+    sales: string | null;
+    orders: string;
+    last_sold_at: Date | string | null;
+  }>(
+    `select max(it->>'catalog_item_id') as id, max(it->>'name') as name, max(c.sku) as sku,
+            sum((it->>'qty')::numeric) as qty,
+            sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales,
+            count(distinct o.id) as orders, max(o.created_at) as last_sold_at
+       from public.orders o
+       cross join jsonb_array_elements(o.items) it
+       left join public.catalog_items c on c.id::text = it->>'catalog_item_id'
+      where ${where} and o.status = any(${SOLD_SQL}) and jsonb_typeof(it) = 'object'
+        and coalesce(it->>'name', '') <> ''
+      group by coalesce(it->>'catalog_item_id', lower(it->>'name'))${having}
+      order by ${PRODUCT_SORT_SQL[opts.sort]}
+      limit 1000`,
+    params as never[],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    sku: r.sku,
+    qty: Number(r.qty ?? 0),
+    sales: Number(r.sales ?? 0),
+    orders: Number(r.orders ?? 0),
+    last_sold_at:
+      r.last_sold_at instanceof Date ? r.last_sold_at.toISOString() : (r.last_sold_at ?? null),
+  }));
 }
 
 /** Orders waiting for the team to confirm. */

@@ -5,18 +5,34 @@ orders.
 
 ## For the team
 
-- **Overview**: the numbers for Today, the last 7 or 30 days, this month, or
-  any dates, for all Pages or one.
-  - Cards: Sales (taka), Orders (and how many are pending), Average order,
-    Delivered (taka), Cancelled %, Returned %.
-  - Sales by day (chart), By page, Best-selling products (top 10), Orders made
-    by (each team member; "Customer (shop or Order button)" for orders the
-    customer placed).
-  - **Excel**: the same numbers as a spreadsheet.
-- **Customers**: one row per phone number with their orders, delivered,
-  cancelled, returned and what they bought. Search by name or phone; sort by
-  latest order, bought the most, most orders, or most cancelled / returned.
-- **Shops**: each Facebook Page's public shop (see `src/features/shop`).
+One **filter** at the top is shared by Overview, Products and Customers, so a
+Page's shop can be seen on its own everywhere:
+
+- **Days**: Today, the last 7 or 30 days, this month, or any dates.
+- **Page**: all Pages, or one (one Page = one shop).
+- **Where the orders came from**: all, made by the team (inbox Create order,
+  Orders page New order), the Messenger Order button (checkout), or the Shop
+  link. Told by who made the order and whether it has a chat; nothing extra is
+  stored.
+
+Tabs:
+
+- **Overview**: cards (Sales, Orders and how many are pending, Average order,
+  Delivered, Cancelled %, Returned %), Sales by day, By page (click a Page to
+  see only it), Best-selling products (top 10, "See every product" opens
+  Products), Orders made by (each team member; "Customer (shop or Order
+  button)" for orders the customer placed). **Excel**: the numbers, with
+  every sold product (code, pieces, orders, sales) and what the filter picked.
+- **Products**: every product sold: pieces, orders, sales (product prices, no
+  delivery charge), share of the sales, last sold. Search by name or code;
+  sort by sales, pieces, orders or latest. Items typed in by hand count by
+  their name.
+- **Customers**: one row per phone number with the Pages (shops) they bought
+  through, their orders, delivered, cancelled, returned and what they bought,
+  over the filter's orders. Search by name or phone; sort by latest order,
+  bought the most, most orders, or most cancelled / returned.
+- **Shops**: each Facebook Page's public shop (see `src/features/shop`). The
+  filter isn't shown here.
 
 **Sales** counts Confirmed, Paid, Shipped and Delivered orders, delivery charge
 included. Pending, Cancelled and Returned orders aren't counted (Analytics'
@@ -45,10 +61,12 @@ it. Their customer records count only those orders too.
 ## Files
 
 - `types.ts`: phone key, flags, the report's types and sums, Excel rows.
-- `sales.server.ts`: database (customer record, Customers, report, Pending
-  count). `sales.functions.ts`: server functions and the access check.
-- `hooks.ts`; `components/sales-page.tsx` (the page and its tabs),
-  `overview-panel.tsx`, `customers-panel.tsx`, `customer-record.tsx`.
+- `sales.server.ts`: database (customer record, Customers, report, sold
+  products, Pending count). `sales.functions.ts`: server functions and the access check.
+- `filter-state.ts` (the shared filter) and `hooks.ts`;
+  `components/sales-page.tsx` (the page and its tabs), `sales-filters.tsx`
+  (the filter bar), `overview-panel.tsx`, `products-panel.tsx`,
+  `customers-panel.tsx`, `customer-record.tsx`.
 - Phone lookups use the index `orders_workspace_phone_key_idx` (migration
   `20261118000000_add_shop_pages.sql`); its expression must match
   `phoneKeySql()`.

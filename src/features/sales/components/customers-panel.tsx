@@ -1,5 +1,7 @@
 // [SALES · Ahasanul] The Sales page's Customers: one row per phone number with
-// their orders, what they bought, and how many were cancelled or returned.
+// their orders in the filter (days, one Page, where the orders came from),
+// what they bought, how many were cancelled or returned, and which Pages
+// (shops) they bought through.
 import { useEffect, useState } from "react";
 import { Loader2, Search, Users } from "lucide-react";
 
@@ -23,7 +25,7 @@ import {
 import { formatMoney } from "@/features/orders/types";
 
 import { useCustomers } from "../hooks";
-import { CUSTOMER_SORTS, type CustomerSort } from "../types";
+import { CUSTOMER_SORTS, type CustomerSort, type SalesFilter } from "../types";
 import { CustomerFlagBadge } from "./customer-record";
 
 const SORT_LABEL: Record<CustomerSort, string> = {
@@ -33,7 +35,7 @@ const SORT_LABEL: Record<CustomerSort, string> = {
   returned: "Most cancelled / returned",
 };
 
-export function CustomersPanel() {
+export function CustomersPanel({ filter, label }: { filter: SalesFilter; label: string }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CustomerSort>("recent");
@@ -44,7 +46,7 @@ export function CustomersPanel() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const { data, isLoading, isError, error } = useCustomers({
+  const { data, isLoading, isError, error } = useCustomers(filter, {
     search: query || undefined,
     sort,
   });
@@ -74,6 +76,11 @@ export function CustomersPanel() {
             ))}
           </SelectContent>
         </Select>
+        {!!data?.length && (
+          <p className="text-sm text-muted-foreground">
+            {label} · {data.length} customer{data.length === 1 ? "" : "s"}
+          </p>
+        )}
       </div>
 
       <Card className="overflow-hidden">
@@ -88,9 +95,12 @@ export function CustomersPanel() {
         ) : !data?.length ? (
           <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
             <Users className="h-8 w-8 text-muted-foreground" />
-            <p className="font-medium">{query ? "No customer found" : "No customers yet"}</p>
+            <p className="font-medium">
+              {query ? "No customer found" : "No customers in these days"}
+            </p>
             <p className="max-w-sm text-sm text-muted-foreground">
-              Every order with a phone number adds its customer here.
+              Every order with a phone number adds its customer here. The numbers count the orders
+              the filter above picks.
             </p>
           </div>
         ) : (
@@ -99,6 +109,7 @@ export function CustomersPanel() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Customer</TableHead>
+                  <TableHead>Page</TableHead>
                   <TableHead className="text-right">Orders</TableHead>
                   <TableHead className="text-right">Delivered</TableHead>
                   <TableHead className="text-right">Cancelled</TableHead>
@@ -117,6 +128,11 @@ export function CustomersPanel() {
                         <CustomerFlagBadge record={c} />
                       </div>
                       <div className="text-xs text-muted-foreground">{c.phone}</div>
+                    </TableCell>
+                    <TableCell className="max-w-[12rem] text-sm text-muted-foreground">
+                      <div className="truncate" title={c.pages.join(", ")}>
+                        {c.pages.join(", ") || "—"}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {c.orders}

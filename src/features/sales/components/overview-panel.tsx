@@ -1,102 +1,57 @@
-// [SALES · Ahasanul] The Sales page's Overview: the sales numbers for a range
-// of days (and one Page, if picked), a chart by day, the Pages, the best
-// selling products and who made the orders, and an Excel download.
-import { useMemo, useState } from "react";
+// [SALES · Ahasanul] The Sales page's Overview: the sales numbers for the
+// filter (days, one Page, where the orders came from), a chart by day, the
+// Pages (click one to see only it), the best selling products and who made
+// the orders, and an Excel download with every sold product.
+import { useMemo, type ReactNode } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { buildXlsx } from "@/features/accounting/xlsx";
 import { downloadXlsx } from "@/features/accounting/browser-files";
-import { useOrderChannels } from "@/features/orders/hooks";
 import { formatMoney } from "@/features/orders/types";
 
-import { useSalesReport } from "../hooks";
+import { useSalesReport, useSoldProducts } from "../hooks";
 import {
   averageOrder,
   cancelRate,
   fillDays,
-  reportHeadingRows,
   reportRows,
   returnRate,
   type SalesGroup,
 } from "../types";
-
-const ALL = "all";
-
-const PRESETS = {
-  today: "Today",
-  week: "Last 7 days",
-  month30: "Last 30 days",
-  thisMonth: "This month",
-  custom: "Pick dates",
-} as const;
-type Preset = keyof typeof PRESETS;
-
-/** A date as YYYY-MM-DD on this computer's calendar. */
-function localDay(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function presetRange(p: Exclude<Preset, "custom">): { from: string; to: string } {
-  const today = new Date();
-  const to = localDay(today);
-  const back = (days: number) => {
-    const d = new Date(today);
-    d.setDate(d.getDate() - days);
-    return localDay(d);
-  };
-  if (p === "today") return { from: to, to };
-  if (p === "week") return { from: back(6), to };
-  if (p === "month30") return { from: back(29), to };
-  return { from: localDay(new Date(today.getFullYear(), today.getMonth(), 1)), to };
-}
+import { ALL_PAGES, useFilterLabel, type SalesFilterState } from "../filter-state";
 
 const money = (n: number) => `৳${formatMoney(n)}`;
 const percent = (n: number) => `${n.toFixed(n > 0 && n < 10 ? 1 : 0)}%`;
 
-export function OverviewPanel() {
-  const [preset, setPreset] = useState<Preset>("month30");
-  const [custom, setCustom] = useState(() => presetRange("month30"));
-  const [page, setPage] = useState(ALL);
-  const range = preset === "custom" ? custom : presetRange(preset);
-  const query = useMemo(
-    () => ({
-      from: range.from,
-      to: range.to,
-      integrationId: page === ALL ? undefined : page,
-    }),
-    [range.from, range.to, page],
-  );
-  const report = useSalesReport(query);
-  const { data: channels } = useOrderChannels();
+export function OverviewPanel({
+  state,
+  onAllProducts,
+}: {
+  state: SalesFilterState;
+  /** Opens the Products tab. */
+  onAllProducts: () => void;
+}) {
+  const { filter } = state;
+  const report = useSalesReport(filter);
+  // Every sold product, for the Excel file (the same list as the Products tab).
+  const products = useSoldProducts(filter, { sort: "sales" });
+  const label = useFilterLabel(state);
   const days = useMemo(
-    () => (report.data ? fillDays(range.from, range.to, report.data.days) : []),
-    [report.data, range.from, range.to],
+    () => (report.data ? fillDays(filter.from, filter.to, report.data.days) : []),
+    [report.data, filter.from, filter.to],
   );
 
   const download = () => {
     if (!report.data) return;
-    const rows = reportRows({ ...report.data, days }, range);
+    const { rows, bold } = reportRows({ ...report.data, days }, filter, products.data, label);
     try {
       downloadXlsx(
-        buildXlsx(rows, {
-          sheetName: "Sales",
-          widths: [34, 14, 14],
-          boldRows: reportHeadingRows(rows),
-        }),
-        `sales-${range.from}-to-${range.to}.xlsx`,
+        buildXlsx(rows, { sheetName: "Sales", widths: [40, 14, 14, 12, 14], boldRows: bold }),
+        `sales-${filter.from}-to-${filter.to}.xlsx`,
       );
     } catch {
       toast.error("Couldn't make the Excel file.");
@@ -104,62 +59,21 @@ export function OverviewPanel() {
   };
 
   const t = report.data?.totals;
-  const badRange = range.from > range.to;
+  const badRange = filter.from > filter.to;
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={preset} onValueChange={(v) => setPreset(v as Preset)}>
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(PRESETS) as Preset[]).map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PRESETS[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Input
-                type="date"
-                aria-label="From"
-                className="w-[9.5rem]"
-                value={custom.from}
-                onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
-              />
-              –
-              <Input
-                type="date"
-                aria-label="To"
-                className="w-[9.5rem]"
-                value={custom.to}
-                onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
-              />
-            </div>
-          )}
-          <Select value={page} onValueChange={setPage}>
-            <SelectTrigger className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All pages</SelectItem>
-              {channels?.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Button variant="outline" className="gap-1.5" disabled={!t} onClick={download}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-sm text-muted-foreground">{label}</p>
+        <Button
+          variant="outline"
+          className="shrink-0 gap-1.5"
+          disabled={!t || products.isPending}
+          onClick={download}
+        >
           <Download className="h-4 w-4" /> Excel
         </Button>
       </div>
-
       {badRange ? (
         <p className="text-sm text-destructive">The start date is after the end date.</p>
       ) : report.isPending ? (
@@ -240,7 +154,18 @@ export function OverviewPanel() {
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <GroupList title="By page" rows={report.data.pages} />
+            <GroupList
+              title="By page"
+              rows={report.data.pages}
+              // Click a Page to see only its shop's numbers.
+              onPick={
+                state.page === ALL_PAGES
+                  ? (id) => {
+                      if (id) state.setPage(id);
+                    }
+                  : undefined
+              }
+            />
             <GroupList
               title="Best-selling products"
               rows={report.data.products.map((p) => ({
@@ -250,6 +175,17 @@ export function OverviewPanel() {
                 sales: p.sales,
               }))}
               unit={["pc", "pcs"]}
+              footer={
+                report.data.products.length > 0 && (
+                  <Button
+                    variant="link"
+                    className="h-auto justify-start p-0"
+                    onClick={onAllProducts}
+                  >
+                    See every product →
+                  </Button>
+                )
+              }
             />
             <GroupList title="Orders made by" rows={report.data.people} />
           </div>
@@ -277,11 +213,16 @@ function GroupList({
   title,
   rows,
   unit = ["order", "orders"],
+  onPick,
+  footer,
 }: {
   title: string;
   rows: SalesGroup[];
   /** What `orders` counts: one, many. */
   unit?: [string, string];
+  /** Makes each row a button. */
+  onPick?: (id: string | null) => void;
+  footer?: ReactNode;
 }) {
   const top = rows[0]?.sales || 0;
   return (
@@ -292,7 +233,18 @@ function GroupList({
       ) : (
         <ul className="grid gap-2.5 text-sm">
           {rows.map((r) => (
-            <li key={r.id ?? r.name} className="grid gap-1">
+            <li
+              key={r.id ?? r.name}
+              className={
+                onPick && r.id
+                  ? "-mx-2 grid cursor-pointer gap-1 rounded-md px-2 py-1 hover:bg-muted/60"
+                  : "grid gap-1"
+              }
+              onClick={onPick && r.id ? () => onPick(r.id) : undefined}
+              onKeyDown={onPick && r.id ? (e) => e.key === "Enter" && onPick(r.id) : undefined}
+              tabIndex={onPick && r.id ? 0 : undefined}
+              role={onPick && r.id ? "button" : undefined}
+            >
               <div className="flex justify-between gap-3">
                 <span className="min-w-0 truncate">{r.name}</span>
                 <span className="shrink-0 tabular-nums">{money(r.sales)}</span>
@@ -312,6 +264,7 @@ function GroupList({
           ))}
         </ul>
       )}
+      {footer}
     </Card>
   );
 }

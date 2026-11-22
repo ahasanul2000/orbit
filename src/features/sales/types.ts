@@ -51,10 +51,34 @@ export function customerFlag(r: CustomerRecord | null | undefined): CustomerFlag
 export type CustomerRow = CustomerRecord & {
   phone: string;
   name: string | null;
+  /** The Pages (shops) this customer's orders came through. */
+  pages: string[];
 };
 
 export const CUSTOMER_SORTS = ["recent", "spent", "orders", "returned"] as const;
 export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
+
+// ---------------------------------------------------------------------------
+// The Sales page's filter: days, one Page (shop) and where the orders came from.
+
+export const ORDER_SOURCES = ["all", "team", "button", "shop"] as const;
+export type OrderSource = (typeof ORDER_SOURCES)[number];
+
+export const SOURCE_LABEL: Record<OrderSource, string> = {
+  all: "All orders",
+  team: "Made by the team",
+  button: "Messenger Order button",
+  shop: "Shop link",
+};
+
+export type SalesFilter = {
+  /** YYYY-MM-DD, both included, Bangladesh days. */
+  from: string;
+  to: string;
+  /** One Page only. */
+  integrationId?: string;
+  source: OrderSource;
+};
 
 // ---------------------------------------------------------------------------
 // Sales numbers
@@ -100,6 +124,21 @@ export function returnRate(t: SalesTotals): number {
   return ended ? (t.returned / ended) * 100 : 0;
 }
 
+/** A product's sales in the filter's orders (Products tab). */
+export type SoldProduct = {
+  /** The Inventory product; null for an item typed in by hand. */
+  id: string | null;
+  name: string;
+  sku: string | null;
+  qty: number;
+  sales: number;
+  orders: number;
+  last_sold_at: string | null;
+};
+
+export const PRODUCT_SORTS = ["sales", "qty", "orders", "recent"] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
+
 /** Every day from `from` to `to` (YYYY-MM-DD, both included), with the days
  *  that had no sale as 0, so the chart has no gaps. */
 export function fillDays(from: string, to: string, days: SalesDay[]): SalesDay[] {
@@ -114,14 +153,28 @@ export function fillDays(from: string, to: string, days: SalesDay[]): SalesDay[]
   return out;
 }
 
-/** The Sales report as spreadsheet rows (Excel download). */
+type Cell = string | number | null;
+
+/**
+ * The Sales report as spreadsheet rows (Excel download), and which rows are
+ * headings (bold). `products`: every sold product (else the report's top 10);
+ * `scope`: what the filter picked ("All pages · Shop link").
+ */
 export function reportRows(
   report: SalesReport,
   range: { from: string; to: string },
-): (string | number | null)[][] {
+  products?: SoldProduct[],
+  scope = "",
+): { rows: Cell[][]; bold: number[] } {
   const t = report.totals;
-  const rows: (string | number | null)[][] = [
-    ["Sales report", `${range.from} to ${range.to}`],
+  const bold: number[] = [0];
+  const heading = (cells: Cell[]): Cell[] => {
+    bold.push(rows.length);
+    return cells;
+  };
+  const rows: Cell[][] = [];
+  rows.push(["Sales report", `${range.from} to ${range.to}`, scope || null]);
+  rows.push(
     [],
     ["Sales (৳)", t.sales],
     ["Sold orders", t.sold],
@@ -133,24 +186,19 @@ export function reportRows(
     ["Cancelled", t.cancelled],
     ["Returned", t.returned],
     [],
-    ["Day", "Orders", "Sales (৳)"],
-    ...report.days.map((d) => [d.day, d.orders, d.sales]),
-    [],
-    ["Page", "Orders", "Sales (৳)"],
-    ...report.pages.map((p) => [p.name, p.orders, p.sales]),
-    [],
-    ["Product", "Quantity", "Sales (৳)"],
-    ...report.products.map((p) => [p.name, p.qty, p.sales]),
-    [],
-    ["Made by", "Orders", "Sales (৳)"],
-    ...report.people.map((p) => [p.name, p.orders, p.sales]),
-  ];
-  return rows;
-}
-
-/** Which rows of reportRows are headings (bold). */
-export function reportHeadingRows(rows: (string | number | null)[][]): number[] {
-  return rows.flatMap((r, i) =>
-    i === 0 || (r.length === 3 && typeof r[1] === "string" && typeof r[2] === "string") ? [i] : [],
   );
+  rows.push(heading(["Day", "Orders", "Sales (৳)"]));
+  rows.push(...report.days.map((d) => [d.day, d.orders, d.sales]), []);
+  rows.push(heading(["Page", "Orders", "Sales (৳)"]));
+  rows.push(...report.pages.map((p) => [p.name, p.orders, p.sales]), []);
+  if (products) {
+    rows.push(heading(["Product", "Code", "Quantity", "Orders", "Sales (৳)"]));
+    rows.push(...products.map((p) => [p.name, p.sku, p.qty, p.orders, p.sales]), []);
+  } else {
+    rows.push(heading(["Product", "Quantity", "Sales (৳)"]));
+    rows.push(...report.products.map((p) => [p.name, p.qty, p.sales]), []);
+  }
+  rows.push(heading(["Made by", "Orders", "Sales (৳)"]));
+  rows.push(...report.people.map((p) => [p.name, p.orders, p.sales]));
+  return { rows, bold };
 }
