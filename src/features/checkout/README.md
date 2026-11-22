@@ -18,7 +18,7 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 2. **Checkout page** — `/checkout/<token>`, public, phone-first.
    - Fields: name (prefilled), mobile number (BD format, `+880…` accepted), full address, email (optional), and products with quantity.
    - Prices always come from Inventory, never from the form.
-   - **Visit our shop** (top right) opens the Page's public shop when it's on
+   - **আমাদের শপ দেখুন / Visit our shop** (top right) opens the Page's public shop when it's on
      (`src/features/shop`). An order placed there isn't tied to the chat.
 3. **When the form is sent:**
    - An order is made with the Orders feature's own `createOrder`:

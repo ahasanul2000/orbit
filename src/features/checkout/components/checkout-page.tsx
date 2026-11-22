@@ -129,7 +129,7 @@ function OrderForm({ token, view }: { token: string; view: Extract<CheckoutView,
         {view.shopSlug && (
           <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" asChild>
             <a href={`/shop/${view.shopSlug}`}>
-              <Store className="h-4 w-4" /> Visit our shop
+              <Store className="h-4 w-4" /> {t.visitShop}
             </a>
           </Button>
         )}
