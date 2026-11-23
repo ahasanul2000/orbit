@@ -64,6 +64,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
   let stockCol = -1;
   let specCol = -1;
   let warrantyCol = -1;
+  let mediaCol = -1;
 
   for (let r = 0; r < Math.min(10, grid.length); r++) {
     const row = grid[r] || [];
@@ -129,6 +130,16 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
       ) {
         if (warrantyCol === -1) warrantyCol = c;
       }
+      if (
+        cell.includes("image") ||
+        cell.includes("photo") ||
+        cell.includes("picture") ||
+        cell.includes("media") ||
+        cell.includes("thumbnail") ||
+        cell.includes("ছবি")
+      ) {
+        if (mediaCol === -1) mediaCol = c;
+      }
     }
 
     // If we found at least name and price or name and code, this is the header row
@@ -160,6 +171,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
     const rawStock = stockCol >= 0 ? row[stockCol] : 0;
     const rawSpec = specCol >= 0 ? String(row[specCol] || "").trim() : "";
     const rawWarranty = warrantyCol >= 0 ? String(row[warrantyCol] || "").trim() : "";
+    const rawMedia = mediaCol >= 0 ? String(row[mediaCol] || "").trim() : "";
 
     // Skip empty lines
     if (!rawName && !rawSku) continue;
@@ -171,6 +183,13 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
       attributes["Warranty"] = rawWarranty;
     }
 
+    const mediaUrls = rawMedia
+      ? rawMedia
+          .split(/[,;\s]+/)
+          .map((u) => u.trim())
+          .filter((u) => /^https?:\/\//i.test(u) || u.startsWith("/"))
+      : [];
+
     items.push({
       sku: rawSku,
       name: rawName || rawSku,
@@ -179,6 +198,7 @@ export function mapGridToCatalogItems(grid: string[][]): ParsedCatalogItem[] {
       specification: rawSpec,
       warranty: rawWarranty,
       attributes,
+      media: mediaUrls,
     });
   }
 
@@ -254,7 +274,8 @@ Each object in the array MUST have the following structure:
   "price": number,         // Price in TAKA / MRP as a number (e.g. 865)
   "stock": number,         // Stock quantity as integer (e.g. 25, default 0 if not specified)
   "specification": string, // All Product Info / specs (e.g. "Capacity: 0-5 KG; Body: ABS; Tray: Flat")
-  "warranty": string       // Warranty info (e.g. "2 Years", "6 Months", "No Warranty")
+  "warranty": string,      // Warranty info (e.g. "2 Years", "6 Months", "No Warranty")
+  "media": string[]        // Product image / photo URLs (e.g. ["https://..."]) if mentioned, else []
 }
 
 Guidelines:
@@ -262,6 +283,7 @@ Guidelines:
 - Do NOT wrap in markdown backticks or commentary.
 - If a product doesn't have an explicit warranty, put "No Warranty" or "".
 - If stock is not specified or unavailable, put 0.
+- If image URLs are mentioned, extract them into the "media" array.
 - If no valid products are found in the text, return [].`;
 
   try {
@@ -295,6 +317,13 @@ Guidelines:
             specification: String(item.specification || "").trim(),
             warranty: String(item.warranty || "").trim(),
             attributes: parseSpecsToAttributes(String(item.specification || "")),
+            media: Array.isArray(item.media)
+              ? item.media
+                  .map((m: any) => String(m || "").trim())
+                  .filter((u: string) => /^https?:\/\//i.test(u) || u.startsWith("/"))
+              : typeof item.image === "string" && /^https?:\/\//i.test(item.image.trim())
+                ? [item.image.trim()]
+                : [],
           }))
           .filter((i) => Boolean(i.name));
       }
@@ -393,6 +422,9 @@ export function parseTextRegexFallback(text: string): ParsedCatalogItem[] {
       const sku = p0.length <= 15 ? p0 : "";
       const name = p0.length > 15 ? p0 : p1;
       const spec = parts.slice(2).join("; ").trim();
+      const media = parts
+        .map((p) => p.trim())
+        .filter((p) => /^https?:\/\/\S+/i.test(p) && (p.includes("jpg") || p.includes("png") || p.includes("webp") || p.includes("image") || p.includes("photo")));
 
       if (name) {
         items.push({
@@ -403,6 +435,7 @@ export function parseTextRegexFallback(text: string): ParsedCatalogItem[] {
           specification: spec,
           warranty: "",
           attributes: parseSpecsToAttributes(spec),
+          media,
         });
       }
     }

@@ -37,6 +37,7 @@ import {
 import { useWorkspaceChannels } from "@/features/users/hooks";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ParsedCatalogItem } from "@/lib/inventory.types";
 import { cn } from "@/lib/utils";
 
 export interface InventoryImportTask {
@@ -50,6 +51,7 @@ export interface InventoryImportTask {
   categoryId: string;
   totalProducts: number;
   savedProducts: number;
+  parsedItems: ParsedCatalogItem[];
   isMinimized: boolean;
   startImport: (args: {
     file: File;
@@ -85,6 +87,7 @@ export function useInventoryImportTask({
   const [categoryId, setCategoryId] = useState("none");
   const [totalProducts, setTotalProducts] = useState(0);
   const [savedProducts, setSavedProducts] = useState(0);
+  const [parsedItems, setParsedItems] = useState<ParsedCatalogItem[]>([]);
   const [isMinimized, setIsMinimized] = useState(false);
 
   const isCancelledRef = useRef(false);
@@ -101,6 +104,7 @@ export function useInventoryImportTask({
     setCategoryId("none");
     setTotalProducts(0);
     setSavedProducts(0);
+    setParsedItems([]);
     setIsMinimized(false);
     isCancelledRef.current = false;
     insertedIdsRef.current = [];
@@ -173,10 +177,12 @@ export function useInventoryImportTask({
           toast.warning("No products could be extracted from this file. Please verify the format.");
           setStatus("idle");
           setProgress(0);
+          setParsedItems([]);
           return;
         }
 
         setStatus("saving");
+        setParsedItems(items);
         setTotalProducts(items.length);
         setSavedProducts(0);
         setProgress(40);
@@ -273,6 +279,7 @@ export function useInventoryImportTask({
     categoryId,
     totalProducts,
     savedProducts,
+    parsedItems,
     isMinimized,
     startImport,
     cancelImport,
@@ -371,6 +378,7 @@ export function InventoryFileUploadDialog({
       "Stock Quantity",
       "Specification",
       "Warranty",
+      "Image URL",
     ];
     const sampleRows = [
       [
@@ -380,6 +388,7 @@ export function InventoryFileUploadDialog({
         15,
         "Engine: 155cc; Color: Racing Blue; ABS: Dual Channel; Fuel: Petrol",
         "2 Years Official Warranty",
+        "https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=400",
       ],
       [
         "PRD-002",
@@ -388,6 +397,7 @@ export function InventoryFileUploadDialog({
         25,
         "Color: Black; Battery Life: 30 Hours; Connectivity: Bluetooth 5.2; Noise Cancelling: Yes",
         "1 Year Brand Warranty",
+        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400",
       ],
       [
         "PRD-003",
@@ -396,6 +406,7 @@ export function InventoryFileUploadDialog({
         0,
         "Sensor: 8000 DPI Darkfield; Charging: USB-C Fast Charge; Connectivity: Bluetooth / Bolt",
         "1 Year Replacement",
+        "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=400",
       ],
     ];
 
@@ -411,6 +422,7 @@ export function InventoryFileUploadDialog({
         { wch: 16 },
         { wch: 60 },
         { wch: 28 },
+        { wch: 38 },
       ];
 
       const wb = XLSX.utils.book_new();
@@ -531,6 +543,65 @@ export function InventoryFileUploadDialog({
                 Cancel (Delete Added Products)
               </Button>
             </div>
+
+            {/* Live Extracted Products Preview */}
+            {activeTask.parsedItems && activeTask.parsedItems.length > 0 && (
+              <div className="mt-4 text-left border rounded-lg overflow-hidden bg-background">
+                <div className="bg-muted/50 p-2.5 border-b flex items-center justify-between text-xs font-semibold">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                    <span>Detected Products ({activeTask.parsedItems.length})</span>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] font-normal">
+                    {activeTask.savedProducts} / {activeTask.parsedItems.length} saved
+                  </Badge>
+                </div>
+                <div className="max-h-56 overflow-y-auto divide-y text-xs">
+                  {activeTask.parsedItems.map((item, idx) => {
+                    const isSaved = idx < activeTask.savedProducts;
+                    return (
+                      <div key={idx} className="p-2.5 flex items-center justify-between gap-3 hover:bg-muted/20">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {item.media && item.media.length > 0 ? (
+                            <img
+                              src={item.media[0]}
+                              alt=""
+                              className="h-8 w-8 rounded object-cover border shrink-0 bg-muted"
+                            />
+                          ) : (
+                            <div className="h-8 w-8 rounded bg-muted grid place-items-center text-muted-foreground shrink-0">
+                              <UploadCloud className="h-4 w-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-foreground truncate">{item.name}</div>
+                            <div className="text-[10px] text-muted-foreground flex items-center gap-2 font-mono">
+                              {item.sku && <span>Code: {item.sku}</span>}
+                              <span>{item.price > 0 ? `৳${item.price.toLocaleString()}` : "Price: ৳0"}</span>
+                              {item.stock_quantity !== undefined && <span>Stock: {item.stock_quantity}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          {isSaved ? (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] text-emerald-600 border-emerald-300 bg-emerald-50 dark:bg-emerald-950/20 gap-1 font-normal"
+                            >
+                              <CheckCircle2 className="h-3 w-3" /> Saved
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-[10px] text-muted-foreground gap-1 font-normal">
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" /> In Queue
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           /* IDLE / SELECTION STATE */
@@ -788,6 +859,20 @@ export function InventoryFileUploadDialog({
                       </td>
                       <td className="py-2.5 px-3 text-muted-foreground">
                         Plain text duration or warranty policy quoted directly to customer questions.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-2.5 px-3 font-mono font-medium text-foreground whitespace-nowrap">
+                        Image URL
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <Badge variant="secondary" className="text-[10px] font-normal py-0">Optional</Badge>
+                      </td>
+                      <td className="py-2.5 px-3 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                        https://example.com/item.jpg
+                      </td>
+                      <td className="py-2.5 px-3 text-muted-foreground">
+                        Direct image link or photo URL. Automatically attached as product media. (You can also upload images directly in the product dialog).
                       </td>
                     </tr>
                   </tbody>
