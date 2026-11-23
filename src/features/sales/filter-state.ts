@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] The Sales page's filter state, shared by Overview,
+// [SALES · Ahasanul] The Shop page's filter state, shared by Overview,
 // Products and Customers: the days, one Page (shop), and where the orders came
 // from. The bar that edits it is components/sales-filters.tsx.
 import { useMemo, useState } from "react";

@@ -12,6 +12,7 @@ import { SOLD_STATUSES } from "@/features/orders/types";
 import {
   phoneKey,
   phoneKeySql,
+  type CustomerChannel,
   type CustomerRecord,
   type CustomerRow,
   type CustomerSort,
@@ -23,7 +24,9 @@ import {
   type SalesOrder,
   type SalesProduct,
   type SalesReport,
+  type SalesSourceCount,
   type SalesTotals,
+  type ShopStats,
   type SoldProduct,
   MAX_CUSTOMERS,
   MAX_SALES_ORDERS,
@@ -62,10 +65,18 @@ const SOURCE_SQL: Record<Exclude<OrderSource, "all">, string> = {
   shop: "o.created_by is null and o.conversation_id is null and o.integration_id is not null",
 };
 
+/** Where an order came from, as 'team' / 'button' / 'shop' (null: none of them). */
+const SOURCE_CASE = `case when ${SOURCE_SQL.team} then 'team'
+                 when ${SOURCE_SQL.button} then 'button'
+                 when ${SOURCE_SQL.shop} then 'shop' end`;
+
+/** A Page's name, on integrations aliased `i`. */
+const PAGE_NAME_SQL = "coalesce(i.metadata->>'display_name', i.provider)";
+
 /** An order line's product key in SQL, the same as itemKey() in types.ts. */
 const ITEM_KEY_SQL = "coalesce(it->>'catalog_item_id', 'name:' || lower(it->>'name'))";
 
-/** The orders the Sales page's filter picks, on orders aliased `o`. */
+/** The orders the Shop page's filter picks, on orders aliased `o`. */
 function filterWhere(
   workspaceId: string,
   scope: Scope,
@@ -130,7 +141,7 @@ const SORT_SQL: Record<CustomerSort, string> = {
 };
 
 /** Every customer (one per phone number) with their record over the filter's
- *  orders, and the Pages they bought from; at most MAX_CUSTOMERS. */
+ *  orders, and each Page and way they ordered through; at most MAX_CUSTOMERS. */
 export async function listCustomers(
   workspaceId: string,
   scope: Scope,
@@ -148,14 +159,14 @@ export async function listCustomers(
   const { rows } = await sql<{
     phone: string;
     name: string | null;
-    pages: string[] | null;
+    from: CustomerChannel[] | null;
     record: CustomerRecord;
   }>(
     `select (array_agg(o.phone order by o.created_at desc))[1] as phone,
             (array_agg(o.customer_name order by o.created_at desc)
                filter (where coalesce(o.customer_name, '') <> ''))[1] as name,
-            array_agg(distinct coalesce(i.metadata->>'display_name', i.provider))
-              filter (where i.id is not null) as pages,
+            jsonb_agg(distinct jsonb_build_object('page', ${PAGE_NAME_SQL}, 'source', ${SOURCE_CASE}))
+              as "from",
             json_build_object(${recordFields("o")}) as record
        from public.orders o
        left join public.integrations i on i.id = o.integration_id
@@ -165,7 +176,7 @@ export async function listCustomers(
       limit ${MAX_CUSTOMERS}`,
     params as never[],
   );
-  return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name, pages: r.pages ?? [] }));
+  return rows.map((r) => ({ ...r.record, phone: r.phone, name: r.name, from: r.from ?? [] }));
 }
 
 /** Who made an order that no one on the team made. */
@@ -185,7 +196,7 @@ export async function salesReport(
   const p = params as never[];
   const num = (v: unknown) => Number(v ?? 0);
 
-  const [totals, days, pages, products, people] = await Promise.all([
+  const [totals, days, pages, products, people, statuses, sources] = await Promise.all([
     sql<Record<keyof SalesTotals, string>>(
       `select count(*) as orders,
               count(*) filter (where ${sold}) as sold,
@@ -235,6 +246,19 @@ export async function salesReport(
         group by o.created_by order by sales desc`,
       p,
     ),
+    sql<{ status: string; orders: string }>(
+      `select o.status, count(*) as orders
+         from public.orders o where ${where}
+        group by o.status order by orders desc`,
+      p,
+    ),
+    sql<{ source: SalesSourceCount["source"]; orders: string; sales: string }>(
+      `select ${SOURCE_CASE} as source, count(*) as orders,
+              coalesce(sum(o.total) filter (where ${sold}), 0) as sales
+         from public.orders o where ${where}
+        group by 1 order by orders desc`,
+      p,
+    ),
   ]);
 
   const t = totals.rows[0];
@@ -269,6 +293,12 @@ export async function salesReport(
     people: people.rows.map((r): SalesGroup => ({
       ...group(r),
       name: r.id ? r.name || "Team member" : CUSTOMER_MADE,
+    })),
+    statuses: statuses.rows.map((r) => ({ status: r.status, orders: num(r.orders) })),
+    sources: sources.rows.map((r) => ({
+      source: r.source,
+      orders: num(r.orders),
+      sales: num(r.sales),
     })),
   };
 }
@@ -377,10 +407,8 @@ export async function listSalesOrders(
   >(
     `select o.id, o.order_number, o.created_at, o.status, o.items, o.total, o.delivery_charge,
             o.customer_name, o.phone, o.address,
-            coalesce(i.metadata->>'display_name', i.provider) as page,
-            case when ${SOURCE_SQL.team} then 'team'
-                 when ${SOURCE_SQL.button} then 'button'
-                 when ${SOURCE_SQL.shop} then 'shop' end as source,
+            ${PAGE_NAME_SQL} as page,
+            ${SOURCE_CASE} as source,
             pr.full_name as made_by
        from public.orders o
        left join public.integrations i on i.id = o.integration_id
@@ -398,6 +426,89 @@ export async function listSalesOrders(
     items: (Array.isArray(r.items) ? r.items : [])
       .filter((it) => it && typeof it === "object" && it.name)
       .map((it) => ({ ...it, price: Number(it.price), qty: Number(it.qty) })),
+  }));
+}
+
+/**
+ * Each Page's numbers over some days (the Shops tab): orders, sales, pending,
+ * customers, shop website orders, last order, sales by day and top 3 products.
+ * Pages with no order in those days aren't listed.
+ */
+export async function shopStats(
+  workspaceId: string,
+  scope: Scope,
+  range: { from: string; to: string },
+): Promise<ShopStats[]> {
+  const { where, params } = filterWhere(workspaceId, scope, { ...range, source: "all" });
+  const sold = `o.status = any(${SOLD_SQL})`;
+  const key = phoneKeySql("o.phone");
+  const p = params as never[];
+  const num = (v: unknown) => Number(v ?? 0);
+  const [totals, days, top] = await Promise.all([
+    sql<{
+      id: string;
+      orders: string;
+      sold: string;
+      sales: string;
+      pending: string;
+      customers: string;
+      shop_orders: string;
+      last_order_at: Date | string | null;
+    }>(
+      `select o.integration_id as id, count(*) as orders,
+              count(*) filter (where ${sold}) as sold,
+              coalesce(sum(o.total) filter (where ${sold}), 0) as sales,
+              count(*) filter (where o.status = 'pending') as pending,
+              count(distinct ${key}) filter (where length(${key}) >= 6) as customers,
+              count(*) filter (where ${SOURCE_SQL.shop}) as shop_orders,
+              max(o.created_at) as last_order_at
+         from public.orders o
+        where ${where} and o.integration_id is not null
+        group by o.integration_id`,
+      p,
+    ),
+    sql<{ id: string; day: string; sales: string; orders: string }>(
+      `select o.integration_id as id,
+              to_char((o.created_at at time zone '${ZONE}')::date, 'YYYY-MM-DD') as day,
+              coalesce(sum(o.total), 0) as sales, count(*) as orders
+         from public.orders o
+        where ${where} and o.integration_id is not null and ${sold}
+        group by 1, 2 order by 2`,
+      p,
+    ),
+    sql<{ id: string; name: string; qty: string; sales: string }>(
+      `select id, name, qty, sales from (
+         select o.integration_id as id, max(it->>'name') as name,
+                sum((it->>'qty')::numeric) as qty,
+                sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales,
+                row_number() over (
+                  partition by o.integration_id
+                  order by sum((it->>'qty')::numeric * (it->>'price')::numeric) desc nulls last
+                ) as rank
+           from public.orders o, jsonb_array_elements(o.items) it
+          where ${where} and o.integration_id is not null and ${sold}
+            and jsonb_typeof(it) = 'object' and coalesce(it->>'name', '') <> ''
+          group by o.integration_id, ${ITEM_KEY_SQL}
+       ) t where rank <= 3 order by id, rank`,
+      p,
+    ),
+  ]);
+  return totals.rows.map((r) => ({
+    integrationId: r.id,
+    orders: num(r.orders),
+    sold: num(r.sold),
+    sales: num(r.sales),
+    pending: num(r.pending),
+    customers: num(r.customers),
+    shopOrders: num(r.shop_orders),
+    last_order_at:
+      r.last_order_at instanceof Date ? r.last_order_at.toISOString() : (r.last_order_at ?? null),
+    days: days.rows
+      .filter((d) => d.id === r.id)
+      .map((d) => ({ day: d.day, sales: num(d.sales), orders: num(d.orders) })),
+    top: top.rows
+      .filter((t) => t.id === r.id)
+      .map((t) => ({ name: t.name, qty: num(t.qty), sales: num(t.sales) })),
   }));
 }
 

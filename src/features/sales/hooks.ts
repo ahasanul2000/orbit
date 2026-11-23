@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] Data hooks for the Sales page, the customer record in the
+// [SALES · Ahasanul] Data hooks for the Shop page, the customer record in the
 // order form, and the Pending count on the Orders page.
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,6 +12,7 @@ import {
   listSoldProductsFn,
   pendingCountFn,
   salesReportFn,
+  shopStatsFn,
 } from "./sales.functions";
 import { phoneKey, type CustomerSort, type ProductSort, type SalesFilter } from "./types";
 
@@ -53,13 +54,25 @@ export function useCustomers(filter: SalesFilter, opts: { search?: string; sort:
 export function useSalesOrders(
   filter: SalesFilter,
   opts: { status?: string; product?: string; phone?: string; search?: string },
+  enabled = true,
 ) {
   const workspaceId = useWorkspaceId();
   const fn = useServerFn(listSalesOrdersFn);
   return useQuery({
     queryKey: [...ROOT, "orders", workspaceId, filter, opts],
     queryFn: () => fn({ data: { workspaceId: workspaceId!, ...filter, ...opts } }),
-    enabled: !!workspaceId && ready(filter),
+    enabled: enabled && !!workspaceId && ready(filter),
+  });
+}
+
+/** Each Page's numbers over some days (the Shops tab). */
+export function useShopStats(range: { from: string; to: string }) {
+  const workspaceId = useWorkspaceId();
+  const fn = useServerFn(shopStatsFn);
+  return useQuery({
+    queryKey: [...ROOT, "shops", workspaceId, range],
+    queryFn: () => fn({ data: { workspaceId: workspaceId!, ...range } }),
+    enabled: !!workspaceId && !!range.from && range.from <= range.to,
   });
 }
 

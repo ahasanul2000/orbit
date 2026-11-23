@@ -6,10 +6,12 @@ vi.mock("@/lib/db.server", () => ({ sql: vi.fn(), transaction: vi.fn() }));
 import { sql } from "@/lib/db.server";
 import { canMoveTo, hasMessage, SOLD_STATUSES, STATUS_TARGETS } from "@/features/orders/types";
 
+import { OTHER_COLOR, pageColor, SERIES } from "../colors";
 import { nextSort, pageCount, pageWindow, sortRows } from "../table";
 
 import {
   averageOrder,
+  bestDay,
   cancelRate,
   customerFlag,
   fillDays,
@@ -30,6 +32,7 @@ const {
   listSalesOrders,
   listSoldProducts,
   salesReport,
+  shopStats,
   countPending,
   CUSTOMER_MADE,
 } = await import("../sales.server");
@@ -154,6 +157,8 @@ describe("sales numbers", () => {
       pages: [{ id: "i1", name: "Page A", orders: 1, sales: 500 }],
       products: [{ name: "Helmet", qty: 2, sales: 500 }],
       people: [{ id: null, name: CUSTOMER_MADE, orders: 1, sales: 500 }],
+      statuses: [],
+      sources: [],
     };
     const { rows, bold } = reportRows(report, { from: "2026-11-01", to: "2026-11-03" });
     expect(rows).toContainEqual(["Sales (৳)", 6000]);
@@ -168,7 +173,15 @@ describe("sales numbers", () => {
   });
 
   it("puts every sold product in the Excel file when given", () => {
-    const report: SalesReport = { totals, days: [], pages: [], products: [], people: [] };
+    const report: SalesReport = {
+      totals,
+      days: [],
+      pages: [],
+      products: [],
+      people: [],
+      statuses: [],
+      sources: [],
+    };
     const all = [
       {
         key: "p1",
@@ -272,7 +285,7 @@ describe("who sees what", () => {
     run.mockResolvedValue({ rows: [] } as never);
     run.mockClear();
     await salesReport("w1", ["i1"], NOV);
-    expect(run).toHaveBeenCalledTimes(5);
+    expect(run).toHaveBeenCalledTimes(7);
     for (const call of run.mock.calls) {
       expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
       expect(String(call[0])).toContain("o.integration_id = any($4::uuid[])");
@@ -345,10 +358,98 @@ describe("who sees what", () => {
       .mockResolvedValueOnce({ rows: [] } as never)
       .mockResolvedValueOnce({
         rows: [{ id: null, name: null, orders: "2", sales: "900" }],
+      } as never)
+      .mockResolvedValueOnce({ rows: [{ status: "pending", orders: "3" }] } as never)
+      .mockResolvedValueOnce({
+        rows: [{ source: "shop", orders: "4", sales: "1200" }],
       } as never);
     const r = await salesReport("w1", null, NOV);
     expect(r.people).toEqual([{ id: null, name: CUSTOMER_MADE, orders: 2, sales: 900 }]);
     expect(r.totals.sales).toBe(0);
+    expect(r.statuses).toEqual([{ status: "pending", orders: 3 }]);
+    expect(r.sources).toEqual([{ source: "shop", orders: 4, sales: 1200 }]);
+  });
+
+  it("lists each way a customer ordered through", async () => {
+    run.mockReset();
+    run.mockResolvedValueOnce({
+      rows: [
+        {
+          phone: "01711000000",
+          name: "Rahim",
+          from: [{ page: "Page A", source: "shop" }],
+          record: record({ orders: 1 }),
+        },
+        { phone: "01811000000", name: null, from: null, record: record({ orders: 1 }) },
+      ],
+    } as never);
+    const rows = await listCustomers("w1", null, { ...NOV, sort: "recent" });
+    expect(rows[0].from).toEqual([{ page: "Page A", source: "shop" }]);
+    expect(rows[1].from).toEqual([]);
+    expect(String(run.mock.calls.at(-1)?.[0])).toContain("jsonb_agg(distinct jsonb_build_object");
+  });
+
+  it("gives each shop its numbers, days and top products", async () => {
+    run.mockReset();
+    run
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "i1",
+            orders: "5",
+            sold: "3",
+            sales: "1500",
+            pending: "1",
+            customers: "4",
+            shop_orders: "2",
+            last_order_at: new Date("2026-11-20T10:00:00Z"),
+          },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        rows: [
+          { id: "i1", day: "2026-11-20", sales: "1500", orders: "3" },
+          { id: "i2", day: "2026-11-20", sales: "99", orders: "1" },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        rows: [{ id: "i1", name: "Helmet", qty: "3", sales: "1500" }],
+      } as never);
+    const [s] = await shopStats("w1", ["i1"], { from: "2026-11-01", to: "2026-11-30" });
+    expect(s).toEqual({
+      integrationId: "i1",
+      orders: 5,
+      sold: 3,
+      sales: 1500,
+      pending: 1,
+      customers: 4,
+      shopOrders: 2,
+      last_order_at: "2026-11-20T10:00:00.000Z",
+      days: [{ day: "2026-11-20", sales: 1500, orders: 3 }],
+      top: [{ name: "Helmet", qty: 3, sales: 1500 }],
+    });
+    for (const call of run.mock.calls) {
+      expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
+    }
+  });
+});
+
+describe("best day and colours", () => {
+  it("picks the day with the most sales, none when nothing sold", () => {
+    expect(
+      bestDay([
+        { day: "2026-11-01", sales: 100, orders: 1 },
+        { day: "2026-11-02", sales: 300, orders: 2 },
+        { day: "2026-11-03", sales: 300, orders: 1 },
+      ])?.day,
+    ).toBe("2026-11-02");
+    expect(bestDay([{ day: "2026-11-01", sales: 0, orders: 0 }])).toBeNull();
+  });
+
+  it("keeps a Page's colour by its place in the Page list", () => {
+    expect(pageColor("b", ["a", "b"])).toBe(SERIES[1]);
+    expect(pageColor(null, ["a"])).toBe(OTHER_COLOR);
+    expect(pageColor("z", ["a"])).toBe(OTHER_COLOR);
   });
 });
 

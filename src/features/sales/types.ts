@@ -47,12 +47,19 @@ export function customerFlag(r: CustomerRecord | null | undefined): CustomerFlag
   return bad > 0 && bad * 2 >= r.orders ? "risky" : null;
 }
 
+/** One way a customer ordered: through which Page, and how. */
+export type CustomerChannel = {
+  /** The Page (shop) name; null for an order not tied to a Page. */
+  page: string | null;
+  source: Exclude<OrderSource, "all"> | null;
+};
+
 /** A row of the Customers list. */
 export type CustomerRow = CustomerRecord & {
   phone: string;
   name: string | null;
-  /** The Pages (shops) this customer's orders came through. */
-  pages: string[];
+  /** Each Page and way (team chat, Order button, shop website) they ordered through. */
+  from: CustomerChannel[];
 };
 
 export const CUSTOMER_SORTS = ["recent", "spent", "orders", "returned"] as const;
@@ -61,10 +68,17 @@ export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
 type Cell = string | number | null;
 
 // ---------------------------------------------------------------------------
-// The Sales page's filter: days, one Page (shop) and where the orders came from.
+// The Shop page's filter: days, one Page (shop) and where the orders came from.
 
 export const ORDER_SOURCES = ["all", "team", "button", "shop"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
+
+/** Short names for where an order came from (chips, charts). */
+export const SOURCE_SHORT: Record<Exclude<OrderSource, "all">, string> = {
+  team: "Chat (team)",
+  button: "Order button",
+  shop: "Shop website",
+};
 
 export const SOURCE_LABEL: Record<OrderSource, string> = {
   all: "All orders",
@@ -102,12 +116,47 @@ export type SalesDay = { day: string; sales: number; orders: number };
 export type SalesGroup = { id: string | null; name: string; orders: number; sales: number };
 export type SalesProduct = { name: string; qty: number; sales: number };
 
+/** Orders of one status (every status, for the status chart). */
+export type SalesStatusCount = { status: string; orders: number };
+/** Orders and sales by where they came from. `orders`: every status; `sales`: sold ones. */
+export type SalesSourceCount = {
+  source: Exclude<OrderSource, "all"> | null;
+  orders: number;
+  sales: number;
+};
+
 export type SalesReport = {
   totals: SalesTotals;
   days: SalesDay[];
   pages: SalesGroup[];
   products: SalesProduct[];
   people: SalesGroup[];
+  statuses: SalesStatusCount[];
+  sources: SalesSourceCount[];
+};
+
+/** The day with the most sales (null when nothing sold). */
+export function bestDay(days: SalesDay[]): SalesDay | null {
+  let best: SalesDay | null = null;
+  for (const d of days) if (d.sales > 0 && (!best || d.sales > best.sales)) best = d;
+  return best;
+}
+
+/** Each shop's numbers over some days (the Shops tab). */
+export type ShopStats = {
+  integrationId: string;
+  orders: number;
+  sold: number;
+  sales: number;
+  pending: number;
+  customers: number;
+  /** Orders placed on the shop website. */
+  shopOrders: number;
+  last_order_at: string | null;
+  /** Sales by day, only days that sold. */
+  days: SalesDay[];
+  /** The top 3 products by sales. */
+  top: SalesProduct[];
 };
 
 /** Average taka of a sold order. */
@@ -148,7 +197,7 @@ export function itemKey(item: { catalog_item_id: string | null; name: string }):
   return item.catalog_item_id ?? `name:${item.name.toLowerCase()}`;
 }
 
-/** One order on the Sales page's Orders tab (every status). */
+/** One order in a product's or customer's orders list (every status). */
 export type SalesOrder = {
   id: string;
   order_number: string;
@@ -173,11 +222,11 @@ export type OrdersFocus =
 /** The most customers the Customers tab shows at once. */
 export const MAX_CUSTOMERS = 1000;
 
-/** The most orders the Orders tab (and its Excel) shows at once. */
+/** The most orders a product's or customer's orders list (and its Excel) shows at once. */
 export const MAX_SALES_ORDERS = 2000;
 
 /**
- * The Orders tab as spreadsheet rows: one row per product line, the order's
+ * A product's or customer's orders as spreadsheet rows: one row per product line, the order's
  * details on each, so it sorts and adds up in Excel.
  */
 export function orderRows(orders: SalesOrder[], statusLabel: Record<string, string>): Cell[][] {

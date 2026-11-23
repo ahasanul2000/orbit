@@ -1,31 +1,68 @@
-// [SALES · Ahasanul] The Sales page's Overview: the sales numbers for the
-// filter (days, one Page, where the orders came from), a chart by day, the
-// Pages (click one to see only it), the best selling products and who made
-// the orders, and an Excel download with every sold product.
+// [SALES · Ahasanul] The Shop page's Overview: coloured number cards for the
+// filter (days, one Page, where the orders came from), the best day, Page and
+// product, sales by day, orders by status, sales by Page (click one to see
+// only it), where the orders came from, the top 5 products, who made the
+// orders, and an Excel download with every sold product.
 import { useMemo, type ReactNode } from "react";
-import { Download, Loader2 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Ban,
+  CalendarDays,
+  Download,
+  Loader2,
+  PackageCheck,
+  ReceiptText,
+  RotateCcw,
+  ShoppingCart,
+  Store,
+  Trophy,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { buildXlsx } from "@/features/accounting/xlsx";
 import { downloadXlsx } from "@/features/accounting/browser-files";
-import { formatMoney } from "@/features/orders/types";
+import { useOrderChannels } from "@/features/orders/hooks";
+import { formatMoney, ORDER_STATUSES, STATUS_LABEL } from "@/features/orders/types";
 
+import { OTHER_COLOR, pageColor, SERIES, SOURCE_COLOR, STATUS_COLOR } from "../colors";
 import { useSalesReport, useSoldProducts } from "../hooks";
 import {
   averageOrder,
+  bestDay,
   cancelRate,
   fillDays,
   reportRows,
   returnRate,
-  type SalesGroup,
+  SOURCE_SHORT,
 } from "../types";
 import { ALL_PAGES, useFilterLabel, type SalesFilterState } from "../filter-state";
 
 const money = (n: number) => `৳${formatMoney(n)}`;
 const percent = (n: number) => `${n.toFixed(n > 0 && n < 10 ? 1 : 0)}%`;
+const shortDay = (d: string) =>
+  new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+/** How many Products the Best-selling card shows. */
+const TOP_PRODUCTS = 5;
 
 export function OverviewPanel({
   state,
@@ -39,6 +76,8 @@ export function OverviewPanel({
   const report = useSalesReport(filter);
   // Every sold product, for the Excel file (the same list as the Products tab).
   const products = useSoldProducts(filter, { sort: "sales" });
+  const { data: channels } = useOrderChannels();
+  const pageIds = useMemo(() => (channels ?? []).map((c) => c.id), [channels]);
   const label = useFilterLabel(state);
   const days = useMemo(
     () => (report.data ? fillDays(filter.from, filter.to, report.data.days) : []),
@@ -58,15 +97,21 @@ export function OverviewPanel({
     }
   };
 
-  const t = report.data?.totals;
+  const data = report.data;
+  const t = data?.totals;
   const badRange = filter.from > filter.to;
+  const best = bestDay(days);
+  const topPage = data?.pages[0];
+  const topProduct = data?.products[0];
+  const canPickPage = state.page === ALL_PAGES;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 truncate text-sm text-muted-foreground">{label}</p>
         <Button
           variant="outline"
+          size="sm"
           className="shrink-0 gap-1.5"
           disabled={!t || products.isPending}
           onClick={download}
@@ -84,110 +129,201 @@ export function OverviewPanel({
         <p className="text-sm text-destructive">
           {report.error instanceof Error ? report.error.message : "Couldn't load the numbers."}
         </p>
-      ) : t ? (
+      ) : data && t ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <Stat label="Sales" value={money(t.sales)} hint={`${t.sold} sold orders`} />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Stat
+              tone="emerald"
+              icon={Wallet}
+              label="Sales"
+              value={money(t.sales)}
+              hint={`${t.sold} sold orders`}
+            />
+            <Stat
+              tone="sky"
+              icon={ShoppingCart}
               label="Orders"
               value={String(t.orders)}
               hint={t.pending ? `${t.pending} pending` : "All statuses"}
             />
-            <Stat label="Average order" value={money(averageOrder(t))} hint="Of sold orders" />
             <Stat
+              tone="violet"
+              icon={ReceiptText}
+              label="Average order"
+              value={money(averageOrder(t))}
+              hint="Of sold orders"
+            />
+            <Stat
+              tone="teal"
+              icon={PackageCheck}
               label="Delivered"
               value={money(t.deliveredAmount)}
               hint={`${t.delivered} orders`}
             />
             <Stat
+              tone="rose"
+              icon={Ban}
               label="Cancelled"
               value={percent(cancelRate(t))}
               hint={`${t.cancelled} of ${t.orders} orders`}
             />
             <Stat
+              tone="amber"
+              icon={RotateCcw}
               label="Returned"
               value={percent(returnRate(t))}
               hint={`${t.returned} came back, ${t.delivered} delivered`}
             />
           </div>
 
-          <Card className="p-4">
-            <p className="mb-3 text-sm font-semibold">Sales by day</p>
-            <div className="h-60">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={days}>
-                  <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(d: string) => d.slice(8, 10) + "/" + d.slice(5, 7)}
-                    minTickGap={12}
-                  />
-                  <YAxis
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    width={70}
-                    tickFormatter={(v: number) => money(v)}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                    formatter={(v: number, _n, item) => [
-                      `${money(v)} · ${item.payload.orders} orders`,
-                      "Sales",
-                    ]}
-                    labelFormatter={(d: string) =>
-                      new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                      })
-                    }
-                    contentStyle={{ borderRadius: 8, fontSize: 12 }}
-                  />
-                  <Bar dataKey="sales" fill="var(--primary)" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+          {(best || topPage || topProduct) && (
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Highlight
+                icon={CalendarDays}
+                label="Best day"
+                value={best ? shortDay(best.day) : "—"}
+                hint={best ? `${money(best.sales)} · ${best.orders} orders` : ""}
+              />
+              <Highlight
+                icon={Store}
+                label="Best page"
+                value={topPage?.name || "—"}
+                hint={topPage ? `${money(topPage.sales)} · ${topPage.orders} orders` : ""}
+              />
+              <Highlight
+                icon={Trophy}
+                label="Best product"
+                value={topProduct?.name || "—"}
+                hint={
+                  topProduct
+                    ? `${money(topProduct.sales)} · ${formatMoney(topProduct.qty)} pcs`
+                    : ""
+                }
+              />
             </div>
-          </Card>
+          )}
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <GroupList
-              title="By page"
-              rows={report.data.pages}
-              // Click a Page to see only its shop's numbers.
-              onPick={
-                state.page === ALL_PAGES
-                  ? (id) => {
-                      if (id) state.setPage(id);
-                    }
-                  : undefined
-              }
-            />
-            <GroupList
-              title="Best-selling products"
-              rows={report.data.products.map((p) => ({
-                id: p.name,
-                name: p.name,
-                orders: p.qty,
-                sales: p.sales,
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Card className="flex flex-col p-4 lg:col-span-2">
+              <CardTitle title="Sales by day" hint="Sold orders, delivery charge included" />
+              <div className="h-52 lg:h-auto lg:min-h-52 lg:flex-1">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={days} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={SERIES[0]} stopOpacity={0.35} />
+                        <stop offset="100%" stopColor={SERIES[0]} stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
+                    <XAxis
+                      dataKey="day"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(d: string) => d.slice(8, 10) + "/" + d.slice(5, 7)}
+                      minTickGap={12}
+                    />
+                    <YAxis
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      width={70}
+                      tickFormatter={(v: number) => money(v)}
+                    />
+                    <Tooltip
+                      formatter={(v: number, _n, item) => [
+                        `${money(v)} · ${item.payload.orders} orders`,
+                        "Sales",
+                      ]}
+                      labelFormatter={(d: string) => shortDay(d)}
+                      contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="sales"
+                      stroke={SERIES[0]}
+                      strokeWidth={2}
+                      fill="url(#sales-fill)"
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+
+            <Donut
+              title="Orders by status"
+              hint="Every order in these days"
+              unit="orders"
+              slices={ORDER_STATUSES.map((s) => ({
+                key: s,
+                name: STATUS_LABEL[s],
+                value: data.statuses.find((x) => x.status === s)?.orders ?? 0,
+                color: STATUS_COLOR[s],
               }))}
-              unit={["pc", "pcs"]}
-              footer={
-                report.data.products.length > 0 && (
-                  <Button
-                    variant="link"
-                    className="h-auto justify-start p-0"
-                    onClick={onAllProducts}
-                  >
-                    See every product →
-                  </Button>
-                )
-              }
+              center={String(t.orders)}
             />
-            <GroupList title="Orders made by" rows={report.data.people} />
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <TopProducts
+              rows={data.products.slice(0, TOP_PRODUCTS)}
+              more={data.products.length > 0}
+              onAll={onAllProducts}
+            />
+            <Donut
+              title="Sales by page"
+              hint={canPickPage ? "Click a Page to see only it" : "Sold orders"}
+              unit="money"
+              slices={data.pages.map((p) => ({
+                key: p.id ?? "none",
+                name: p.name,
+                value: p.sales,
+                color: pageColor(p.id, pageIds),
+                onPick: canPickPage && p.id ? () => state.setPage(p.id!) : undefined,
+              }))}
+              center={money(t.sales)}
+            />
+            <Donut
+              title="Where orders came from"
+              hint="Every order in these days"
+              unit="orders"
+              slices={data.sources.map((s) => ({
+                key: s.source ?? "other",
+                name: s.source ? SOURCE_SHORT[s.source] : "Other",
+                value: s.orders,
+                color: s.source ? SOURCE_COLOR[s.source] : OTHER_COLOR,
+                extra: money(s.sales),
+              }))}
+              center={String(t.orders)}
+            />
+            <Card className="grid content-start gap-2 p-4">
+              <CardTitle title="Orders made by" hint="Sold orders" />
+              {!data.people.length ? (
+                <Empty />
+              ) : (
+                <ul className="grid max-h-56 gap-2 overflow-y-auto pr-1 text-sm">
+                  {data.people.map((p, i) => (
+                    <li key={p.id ?? "customer"} className="flex items-center gap-2">
+                      <span
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
+                        style={{ background: SERIES[(i + 6) % SERIES.length] }}
+                      >
+                        {(p.name || "?").slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{p.name}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {p.orders} order{p.orders === 1 ? "" : "s"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{money(p.sales)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
           <p className="text-xs text-muted-foreground">
             Sales count Confirmed, Paid, Shipped and Delivered orders, delivery charge included.
@@ -199,72 +335,249 @@ export function OverviewPanel({
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+const TONES = {
+  emerald: "from-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-emerald-500/20",
+  sky: "from-sky-500/15 text-sky-600 dark:text-sky-400 ring-sky-500/20",
+  violet: "from-violet-500/15 text-violet-600 dark:text-violet-400 ring-violet-500/20",
+  teal: "from-teal-500/15 text-teal-600 dark:text-teal-400 ring-teal-500/20",
+  rose: "from-rose-500/15 text-rose-600 dark:text-rose-400 ring-rose-500/20",
+  amber: "from-amber-500/15 text-amber-600 dark:text-amber-400 ring-amber-500/20",
+} as const;
+
+function Stat({
+  tone,
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  tone: keyof typeof TONES;
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  hint: string;
+}) {
   return (
-    <Card className="grid gap-0.5 p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold tabular-nums">{value}</p>
-      <p className="text-xs text-muted-foreground">{hint}</p>
+    <Card
+      className={`relative overflow-hidden bg-gradient-to-br to-transparent p-3 ring-1 ring-inset transition-all hover:-translate-y-0.5 hover:shadow-md ${TONES[tone]}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-background/70">
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <p className="mt-1 truncate text-lg font-semibold tabular-nums text-foreground">{value}</p>
+      <p className="truncate text-xs text-muted-foreground">{hint}</p>
     </Card>
   );
 }
 
-function GroupList({
+function Highlight({
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-gradient-to-r from-primary/10 to-transparent px-3 py-2">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="truncate text-sm font-semibold" title={value}>
+          {value}
+        </p>
+        {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+      </div>
+    </div>
+  );
+}
+
+function CardTitle({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="mb-2">
+      <p className="text-sm font-semibold">{title}</p>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function Empty() {
+  return <p className="py-6 text-center text-sm text-muted-foreground">No sales in these days.</p>;
+}
+
+type Slice = {
+  key: string;
+  name: string;
+  value: number;
+  color: string;
+  /** Shown after the value in the legend. */
+  extra?: string;
+  /** Makes the slice and its legend row a button. */
+  onPick?: () => void;
+};
+
+/** A ring chart with its legend (name, value, share) beside it. */
+function Donut({
   title,
-  rows,
-  unit = ["order", "orders"],
-  onPick,
-  footer,
+  hint,
+  slices,
+  unit,
+  center,
 }: {
   title: string;
-  rows: SalesGroup[];
-  /** What `orders` counts: one, many. */
-  unit?: [string, string];
-  /** Makes each row a button. */
-  onPick?: (id: string | null) => void;
-  footer?: ReactNode;
+  hint?: string;
+  slices: Slice[];
+  unit: "orders" | "money";
+  center: ReactNode;
+}) {
+  const shown = slices.filter((s) => s.value > 0);
+  const sum = shown.reduce((n, s) => n + s.value, 0);
+  const fmt = (v: number) => (unit === "money" ? money(v) : String(v));
+  return (
+    <Card className="grid content-start gap-2 p-4">
+      <CardTitle title={title} hint={hint} />
+      {!shown.length ? (
+        <Empty />
+      ) : (
+        <>
+          <div className="relative mx-auto h-36 w-36">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={shown}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius="62%"
+                  outerRadius="100%"
+                  paddingAngle={shown.length > 1 ? 2 : 0}
+                  stroke="var(--card)"
+                  strokeWidth={2}
+                  onClick={(_d, i) => shown[i]?.onPick?.()}
+                >
+                  {shown.map((s) => (
+                    <Cell
+                      key={s.key}
+                      fill={s.color}
+                      className={s.onPick ? "cursor-pointer outline-none" : "outline-none"}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(v: number, name: string) => [
+                    `${fmt(v)} (${percent((v / sum) * 100)})`,
+                    name,
+                  ]}
+                  contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <span className="max-w-[5.5rem] truncate text-sm font-semibold tabular-nums">
+                {center}
+              </span>
+            </div>
+          </div>
+          <ul
+            className={`grid max-h-48 gap-x-3 gap-y-1.5 overflow-y-auto pr-1 text-xs ${
+              shown.length > 4 ? "grid-cols-2" : ""
+            }`}
+          >
+            {shown.map((s) => (
+              <li
+                key={s.key}
+                className={
+                  s.onPick
+                    ? "-mx-1.5 flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 hover:bg-muted/60"
+                    : "flex items-center gap-2 py-0.5"
+                }
+                onClick={s.onPick}
+                onKeyDown={s.onPick ? (e) => e.key === "Enter" && s.onPick?.() : undefined}
+                tabIndex={s.onPick ? 0 : undefined}
+                role={s.onPick ? "button" : undefined}
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.color }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate" title={s.name}>
+                    {s.name}
+                  </span>
+                  <span className="block truncate tabular-nums text-muted-foreground">
+                    {fmt(s.value)}
+                    {s.extra ? ` · ${s.extra}` : ""}
+                  </span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">
+                  {percent((s.value / sum) * 100)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** The top products as short coloured bars, with a link to every product. */
+function TopProducts({
+  rows,
+  more,
+  onAll,
+}: {
+  rows: { name: string; qty: number; sales: number }[];
+  more: boolean;
+  onAll: () => void;
 }) {
   const top = rows[0]?.sales || 0;
   return (
-    <Card className="grid content-start gap-3 p-4">
-      <p className="text-sm font-semibold">{title}</p>
+    <Card className="grid content-start gap-2 p-4">
+      <CardTitle title="Best-selling products" hint={`Top ${TOP_PRODUCTS} by sales`} />
       {!rows.length ? (
-        <p className="text-sm text-muted-foreground">No sales in these days.</p>
+        <Empty />
       ) : (
-        <ul className="grid gap-2.5 text-sm">
-          {rows.map((r) => (
-            <li
-              key={r.id ?? r.name}
-              className={
-                onPick && r.id
-                  ? "-mx-2 grid cursor-pointer gap-1 rounded-md px-2 py-1 hover:bg-muted/60"
-                  : "grid gap-1"
-              }
-              onClick={onPick && r.id ? () => onPick(r.id) : undefined}
-              onKeyDown={onPick && r.id ? (e) => e.key === "Enter" && onPick(r.id) : undefined}
-              tabIndex={onPick && r.id ? 0 : undefined}
-              role={onPick && r.id ? "button" : undefined}
-            >
-              <div className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">{r.name}</span>
+        <ul className="grid gap-2 text-xs">
+          {rows.map((r, i) => (
+            <li key={r.name} className="grid gap-1" title={`${r.name} · ${money(r.sales)}`}>
+              <div className="flex items-center gap-2">
+                <span
+                  className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold text-white"
+                  style={{ background: SERIES[i] }}
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm">{r.name}</span>
                 <span className="shrink-0 tabular-nums">{money(r.sales)}</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="ml-7 flex items-center gap-2">
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-primary"
-                    style={{ width: `${top ? Math.max(2, (r.sales / top) * 100) : 0}%` }}
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${top ? Math.max(3, (r.sales / top) * 100) : 0}%`,
+                      background: SERIES[i],
+                    }}
                   />
                 </div>
-                <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                  {formatMoney(r.orders)} {r.orders === 1 ? unit[0] : unit[1]}
+                <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
+                  {formatMoney(r.qty)} pcs
                 </span>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {footer}
+      {more && (
+        <Button variant="link" size="sm" className="h-auto justify-start p-0" onClick={onAll}>
+          See every product →
+        </Button>
+      )}
     </Card>
   );
 }

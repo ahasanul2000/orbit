@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] The Sales page's filter bar (state in ../filter-state.ts):
+// [SALES · Ahasanul] The Shop page's filter bar (state in ../filter-state.ts):
 // the days, one Page (shop), and where the orders came from.
 import { Input } from "@/components/ui/input";
 import {

@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] The Sales page's data table: a click on a column heading
+// [SALES · Ahasanul] The Shop page's data table: a click on a column heading
 // sorts by it (ascending, descending, back to the list's own order), and the
 // rows come in pages (10, 25, 50 or 100 a page) with page numbers below.
 import { useEffect, useMemo, useState, type ReactNode } from "react";

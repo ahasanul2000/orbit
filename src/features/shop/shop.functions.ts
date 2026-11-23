@@ -1,5 +1,5 @@
 // [SHOP · Ahasanul] Server functions: the public shop page (no login; the
-// shop's link is checked on every call) and the Sales page (signed in). Server
+// shop's link is checked on every call) and the Shop page (signed in). Server
 // modules are imported inside each handler so none reach the browser bundle.
 
 import { createServerFn } from "@tanstack/react-start";

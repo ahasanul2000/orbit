@@ -1,9 +1,10 @@
-// [SALES · Ahasanul] The Sales page's Customers: one row per phone number with
+// [SALES · Ahasanul] The Shop page's Customers: one row per phone number with
 // their orders in the filter (days, one Page, where the orders came from),
-// what they bought, how many were cancelled or returned, and which Pages
-// (shops) they bought through.
+// what they bought, how many were cancelled or returned, and each Page (shop)
+// and way they ordered through: the team in chat, the Messenger Order button,
+// or the shop website.
 import { useEffect, useState } from "react";
-import { Loader2, Search, Users } from "lucide-react";
+import { Globe, Loader2, MessageCircle, MousePointerClick, Search, Users } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,8 @@ import { useCustomers } from "../hooks";
 import {
   CUSTOMER_SORTS,
   MAX_CUSTOMERS,
+  SOURCE_SHORT,
+  type CustomerChannel,
   type CustomerRow,
   type CustomerSort,
   type SalesFilter,
@@ -41,7 +44,7 @@ export function CustomersPanel({
 }: {
   filter: SalesFilter;
   label: string;
-  /** Shows this customer's orders (the Orders tab). */
+  /** Shows this customer's orders. */
   onOpen: (c: CustomerRow) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -134,15 +137,11 @@ export function CustomersPanel({
                 ),
               },
               {
-                key: "page",
-                header: "Page",
-                sort: (c) => c.pages.join(", "),
-                className: "max-w-[12rem] text-sm text-muted-foreground",
-                cell: (c) => (
-                  <div className="truncate" title={c.pages.join(", ")}>
-                    {c.pages.join(", ") || "—"}
-                  </div>
-                ),
+                key: "from",
+                header: "Ordered from",
+                sort: (c) => c.from.map(channelText).join(", "),
+                className: "max-w-[18rem]",
+                cell: (c) => <ChannelChips from={c.from} />,
               },
               {
                 key: "orders",
@@ -215,6 +214,45 @@ export function CustomersPanel({
           Showing the first {MAX_CUSTOMERS}. Search to find someone else.
         </p>
       )}
+    </div>
+  );
+}
+
+const SOURCE_STYLE: Record<NonNullable<CustomerChannel["source"]>, string> = {
+  team: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  button: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  shop: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+};
+const SOURCE_ICON = { team: MessageCircle, button: MousePointerClick, shop: Globe };
+
+function channelText(ch: CustomerChannel): string {
+  const how = ch.source ? SOURCE_SHORT[ch.source] : "Other";
+  return ch.page ? `${ch.page} · ${how}` : how;
+}
+
+/** Each Page and way the customer ordered through, as small coloured chips. */
+function ChannelChips({ from }: { from: CustomerChannel[] }) {
+  if (!from.length) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {from.map((ch) => {
+        const Icon = ch.source ? SOURCE_ICON[ch.source] : null;
+        return (
+          <span
+            key={channelText(ch)}
+            title={channelText(ch)}
+            className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
+              ch.source ? SOURCE_STYLE[ch.source] : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {Icon && <Icon className="h-3 w-3 shrink-0" />}
+            <span className="truncate">{ch.page ?? "No page"}</span>
+            <span className="shrink-0 opacity-70">
+              · {ch.source ? SOURCE_SHORT[ch.source] : "Other"}
+            </span>
+          </span>
+        );
+      })}
     </div>
   );
 }

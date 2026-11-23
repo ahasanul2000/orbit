@@ -48,8 +48,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
   // [ORDERS · Ahasanul] Orders made from the inbox, with customer messages (src/features/orders)
   { title: "Orders", to: "/orders", icon: ShoppingBag, section: "workspace" },
-  // [SHOP · Ahasanul] Each Facebook Page's public shop (src/features/shop)
-  { title: "Sales", to: "/sales", icon: Store, section: "workspace" },
+  // [SHOP · Ahasanul] Shop: sales numbers, customers and each Facebook Page's public shop (src/features/sales, src/features/shop)
+  { title: "Shop", to: "/sales", icon: Store, section: "workspace" },
   // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
   { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },

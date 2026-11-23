@@ -5,9 +5,14 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 
 ## For the team
 
-- **Sales** (sidebar, `/sales`) → **Shops** tab: one row per Facebook Page. The owner (and the
+- **Shop** (sidebar, `/sales`) → **Shops** tab: one card per Facebook Page. The owner (and the
   Super Admin) sees every Page; a helper with the **Orders** permission sees
   only the Pages assigned to them, and the server checks the same.
+- Each card: open / off / Page disconnected, products and how many have stock,
+  and the last 30 days: sales, orders (and pending), customers, orders placed
+  on the shop website, sales by day, the top 3 products and the last order.
+  **See numbers** opens Overview for that Page only. A Page has the same
+  colour here as on the Overview charts.
 - The owner switches a shop on; the first time, it gets its link
   `/shop/<page-name>` (for example `/shop/foton-bangladesh-aci-motors-ltd`).
   Anyone who sees the Page can copy it. Switching off closes the shop; the link
@@ -66,7 +71,7 @@ don't track stock are left alone.
   transaction; called from `orders.server.ts`).
 - `shop.server.ts`, `shop.functions.ts`, `types.ts`.
 - `components/shop-page.tsx` (public page, route `src/routes/shop.$slug.tsx`)
-  and `components/shops-panel.tsx` (the Sales page's Shops tab; the page is
+  and `components/shops-panel.tsx` (the Shop page's Shops tab; the page is
   `src/features/sales/components/sales-page.tsx`, route `src/routes/_app.sales.tsx`).
 - Migration `migrations/20261118000000_add_shop_pages.sql` (+ rollback):
   table `shops`, column `orders.stock_taken`, and the index

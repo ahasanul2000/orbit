@@ -161,7 +161,7 @@ describe("toShopProduct", () => {
   });
 });
 
-describe("Sales page access", () => {
+describe("Shop page access", () => {
   const sales = NAV_ITEMS.find((i) => i.to === "/sales")!;
   const helper = (perms: Partial<HelperUserPermissions>) => (p: keyof HelperUserPermissions) =>
     perms[p] === true;

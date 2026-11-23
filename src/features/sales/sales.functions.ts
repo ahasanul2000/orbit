@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] Server functions behind the Sales page (Overview and
+// [SALES · Ahasanul] Server functions behind the Shop page (Overview and
 // Customers), the customer record in a new order, and the Pending count on the
 // Orders page. Server modules are imported inside each handler so none of them
 // reach the browser bundle.
@@ -20,13 +20,14 @@ import {
   type CustomerRow,
   type SalesOrder,
   type SalesReport,
+  type ShopStats,
   type SoldProduct,
 } from "./types";
 
 const ws = z.string().uuid();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
 
-/** The Sales page's filter: days, one Page, where the orders came from. */
+/** The Shop page's filter: days, one Page, where the orders came from. */
 const filter = z.object({
   workspaceId: ws,
   from: day,
@@ -102,6 +103,18 @@ export const listSalesOrdersFn = createServerFn({ method: "POST" })
     const db = await import("./sales.server");
     const { workspaceId, ...opts } = data;
     return db.listSalesOrders(workspaceId, scope, opts);
+  });
+
+/** Each Page's numbers over some days, for the Shops tab. */
+export const shopStatsFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z.object({ workspaceId: ws, from: day, to: day }).refine(dayOrder, DAY_ORDER).parse(i),
+  )
+  .handler(async ({ data, context }): Promise<ShopStats[]> => {
+    const scope = await salesScope(context.userId, data.workspaceId);
+    const db = await import("./sales.server");
+    return db.shopStats(data.workspaceId, scope, { from: data.from, to: data.to });
   });
 
 /** A phone number's orders, for the order form while it's being filled in. */

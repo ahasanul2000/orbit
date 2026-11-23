@@ -1,4 +1,4 @@
-// [SALES · Ahasanul] The Sales page's Products: every product sold in the
+// [SALES · Ahasanul] The Shop page's Products: every product sold in the
 // filter's orders (days, one Page, where the orders came from), with how many,
 // for how much, in how many orders and when last.
 import { useEffect, useState } from "react";
@@ -33,7 +33,7 @@ export function ProductsPanel({
 }: {
   filter: SalesFilter;
   label: string;
-  /** Shows this product's orders (the Orders tab). */
+  /** Shows this product's orders. */
   onOpen: (p: SoldProduct) => void;
 }) {
   const [search, setSearch] = useState("");
