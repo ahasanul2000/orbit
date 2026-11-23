@@ -43,5 +43,7 @@ deploy/
 
 # Local artifacts and database exports
 schema dump/
+public/uploads/*
+!public/uploads/.gitkeep
 
 

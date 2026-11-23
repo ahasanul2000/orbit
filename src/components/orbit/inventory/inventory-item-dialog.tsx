@@ -31,7 +31,7 @@ import {
 } from "@/hooks/use-inventory";
 import { useWorkspaceChannels } from "@/features/users/hooks";
 import type { CatalogItem, CatalogItemInput, CatalogVariant } from "@/lib/inventory.types";
-import { cn } from "@/lib/utils";
+import { cn, normalizeMediaUrl } from "@/lib/utils";
 
 const EMPTY_ITEM: CatalogItemInput = {
   type: "product",
@@ -224,9 +224,10 @@ export function InventoryItemDialog({
         });
 
         if (res && res.url) {
+          const finalUrl = normalizeMediaUrl(res.url);
           setForm((f) => ({
             ...f,
-            media: [...(f.media || []), res.url],
+            media: [...(f.media || []), finalUrl],
           }));
           uploadedCount++;
         }
@@ -901,7 +902,12 @@ export function InventoryItemDialog({
               <div className="flex flex-wrap gap-2.5 pt-1">
                 {form.media.map((url, idx) => (
                   <div key={idx} className="relative group rounded-md border overflow-hidden h-16 w-16 bg-muted shadow-xs">
-                    <img src={url} alt={`Media ${idx + 1}`} className="h-full w-full object-cover" />
+                    <img
+                      src={normalizeMediaUrl(url)}
+                      alt={`Media ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
                     {idx === 0 && (
                       <span className="absolute bottom-0 inset-x-0 bg-primary/90 text-primary-foreground text-[9px] text-center font-medium py-0.5 leading-none">
                         Primary

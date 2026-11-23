@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { CatalogItem } from "@/lib/inventory.types";
 import { useAdjustStock, useDeleteCatalogItem } from "@/hooks/use-inventory";
-import { cn } from "@/lib/utils";
+import { cn, normalizeMediaUrl } from "@/lib/utils";
 
 export function InventoryItemCard({
   item,
@@ -207,7 +207,12 @@ export function InventoryItemCard({
           <div className="mt-2.5 flex gap-3">
             {hasImage && (
               <div className="h-14 w-14 rounded-md border overflow-hidden flex-shrink-0 bg-muted">
-                <img src={item.media[0]} alt="" className="h-full w-full object-cover" />
+                <img
+                  src={normalizeMediaUrl(item.media[0])}
+                  alt={item.name}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
               </div>
             )}
             <div className="min-w-0 flex-1">

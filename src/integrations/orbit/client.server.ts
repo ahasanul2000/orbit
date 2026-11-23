@@ -63,7 +63,7 @@ function createStorageClient() {
         }
       },
       getPublicUrl: (filePath: string) => {
-        const publicUrl = `${APP_URL}/uploads/${bucket}/${filePath}`;
+        const publicUrl = `/uploads/${bucket}/${filePath}`;
         return { data: { publicUrl } };
       },
       download: async (filePath: string) => {

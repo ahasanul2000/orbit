@@ -38,7 +38,7 @@ import { useWorkspaceChannels } from "@/features/users/hooks";
 import { useWorkspaceId } from "@/lib/orbit-context";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ParsedCatalogItem } from "@/lib/inventory.types";
-import { cn } from "@/lib/utils";
+import { cn, normalizeMediaUrl } from "@/lib/utils";
 
 export interface InventoryImportTask {
   status: "idle" | "parsing" | "saving" | "completed" | "cancelled" | "error";
@@ -564,9 +564,10 @@ export function InventoryFileUploadDialog({
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           {item.media && item.media.length > 0 ? (
                             <img
-                              src={item.media[0]}
+                              src={normalizeMediaUrl(item.media[0])}
                               alt=""
                               className="h-8 w-8 rounded object-cover border shrink-0 bg-muted"
+                              loading="lazy"
                             />
                           ) : (
                             <div className="h-8 w-8 rounded bg-muted grid place-items-center text-muted-foreground shrink-0">
