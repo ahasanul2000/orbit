@@ -7,6 +7,7 @@
 // shows their orders in a side panel. A helper with the Orders permission sees
 // only their Pages' orders. Orders themselves are managed on the Orders page.
 import { useState } from "react";
+import { LayoutDashboard, Package, Store, Users, type LucideIcon } from "lucide-react";
 
 import { PageShell } from "@/components/orbit/page-shell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +23,34 @@ import { SalesFilterBar } from "./sales-filters";
 
 type Tab = "overview" | "products" | "customers" | "shops";
 
+/** Each tab's name, icon and colour when picked (easy to read and to tell apart). */
+const TABS: { value: Tab; label: string; icon: LucideIcon; active: string }[] = [
+  {
+    value: "overview",
+    label: "Overview",
+    icon: LayoutDashboard,
+    active: "data-[state=active]:bg-blue-600 data-[state=active]:text-white",
+  },
+  {
+    value: "products",
+    label: "Products",
+    icon: Package,
+    active: "data-[state=active]:bg-orange-500 data-[state=active]:text-white",
+  },
+  {
+    value: "customers",
+    label: "Customers",
+    icon: Users,
+    active: "data-[state=active]:bg-violet-600 data-[state=active]:text-white",
+  },
+  {
+    value: "shops",
+    label: "Shops",
+    icon: Store,
+    active: "data-[state=active]:bg-emerald-600 data-[state=active]:text-white",
+  },
+];
+
 export function SalesPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [focus, setFocus] = useState<OrdersFocus | null>(null);
@@ -34,11 +63,17 @@ export function SalesPage() {
       description="How much each shop sold, every product, who your customers are and where they ordered from, and each Facebook Page's shop."
     >
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="products">Products</TabsTrigger>
-          <TabsTrigger value="customers">Customers</TabsTrigger>
-          <TabsTrigger value="shops">Shops</TabsTrigger>
+        <TabsList className="h-auto flex-wrap gap-1 border bg-card p-1 shadow-sm">
+          {TABS.map(({ value, label, icon: Icon, active }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              className={`gap-1.5 rounded-md px-4 py-2 text-sm font-semibold text-foreground/80 transition-colors hover:bg-muted hover:text-foreground data-[state=active]:shadow-md ${active}`}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         {tab !== "shops" && (
           <div className="mt-3">

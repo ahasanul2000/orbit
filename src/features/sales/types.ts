@@ -153,10 +153,6 @@ export type ShopStats = {
   /** Orders placed on the shop website. */
   shopOrders: number;
   last_order_at: string | null;
-  /** Sales by day, only days that sold. */
-  days: SalesDay[];
-  /** The top 3 products by sales. */
-  top: SalesProduct[];
 };
 
 /** Average taka of a sold order. */

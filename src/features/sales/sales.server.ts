@@ -431,8 +431,8 @@ export async function listSalesOrders(
 
 /**
  * Each Page's numbers over some days (the Shops tab): orders, sales, pending,
- * customers, shop website orders, last order, sales by day and top 3 products.
- * Pages with no order in those days aren't listed.
+ * customers, shop website orders and the last order. Pages with no order in
+ * those days aren't listed.
  */
 export async function shopStats(
   workspaceId: string,
@@ -442,58 +442,30 @@ export async function shopStats(
   const { where, params } = filterWhere(workspaceId, scope, { ...range, source: "all" });
   const sold = `o.status = any(${SOLD_SQL})`;
   const key = phoneKeySql("o.phone");
-  const p = params as never[];
   const num = (v: unknown) => Number(v ?? 0);
-  const [totals, days, top] = await Promise.all([
-    sql<{
-      id: string;
-      orders: string;
-      sold: string;
-      sales: string;
-      pending: string;
-      customers: string;
-      shop_orders: string;
-      last_order_at: Date | string | null;
-    }>(
-      `select o.integration_id as id, count(*) as orders,
-              count(*) filter (where ${sold}) as sold,
-              coalesce(sum(o.total) filter (where ${sold}), 0) as sales,
-              count(*) filter (where o.status = 'pending') as pending,
-              count(distinct ${key}) filter (where length(${key}) >= 6) as customers,
-              count(*) filter (where ${SOURCE_SQL.shop}) as shop_orders,
-              max(o.created_at) as last_order_at
-         from public.orders o
-        where ${where} and o.integration_id is not null
-        group by o.integration_id`,
-      p,
-    ),
-    sql<{ id: string; day: string; sales: string; orders: string }>(
-      `select o.integration_id as id,
-              to_char((o.created_at at time zone '${ZONE}')::date, 'YYYY-MM-DD') as day,
-              coalesce(sum(o.total), 0) as sales, count(*) as orders
-         from public.orders o
-        where ${where} and o.integration_id is not null and ${sold}
-        group by 1, 2 order by 2`,
-      p,
-    ),
-    sql<{ id: string; name: string; qty: string; sales: string }>(
-      `select id, name, qty, sales from (
-         select o.integration_id as id, max(it->>'name') as name,
-                sum((it->>'qty')::numeric) as qty,
-                sum((it->>'qty')::numeric * (it->>'price')::numeric) as sales,
-                row_number() over (
-                  partition by o.integration_id
-                  order by sum((it->>'qty')::numeric * (it->>'price')::numeric) desc nulls last
-                ) as rank
-           from public.orders o, jsonb_array_elements(o.items) it
-          where ${where} and o.integration_id is not null and ${sold}
-            and jsonb_typeof(it) = 'object' and coalesce(it->>'name', '') <> ''
-          group by o.integration_id, ${ITEM_KEY_SQL}
-       ) t where rank <= 3 order by id, rank`,
-      p,
-    ),
-  ]);
-  return totals.rows.map((r) => ({
+  const { rows } = await sql<{
+    id: string;
+    orders: string;
+    sold: string;
+    sales: string;
+    pending: string;
+    customers: string;
+    shop_orders: string;
+    last_order_at: Date | string | null;
+  }>(
+    `select o.integration_id as id, count(*) as orders,
+            count(*) filter (where ${sold}) as sold,
+            coalesce(sum(o.total) filter (where ${sold}), 0) as sales,
+            count(*) filter (where o.status = 'pending') as pending,
+            count(distinct ${key}) filter (where length(${key}) >= 6) as customers,
+            count(*) filter (where ${SOURCE_SQL.shop}) as shop_orders,
+            max(o.created_at) as last_order_at
+       from public.orders o
+      where ${where} and o.integration_id is not null
+      group by o.integration_id`,
+    params as never[],
+  );
+  return rows.map((r) => ({
     integrationId: r.id,
     orders: num(r.orders),
     sold: num(r.sold),
@@ -503,12 +475,6 @@ export async function shopStats(
     shopOrders: num(r.shop_orders),
     last_order_at:
       r.last_order_at instanceof Date ? r.last_order_at.toISOString() : (r.last_order_at ?? null),
-    days: days.rows
-      .filter((d) => d.id === r.id)
-      .map((d) => ({ day: d.day, sales: num(d.sales), orders: num(d.orders) })),
-    top: top.rows
-      .filter((t) => t.id === r.id)
-      .map((t) => ({ name: t.name, qty: num(t.qty), sales: num(t.sales) })),
   }));
 }
 

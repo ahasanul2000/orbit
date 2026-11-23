@@ -389,32 +389,22 @@ describe("who sees what", () => {
     expect(String(run.mock.calls.at(-1)?.[0])).toContain("jsonb_agg(distinct jsonb_build_object");
   });
 
-  it("gives each shop its numbers, days and top products", async () => {
+  it("gives each shop its numbers", async () => {
     run.mockReset();
-    run
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: "i1",
-            orders: "5",
-            sold: "3",
-            sales: "1500",
-            pending: "1",
-            customers: "4",
-            shop_orders: "2",
-            last_order_at: new Date("2026-11-20T10:00:00Z"),
-          },
-        ],
-      } as never)
-      .mockResolvedValueOnce({
-        rows: [
-          { id: "i1", day: "2026-11-20", sales: "1500", orders: "3" },
-          { id: "i2", day: "2026-11-20", sales: "99", orders: "1" },
-        ],
-      } as never)
-      .mockResolvedValueOnce({
-        rows: [{ id: "i1", name: "Helmet", qty: "3", sales: "1500" }],
-      } as never);
+    run.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "i1",
+          orders: "5",
+          sold: "3",
+          sales: "1500",
+          pending: "1",
+          customers: "4",
+          shop_orders: "2",
+          last_order_at: new Date("2026-11-20T10:00:00Z"),
+        },
+      ],
+    } as never);
     const [s] = await shopStats("w1", ["i1"], { from: "2026-11-01", to: "2026-11-30" });
     expect(s).toEqual({
       integrationId: "i1",
@@ -425,12 +415,8 @@ describe("who sees what", () => {
       customers: 4,
       shopOrders: 2,
       last_order_at: "2026-11-20T10:00:00.000Z",
-      days: [{ day: "2026-11-20", sales: 1500, orders: 3 }],
-      top: [{ name: "Helmet", qty: 3, sales: 1500 }],
     });
-    for (const call of run.mock.calls) {
-      expect(call[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
-    }
+    expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", "2026-11-01", "2026-11-30", ["i1"]]);
   });
 });
 
