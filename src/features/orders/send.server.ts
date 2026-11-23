@@ -12,7 +12,7 @@
 
 import { sql } from "@/lib/db.server";
 
-import { REPLY_WINDOW_HOURS, type OrderStatus, type TemplateField } from "./types";
+import { REPLY_WINDOW_HOURS, type MessageStatus, type TemplateField } from "./types";
 
 export type SendResult = {
   delivery: "sent" | "failed" | "skipped";
@@ -33,7 +33,7 @@ type Conv = {
 };
 
 /** For messages after 24 hours: which template, and the order's values. */
-export type TemplateFallback = { status: OrderStatus; values: Record<TemplateField, string> };
+export type TemplateFallback = { status: MessageStatus; values: Record<TemplateField, string> };
 
 /** The chat an automatic message goes to, or why nothing can be sent there. */
 export type ChatTarget = {

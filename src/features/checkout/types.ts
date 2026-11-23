@@ -74,6 +74,8 @@ export type CheckoutView =
       products: OrderProduct[];
       /** The product the button was sent for, if any. */
       productId: string | null;
+      /** [SHOP · Ahasanul] The Page's public shop (/shop/<slug>), when it's on. */
+      shopSlug: string | null;
     };
 
 export type CheckoutForm = {
@@ -93,6 +95,7 @@ export type CheckoutResult =
 export const CHECKOUT_TEXT: Record<OrderLanguage, Record<string, string>> = {
   bn: {
     title: "অর্ডার করুন",
+    visitShop: "আমাদের শপ দেখুন", // [SHOP · Ahasanul]
     name: "আপনার নাম",
     phone: "মোবাইল নম্বর",
     phoneHint: "যেমন 01712345678",
@@ -123,6 +126,7 @@ export const CHECKOUT_TEXT: Record<OrderLanguage, Record<string, string>> = {
   },
   en: {
     title: "Place your order",
+    visitShop: "Visit our shop", // [SHOP · Ahasanul]
     name: "Your name",
     phone: "Mobile number",
     phoneHint: "e.g. 01712345678",

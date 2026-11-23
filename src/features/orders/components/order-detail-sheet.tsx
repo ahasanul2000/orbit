@@ -16,14 +16,18 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+// [SALES · Ahasanul] The customer's other orders by phone.
+import { CustomerRecordLine } from "@/features/sales/components/customer-record";
+
 import { useOrder, useSetOrderStatus } from "../hooks";
 import {
+  canMoveTo,
   formatMoney,
   LANGUAGE_LABEL,
-  ORDER_STATUSES,
   STATUS_LABEL,
+  STATUS_TARGETS,
   type OrderEvent,
-  type OrderStatus,
+  type StatusTarget,
 } from "../types";
 import { OrderFormDialog } from "./order-form-dialog";
 import { DeliveryBadge, StatusBadge } from "./status-badge";
@@ -56,12 +60,20 @@ export function OrderDetailSheet({
   const [editing, setEditing] = useState(false);
   const order = data?.order;
 
-  const change = (status: OrderStatus) => {
+  const change = (status: StatusTarget) => {
     if (!order) return;
     setStatus.mutate(
       { orderId: order.id, status },
       {
-        onSuccess: () => toast.success(`Order #${order.order_number} is ${STATUS_LABEL[status]}`),
+        onSuccess: ({ short }) => {
+          toast.success(`Order #${order.order_number} is ${STATUS_LABEL[status]}`);
+          // [SALES · Ahasanul] The team may sell beyond the stock; say so.
+          if (short.length) {
+            toast.warning(
+              `Not enough stock: ${short.map((p) => `${p.name} (${p.left} left)`).join(", ")}. Inventory now shows it below zero.`,
+            );
+          }
+        },
         onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't change the status."),
       },
     );
@@ -98,23 +110,54 @@ export function OrderDetailSheet({
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Change status
                 </h3>
-                <div className="flex flex-wrap gap-2">
-                  {ORDER_STATUSES.map((s) => (
-                    <Button
-                      key={s}
-                      size="sm"
-                      variant={order.status === s ? "default" : "outline"}
-                      className="h-8 text-xs"
-                      disabled={order.status === s || setStatus.isPending}
-                      onClick={() => change(s)}
-                    >
-                      {STATUS_LABEL[s]}
-                    </Button>
-                  ))}
-                </div>
+                {/* [SALES · Ahasanul] A Pending order: call, then Confirm or Cancel. */}
+                {order.status === "pending" ? (
+                  <div className="grid gap-2 rounded-md border border-orange-500/30 bg-orange-500/10 p-3">
+                    <p className="text-xs">
+                      Waiting for you to confirm. Call the customer first; confirming takes the
+                      products out of stock.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs"
+                        disabled={setStatus.isPending}
+                        onClick={() => change("confirmed")}
+                      >
+                        Confirm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs text-destructive"
+                        disabled={setStatus.isPending}
+                        onClick={() => change("cancelled")}
+                      >
+                        Cancel order
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {STATUS_TARGETS.filter(
+                      (s) => s === order.status || canMoveTo(order.status, s),
+                    ).map((s) => (
+                      <Button
+                        key={s}
+                        size="sm"
+                        variant={order.status === s ? "default" : "outline"}
+                        className="h-8 text-xs"
+                        disabled={order.status === s || setStatus.isPending}
+                        onClick={() => change(s)}
+                      >
+                        {STATUS_LABEL[s]}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {order.notify_customer
-                    ? `The customer gets that status's message in ${LANGUAGE_LABEL[order.language]}.`
+                    ? `The customer gets that status's message in ${LANGUAGE_LABEL[order.language]} (none for Returned).`
                     : "Customer messages are off for this order."}
                 </p>
               </section>
@@ -137,6 +180,7 @@ export function OrderDetailSheet({
                 </div>
                 <p className="font-medium">{order.customer_name || "—"}</p>
                 {order.phone && <p>{order.phone}</p>}
+                <CustomerRecordLine record={order.customer} other />
                 {order.address && <p className="whitespace-pre-wrap">{order.address}</p>}
                 {order.notes && (
                   <p className="mt-1 whitespace-pre-wrap rounded-md bg-muted/50 px-2 py-1.5 text-xs">

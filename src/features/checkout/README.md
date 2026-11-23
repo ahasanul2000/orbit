@@ -18,6 +18,8 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 2. **Checkout page** — `/checkout/<token>`, public, phone-first.
    - Fields: name (prefilled), mobile number (BD format, `+880…` accepted), full address, email (optional), and products with quantity.
    - Prices always come from Inventory, never from the form.
+   - **আমাদের শপ দেখুন / Visit our shop** (top right) opens the Page's public shop when it's on
+     (`src/features/shop`). An order placed there isn't tied to the chat.
 3. **When the form is sent:**
    - An order is made with the Orders feature's own `createOrder`:
      - Status Confirmed, numbered like any order.
@@ -29,7 +31,13 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
    - Per Facebook Page in **Orders → Customer messages → "Order button from the AI"** (owner only). Can be turned off if not wanted. The setting is saved as `integrations.metadata.ai_order_button`.
    - When on, and a Messenger customer clearly asks to order (`intent.ts`: "অর্ডার করতে চাই", "order korbo", "I want to order", …):
      - The AI is told to point them to Order Now and never to say the order is placed.
-     - After its reply the button goes out, at most once a day per chat.
+     - After its reply the button goes out. Not again while the chat's last
+       button (24 hours) is still open; once the customer orders from it or taps
+       Cancel, the next ask gets a new button (a second order, a change of mind).
+     - The product the chat was about comes already picked in the checkout
+       (`pick-product.ts`): the newest of the chat's last 6 messages that names
+       one Inventory product, by its name or its code (e.g. "J113"). When a
+       message names several (9mm and 19mm), or none do, the customer picks.
 
 ## Meta rules kept
 
@@ -54,6 +62,7 @@ Tag in shared files: `[CHECKOUT · Ahasanul]`. Built on top of Orders (`src/feat
 | -------------------------------- | ------------------------------------------------------------------- |
 | `types.ts`                       | Texts (bn/en), phone/email checks, shared types                     |
 | `token.server.ts`                | Make / read the signed link                                         |
+| `pick-product.ts`                | Which product the chat named (for the AI's button)                  |
 | `button.server.ts`               | Send the button message (uses Orders' `loadChat` for the 24h check) |
 | `postback.server.ts`             | Cancel tap from the webhook                                         |
 | `notify.server.ts`               | Notification for the team                                           |

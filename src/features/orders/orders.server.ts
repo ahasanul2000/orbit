@@ -6,9 +6,17 @@ import type { QueryResultRow } from "pg";
 
 import { sql, transaction } from "@/lib/db.server";
 
+// [SHOP · Ahasanul] Stock follows orders.
+import { syncStock } from "@/features/shop/stock.server";
+import type { StockProblem } from "@/features/shop/stock";
+// [SALES · Ahasanul] Each order's customer record (their other orders by phone).
+import { customerRecordColumn } from "@/features/sales/sales.server";
+
 import { sendOrderMessage } from "./send.server";
 import {
+  canMoveTo,
   fieldValues,
+  hasMessage,
   itemsTotal,
   OPT_OUT_PATTERN,
   renderTemplate,
@@ -19,8 +27,10 @@ import {
   type OrderItem,
   type OrderLanguage,
   type OrderProduct,
-  type OrderStatus,
+  type MessageStatus,
   type OrderTemplate,
+  type StatusTarget,
+  STATUS_LABEL,
 } from "./types";
 
 /** [CHECKOUT · Ahasanul] The error when a checkout link already made its order. */
@@ -43,13 +53,16 @@ async function rows<T extends QueryResultRow>(text: string, params?: unknown[]):
   return result.rows;
 }
 
-const ORDER_SELECT = `
+/** [SALES · Ahasanul] `scopeParam`: the parameter holding a helper's channels,
+ *  so the customer record counts only orders they may see. */
+const orderSelect = (scopeParam: number | null) => `
   select o.id, o.workspace_id, o.order_number, o.status, o.items, o.total, o.delivery_charge,
          o.currency, o.customer_name, o.phone, o.address, o.notes, o.language, o.notify_customer,
          o.contact_id, o.conversation_id, o.integration_id,
          coalesce(i.metadata->>'display_name', i.provider) as channel_name,
          i.provider as channel_provider,
-         p.full_name as created_by_name, o.created_at, o.updated_at
+         p.full_name as created_by_name, o.created_at, o.updated_at,
+         ${customerRecordColumn("o", scopeParam)}
     from public.orders o
     left join public.integrations i on i.id = o.integration_id
     left join public.profiles p on p.id = o.created_by`;
@@ -101,7 +114,10 @@ export async function listOrders(
     const p = `$${params.length}`;
     where += ` and (o.order_number ilike ${p} or o.customer_name ilike ${p} or o.phone ilike ${p})`;
   }
-  return rows<Order>(`${ORDER_SELECT} where ${where} order by o.created_at desc limit 500`, params);
+  return rows<Order>(
+    `${orderSelect(scope ? 2 : null)} where ${where} order by o.created_at desc limit 500`,
+    params,
+  );
 }
 
 export async function getOrder(
@@ -112,7 +128,7 @@ export async function getOrder(
   const params: unknown[] = [workspaceId, orderId];
   if (scope) params.push(scope);
   const found = await rows<Order>(
-    `${ORDER_SELECT} where o.workspace_id = $1 and o.id = $2${scopeClause(scope, 3)} limit 1`,
+    `${orderSelect(scope ? 3 : null)} where o.workspace_id = $1 and o.id = $2${scopeClause(scope, 3)} limit 1`,
     params,
   );
   if (!found[0]) throw new Error("Order not found.");
@@ -174,7 +190,7 @@ export async function saveTemplate(workspaceId: string, t: OrderTemplate): Promi
 }
 
 /** The customer's message for this status, sent and written in the history. */
-async function notify(order: Order, status: OrderStatus, actorId: string | null): Promise<void> {
+async function notify(order: Order, status: MessageStatus, actorId: string | null): Promise<void> {
   const template = (await listTemplates(order.workspace_id)).find((t) => t.status === status);
   const record = (delivery: "sent" | "failed" | "skipped", detail: string | null, body?: string) =>
     addEvent(order.workspace_id, order.id, actorId, {
@@ -254,7 +270,11 @@ export async function createOrder(
   input: OrderInput,
   link: { contact_id: string | null; integration_id: string | null },
   customer?: CustomerOrder,
+  // [SHOP · Ahasanul] strictStock: refuse (OutOfStockError) instead of taking stock below zero.
+  // [SALES · Ahasanul] pending: waits for the team to confirm (no stock, no message).
+  options: { strictStock?: boolean; pending?: boolean } = {},
 ): Promise<Order> {
+  const status = options.pending ? "pending" : "confirmed";
   const total = itemsTotal(input.items) + input.delivery_charge;
   const id = await transaction(async (client) => {
     // One number at a time per workspace: 1001, 1002, ...
@@ -280,7 +300,7 @@ export async function createOrder(
          (workspace_id, order_number, status, items, total, delivery_charge, currency,
           customer_name, phone, address, notes, language, notify_customer,
           contact_id, conversation_id, integration_id, created_by)
-       values ($1, $2, 'confirmed', $3::jsonb, $4, $5, 'BDT', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       values ($1, $2, $16, $3::jsonb, $4, $5, 'BDT', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        returning id`,
       [
         workspaceId,
@@ -298,31 +318,47 @@ export async function createOrder(
         input.conversation_id,
         link.integration_id,
         actorId,
+        status,
       ],
     );
+    // [SHOP · Ahasanul] The new order takes its products out of stock.
+    await syncStock(client, inserted.rows[0].id, { strict: options.strictStock });
     return inserted.rows[0].id;
   });
-  await addEvent(workspaceId, id, actorId, { kind: "created", status: "confirmed" });
+  await addEvent(workspaceId, id, actorId, { kind: "created", status });
   const { order } = await getOrder(workspaceId, id, null);
-  await notify(order, "confirmed", actorId);
+  if (hasMessage(status)) await notify(order, status, actorId);
   return order;
 }
 
+/** [SALES · Ahasanul] Returns the products that went below zero stock (the
+ *  team may still confirm; the page tells them). */
 export async function setStatus(
   workspaceId: string,
   orderId: string,
-  status: OrderStatus,
+  status: StatusTarget,
   actorId: string,
   scope: Scope,
-): Promise<void> {
+): Promise<{ short: StockProblem[] }> {
   const { order } = await getOrder(workspaceId, orderId, scope);
-  if (order.status === status) return;
-  await sql(
-    `update public.orders set status = $3, updated_at = now() where workspace_id = $1 and id = $2`,
-    [workspaceId, orderId, status],
-  );
+  if (order.status === status) return { short: [] };
+  if (!canMoveTo(order.status, status)) {
+    throw new Error(
+      `A ${STATUS_LABEL[order.status] ?? order.status} order can't be marked ${STATUS_LABEL[status]}.`,
+    );
+  }
+  // [SHOP · Ahasanul] Cancelling puts the stock back; un-cancelling takes it again.
+  // [SALES · Ahasanul] Confirming a Pending order takes it; a return puts it back.
+  const short = await transaction(async (client) => {
+    await client.query(
+      `update public.orders set status = $3, updated_at = now() where workspace_id = $1 and id = $2`,
+      [workspaceId, orderId, status],
+    );
+    return syncStock(client, orderId);
+  });
   await addEvent(workspaceId, orderId, actorId, { kind: "status", status });
-  await notify({ ...order, status }, status, actorId);
+  if (hasMessage(status)) await notify({ ...order, status }, status, actorId);
+  return { short };
 }
 
 export type OrderEdit = Omit<OrderInput, "conversation_id">;
@@ -336,26 +372,30 @@ export async function editOrder(
   scope: Scope,
 ): Promise<void> {
   await getOrder(workspaceId, orderId, scope);
-  await sql(
-    `update public.orders
-        set customer_name = $3, phone = $4, address = $5, notes = $6, items = $7::jsonb,
-            delivery_charge = $8, total = $9, language = $10, notify_customer = $11,
-            updated_at = now()
-      where workspace_id = $1 and id = $2`,
-    [
-      workspaceId,
-      orderId,
-      input.customer_name || null,
-      input.phone || null,
-      input.address || null,
-      input.notes || null,
-      JSON.stringify(input.items),
-      input.delivery_charge,
-      itemsTotal(input.items) + input.delivery_charge,
-      input.language,
-      input.notify_customer,
-    ],
-  );
+  // [SHOP · Ahasanul] Changed items or quantities move only the difference in stock.
+  await transaction(async (client) => {
+    await client.query(
+      `update public.orders
+          set customer_name = $3, phone = $4, address = $5, notes = $6, items = $7::jsonb,
+              delivery_charge = $8, total = $9, language = $10, notify_customer = $11,
+              updated_at = now()
+        where workspace_id = $1 and id = $2`,
+      [
+        workspaceId,
+        orderId,
+        input.customer_name || null,
+        input.phone || null,
+        input.address || null,
+        input.notes || null,
+        JSON.stringify(input.items),
+        input.delivery_charge,
+        itemsTotal(input.items) + input.delivery_charge,
+        input.language,
+        input.notify_customer,
+      ],
+    );
+    await syncStock(client, orderId);
+  });
   await addEvent(workspaceId, orderId, actorId, { kind: "edited" });
 }
 

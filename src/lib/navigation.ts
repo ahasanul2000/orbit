@@ -25,6 +25,7 @@ import {
   UserCheck,
   Youtube,
   ShoppingBag, // [ORDERS · Ahasanul] icon for the Orders menu item
+  Store, // [SHOP · Ahasanul] icon for the Sales menu item
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -47,6 +48,8 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Inventory", to: "/inventory", icon: Package, section: "workspace" },
   // [ORDERS · Ahasanul] Orders made from the inbox, with customer messages (src/features/orders)
   { title: "Orders", to: "/orders", icon: ShoppingBag, section: "workspace" },
+  // [SHOP · Ahasanul] Each Facebook Page's public shop (src/features/shop)
+  { title: "Sales", to: "/sales", icon: Store, section: "workspace" },
   // [COMMON-REPLIES · Ahasanul] Fixed answers sent before the AI (src/features/common-replies)
   { title: "Common replies", to: "/common-replies", icon: MessageSquareReply, section: "workspace" },
   { title: "Knowledge Base", to: "/knowledge", icon: BookOpen, section: "workspace" },

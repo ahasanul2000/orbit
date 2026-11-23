@@ -18,6 +18,7 @@ import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as UploadsSplatRouteImport } from './routes/uploads.$'
+import { Route as ShopSlugRouteImport } from './routes/shop.$slug'
 import { Route as CheckoutTokenRouteImport } from './routes/checkout.$token'
 import { Route as AppYoutubeRouteImport } from './routes/_app.youtube'
 import { Route as AppUsersActivitiesRouteImport } from './routes/_app.users-activities'
@@ -25,6 +26,7 @@ import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSegmentsRouteImport } from './routes/_app.segments'
+import { Route as AppSalesRouteImport } from './routes/_app.sales'
 import { Route as AppPostsRouteImport } from './routes/_app.posts'
 import { Route as AppOrdersRouteImport } from './routes/_app.orders'
 import { Route as AppMarketingRouteImport } from './routes/_app.marketing'
@@ -128,6 +130,11 @@ const UploadsSplatRoute = UploadsSplatRouteImport.update({
   path: '/uploads/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopSlugRoute = ShopSlugRouteImport.update({
+  id: '/shop/$slug',
+  path: '/shop/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CheckoutTokenRoute = CheckoutTokenRouteImport.update({
   id: '/checkout/$token',
   path: '/checkout/$token',
@@ -161,6 +168,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppSegmentsRoute = AppSegmentsRouteImport.update({
   id: '/segments',
   path: '/segments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSalesRoute = AppSalesRouteImport.update({
+  id: '/sales',
+  path: '/sales',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPostsRoute = AppPostsRouteImport.update({
@@ -501,6 +513,7 @@ export interface FileRoutesByFullPath {
   '/marketing': typeof AppMarketingRoute
   '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
+  '/sales': typeof AppSalesRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -508,6 +521,7 @@ export interface FileRoutesByFullPath {
   '/users-activities': typeof AppUsersActivitiesRoute
   '/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -576,6 +590,7 @@ export interface FileRoutesByTo {
   '/marketing': typeof AppMarketingRoute
   '/orders': typeof AppOrdersRoute
   '/posts': typeof AppPostsRoute
+  '/sales': typeof AppSalesRoute
   '/segments': typeof AppSegmentsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -583,6 +598,7 @@ export interface FileRoutesByTo {
   '/users-activities': typeof AppUsersActivitiesRoute
   '/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -653,6 +669,7 @@ export interface FileRoutesById {
   '/_app/marketing': typeof AppMarketingRoute
   '/_app/orders': typeof AppOrdersRoute
   '/_app/posts': typeof AppPostsRoute
+  '/_app/sales': typeof AppSalesRoute
   '/_app/segments': typeof AppSegmentsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
@@ -660,6 +677,7 @@ export interface FileRoutesById {
   '/_app/users-activities': typeof AppUsersActivitiesRoute
   '/_app/youtube': typeof AppYoutubeRoute
   '/checkout/$token': typeof CheckoutTokenRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/api/ai/chat': typeof ApiAiChatRoute
   '/api/auth/change-password': typeof ApiAuthChangePasswordRoute
@@ -730,6 +748,7 @@ export interface FileRouteTypes {
     | '/marketing'
     | '/orders'
     | '/posts'
+    | '/sales'
     | '/segments'
     | '/settings'
     | '/team'
@@ -737,6 +756,7 @@ export interface FileRouteTypes {
     | '/users-activities'
     | '/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -805,6 +825,7 @@ export interface FileRouteTypes {
     | '/marketing'
     | '/orders'
     | '/posts'
+    | '/sales'
     | '/segments'
     | '/settings'
     | '/team'
@@ -812,6 +833,7 @@ export interface FileRouteTypes {
     | '/users-activities'
     | '/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -881,6 +903,7 @@ export interface FileRouteTypes {
     | '/_app/marketing'
     | '/_app/orders'
     | '/_app/posts'
+    | '/_app/sales'
     | '/_app/segments'
     | '/_app/settings'
     | '/_app/team'
@@ -888,6 +911,7 @@ export interface FileRouteTypes {
     | '/_app/users-activities'
     | '/_app/youtube'
     | '/checkout/$token'
+    | '/shop/$slug'
     | '/uploads/$'
     | '/api/ai/chat'
     | '/api/auth/change-password'
@@ -938,6 +962,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   CheckoutTokenRoute: typeof CheckoutTokenRoute
+  ShopSlugRoute: typeof ShopSlugRoute
   UploadsSplatRoute: typeof UploadsSplatRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAuthChangePasswordRoute: typeof ApiAuthChangePasswordRoute
@@ -1042,6 +1067,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UploadsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop/$slug': {
+      id: '/shop/$slug'
+      path: '/shop/$slug'
+      fullPath: '/shop/$slug'
+      preLoaderRoute: typeof ShopSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/checkout/$token': {
       id: '/checkout/$token'
       path: '/checkout/$token'
@@ -1089,6 +1121,13 @@ declare module '@tanstack/react-router' {
       path: '/segments'
       fullPath: '/segments'
       preLoaderRoute: typeof AppSegmentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sales': {
+      id: '/_app/sales'
+      path: '/sales'
+      fullPath: '/sales'
+      preLoaderRoute: typeof AppSalesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/posts': {
@@ -1522,6 +1561,7 @@ interface AppRouteChildren {
   AppMarketingRoute: typeof AppMarketingRoute
   AppOrdersRoute: typeof AppOrdersRoute
   AppPostsRoute: typeof AppPostsRoute
+  AppSalesRoute: typeof AppSalesRoute
   AppSegmentsRoute: typeof AppSegmentsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -1552,6 +1592,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMarketingRoute: AppMarketingRoute,
   AppOrdersRoute: AppOrdersRoute,
   AppPostsRoute: AppPostsRoute,
+  AppSalesRoute: AppSalesRoute,
   AppSegmentsRoute: AppSegmentsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
@@ -1582,6 +1623,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   CheckoutTokenRoute: CheckoutTokenRoute,
+  ShopSlugRoute: ShopSlugRoute,
   UploadsSplatRoute: UploadsSplatRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAuthChangePasswordRoute: ApiAuthChangePasswordRoute,

@@ -12,12 +12,12 @@ import { sql } from "@/lib/db.server";
 import { listTemplates } from "./orders.server";
 import {
   META_EXAMPLES,
-  ORDER_STATUSES,
+  MESSAGE_STATUSES,
   renderMetaText,
   toMetaTemplate,
   type MetaPage,
   type MetaTemplateRow,
-  type OrderStatus,
+  type MessageStatus,
   type TemplateField,
 } from "./types";
 
@@ -84,7 +84,7 @@ async function rowsFor(workspaceId: string): Promise<MetaTemplateRow[]> {
 async function save(
   workspaceId: string,
   integrationId: string,
-  status: OrderStatus,
+  status: MessageStatus,
   t: {
     meta_name: string;
     meta_id: string | null;
@@ -249,11 +249,11 @@ export async function refreshFromMeta(
  */
 export async function sendWithTemplate(
   integrationId: string,
-  status: OrderStatus,
+  status: MessageStatus,
   psid: string,
   values: Record<TemplateField, string>,
 ): Promise<{ ok: boolean; text: string; externalId: string | null; error: string | null } | null> {
-  if (!ORDER_STATUSES.includes(status)) return null;
+  if (!MESSAGE_STATUSES.includes(status)) return null;
   const { rows } = await sql<{
     meta_name: string;
     body: string;

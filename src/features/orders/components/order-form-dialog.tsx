@@ -26,6 +26,9 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+// [SALES · Ahasanul] The typed phone number's other orders.
+import { CustomerRecordLine } from "@/features/sales/components/customer-record";
+import { useCustomerByPhone } from "@/features/sales/hooks";
 
 import {
   useCreateOrder,
@@ -92,6 +95,7 @@ export function OrderFormDialog({
   const create = useCreateOrder();
   const edit = useEditOrder();
   const [v, setV] = useState<OrderFormValues>(EMPTY);
+  const customer = useCustomerByPhone(open && !editing ? v.phone : "");
 
   // Start fresh each time it opens: the order's values, or the chat's customer.
   useEffect(() => {
@@ -201,6 +205,7 @@ export function OrderFormDialog({
               />
             </div>
           </div>
+          {!editing && <CustomerRecordLine record={customer.data} />}
           <div className="grid gap-1.5">
             <Label htmlFor="order-address">Delivery address</Label>
             <Textarea

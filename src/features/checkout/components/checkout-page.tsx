@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, Loader2, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, Minus, Plus, ShoppingBag, Store, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,12 +119,20 @@ function OrderForm({ token, view }: { token: string; view: Extract<CheckoutView,
         <span className="grid h-10 w-10 place-items-center rounded-full bg-primary/10 text-primary">
           <ShoppingBag className="h-5 w-5" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold leading-tight">{t.title}</h1>
           {view.businessName && (
             <p className="truncate text-sm text-muted-foreground">{view.businessName}</p>
           )}
         </div>
+        {/* [SHOP · Ahasanul] The Page's whole shop, when it's on. */}
+        {view.shopSlug && (
+          <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" asChild>
+            <a href={`/shop/${view.shopSlug}`}>
+              <Store className="h-4 w-4" /> {t.visitShop}
+            </a>
+          </Button>
+        )}
       </div>
 
       <div className="space-y-3">

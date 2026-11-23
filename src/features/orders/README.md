@@ -20,6 +20,21 @@ Statuses: Confirmed (a new order starts here and the customer gets that
 message), Paid, Shipped, Delivered, Cancelled. Order numbers run 1001, 1002, …
 per workspace. Prices are in Taka.
 
+`[SALES · Ahasanul]` Two more, with no customer message:
+
+- **Pending**: a shop order waits here until the team calls and presses
+  **Confirm** (or **Cancel order**). The Orders page says how many are
+  waiting. Nothing moves back to Pending.
+- **Returned**: the parcel came back; only a Shipped or Delivered order can be
+  returned.
+
+Each order shows its **customer record**: the other orders of the same phone
+number (+880 / 880 / 01…, Bangla digits too), how many were delivered,
+cancelled or returned, and what they bought. "New" marks a first order,
+"Risky" a number with half its orders cancelled or returned. The Create order
+form shows it as soon as a full number is typed. Details:
+`src/features/sales/README.md`.
+
 ## Meta's rules
 
 - Within the reply window (24 hours after the customer's last message on
@@ -95,7 +110,7 @@ grep -rn "ORDERS · Ahasanul" src
 - `src/lib/meta-oauth.server.ts`, `src/lib/meta-oauth.functions.ts`: ask for
   `pages_utility_messaging` (Super Admin, or everyone with the env setting)
 
-Not changed: Inventory stock (an order doesn't reduce it).
+Inventory stock follows orders (taken on create, put back on cancel): see `src/features/shop/README.md` `[SHOP · Ahasanul]`.
 
 ## Undo
 
