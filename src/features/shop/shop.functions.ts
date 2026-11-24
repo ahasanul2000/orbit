@@ -89,3 +89,34 @@ export const setShopFn = createServerFn({ method: "POST" })
     await setShop(data.workspaceId, data.integrationId, data.on);
     return { ok: true };
   });
+
+/** Only the owner sets a shop's phone number; empty clears it. */
+export const setShopPhoneFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        integrationId: z.string().uuid(),
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .refine(
+            (v) => v === "" || normalizeBdPhone(v) !== null,
+            "Enter a valid mobile number (01XXXXXXXXX).",
+          ),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await import("@/features/users/access.server");
+    await access.requireOwner(context.userId, data.workspaceId);
+    const { setShopPhone } = await import("./shop.server");
+    await setShopPhone(
+      data.workspaceId,
+      data.integrationId,
+      data.phone ? normalizeBdPhone(data.phone) : null,
+    );
+    return { ok: true };
+  });

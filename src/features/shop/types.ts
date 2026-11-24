@@ -220,6 +220,8 @@ export type ShopPage = {
   connected: boolean;
   enabled: boolean;
   slug: string | null;
+  /** The shop's phone number (01XXXXXXXXX); null until the owner adds one. */
+  phone: string | null;
   products: number;
   inStock: number;
 };

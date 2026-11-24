@@ -8,7 +8,10 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 - **Shop** (sidebar, `/sales`) → **Shops** tab: one row per Facebook Page. The owner (and the
   Super Admin) sees every Page; a helper with the **Orders** permission sees
   only the Pages assigned to them, and the server checks the same.
-- Each row: its number (#), open / off / Page disconnected (and what to fix), the on/off
+- Each row: its number (#), open / off / Page disconnected (and what to fix),
+  the shop's **phone number** under its name (the owner clicks it to add or
+  change it; 01XXXXXXXXX, +880 and Bangla digits are tidied; empty clears it;
+  a shop gets one once it has been switched on), the on/off
   switch, customers, orders (and pending) and sales of the last 30 days,
   products and how many have stock, the last order, and buttons to copy or
   open the link and to see the numbers (Overview for that Page only). The
@@ -74,6 +77,8 @@ don't track stock are left alone.
 - `components/shop-page.tsx` (public page, route `src/routes/shop.$slug.tsx`)
   and `components/shops-panel.tsx` (the Shop page's Shops tab; the page is
   `src/features/sales/components/sales-page.tsx`, route `src/routes/_app.sales.tsx`).
+- Migration `migrations/20261124000000_add_shop_phone.sql` (+ rollback):
+  column `shops.phone`.
 - Migration `migrations/20261118000000_add_shop_pages.sql` (+ rollback):
   table `shops`, column `orders.stock_taken`, and the index
   `orders_workspace_phone_key_idx` for the customer record.

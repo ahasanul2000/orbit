@@ -1,20 +1,32 @@
 // [SHOP · Ahasanul] The Shop page's Shops tab: one short row per Facebook
-// Page's public shop: on or off, its customers, orders (and pending) and sales
+// Page's public shop: on or off, its phone number, its customers, orders (and pending) and sales
 // in the last 30 days, products and stock, last order, and the link (copy or
 // open). The chart button opens Overview for that Page. The owner sees every
 // Page and switches shops on or off; a helper with Orders sees only the Pages
 // assigned to them and copies the link.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, Copy, ExternalLink, Loader2, Plug } from "lucide-react";
+import {
+  BarChart3,
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  Pencil,
+  Phone,
+  Plug,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useOrbit, useWorkspaceId } from "@/lib/orbit-context";
+import { normalizeBdPhone } from "@/features/checkout/types";
 import { useOrderChannels } from "@/features/orders/hooks";
 import { formatMoney } from "@/features/orders/types";
 import { pageColor } from "@/features/sales/colors";
@@ -22,7 +34,7 @@ import { DataTable } from "@/features/sales/components/data-table";
 import { useShopStats } from "@/features/sales/hooks";
 import type { ShopStats } from "@/features/sales/types";
 
-import { listShopPagesFn, setShopFn } from "../shop.functions";
+import { listShopPagesFn, setShopFn, setShopPhoneFn } from "../shop.functions";
 import type { ShopPage } from "../types";
 
 function shopUrl(slug: string): string {
@@ -160,6 +172,11 @@ export function ShopsPanel({
                             "Off"
                           )}
                         </p>
+                        <ShopPhone
+                          page={r}
+                          canEdit={isOwner}
+                          onSaved={() => void qc.invalidateQueries({ queryKey: key })}
+                        />
                         {issue && (
                           <p className="max-w-[16rem] text-xs text-amber-700 dark:text-amber-400">
                             {issue}
@@ -268,6 +285,117 @@ export function ShopsPanel({
         </p>
       )}
     </div>
+  );
+}
+
+/** The shop's phone number under its name; the owner adds or changes it here. */
+function ShopPhone({
+  page,
+  canEdit,
+  onSaved,
+}: {
+  page: ShopPage;
+  canEdit: boolean;
+  onSaved: () => void;
+}) {
+  const workspaceId = useWorkspaceId();
+  const save = useServerFn(setShopPhoneFn);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const mutation = useMutation({
+    mutationFn: (phone: string) =>
+      save({ data: { workspaceId: workspaceId!, integrationId: page.integrationId, phone } }),
+    onSuccess: () => {
+      setEditing(false);
+      onSaved();
+      toast.success("Phone number saved");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save"),
+  });
+
+  if (editing) {
+    return (
+      <form
+        className="mt-1 flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim() && !normalizeBdPhone(value)) {
+            toast.error("Enter a valid mobile number (01XXXXXXXXX).");
+            return;
+          }
+          mutation.mutate(value);
+        }}
+      >
+        <Input
+          autoFocus
+          value={value}
+          maxLength={40}
+          inputMode="tel"
+          placeholder="01XXXXXXXXX"
+          className="h-8 w-36 text-sm"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700"
+          disabled={mutation.isPending}
+          aria-label="Save phone number"
+        >
+          {mutation.isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Check className="h-4 w-4" />
+          )}
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
+          aria-label="Cancel"
+          onClick={() => setEditing(false)}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </form>
+    );
+  }
+
+  if (!canEdit) {
+    return page.phone ? (
+      <p className="flex items-center gap-1 text-xs">
+        <Phone className="h-3 w-3 text-sky-600" /> {page.phone}
+      </p>
+    ) : null;
+  }
+  // The shop is made the first time it's switched on; until then there's nowhere to save it.
+  if (!page.slug) {
+    return <p className="text-xs text-muted-foreground">Switch the shop on to add a phone.</p>;
+  }
+  return (
+    <button
+      type="button"
+      className="group/phone mt-0.5 flex items-center gap-1 text-xs hover:text-sky-700"
+      title={page.phone ? "Change the phone number" : "Add a phone number"}
+      aria-label={page.phone ? `Change the phone number ${page.phone}` : "Add phone number"}
+      onClick={() => {
+        setValue(page.phone ?? "");
+        setEditing(true);
+      }}
+    >
+      <Phone className="h-3 w-3 text-sky-600" />
+      {page.phone ? (
+        <>
+          {page.phone}
+          <Pencil className="h-3 w-3 text-muted-foreground opacity-60 group-hover/phone:opacity-100" />
+        </>
+      ) : (
+        <span className="text-sky-600">Add phone number</span>
+      )}
+    </button>
   );
 }
 

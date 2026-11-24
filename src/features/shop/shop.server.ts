@@ -200,11 +200,12 @@ export async function listShopPages(
     connected: boolean;
     enabled: boolean | null;
     slug: string | null;
+    phone: string | null;
     products: string;
     in_stock: string;
   }>(
     `select i.id, coalesce(i.metadata->>'display_name', 'Facebook Page') as name,
-            i.status = 'connected' as connected, s.is_enabled as enabled, s.slug,
+            i.status = 'connected' as connected, s.is_enabled as enabled, s.slug, s.phone,
             count(c.id) as products,
             count(c.id) filter (where not c.track_stock or c.stock_quantity > 0) as in_stock
        from public.integrations i
@@ -215,7 +216,7 @@ export async function listShopPages(
              or c.assigned_channels ? i.id::text)
       where i.workspace_id = $1 and i.provider = 'messenger'
         and ($2::text[] is null or i.id::text = any($2::text[]))
-      group by i.id, s.is_enabled, s.slug
+      group by i.id, s.is_enabled, s.slug, s.phone
       order by name`,
     [workspaceId, only],
   );
@@ -225,9 +226,25 @@ export async function listShopPages(
     connected: r.connected,
     enabled: !!r.enabled,
     slug: r.slug,
+    phone: r.phone,
     products: Number(r.products),
     inStock: Number(r.in_stock),
   }));
+}
+
+/** Set or clear a shop's phone number (already checked and tidied). The shop
+ *  must exist: it's made the first time it's switched on. */
+export async function setShopPhone(
+  workspaceId: string,
+  integrationId: string,
+  phone: string | null,
+): Promise<void> {
+  const { rowCount } = await sql(
+    `update public.shops set phone = $3, updated_at = now()
+      where integration_id = $1 and workspace_id = $2`,
+    [integrationId, workspaceId, phone],
+  );
+  if (!rowCount) throw new Error("Switch this shop on once first, then add its phone number.");
 }
 
 /** Switch a page's shop on or off; the first time on gives it its link. */

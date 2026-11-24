@@ -11,7 +11,7 @@ import type { HelperUserPermissions } from "@/features/users/types";
 import { planStock, wantedStock } from "../stock";
 import { SLUG_PATTERN, slugify } from "../types";
 
-const { listShopPages, toShopProduct } = await import("../shop.server");
+const { listShopPages, setShopPhone, toShopProduct } = await import("../shop.server");
 
 const item = (id: string, qty: number) => ({ catalog_item_id: id, name: id, price: 10, qty });
 const stock = (id: string, n: number, track = true) => ({
@@ -185,5 +185,23 @@ describe("Shop page access", () => {
     await listShopPages("w1", ["i1", "i2"]);
     expect(run.mock.calls.at(-1)?.[1]).toEqual(["w1", ["i1", "i2"]]);
     expect(String(run.mock.calls.at(-1)?.[0])).toContain("i.id::text = any($2::text[])");
+  });
+});
+
+describe("shop phone number", () => {
+  const run = vi.mocked(sql);
+
+  it("saves it on the shop, only in the owner's workspace", async () => {
+    run.mockResolvedValueOnce({ rowCount: 1, rows: [] } as never);
+    await setShopPhone("w1", "i1", "01711000000");
+    const [text, params] = run.mock.calls.at(-1)!;
+    expect(String(text)).toContain("set phone = $3");
+    expect(String(text)).toContain("workspace_id = $2");
+    expect(params).toEqual(["i1", "w1", "01711000000"]);
+  });
+
+  it("asks to switch the shop on first when it doesn't exist yet", async () => {
+    run.mockResolvedValueOnce({ rowCount: 0, rows: [] } as never);
+    await expect(setShopPhone("w1", "i1", null)).rejects.toThrow("Switch this shop on once first");
   });
 });
