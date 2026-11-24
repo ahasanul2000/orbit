@@ -1,4 +1,4 @@
-import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -56,6 +56,7 @@ export const Route = createFileRoute("/_app/billing")({
 
 function BillingPage() {
   const { workspace, role, profile, primaryWorkspace, isPrimaryWorkspace, setWorkspace } = useOrbit();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const plans = usePlans();
   const snap = usePlanSnapshot();
@@ -78,13 +79,6 @@ function BillingPage() {
       }));
     }
   }, [profile]);
-
-  // Automatically switch to the Primary Workspace since billing is strictly centralized
-  useEffect(() => {
-    if (!isPrimaryWorkspace && primaryWorkspace) {
-      setWorkspace(primaryWorkspace.id);
-    }
-  }, [isPrimaryWorkspace, primaryWorkspace, setWorkspace]);
 
   // Handle gateway return
   useEffect(() => {
@@ -198,12 +192,39 @@ function BillingPage() {
   if (!isPrimaryWorkspace && primaryWorkspace) {
     return (
       <PageShell title="Billing" description="Plan, invoices, payment methods and usage.">
-        <div className="flex flex-col items-center justify-center p-12 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Switching to your primary workspace ({primaryWorkspace.name}) to manage billing…
-          </p>
-        </div>
+        <Card className="max-w-2xl p-6 space-y-5">
+          <div className="flex items-start gap-4">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-foreground">
+                Subscription Managed by Primary Workspace
+              </h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                All subscriptions, invoices, and billing payments are centralized in your primary workspace (<strong>{primaryWorkspace.name}</strong>).
+                This workspace (<strong>{workspace?.name}</strong>) is covered under your primary account subscription with zero extra fees.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t">
+            <Button
+              size="sm"
+              onClick={() => setWorkspace(primaryWorkspace.id)}
+              className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              Manage Billing in {primaryWorkspace.name}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate({ to: "/dashboard" })}
+              className="text-xs"
+            >
+              Go to Dashboard
+            </Button>
+          </div>
+        </Card>
       </PageShell>
     );
   }

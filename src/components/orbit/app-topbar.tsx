@@ -80,6 +80,7 @@ export function AppTopbar() {
                 return (
                   <DropdownMenuItem
                     key={w.id}
+                    onSelect={() => setWorkspace(w.id)}
                     onClick={() => setWorkspace(w.id)}
                     className="flex items-center gap-2.5 px-2 py-2 cursor-pointer rounded-md"
                   >

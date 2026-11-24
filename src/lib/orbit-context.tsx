@@ -131,29 +131,24 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
       setMemberships(mems ?? []);
 
-      let ws = (mems ?? [])
+      const memWs = (mems ?? [])
         .map((m: any) => m.workspace)
         .filter(Boolean) as Workspace[];
 
-      // Fallback: If no membership records returned, check for workspaces owned by this user
-      if (ws.length === 0) {
-        const { data: ownedWs } = await orbit
-          .from('workspaces')
-          .select('*')
-          .eq('owner_id', uid);
+      // Always also fetch workspaces owned by this user so newly created or unlinked ones are never missed
+      const { data: ownedWs } = await orbit
+        .from('workspaces')
+        .select('*')
+        .eq('owner_id', uid);
 
-        if (ownedWs && ownedWs.length > 0) {
-          ws = ownedWs as Workspace[];
-          // Auto-repair membership in background
-          for (const w of ownedWs) {
-            void orbit.from('workspace_members').insert({
-              workspace_id: w.id,
-              user_id: uid,
-              role: 'owner',
-            });
-          }
-        }
+      const wsMap = new Map<string, Workspace>();
+      for (const w of (ownedWs ?? [])) {
+        if (w?.id) wsMap.set(w.id, w as Workspace);
       }
+      for (const w of memWs) {
+        if (w?.id) wsMap.set(w.id, w);
+      }
+      const ws = Array.from(wsMap.values());
 
       setWorkspaces(ws);
 
@@ -302,7 +297,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     // Inherit plan, active billing mode, and license validity from user's primary/first workspace
     const ownedWorkspaces = workspaces.filter((w) => w.owner_id === userId);
     const primaryWs = ownedWorkspaces.length > 0
-      ? [...ownedWorkspaces].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""))[0]
+      ? [...ownedWorkspaces].sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0]
       : (workspaces[0] ?? null);
 
     const newWsPlan = primaryWs?.plan || 'free';
@@ -373,7 +368,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     const workspace = workspaces.find((w) => w.id === currentId) ?? (workspaces.length > 0 ? workspaces[0] : null);
     const ownedWorkspaces = workspaces.filter((w) => w.owner_id === session?.user?.id);
     const primaryWorkspace = ownedWorkspaces.length > 0
-      ? [...ownedWorkspaces].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""))[0]
+      ? [...ownedWorkspaces].sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0]
       : (workspaces[0] ?? null);
     const isPrimaryWorkspace = Boolean(workspace && primaryWorkspace && workspace.id === primaryWorkspace.id);
 
