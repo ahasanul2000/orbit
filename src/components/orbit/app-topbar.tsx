@@ -30,7 +30,7 @@ import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, workspaces, setWorkspace, profile, user, roleTitle, isOwner, canAccess, signOut, primaryWorkspace } = useOrbit();
+  const { workspace, workspaces, setWorkspace, profile, user, roleTitle, isOwner, canAccess, signOut, primaryWorkspace, isPrimaryWorkspace } = useOrbit();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { t } = useI18n();
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -295,7 +295,10 @@ export function AppTopbar() {
         <CommandList>
           <CommandEmpty>{t("top.noResults")}</CommandEmpty>
           <CommandGroup heading={t("top.jumpTo")}>
-            {NAV_ITEMS.filter((n) => canAccessNavItem(n, isOwner, canAccess)).map((n) => (
+            {NAV_ITEMS.filter((n) => {
+              if (n.to === "/billing" && !isPrimaryWorkspace) return false;
+              return canAccessNavItem(n, isOwner, canAccess);
+            }).map((n) => (
               <CommandItem key={n.to} onSelect={() => { setCmdOpen(false); navigate({ to: n.to }); }}>
                 <n.icon className="mr-2 h-4 w-4" /> {t("nav." + n.title, n.title)}
                 <Badge variant="secondary" className="ml-auto text-[10px]">Page</Badge>

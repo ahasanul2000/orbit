@@ -30,10 +30,11 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, profile, user, roleTitle, isOwner, canAccess } = useOrbit();
+  const { workspace, profile, user, roleTitle, isOwner, canAccess, primaryWorkspace, isPrimaryWorkspace } = useOrbit();
 
-  const isSubMode = workspace?.active_billing_mode === "subscription";
-  const subValidUntil = workspace?.sub_system_valid_until;
+  const effectiveBillingWs = primaryWorkspace || workspace;
+  const isSubMode = effectiveBillingWs?.active_billing_mode === "subscription";
+  const subValidUntil = effectiveBillingWs?.sub_system_valid_until || workspace?.sub_system_valid_until;
   const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
   const isSubOverdue = isSubMode && (isNaN(subValidTime) || subValidTime < Date.now());
 
@@ -61,13 +62,14 @@ export function AppSidebar() {
   const filteredItems = useMemo(() => {
     if (!isSearching) return [];
     return NAV_ITEMS.filter((item) => {
+      if (item.to === "/billing" && !isPrimaryWorkspace) return false;
       if (!canAccessNavItem(item, isOwner, canAccess)) return false;
       const title = item.title.toLowerCase();
       const translated = t("nav." + item.title, item.title).toLowerCase();
       const section = t("section." + item.section).toLowerCase();
       return title.includes(q) || translated.includes(q) || section.includes(q);
     });
-  }, [q, isSearching, t]);
+  }, [q, isSearching, t, isPrimaryWorkspace, isOwner, canAccess]);
 
   const displayName = profile?.full_name || user?.email?.split("@")[0] || "User";
   const displayEmail = user?.email || profile?.email || "";
@@ -203,7 +205,10 @@ export function AppSidebar() {
           </SidebarGroup>
         ) : (
           SECTION_KEYS.map((sectionKey) => {
-            const items = NAV_ITEMS.filter((i) => i.section === sectionKey && canAccessNavItem(i, isOwner, canAccess));
+            const items = NAV_ITEMS.filter((i) => {
+              if (i.to === "/billing" && !isPrimaryWorkspace) return false;
+              return i.section === sectionKey && canAccessNavItem(i, isOwner, canAccess);
+            });
             if (items.length === 0) return null;
             return (
               <SidebarGroup key={sectionKey} className="py-0.5 first:pt-0">

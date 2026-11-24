@@ -79,6 +79,13 @@ function BillingPage() {
     }
   }, [profile]);
 
+  // Automatically switch to the Primary Workspace since billing is strictly centralized
+  useEffect(() => {
+    if (!isPrimaryWorkspace && primaryWorkspace) {
+      setWorkspace(primaryWorkspace.id);
+    }
+  }, [isPrimaryWorkspace, primaryWorkspace, setWorkspace]);
+
   // Handle gateway return
   useEffect(() => {
     if (!search.sslcz) return;
@@ -188,36 +195,21 @@ function BillingPage() {
     }
   };
 
+  if (!isPrimaryWorkspace && primaryWorkspace) {
+    return (
+      <PageShell title="Billing" description="Plan, invoices, payment methods and usage.">
+        <div className="flex flex-col items-center justify-center p-12 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="mt-3 text-sm text-muted-foreground">
+            Switching to your primary workspace ({primaryWorkspace.name}) to manage billing…
+          </p>
+        </div>
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell title="Billing" description="Plan, invoices, payment methods and usage.">
-      {!isPrimaryWorkspace && primaryWorkspace && (
-        <Card className="mb-4 border-primary/30 bg-primary/5 p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-foreground">
-                  Subscription Managed by Primary Workspace
-                </div>
-                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
-                  This secondary workspace (<strong>{workspace?.name}</strong>) is covered under your primary account subscription (<strong>{primaryWorkspace.name}</strong>). You do not need to pay separate subscription fees for this workspace.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setWorkspace(primaryWorkspace.id)}
-              className="gap-1.5 text-xs shrink-0 self-start sm:self-auto bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Manage Billing in {primaryWorkspace.name}
-            </Button>
-          </div>
-        </Card>
-      )}
-
       {isSubMode && !isSubValid && (
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-destructive shadow-xs">
           <div className="flex items-center gap-3">

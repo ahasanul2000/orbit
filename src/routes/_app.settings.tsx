@@ -67,7 +67,7 @@ const OTHER_INTEGRATIONS = [
 
 function SettingsPage() {
   const search = Route.useSearch();
-  const { profile, workspace, user, isOwner, roleTitle, canAccess, workspaces, primaryWorkspace, setWorkspace } = useOrbit();
+  const { profile, workspace, user, isOwner, roleTitle, canAccess, workspaces, primaryWorkspace, isPrimaryWorkspace, setWorkspace } = useOrbit();
   const { data: snapshot } = usePlanSnapshot();
   const [tab, setTab] = useState(search?.tab || "general");
   const [name, setName] = useState(profile?.full_name ?? "");
@@ -78,13 +78,14 @@ function SettingsPage() {
   const [deletePassword, setDeletePassword] = useState("");
   const deleteMyAccount = useDeleteMyAccount();
 
-  const isSubMode = workspace?.active_billing_mode === "subscription";
+  const effectiveBillingWs = primaryWorkspace || workspace;
+  const isSubMode = effectiveBillingWs?.active_billing_mode === "subscription";
   const displayPlanName = isSubMode
     ? "Subscription License"
-    : (snapshot?.plan_name || (workspace?.plan ? workspace.plan.charAt(0).toUpperCase() + workspace.plan.slice(1) : "Free"));
+    : (snapshot?.plan_name || (effectiveBillingWs?.plan ? effectiveBillingWs.plan.charAt(0).toUpperCase() + effectiveBillingWs.plan.slice(1) : "Free"));
   const displayPlanBadge = isSubMode
     ? "Subscription"
-    : (snapshot?.plan_code?.toUpperCase() || workspace?.plan?.toUpperCase() || "FREE");
+    : (snapshot?.plan_code?.toUpperCase() || effectiveBillingWs?.plan?.toUpperCase() || "FREE");
 
   useEffect(() => {
     if (search?.tab) {
@@ -223,6 +224,11 @@ function SettingsPage() {
                   >
                     {displayPlanBadge}
                   </Badge>
+                  {!isPrimaryWorkspace && primaryWorkspace && (
+                    <Badge variant="secondary" className="text-[10px] font-normal">
+                      Covered by {primaryWorkspace.name}
+                    </Badge>
+                  )}
                   {snapshot?.status && snapshot.status !== "active" && (
                     <Badge variant="destructive" className="text-[10px] capitalize">
                       {snapshot.status}
