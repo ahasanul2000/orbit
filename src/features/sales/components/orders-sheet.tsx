@@ -175,7 +175,7 @@ export function OrdersSheet({
               </p>
             ) : !data?.length ? (
               <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-                <ShoppingBag className="h-8 w-8 text-muted-foreground" />
+                <ShoppingBag className="h-8 w-8 text-sky-500" />
                 <p className="font-medium">No orders found</p>
                 <p className="max-w-sm text-sm text-muted-foreground">
                   Change the status or the search, or the days, Page or source on the Shop page.

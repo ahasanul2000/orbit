@@ -179,18 +179,21 @@ export function OverviewPanel({
           {(best || topPage || topProduct) && (
             <div className="grid gap-2 sm:grid-cols-3">
               <Highlight
+                tone="sky"
                 icon={CalendarDays}
                 label="Best day"
                 value={best ? shortDay(best.day) : "—"}
                 hint={best ? `${money(best.sales)} · ${best.orders} orders` : ""}
               />
               <Highlight
+                tone="violet"
                 icon={Store}
                 label="Best page"
                 value={topPage?.name || "—"}
                 hint={topPage ? `${money(topPage.sales)} · ${topPage.orders} orders` : ""}
               />
               <Highlight
+                tone="amber"
                 icon={Trophy}
                 label="Best product"
                 value={topProduct?.name || "—"}
@@ -344,6 +347,36 @@ const TONES = {
   amber: "from-amber-500/15 text-amber-600 dark:text-amber-400 ring-amber-500/20",
 } as const;
 
+/** A solid coloured icon badge for each tone. */
+const ICON_BADGE: Record<keyof typeof TONES, string> = {
+  emerald: "from-emerald-400 to-emerald-600 shadow-emerald-500/30",
+  sky: "from-sky-400 to-blue-600 shadow-sky-500/30",
+  violet: "from-violet-400 to-purple-600 shadow-violet-500/30",
+  teal: "from-teal-400 to-cyan-600 shadow-teal-500/30",
+  rose: "from-rose-400 to-red-600 shadow-rose-500/30",
+  amber: "from-amber-400 to-orange-500 shadow-amber-500/30",
+};
+
+function IconBadge({
+  tone,
+  icon: Icon,
+  round,
+}: {
+  tone: keyof typeof TONES;
+  icon: LucideIcon;
+  round?: boolean;
+}) {
+  return (
+    <span
+      className={`grid h-8 w-8 shrink-0 place-items-center bg-gradient-to-br text-white shadow-md ${
+        round ? "rounded-full" : "rounded-lg"
+      } ${ICON_BADGE[tone]}`}
+    >
+      <Icon className="h-4 w-4" />
+    </span>
+  );
+}
+
 function Stat({
   tone,
   icon: Icon,
@@ -363,9 +396,7 @@ function Stat({
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-background/70">
-          <Icon className="h-4 w-4" />
-        </span>
+        <IconBadge tone={tone} icon={Icon} />
       </div>
       <p className="mt-1 truncate text-lg font-semibold tabular-nums text-foreground">{value}</p>
       <p className="truncate text-xs text-muted-foreground">{hint}</p>
@@ -374,21 +405,25 @@ function Stat({
 }
 
 function Highlight({
-  icon: Icon,
+  tone,
+  icon,
   label,
   value,
   hint,
 }: {
+  tone: keyof typeof TONES;
   icon: LucideIcon;
   label: string;
   value: string;
   hint: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-gradient-to-r from-primary/10 to-transparent px-3 py-2">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
-        <Icon className="h-4 w-4" />
-      </span>
+    <div
+      className={`flex items-center gap-3 rounded-lg border bg-gradient-to-r to-transparent px-3 py-2 ${
+        TONES[tone].split(" ")[0]
+      }`}
+    >
+      <IconBadge tone={tone} icon={icon} round />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{label}</p>
         <p className="truncate text-sm font-semibold" title={value}>

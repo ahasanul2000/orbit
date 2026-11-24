@@ -105,7 +105,7 @@ export function CustomersPanel({
           </p>
         ) : !data?.length ? (
           <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-            <Users className="h-8 w-8 text-muted-foreground" />
+            <Users className="h-8 w-8 text-violet-500" />
             <p className="font-medium">
               {query ? "No customer found" : "No customers in these days"}
             </p>

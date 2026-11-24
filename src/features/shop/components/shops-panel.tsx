@@ -128,6 +128,12 @@ export function ShopsPanel({
             rowKey={(r) => r.integrationId}
             columns={[
               {
+                key: "number",
+                header: "#",
+                className: "w-10 text-sm font-medium text-muted-foreground tabular-nums",
+                cell: (_r, i) => i + 1,
+              },
+              {
                 key: "shop",
                 header: "Shop",
                 sort: (r) => r.name.toLowerCase(),
@@ -275,7 +281,7 @@ function RowActions({ page, onSeeNumbers }: { page: ShopPage; onSeeNumbers: () =
           <Button
             size="icon"
             variant="ghost"
-            className="h-8 w-8"
+            className="h-8 w-8 text-sky-600 hover:bg-sky-500/10 hover:text-sky-700"
             aria-label="Copy shop link"
             title={url}
             onClick={() =>
@@ -287,7 +293,12 @@ function RowActions({ page, onSeeNumbers }: { page: ShopPage; onSeeNumbers: () =
           >
             <Copy className="h-4 w-4" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" asChild>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700"
+            asChild
+          >
             <a href={url} target="_blank" rel="noreferrer" aria-label="Open shop" title="Open shop">
               <ExternalLink className="h-4 w-4" />
             </a>
@@ -297,7 +308,7 @@ function RowActions({ page, onSeeNumbers }: { page: ShopPage; onSeeNumbers: () =
       <Button
         size="icon"
         variant="ghost"
-        className="h-8 w-8"
+        className="h-8 w-8 text-violet-600 hover:bg-violet-500/10 hover:text-violet-700"
         aria-label="See this shop's numbers"
         title="See numbers"
         onClick={onSeeNumbers}

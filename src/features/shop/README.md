@@ -8,7 +8,7 @@ Cash on Delivery order form. Orders land on the Orders page like any other.
 - **Shop** (sidebar, `/sales`) → **Shops** tab: one row per Facebook Page. The owner (and the
   Super Admin) sees every Page; a helper with the **Orders** permission sees
   only the Pages assigned to them, and the server checks the same.
-- Each row: open / off / Page disconnected (and what to fix), the on/off
+- Each row: its number (#), open / off / Page disconnected (and what to fix), the on/off
   switch, customers, orders (and pending) and sales of the last 30 days,
   products and how many have stock, the last order, and buttons to copy or
   open the link and to see the numbers (Overview for that Page only). The

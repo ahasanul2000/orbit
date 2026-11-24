@@ -99,7 +99,7 @@ export function ProductsPanel({
           </p>
         ) : !data?.length ? (
           <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-            <Package className="h-8 w-8 text-muted-foreground" />
+            <Package className="h-8 w-8 text-orange-500" />
             <p className="font-medium">{query ? "No product found" : "No sales in these days"}</p>
             <p className="max-w-sm text-sm text-muted-foreground">
               Products show here once an order with them is confirmed.
