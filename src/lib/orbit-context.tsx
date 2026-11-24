@@ -43,6 +43,7 @@ export type Workspace = {
   has_purchased_sub_system?: boolean;
   active_billing_mode?: "plan" | "subscription" | string;
   sub_system_valid_until?: string | null;
+  created_at?: string;
 };
 
 export type Profile = {
@@ -61,6 +62,8 @@ type Ctx = {
   profile: Profile | null;
   workspaces: Workspace[];
   workspace: Workspace | null;
+  primaryWorkspace: Workspace | null;
+  isPrimaryWorkspace: boolean;
   role: "owner" | "admin" | "member" | "viewer" | null;
   roleTitle: string | null;
   permissions: HelperUserPermissions | null;
@@ -101,6 +104,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
   const [roleTitle, setRoleTitle] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<HelperUserPermissions | null>(null);
   const [assignedChannels, setAssignedChannels] = useState<string[] | null>(null);
+  const [memberships, setMemberships] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const inFlightUser = useRef<string | null>(null);
@@ -124,6 +128,8 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
         .from('workspace_members')
         .select('role, role_title, permissions, assigned_channels, workspace:workspaces(*)')
         .eq('user_id', uid);
+
+      setMemberships(mems ?? []);
 
       let ws = (mems ?? [])
         .map((m: any) => m.workspace)
@@ -269,41 +275,54 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     if (typeof window !== "undefined") {
       localStorage.setItem(WS_KEY, id);
     }
-    const mem = workspaces.find((w) => w.id === id);
-    // Role is preserved from initial load or can be re-queried
-  }, [workspaces]);
+    const targetWs = workspaces.find((w) => w.id === id);
+    const targetMem = memberships.find((m: any) => m.workspace?.id === id || m.workspace_id === id);
+    const uid = session?.user?.id;
+    const activeRole = (targetMem?.role as Ctx["role"]) || (targetWs?.owner_id === uid ? 'owner' : null);
+    const nextRoleTitle = activeRole === 'owner' ? 'Owner' : (targetMem?.role_title || 'Member');
+    const nextPermissions = activeRole === 'owner' ? null : (targetMem?.permissions as HelperUserPermissions) || null;
+    const nextAssignedChannels = Array.isArray(targetMem?.assigned_channels) ? targetMem.assigned_channels : null;
+
+    setRole(activeRole ?? null);
+    setRoleTitle(nextRoleTitle);
+    setPermissions(nextPermissions);
+    setAssignedChannels(nextAssignedChannels);
+
+    // Invalidate React Query cache so all screens immediately refetch data for the newly active workspace
+    qc.invalidateQueries();
+  }, [workspaces, memberships, session?.user?.id, qc]);
 
   const createWorkspace = useCallback(async (name: string, slug?: string) => {
     if (!session?.user?.id) throw new Error("Not authenticated");
     const userId = session.user.id;
 
-    // Strict single workspace rule: If user already has a workspace, prevent creating another one
-    if (workspaces && workspaces.length > 0) {
-      throw new Error("You already have an active workspace. Multiple workspaces per account are not permitted.");
-    }
+    const trimmedName = name.trim();
+    if (!trimmedName) throw new Error("Workspace name is required");
 
-    // Double check from database directly to prevent race conditions
-    const { data: existingMems } = await orbit
-      .from('workspace_members')
-      .select('id')
-      .eq('user_id', userId)
-      .limit(1);
+    // Inherit plan, active billing mode, and license validity from user's primary/first workspace
+    const ownedWorkspaces = workspaces.filter((w) => w.owner_id === userId);
+    const primaryWs = ownedWorkspaces.length > 0
+      ? [...ownedWorkspaces].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""))[0]
+      : (workspaces[0] ?? null);
 
-    if (existingMems && existingMems.length > 0) {
-      await loadForUser(userId);
-      throw new Error("You already have an active workspace. Multiple workspaces per account are not permitted.");
-    }
+    const newWsPlan = primaryWs?.plan || 'free';
+    const newBillingMode = primaryWs?.active_billing_mode || 'plan';
+    const newValidUntil = primaryWs?.sub_system_valid_until || null;
+    const hasPurchasedSub = Boolean(primaryWs?.has_purchased_sub_system);
 
-    const finalSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).substring(2, 7);
+    const finalSlug = slug || trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.random().toString(36).substring(2, 7);
 
     // 1. Insert Workspace
     const { data: ws, error: wsError } = await orbit
       .from('workspaces')
       .insert({
-        name,
+        name: trimmedName,
         slug: finalSlug,
         owner_id: userId,
-        plan: 'free'
+        plan: newWsPlan,
+        active_billing_mode: newBillingMode,
+        sub_system_valid_until: newValidUntil,
+        has_purchased_sub_system: hasPurchasedSub,
       })
       .select('id')
       .single();
@@ -323,9 +342,11 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
     if (typeof window !== "undefined") {
       localStorage.setItem(`orbit:has_ws:${userId}`, "true");
+      localStorage.setItem(WS_KEY, ws.id);
     }
+    setCurrentId(ws.id);
 
-    await loadForUser(userId);
+    await loadForUser(userId, true);
     qc.invalidateQueries();
   }, [loadForUser, qc, session, workspaces]);
 
@@ -333,6 +354,7 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     await qc.cancelQueries();
     qc.clear();
     setWorkspaces([]);
+    setMemberships([]);
     setCurrentId(null);
     setRole(null);
     setProfile(null);
@@ -349,6 +371,12 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => {
     const workspace = workspaces.find((w) => w.id === currentId) ?? (workspaces.length > 0 ? workspaces[0] : null);
+    const ownedWorkspaces = workspaces.filter((w) => w.owner_id === session?.user?.id);
+    const primaryWorkspace = ownedWorkspaces.length > 0
+      ? [...ownedWorkspaces].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""))[0]
+      : (workspaces[0] ?? null);
+    const isPrimaryWorkspace = Boolean(workspace && primaryWorkspace && workspace.id === primaryWorkspace.id);
+
     return {
       loading: isActuallyLoading,
       workspacesLoaded,
@@ -357,6 +385,8 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
       profile,
       workspaces,
       workspace,
+      primaryWorkspace,
+      isPrimaryWorkspace,
       role,
       roleTitle,
       permissions,

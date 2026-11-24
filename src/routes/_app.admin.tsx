@@ -2669,14 +2669,14 @@ function HealthTab() {
             {data.channels_summary.map((ch) => {
               const displayName = ch.provider === "messenger"
                 ? "Facebook Messenger"
-                : ch.provider === "facebook_account"
-                ? "Facebook Pages / Accounts"
                 : ch.provider === "webchat"
                 ? "Website Live Chat"
                 : ch.provider === "whatsapp"
                 ? "WhatsApp Business"
                 : ch.provider === "tiktok"
                 ? "TikTok Direct"
+                : ch.provider === "youtube"
+                ? "YouTube Automation"
                 : ch.provider;
 
               return (
@@ -3380,7 +3380,7 @@ function ConnectedChannelsTab() {
                 <SelectItem value="whatsapp">WhatsApp</SelectItem>
                 <SelectItem value="webchat">Web Chat</SelectItem>
                 <SelectItem value="tiktok">TikTok</SelectItem>
-                <SelectItem value="facebook_account">Facebook Profile</SelectItem>
+                <SelectItem value="youtube">YouTube</SelectItem>
               </SelectContent>
             </Select>
 
@@ -3428,7 +3428,7 @@ function ConnectedChannelsTab() {
                 const isWhatsApp = prov === "whatsapp";
                 const isWebChat = prov === "webchat";
                 const isTikTok = prov === "tiktok";
-                const isFbUser = prov === "facebook_account";
+                const isYouTube = prov === "youtube";
 
                 const providerLabel = isMessenger
                   ? "Facebook Page"
@@ -3440,8 +3440,8 @@ function ConnectedChannelsTab() {
                         ? "Web Chat"
                         : isTikTok
                           ? "TikTok"
-                          : isFbUser
-                            ? "Facebook Profile"
+                          : isYouTube
+                            ? "YouTube"
                             : prov;
 
                 const badgeClass = isMessenger
@@ -3454,7 +3454,9 @@ function ConnectedChannelsTab() {
                         ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
                         : isTikTok
                           ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
-                          : "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400";
+                          : isYouTube
+                            ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+                            : "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400";
 
                 return (
                   <tr

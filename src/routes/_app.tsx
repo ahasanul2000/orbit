@@ -178,7 +178,7 @@ function WorkspaceOnboarding() {
 }
 
 function AppLayout() {
-  const { loading, session, workspace, workspacesLoaded, workspaces, role, isOwner, canAccess } = useOrbit(); // [ROLE-FIX · Ahasanul] role, isOwner, canAccess
+  const { loading, session, workspace, workspacesLoaded, workspaces, role, isOwner, canAccess, primaryWorkspace } = useOrbit(); // [ROLE-FIX · Ahasanul] role, isOwner, canAccess
   const platformRole = usePlatformRole(!!session);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isAdmin = pathname.startsWith("/admin");
@@ -237,12 +237,13 @@ function AppLayout() {
       }
 
       // Subscription Mode access guard: If monthly bill is overdue, restrict Inbox, Posts, and Comments
-      const isSubscriptionMode = activeWorkspace.active_billing_mode === "subscription";
-      const subValidUntil = activeWorkspace.sub_system_valid_until;
+      const effectiveBillingWs = primaryWorkspace || activeWorkspace;
+      const isSubscriptionMode = effectiveBillingWs.active_billing_mode === "subscription";
+      const subValidUntil = effectiveBillingWs.sub_system_valid_until || activeWorkspace.sub_system_valid_until;
       const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
       const isSubOverdue = isSubscriptionMode && (isNaN(subValidTime) || subValidTime < Date.now());
       if (isSubOverdue && (pathname.startsWith("/inbox") || pathname.startsWith("/posts") || pathname.startsWith("/comments") || pathname.startsWith("/youtube"))) {
-        return <Navigate to="/billing" search={{ overdue: "1" }} replace />;
+        return <Navigate to="/billing" search={{ overdue: "1", sslcz: undefined, tran: undefined }} replace />;
       }
 
       // [ROLE-FIX · Ahasanul] A helper can't open a page they have no permission for.

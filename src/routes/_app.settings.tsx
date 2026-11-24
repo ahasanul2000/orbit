@@ -12,8 +12,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Bell,
+  Check,
   Palette,
   Plug,
+  Plus,
   Shield,
   User,
   Users2,
@@ -38,6 +40,7 @@ import { WebChatIntegrationCard } from "@/components/orbit/webchat-integration-c
 import { YouTubeIntegrationCard } from "@/components/orbit/youtube-integration-card";
 import { ChangePasswordCard } from "@/components/orbit/change-password-card";
 import { BrandingSettingsCard } from "@/components/orbit/branding-settings-card";
+import { CreateWorkspaceDialog } from "@/components/orbit/create-workspace-dialog";
 
 export const Route = createFileRoute("/_app/settings")({
   validateSearch: (
@@ -64,12 +67,13 @@ const OTHER_INTEGRATIONS = [
 
 function SettingsPage() {
   const search = Route.useSearch();
-  const { profile, workspace, user, isOwner, roleTitle, canAccess } = useOrbit();
+  const { profile, workspace, user, isOwner, roleTitle, canAccess, workspaces, primaryWorkspace, setWorkspace } = useOrbit();
   const { data: snapshot } = usePlanSnapshot();
   const [tab, setTab] = useState(search?.tab || "general");
   const [name, setName] = useState(profile?.full_name ?? "");
   const [wsName, setWsName] = useState(workspace?.name ?? "");
   const [saving, setSaving] = useState(false);
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const deleteMyAccount = useDeleteMyAccount();
@@ -180,74 +184,147 @@ function SettingsPage() {
               {saving ? "Saving…" : "Save changes"}
             </Button>
           </Card>
-            {!isOwner && (
-              <Card className="p-6 max-w-2xl border-destructive/30 bg-destructive/5 space-y-4">
-                <div>
-                  <h3 className="text-base font-semibold leading-none text-destructive">Delete My Account</h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Permanently delete your login account and access to this workspace.
-                  </p>
-                </div>
-                <div className="p-3 bg-background rounded-md text-xs text-muted-foreground space-y-1 border">
-                  <p className="font-semibold text-foreground">Safe Business Preservation Note:</p>
-                  <p>• Only your personal user login and access will be removed.</p>
-                  <p>• All previous messages, replies, comments, and posts created by you will remain safely preserved with this workspace.</p>
-                  <p>• Your email address will be released so you can register fresh or be re-invited in the future.</p>
-                </div>
-                <Button variant="destructive" size="sm" onClick={() => setDeleteAccountOpen(true)}>
-                  Delete My Account
-                </Button>
-              </Card>
-            )}
+          {!isOwner && (
+            <Card className="p-6 max-w-2xl border-destructive/30 bg-destructive/5 space-y-4">
+              <div>
+                <h3 className="text-base font-semibold leading-none text-destructive">Delete My Account</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Permanently delete your login account and access to this workspace.
+                </p>
+              </div>
+              <div className="p-3 bg-background rounded-md text-xs text-muted-foreground space-y-1 border">
+                <p className="font-semibold text-foreground">Safe Business Preservation Note:</p>
+                <p>• Only your personal user login and access will be removed.</p>
+                <p>• All previous messages, replies, comments, and posts created by you will remain safely preserved with this workspace.</p>
+                <p>• Your email address will be released so you can register fresh or be re-invited in the future.</p>
+              </div>
+              <Button variant="destructive" size="sm" onClick={() => setDeleteAccountOpen(true)}>
+                Delete My Account
+              </Button>
+            </Card>
+          )}
 
         </TabsContent>
 
         {isOwner && (
-        <TabsContent value="workspace" className="mt-4">
-          <Card className="p-6 max-w-2xl space-y-5">
-            <div className="space-y-1.5 pb-4 border-b">
-              <Label className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
-                Current Plan
-              </Label>
-              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-                <span className="text-xl font-bold text-foreground">
-                  {displayPlanName}
-                </span>
-                <Badge
-                  variant={isSubMode ? "default" : "outline"}
-                  className="text-[11px] uppercase tracking-wide font-semibold px-2 py-0.5"
-                >
-                  {displayPlanBadge}
-                </Badge>
-                {snapshot?.status && snapshot.status !== "active" && (
-                  <Badge variant="destructive" className="text-[10px] capitalize">
-                    {snapshot.status}
+          <TabsContent value="workspace" className="mt-4 space-y-5">
+            <Card className="p-6 max-w-2xl space-y-5">
+              <div className="space-y-1.5 pb-4 border-b">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+                  Current Plan
+                </Label>
+                <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                  <span className="text-xl font-bold text-foreground">
+                    {displayPlanName}
+                  </span>
+                  <Badge
+                    variant={isSubMode ? "default" : "outline"}
+                    className="text-[11px] uppercase tracking-wide font-semibold px-2 py-0.5"
+                  >
+                    {displayPlanBadge}
                   </Badge>
+                  {snapshot?.status && snapshot.status !== "active" && (
+                    <Badge variant="destructive" className="text-[10px] capitalize">
+                      {snapshot.status}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Workspace name</Label>
+                <Input value={wsName} onChange={(e) => setWsName(e.target.value)} disabled={!isOwner} />
+                {!isOwner && (
+                  <p className="text-[11px] text-muted-foreground">Workspace settings can only be managed by the workspace owner.</p>
                 )}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label>Workspace name</Label>
-              <Input value={wsName} onChange={(e) => setWsName(e.target.value)} disabled={!isOwner} />
-              {!isOwner && (
-                <p className="text-[11px] text-muted-foreground">Workspace settings can only be managed by the workspace owner.</p>
+              {isOwner && (
+                <Button onClick={saveWorkspace} disabled={saving}>
+                  {saving ? "Saving…" : "Save changes"}
+                </Button>
               )}
-            </div>
+            </Card>
 
-            {isOwner && (
-              <Button onClick={saveWorkspace} disabled={saving}>
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
-            )}
-          </Card>
-        </TabsContent>
+            <Card className="p-6 max-w-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Your Workspaces</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Manage or switch between all your workspaces. Each workspace has completely isolated operational data.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-xs shrink-0"
+                  onClick={() => setCreateWorkspaceOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Workspace
+                </Button>
+              </div>
+
+              <div className="divide-y rounded-lg border">
+                {workspaces.map((ws) => {
+                  const isCurrent = ws.id === workspace?.id;
+                  const isPrimary = ws.id === primaryWorkspace?.id;
+                  return (
+                    <div key={ws.id} className="flex items-center justify-between p-3.5 text-sm">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary font-semibold text-xs">
+                          {ws.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium truncate text-foreground">{ws.name}</span>
+                            {isPrimary && (
+                              <Badge variant="secondary" className="text-[10px] py-0 px-1.5">
+                                Primary
+                              </Badge>
+                            )}
+                            {isCurrent && (
+                              <Badge variant="default" className="text-[10px] py-0 px-1.5">
+                                Active
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">
+                            ID: <span className="font-mono text-[11px]">{ws.id.slice(0, 8)}...</span> · Plan: <span className="capitalize">{ws.plan}</span>
+                          </p>
+                        </div>
+                      </div>
+                      {isCurrent ? (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
+                          <Check className="h-3.5 w-3.5 text-primary" /> Active
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs h-7"
+                          onClick={() => setWorkspace(ws.id)}
+                        >
+                          Switch
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <CreateWorkspaceDialog
+              open={createWorkspaceOpen}
+              onOpenChange={setCreateWorkspaceOpen}
+            />
+          </TabsContent>
         )}
 
         {isOwner && (
-        <TabsContent value="branding" className="mt-4">
-          <BrandingSettingsCard />
-        </TabsContent>
+          <TabsContent value="branding" className="mt-4">
+            <BrandingSettingsCard />
+          </TabsContent>
         )}
 
         <TabsContent value="notifications" className="mt-4">

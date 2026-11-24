@@ -333,7 +333,7 @@ export const createPlatformAdmin = createServerFn({ method: "POST" })
       .from("platform_admins")
       .insert({ user_id: newUserId, role: data.role, created_by: context.userId });
     if (grantErr) {
-      await orbitAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
+      await orbitAdmin.auth.admin.deleteUser(newUserId).catch(() => { });
       throw new Error(grantErr.message);
     }
     return { ok: true, userId: newUserId };
@@ -1208,6 +1208,7 @@ export const getSystemHealth = createServerFn({ method: "GET" })
           count(*) FILTER (WHERE status = 'suspended') as suspended,
           count(*) FILTER (WHERE status = 'error') as error
         FROM integrations
+        WHERE provider != 'facebook_account'
         GROUP BY provider
         ORDER BY count(*) DESC
       `),
@@ -1692,8 +1693,8 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
         typeof existingRaw === "object" && existingRaw !== null
           ? (existingRaw as any).value
           : typeof existingRaw === "string"
-          ? existingRaw
-          : null;
+            ? existingRaw
+            : null;
 
       if (existingVal && existingVal.trim() !== data.value.trim()) {
         metaChanged = true;
@@ -1762,7 +1763,7 @@ export const setPlatformSetting = createServerFn({ method: "POST" })
               "Platform Meta app credentials changed — disconnected user accounts and auto-subscribed new app",
           },
         });
-      } catch {}
+      } catch { }
     }
 
     if (data.key === "google_oauth_client_id" || data.key === "google_oauth_client_secret") {
@@ -1866,15 +1867,20 @@ export const getSocialAdminOverview = createServerFn({ method: "GET" })
     const { orbitAdmin } = await import("@/integrations/orbit/client.server");
 
     const [allRes, recentRes] = await Promise.all([
-      orbitAdmin.from("integrations").select("id, provider, status"),
-      orbitAdmin.from("integrations")
+      orbitAdmin
+        .from("integrations")
+        .select("id, provider, status")
+        .neq("provider", "facebook_account"),
+      orbitAdmin
+        .from("integrations")
         .select("id, provider, status, external_account_id, metadata, last_error, connected_at, workspace_id")
+        .neq("provider", "facebook_account")
         .order("connected_at", { ascending: false, nullsFirst: false })
         .limit(10),
     ]);
 
     const rows = (allRes.data ?? []) as Array<{ provider: string; status: string }>;
-    const providers = ["whatsapp", "messenger", "instagram"] as const;
+    const providers = ["whatsapp", "messenger", "instagram", "webchat", "tiktok"] as const;
     const by_provider: Record<string, { total: number; connected: number; error: number }> = {};
     for (const p of providers) by_provider[p] = { total: 0, connected: 0, error: 0 };
     for (const r of rows) {
@@ -2890,35 +2896,116 @@ export const listAdminConnectedChannels = createServerFn({ method: "POST" })
     await requirePlatformAdmin(context);
     const { sql } = await import("@/lib/db.server");
 
-    const query = `
-      SELECT 
-        i.id,
-        i.workspace_id,
-        w.name AS workspace_name,
-        w.slug AS workspace_slug,
-        u.email AS owner_email,
-        i.provider,
-        i.status,
-        i.external_account_id,
-        i.metadata,
-        i.last_error,
-        i.connected_at,
-        i.created_at,
-        i.updated_at
-      FROM integrations i
-      LEFT JOIN workspaces w ON w.id = i.workspace_id
-      LEFT JOIN auth.users u ON u.id = w.owner_id
-      ORDER BY i.created_at DESC
-      LIMIT $1 OFFSET $2
+    const cte = `
+      WITH all_channels AS (
+        SELECT 
+          i.id,
+          i.workspace_id,
+          w.name AS workspace_name,
+          w.slug AS workspace_slug,
+          COALESCE(u.email, p.email) AS owner_email,
+          i.provider,
+          i.status,
+          (i.status = 'suspended' OR (i.metadata->>'suspended_by_admin')::boolean IS TRUE) AS is_suspended,
+          i.external_account_id,
+          i.metadata,
+          i.last_error,
+          i.connected_at,
+          i.created_at,
+          i.updated_at
+        FROM integrations i
+        LEFT JOIN workspaces w ON w.id = i.workspace_id
+        LEFT JOIN auth.users u ON u.id = w.owner_id
+        LEFT JOIN profiles p ON p.id = w.owner_id
+        WHERE i.provider != 'facebook_account'
+
+        UNION ALL
+
+        SELECT
+          y.id,
+          y.workspace_id,
+          w.name AS workspace_name,
+          w.slug AS workspace_slug,
+          COALESCE(u.email, p.email) AS owner_email,
+          'youtube' AS provider,
+          y.status,
+          (y.status = 'suspended') AS is_suspended,
+          y.channel_id AS external_account_id,
+          jsonb_build_object(
+            'display_name', y.title,
+            'custom_url', y.custom_url,
+            'thumbnail_url', y.thumbnail_url,
+            'subscriber_count', y.subscriber_count,
+            'video_count', y.video_count,
+            'auto_reply_enabled', y.auto_reply_enabled
+          ) AS metadata,
+          NULL AS last_error,
+          y.created_at AS connected_at,
+          y.created_at,
+          y.updated_at
+        FROM youtube_channels y
+        LEFT JOIN workspaces w ON w.id = y.workspace_id
+        LEFT JOIN auth.users u ON u.id = w.owner_id
+        LEFT JOIN profiles p ON p.id = w.owner_id
+      )
     `;
 
-    const res = await sql(query, [data.limit, data.offset]);
-    const countRes = await sql<{ count: string }>("SELECT COUNT(*)::text AS count FROM integrations");
+    const conditions: string[] = [];
+    const params: any[] = [];
+    let pIdx = 1;
+
+    if (data.provider && data.provider !== "all") {
+      conditions.push(`provider = $${pIdx++}`);
+      params.push(data.provider);
+    }
+
+    if (data.status && data.status !== "all") {
+      if (data.status === "connected") {
+        conditions.push(`status = 'connected' AND is_suspended = FALSE`);
+      } else if (data.status === "suspended") {
+        conditions.push(`is_suspended = TRUE`);
+      } else if (data.status === "disconnected") {
+        conditions.push(`status = 'disconnected'`);
+      } else if (data.status === "error") {
+        conditions.push(`status = 'error'`);
+      }
+    }
+
+    if (data.search && data.search.trim()) {
+      const q = `%${data.search.trim()}%`;
+      conditions.push(`(
+        workspace_name ILIKE $${pIdx} OR
+        workspace_slug ILIKE $${pIdx} OR
+        owner_email ILIKE $${pIdx} OR
+        external_account_id ILIKE $${pIdx} OR
+        COALESCE(metadata->>'display_name', metadata->>'user_name', '') ILIKE $${pIdx}
+      )`);
+      params.push(q);
+      pIdx++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const countQuery = `
+      ${cte}
+      SELECT COUNT(*)::text AS count FROM all_channels ${whereClause}
+    `;
+    const countRes = await sql<{ count: string }>(countQuery, params);
     const total = parseInt(countRes.rows[0]?.count ?? "0", 10);
+
+    const query = `
+      ${cte}
+      SELECT * FROM all_channels
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT $${pIdx++} OFFSET $${pIdx++}
+    `;
+    const queryParams = [...params, data.limit, data.offset];
+    const res = await sql(query, queryParams);
 
     const rows: AdminConnectedChannelRow[] = res.rows.map((r: any) => {
       const meta = (r.metadata as Record<string, any>) || {};
-      const isSuspended = r.status === "suspended" || meta.suspended_by_admin === true;
+      const isSuspended = r.is_suspended === true || r.status === "suspended" || meta.suspended_by_admin === true;
       const displayName =
         meta.display_name ||
         meta.user_name ||
@@ -2978,7 +3065,23 @@ export const toggleChannelSuspension = createServerFn({ method: "POST" })
       .eq("id", data.integrationId)
       .single();
 
-    if (fetchErr || !existing) throw new Error("Integration not found");
+    if (fetchErr || !existing) {
+      // Check if it's a YouTube channel
+      const { sql } = await import("@/lib/db.server");
+      const ytRes = await sql<{ id: string; status: string }>(
+        "SELECT id, status FROM public.youtube_channels WHERE id = $1",
+        [data.integrationId],
+      );
+      if (ytRes.rows.length === 0) {
+        throw new Error("Integration not found");
+      }
+      const newYtStatus = data.suspend ? "suspended" : "connected";
+      await sql(
+        "UPDATE public.youtube_channels SET status = $1, auto_reply_enabled = $2, updated_at = NOW() WHERE id = $3",
+        [newYtStatus, !data.suspend, data.integrationId],
+      );
+      return { ok: true, status: newYtStatus };
+    }
 
     const currentMeta = (existing.metadata as Record<string, any>) || {};
     const updatedMeta = {

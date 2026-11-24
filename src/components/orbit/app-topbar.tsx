@@ -25,14 +25,16 @@ import { timeAgo } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 import { BalanceAlertIcon } from "@/features/accounting/components/balance-alert"; // [AI-BALANCE-ALERT · Ahasanul]
 import { AdminViewBadge } from "@/features/admin-workspace/components/admin-workspace-view"; // [ADMIN-WORKSPACE · Ahasanul]
+import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 
 export function AppTopbar() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const { workspace, workspaces, setWorkspace, profile, user, roleTitle, isOwner, canAccess, signOut } = useOrbit();
+  const { workspace, workspaces, setWorkspace, profile, user, roleTitle, isOwner, canAccess, signOut, primaryWorkspace } = useOrbit();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { t } = useI18n();
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [createWsOpen, setCreateWsOpen] = useState(false);
 
   const current = NAV_ITEMS.find(
     (i) => pathname === i.to || pathname.startsWith(i.to + "/"),
@@ -53,54 +55,73 @@ export function AppTopbar() {
         <Separator orientation="vertical" className="h-5" />
 
         {/* Workspace display / switcher */}
-        {workspaces.length > 1 ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary/60">
-                <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground overflow-hidden">
-                  {workspace?.logo_url ? (
-                    <img src={workspace.logo_url} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    workspace?.name?.[0]?.toUpperCase() ?? "W"
-                  )}
-                </div>
-                <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
-                <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              <DropdownMenuLabel>{t("top.workspaces")}</DropdownMenuLabel>
-              {workspaces.map((w) => (
-                <DropdownMenuItem key={w.id} onClick={() => setWorkspace(w.id)} className="flex items-center gap-2">
-                  <div className="grid h-5 w-5 place-items-center rounded bg-primary/10 text-[10px] font-semibold text-primary overflow-hidden">
-                    {w.logo_url ? (
-                      <img src={w.logo_url} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      w.name[0]?.toUpperCase()
-                    )}
-                  </div>
-                  <div className="flex-1 truncate">
-                    <div className="truncate text-sm">{w.name}</div>
-                    <div className="text-[10px] uppercase text-muted-foreground">{w.plan}</div>
-                  </div>
-                  {w.id === workspace?.id && <Check className="h-4 w-4 text-primary" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-            <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground overflow-hidden">
-              {workspace?.logo_url ? (
-                <img src={workspace.logo_url} alt="" className="h-full w-full object-cover" />
-              ) : (
-                workspace?.name?.[0]?.toUpperCase() ?? "W"
-              )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-secondary/60 transition-colors">
+              <div className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground overflow-hidden">
+                {workspace?.logo_url ? (
+                  <img src={workspace.logo_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  workspace?.name?.[0]?.toUpperCase() ?? "W"
+                )}
+              </div>
+              <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
+              <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64 p-1.5">
+            <div className="flex items-center justify-between px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+              <span>{t("top.workspaces", "Workspaces")} ({workspaces.length})</span>
             </div>
-            <span className="max-w-[160px] truncate text-[13px] font-medium">{workspace?.name}</span>
-            <AdminViewBadge /> {/* [ADMIN-WORKSPACE · Ahasanul] */}
-          </div>
-        )}
+            <div className="max-h-60 overflow-y-auto space-y-0.5">
+              {workspaces.map((w) => {
+                const isSelected = w.id === workspace?.id;
+                const isPrimary = primaryWorkspace ? w.id === primaryWorkspace.id : false;
+                return (
+                  <DropdownMenuItem
+                    key={w.id}
+                    onClick={() => setWorkspace(w.id)}
+                    className="flex items-center gap-2.5 px-2 py-2 cursor-pointer rounded-md"
+                  >
+                    <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-primary/10 text-[10px] font-semibold text-primary overflow-hidden">
+                      {w.logo_url ? (
+                        <img src={w.logo_url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        w.name[0]?.toUpperCase()
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium text-foreground">{w.name}</span>
+                        {isPrimary && (
+                          <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-primary/30 text-primary">
+                            Primary
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[10px] uppercase text-muted-foreground font-mono">
+                        {w.plan || "Free"}
+                      </div>
+                    </div>
+                    {isSelected && <Check className="h-4 w-4 text-primary shrink-0" />}
+                  </DropdownMenuItem>
+                );
+              })}
+            </div>
+            <DropdownMenuSeparator className="my-1" />
+            <DropdownMenuItem
+              onClick={() => setCreateWsOpen(true)}
+              className="flex items-center gap-2 px-2 py-2 text-xs font-medium text-primary hover:text-primary cursor-pointer rounded-md"
+            >
+              <div className="grid h-5 w-5 place-items-center rounded bg-primary/10 text-primary">
+                <Plus className="h-3.5 w-3.5" />
+              </div>
+              <span>Create New Workspace</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <AdminViewBadge /> {/* [ADMIN-WORKSPACE · Ahasanul] */}
 
         <Separator orientation="vertical" className="hidden h-5 md:block" />
         <span className="hidden truncate text-[13px] text-muted-foreground md:inline">{title}</span>
@@ -286,6 +307,8 @@ export function AppTopbar() {
 
       {/* Keyboard shortcut */}
       <CmdKListener onOpen={() => setCmdOpen(true)} />
+      {/* Create Workspace Dialog */}
+      <CreateWorkspaceDialog open={createWsOpen} onOpenChange={setCreateWsOpen} />
       {/* SEO breadcrumb link (a11y for current section) */}
       <Link to={current?.to ?? "/dashboard"} className="sr-only">{title}</Link>
     </>

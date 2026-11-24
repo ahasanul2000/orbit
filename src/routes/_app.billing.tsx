@@ -42,7 +42,11 @@ type SslczResult = "success" | "fail" | "cancel";
 
 export const Route = createFileRoute("/_app/billing")({
   head: () => ({ meta: [{ title: "Billing — Orbit Chatbot" }] }),
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>): {
+    sslcz?: SslczResult;
+    tran?: string;
+    overdue?: string;
+  } => ({
     sslcz: (s.sslcz as SslczResult | undefined) ?? undefined,
     tran: (s.tran as string | undefined) ?? undefined,
     overdue: (s.overdue as string | undefined) ?? undefined,
@@ -51,7 +55,7 @@ export const Route = createFileRoute("/_app/billing")({
 });
 
 function BillingPage() {
-  const { workspace, role, profile } = useOrbit();
+  const { workspace, role, profile, primaryWorkspace, isPrimaryWorkspace, setWorkspace } = useOrbit();
   const qc = useQueryClient();
   const plans = usePlans();
   const snap = usePlanSnapshot();
@@ -186,6 +190,34 @@ function BillingPage() {
 
   return (
     <PageShell title="Billing" description="Plan, invoices, payment methods and usage.">
+      {!isPrimaryWorkspace && primaryWorkspace && (
+        <Card className="mb-4 border-primary/30 bg-primary/5 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-foreground">
+                  Subscription Managed by Primary Workspace
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
+                  This secondary workspace (<strong>{workspace?.name}</strong>) is covered under your primary account subscription (<strong>{primaryWorkspace.name}</strong>). You do not need to pay separate subscription fees for this workspace.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setWorkspace(primaryWorkspace.id)}
+              className="gap-1.5 text-xs shrink-0 self-start sm:self-auto bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              Manage Billing in {primaryWorkspace.name}
+            </Button>
+          </div>
+        </Card>
+      )}
+
       {isSubMode && !isSubValid && (
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-destructive shadow-xs">
           <div className="flex items-center gap-3">
@@ -426,7 +458,7 @@ function BillingPage() {
       </div>
 
       <div className="mt-3 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
-        {plans.data?.map((p) => {
+        {plans.data?.map((p: any) => {
           const isCurrent = p.code === activeCode;
           const priceCents = interval === "yearly" ? p.price_yearly_cents : p.price_monthly_cents;
           const monthly = interval === "yearly" ? Math.round(p.price_yearly_cents / 12) : p.price_monthly_cents;
@@ -524,7 +556,7 @@ function BillingPage() {
           </div>
         ) : (
           <div className="divide-y">
-            {invoices.data.map((inv) => (
+            {invoices.data.map((inv: any) => (
               <div key={inv.id} className="flex items-center justify-between p-4 text-sm">
                 <div>
                   <div className="font-medium">{inv.number}</div>
