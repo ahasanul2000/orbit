@@ -13,6 +13,9 @@
 // one part type carries both images and video, and the same code path works
 // for any OpenAI-compatible provider we point VISION_MODEL at later.
 
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+
 import { isLocalModelId, resolveAiModel } from "@/lib/ai-provider.server";
 
 const BUCKET = "message-media";
@@ -140,7 +143,53 @@ export async function fetchWhatsAppMedia(
   }
 }
 
+// [MEDIA-URL · Ahasanul] Our own stored media is saved as a relative link
+// ("/uploads/<bucket>/…"), which fetch() can't open on the server. Those files
+// are read straight from public/uploads, where the storage client writes them
+// and the /uploads route serves them from.
+const UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
+const UPLOAD_TYPES: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  aac: "audio/aac",
+  amr: "audio/amr",
+  m4a: "audio/mp4",
+  pdf: "application/pdf",
+};
+
+async function readUpload(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const rel = decodeURIComponent(url.split(/[?#]/)[0].replace(/^\/uploads\//, ""));
+  const file = path.resolve(UPLOAD_ROOT, rel);
+  // Never outside public/uploads.
+  if (!file.startsWith(UPLOAD_ROOT + path.sep)) return null;
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) return null;
+    if (info.size > maxMediaBytes()) {
+      console.warn("[media] over size cap, skipped", info.size);
+      return null;
+    }
+    const ext = file.split(".").pop()?.toLowerCase() ?? "";
+    return {
+      bytes: new Uint8Array(await readFile(file)),
+      mime: UPLOAD_TYPES[ext] ?? "application/octet-stream",
+    };
+  } catch (error) {
+    console.error("[media] stored file not readable", url.slice(0, 120), error);
+    return null;
+  }
+}
+
 export async function downloadUrl(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  if (url.startsWith("/uploads/")) return readUpload(url);
   try {
     const res = await fetch(url);
     if (!res.ok) {
