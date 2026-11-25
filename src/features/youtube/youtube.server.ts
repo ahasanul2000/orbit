@@ -4,13 +4,16 @@ import {
   type YouTubeChannel,
   type YouTubeCommonReply,
   type YouTubeCommentLog,
+  type YouTubeVideoItem,
   type ChannelPersona,
   PERSONA_DEFINITIONS,
   DEFAULT_SYSTEM_COMMON_REPLIES,
 } from "./types";
 import {
   ensureFreshAccessToken,
+  fetchChannelVideos,
   fetchChannelCommentThreads,
+  fetchVideoCommentThreads,
   postYouTubeCommentReply,
   likeYouTubeComment,
   type YouTubeCommentThreadItem,
@@ -316,6 +319,7 @@ export async function deleteCommonReply(
 export async function listCommentLogs(params: {
   workspaceId: string;
   channelId?: string;
+  videoId?: string;
   search?: string;
   status?: string;
   page?: number;
@@ -333,6 +337,11 @@ export async function listCommentLogs(params: {
     if (params.channelId) {
       conditions.push(`channel_id = $${idx++}`);
       sqlParams.push(params.channelId);
+    }
+
+    if (params.videoId) {
+      conditions.push(`video_id = $${idx++}`);
+      sqlParams.push(params.videoId);
     }
 
     if (params.status && params.status !== "all") {
@@ -593,17 +602,66 @@ export async function processSingleComment(
 }
 
 /**
- * Sync comments for a given channel: fetch latest threads, process automation.
+ * List uploaded videos for a connected YouTube channel along with synced comment counts.
+ */
+export async function listChannelVideos(
+  channelInternalId: string,
+  workspaceId: string,
+  pageToken?: string
+): Promise<{ videos: YouTubeVideoItem[]; nextPageToken?: string }> {
+  const channel = await getChannelById(channelInternalId, workspaceId);
+  if (!channel) throw new Error("YouTube channel not found");
+
+  const validToken = await ensureFreshAccessToken(channel);
+  const { videos, nextPageToken } = await fetchChannelVideos(
+    validToken,
+    channel.channel_id,
+    25,
+    pageToken
+  );
+
+  if (videos.length === 0) {
+    return { videos: [], nextPageToken };
+  }
+
+  const videoIds = videos.map((v) => v.videoId);
+  const countsRes = await sql<{ video_id: string; count: string }>(
+    `SELECT video_id, count(*)::text AS count
+     FROM public.youtube_comment_logs
+     WHERE channel_id = $1 AND video_id = ANY($2::text[])
+     GROUP BY video_id`,
+    [channel.id, videoIds]
+  );
+
+  const syncedMap = new Map<string, number>();
+  for (const row of countsRes.rows) {
+    syncedMap.set(row.video_id, parseInt(row.count || "0", 10));
+  }
+
+  return {
+    videos: videos.map((v) => ({
+      ...v,
+      syncedCommentCount: syncedMap.get(v.videoId) ?? 0,
+    })),
+    nextPageToken,
+  };
+}
+
+/**
+ * Sync comments for a given channel (or a specific video): fetch latest threads, process automation.
  */
 export async function syncChannelComments(
   channelInternalId: string,
-  workspaceId: string
+  workspaceId: string,
+  videoId?: string
 ): Promise<{ syncedCount: number; repliedCount: number }> {
   const channel = await getChannelById(channelInternalId, workspaceId);
   if (!channel) throw new Error("YouTube channel not found");
 
   const validToken = await ensureFreshAccessToken(channel);
-  const threads = await fetchChannelCommentThreads(validToken, channel.channel_id, 30);
+  const threads = videoId
+    ? await fetchVideoCommentThreads(validToken, videoId, 30)
+    : await fetchChannelCommentThreads(validToken, channel.channel_id, 30);
 
   let repliedCount = 0;
 

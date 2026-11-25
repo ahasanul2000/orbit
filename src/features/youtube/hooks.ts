@@ -8,6 +8,7 @@ import {
   listYoutubeCommonRepliesFn,
   saveYoutubeCommonReplyFn,
   deleteYoutubeCommonReplyFn,
+  listYoutubeChannelVideosFn,
   listYoutubeCommentsFn,
   syncYoutubeCommentsFn,
   sendManualYoutubeReplyFn,
@@ -118,9 +119,27 @@ export function useDeleteYoutubeCommonReply() {
   });
 }
 
+export function useYoutubeChannelVideos(workspaceId?: string, channelId?: string, pageToken?: string) {
+  const fetchFn = useServerFn(listYoutubeChannelVideosFn);
+  return useQuery({
+    queryKey: ["youtube-channel-videos", workspaceId, channelId, pageToken],
+    queryFn: () =>
+      fetchFn({
+        data: {
+          workspaceId: workspaceId!,
+          channelId: channelId!,
+          pageToken,
+        },
+      }),
+    enabled: !!workspaceId && !!channelId,
+    staleTime: 60_000,
+  });
+}
+
 export function useYoutubeComments(params: {
   workspaceId?: string;
   channelId?: string;
+  videoId?: string;
   search?: string;
   status?: string;
   page?: number;
@@ -132,6 +151,7 @@ export function useYoutubeComments(params: {
       "youtube-comments",
       params.workspaceId,
       params.channelId,
+      params.videoId,
       params.search,
       params.status,
       params.page,
@@ -142,6 +162,7 @@ export function useYoutubeComments(params: {
         data: {
           workspaceId: params.workspaceId!,
           channelId: params.channelId,
+          videoId: params.videoId,
           search: params.search,
           status: params.status,
           page: params.page,
@@ -157,10 +178,11 @@ export function useSyncYoutubeComments() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (variables: { workspaceId: string; channelId: string }) =>
+    mutationFn: (variables: { workspaceId: string; channelId: string; videoId?: string }) =>
       syncFn({ data: variables }),
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-comments", variables.workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["youtube-channel-videos", variables.workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["youtube-channels", variables.workspaceId] });
       toast.success(
         `Sync completed: ${data.syncedCount} comments checked (${data.repliedCount} auto-replies sent)`

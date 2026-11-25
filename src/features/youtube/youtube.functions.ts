@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOrbitAuth } from "@/integrations/orbit/auth-middleware";
-import type { YouTubeChannel, YouTubeCommonReply, YouTubeCommentLog } from "./types";
+import type { YouTubeChannel, YouTubeCommonReply, YouTubeCommentLog, YouTubeVideoItem } from "./types";
 
 const personaSchema = z.enum([
   "customer_support",
@@ -151,6 +151,27 @@ export const deleteYoutubeCommonReplyFn = createServerFn({ method: "POST" })
   });
 
 /**
+ * List uploaded videos for a connected YouTube channel.
+ */
+export const listYoutubeChannelVideosFn = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .validator((i) =>
+    z
+      .object({
+        workspaceId: z.string().uuid(),
+        channelId: z.string().uuid(),
+        pageToken: z.string().optional(),
+      })
+      .parse(i)
+  )
+  .handler(async ({ data, context }): Promise<{ videos: YouTubeVideoItem[]; nextPageToken?: string }> => {
+    const access = await import("@/features/users/access.server");
+    await access.requireAccess(context.userId, data.workspaceId, "comments");
+    const { listChannelVideos } = await import("./youtube.server");
+    return listChannelVideos(data.channelId, data.workspaceId, data.pageToken);
+  });
+
+/**
  * List paginated comments & automation logs.
  */
 export const listYoutubeCommentsFn = createServerFn({ method: "POST" })
@@ -160,6 +181,7 @@ export const listYoutubeCommentsFn = createServerFn({ method: "POST" })
       .object({
         workspaceId: z.string().uuid(),
         channelId: z.string().uuid().optional(),
+        videoId: z.string().optional(),
         search: z.string().optional(),
         status: z.string().optional(),
         page: z.number().optional(),
@@ -175,7 +197,7 @@ export const listYoutubeCommentsFn = createServerFn({ method: "POST" })
   });
 
 /**
- * Trigger manual sync of comments for a YouTube channel.
+ * Trigger manual sync of comments for a YouTube channel or a specific video.
  */
 export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -184,6 +206,7 @@ export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
       .object({
         workspaceId: z.string().uuid(),
         channelId: z.string().uuid(),
+        videoId: z.string().optional(),
       })
       .parse(i)
   )
@@ -191,7 +214,7 @@ export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
     const access = await import("@/features/users/access.server");
     await access.requireAccess(context.userId, data.workspaceId, "comments");
     const { syncChannelComments } = await import("./youtube.server");
-    return syncChannelComments(data.channelId, data.workspaceId);
+    return syncChannelComments(data.channelId, data.workspaceId, data.videoId);
   });
 
 /**

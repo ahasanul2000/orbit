@@ -71,6 +71,18 @@ export type YouTubeCommentLog = {
   created_at: string;
 };
 
+export type YouTubeVideoItem = {
+  videoId: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string | null;
+  publishedAt: string;
+  viewCount: number;
+  likeCount: number;
+  commentCount: number;
+  syncedCommentCount?: number;
+};
+
 export type PersonaDefinition = {
   id: ChannelPersona;
   label: string;

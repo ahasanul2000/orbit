@@ -363,17 +363,153 @@ export async function fetchVideoDetails(
 }
 
 /**
- * Fetch recent comment threads related to a YouTube channel.
+ * Fetch videos uploaded to a YouTube channel via its uploads playlist (quota-efficient).
  */
-export async function fetchChannelCommentThreads(
+export async function fetchChannelVideos(
   accessToken: string,
   channelId: string,
-  maxResults: number = 30
+  maxResults: number = 25,
+  pageToken?: string
+): Promise<{
+  videos: Array<{
+    videoId: string;
+    title: string;
+    description: string;
+    thumbnailUrl: string | null;
+    publishedAt: string;
+    viewCount: number;
+    likeCount: number;
+    commentCount: number;
+  }>;
+  nextPageToken?: string;
+}> {
+  // 1. Resolve the channel's uploads playlist ID
+  const chUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
+  chUrl.searchParams.set("part", "contentDetails");
+  chUrl.searchParams.set("id", channelId);
+
+  const chRes = await fetch(chUrl.toString(), {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+  });
+  const chData = await chRes.json().catch(() => null);
+  if (!chRes.ok) {
+    console.error("[youtube-api] Fetch channel contentDetails failed:", chData);
+    throw new Error(chData?.error?.message || "Failed to fetch YouTube channel details");
+  }
+
+  const uploadsPlaylistId =
+    chData?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads ||
+    (channelId.startsWith("UC") ? `UU${channelId.slice(2)}` : "");
+
+  if (!uploadsPlaylistId) {
+    return { videos: [] };
+  }
+
+  // 2. List items in the uploads playlist
+  const plUrl = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+  plUrl.searchParams.set("part", "snippet,contentDetails");
+  plUrl.searchParams.set("playlistId", uploadsPlaylistId);
+  plUrl.searchParams.set("maxResults", String(Math.min(Math.max(1, maxResults), 50)));
+  if (pageToken) plUrl.searchParams.set("pageToken", pageToken);
+
+  const plRes = await fetch(plUrl.toString(), {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+  });
+  const plData = await plRes.json().catch(() => null);
+  if (!plRes.ok) {
+    // A brand-new channel with 0 videos returns 404 playlistNotFound
+    const reason = plData?.error?.errors?.[0]?.reason;
+    if (plRes.status === 404 || reason === "playlistNotFound") {
+      return { videos: [] };
+    }
+    console.error("[youtube-api] Fetch playlistItems failed:", plData);
+    throw new Error(plData?.error?.message || "Failed to fetch channel videos");
+  }
+
+  const plItems: any[] = Array.isArray(plData?.items) ? plData.items : [];
+  const videoIds = plItems
+    .map((it) => it.contentDetails?.videoId || it.snippet?.resourceId?.videoId)
+    .filter((id): id is string => Boolean(id));
+
+  if (videoIds.length === 0) {
+    return { videos: [], nextPageToken: plData?.nextPageToken };
+  }
+
+  // 3. Batch-fetch video statistics (views, likes, comment count) & snippet
+  const vUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
+  vUrl.searchParams.set("part", "snippet,statistics");
+  vUrl.searchParams.set("id", videoIds.join(","));
+
+  const vRes = await fetch(vUrl.toString(), {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+  });
+  const vData = await vRes.json().catch(() => null);
+  const statsMap = new Map<string, any>();
+  if (vRes.ok && Array.isArray(vData?.items)) {
+    for (const v of vData.items) {
+      statsMap.set(v.id, v);
+    }
+  }
+
+  const videos = videoIds.map((vid) => {
+    const plItem = plItems.find(
+      (it) => (it.contentDetails?.videoId || it.snippet?.resourceId?.videoId) === vid
+    );
+    const fullVideo = statsMap.get(vid);
+    const snippet = fullVideo?.snippet || plItem?.snippet || {};
+    const stats = fullVideo?.statistics || {};
+    const thumb =
+      snippet.thumbnails?.medium?.url ||
+      snippet.thumbnails?.high?.url ||
+      snippet.thumbnails?.default?.url ||
+      null;
+
+    return {
+      videoId: vid,
+      title: snippet.title || "Untitled Video",
+      description: snippet.description || "",
+      thumbnailUrl: thumb,
+      publishedAt:
+        fullVideo?.snippet?.publishedAt ||
+        plItem?.contentDetails?.videoPublishedAt ||
+        plItem?.snippet?.publishedAt ||
+        new Date().toISOString(),
+      viewCount: Number(stats.viewCount) || 0,
+      likeCount: Number(stats.likeCount) || 0,
+      commentCount: Number(stats.commentCount) || 0,
+    };
+  });
+
+  return {
+    videos,
+    nextPageToken: plData?.nextPageToken,
+  };
+}
+
+/**
+ * Shared helper to fetch comment threads either for a whole channel or a specific video.
+ */
+async function fetchCommentThreads(
+  accessToken: string,
+  options: { channelId?: string; videoId?: string; maxResults?: number }
 ): Promise<YouTubeCommentThreadItem[]> {
   const url = new URL("https://www.googleapis.com/youtube/v3/commentThreads");
   url.searchParams.set("part", "snippet,replies");
-  url.searchParams.set("allThreadsRelatedToChannelId", channelId);
-  url.searchParams.set("maxResults", String(Math.min(maxResults, 50)));
+  if (options.videoId) {
+    url.searchParams.set("videoId", options.videoId);
+  } else if (options.channelId) {
+    url.searchParams.set("allThreadsRelatedToChannelId", options.channelId);
+  }
+  url.searchParams.set("maxResults", String(Math.min(options.maxResults ?? 30, 50)));
   url.searchParams.set("order", "time");
 
   const res = await fetch(url.toString(), {
@@ -383,8 +519,16 @@ export async function fetchChannelCommentThreads(
     },
   });
 
-  const data = (await res.json().catch(() => null)) as { items?: GoogleThreadItem[]; error?: { message?: string } } | null;
+  const data = (await res.json().catch(() => null)) as {
+    items?: GoogleThreadItem[];
+    error?: { message?: string; errors?: Array<{ reason?: string }> };
+  } | null;
+
   if (!res.ok || !data?.items) {
+    const reason = data?.error?.errors?.[0]?.reason;
+    if (reason === "commentsDisabled") {
+      return [];
+    }
     console.error("[youtube-api] Fetch comment threads failed:", data);
     throw new Error(data?.error?.message || "Failed to fetch YouTube comments");
   }
@@ -406,7 +550,7 @@ export async function fetchChannelCommentThreads(
 
     items.push({
       threadId: thread.id,
-      videoId: thread.snippet?.videoId ?? "",
+      videoId: thread.snippet?.videoId ?? options.videoId ?? "",
       topLevelCommentId: top.id,
       authorName: topSnippet.authorDisplayName ?? "Viewer",
       authorAvatar: topSnippet.authorProfileImageUrl ?? null,
@@ -433,6 +577,28 @@ export async function fetchChannelCommentThreads(
   }
 
   return items;
+}
+
+/**
+ * Fetch recent comment threads related to a YouTube channel.
+ */
+export async function fetchChannelCommentThreads(
+  accessToken: string,
+  channelId: string,
+  maxResults: number = 30
+): Promise<YouTubeCommentThreadItem[]> {
+  return fetchCommentThreads(accessToken, { channelId, maxResults });
+}
+
+/**
+ * Fetch recent comment threads for a specific YouTube video.
+ */
+export async function fetchVideoCommentThreads(
+  accessToken: string,
+  videoId: string,
+  maxResults: number = 30
+): Promise<YouTubeCommentThreadItem[]> {
+  return fetchCommentThreads(accessToken, { videoId, maxResults });
 }
 
 /**
