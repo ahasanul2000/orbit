@@ -1,11 +1,21 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Loader2, Plug, Settings2, Plus, ExternalLink, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Loader2, Plug, Settings2, ExternalLink, ShieldCheck, CheckCircle2, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Sheet,
   SheetContent,
@@ -17,15 +27,22 @@ import {
 } from "@/components/ui/sheet";
 import { useOrbit, useWorkspaceId } from "@/lib/orbit-context";
 import { YouTubeIcon } from "./youtube-icon";
-import { useYoutubeChannels, useConnectYoutubeChannel } from "@/features/youtube/hooks";
+import {
+  useYoutubeChannels,
+  useConnectYoutubeChannel,
+  useDisconnectYoutubeChannel,
+} from "@/features/youtube/hooks";
+import type { YouTubeChannel } from "@/features/youtube/types";
 
 export function YouTubeIntegrationCard() {
   const { workspace } = useOrbit();
   const workspaceId = useWorkspaceId() || workspace?.id;
   const [open, setOpen] = useState(false);
+  const [channelToRemove, setChannelToRemove] = useState<YouTubeChannel | null>(null);
 
   const { data: channels = [], isLoading } = useYoutubeChannels(workspaceId ?? undefined);
   const connectChannel = useConnectYoutubeChannel();
+  const disconnectChannel = useDisconnectYoutubeChannel();
 
   const connected = channels.length > 0;
 
@@ -33,6 +50,18 @@ export function YouTubeIntegrationCard() {
     if (workspaceId) {
       connectChannel.mutate({ workspaceId, redirectPath: "/settings?tab=integrations" });
     }
+  };
+
+  const handleConfirmRemove = () => {
+    if (!workspaceId || !channelToRemove) return;
+    disconnectChannel.mutate(
+      { workspaceId, channelId: channelToRemove.id },
+      {
+        onSuccess: () => {
+          setChannelToRemove(null);
+        },
+      }
+    );
   };
 
   return (
@@ -150,18 +179,31 @@ export function YouTubeIntegrationCard() {
                         </div>
                       </div>
 
-                      <Badge
-                        variant={ch.status === "connected" ? "outline" : "destructive"}
-                        className="text-[10px] shrink-0"
-                      >
-                        {ch.status === "connected" ? (
-                          <span className="flex items-center gap-1 text-emerald-600">
-                            <CheckCircle2 className="h-2.5 w-2.5" /> Active
-                          </span>
-                        ) : (
-                          "Disconnected"
-                        )}
-                      </Badge>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          variant={ch.status === "connected" ? "outline" : "destructive"}
+                          className="text-[10px]"
+                        >
+                          {ch.status === "connected" ? (
+                            <span className="flex items-center gap-1 text-emerald-600">
+                              <CheckCircle2 className="h-2.5 w-2.5" /> Active
+                            </span>
+                          ) : (
+                            "Disconnected"
+                          )}
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          title="Remove channel"
+                          onClick={() => setChannelToRemove(ch)}
+                          disabled={disconnectChannel.isPending}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -232,6 +274,41 @@ export function YouTubeIntegrationCard() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <AlertDialog
+        open={!!channelToRemove}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setChannelToRemove(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove YouTube Channel?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to remove{" "}
+              <span className="font-semibold text-foreground">{channelToRemove?.title}</span>?
+              Auto-replies for this channel will stop immediately. You can reconnect it anytime later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={disconnectChannel.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmRemove}
+              disabled={disconnectChannel.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {disconnectChannel.isPending ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Removing...
+                </>
+              ) : (
+                "Remove Channel"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

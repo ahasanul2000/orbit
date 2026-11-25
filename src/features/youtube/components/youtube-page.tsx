@@ -1,10 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MessageSquare, Radio, Sliders, ShieldCheck, Loader2, Plus } from "lucide-react";
 import { PageShell } from "@/components/orbit/page-shell";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useOrbit, useWorkspaceId } from "@/lib/orbit-context";
 import { YouTubeIcon } from "@/components/orbit/youtube-icon";
 import { useYoutubeChannels, useYoutubeCommonReplies, useConnectYoutubeChannel } from "../hooks";
@@ -22,29 +30,68 @@ export function YouTubeAutomationPage() {
   const { data: commonReplies = [], isLoading: repliesLoading } = useYoutubeCommonReplies(workspaceId ?? undefined);
   const connectChannel = useConnectYoutubeChannel();
 
+  // Keep selectedChannelId valid if a channel is removed
+  useEffect(() => {
+    if (selectedChannelId && !channels.some((c) => c.id === selectedChannelId)) {
+      setSelectedChannelId(undefined);
+    }
+  }, [channels, selectedChannelId]);
+
   const handleConnect = () => {
     if (workspaceId) {
       connectChannel.mutate({ workspaceId });
     }
   };
 
+  const visibleChannels = selectedChannelId
+    ? channels.filter((c) => c.id === selectedChannelId)
+    : channels;
+
   return (
     <PageShell
       title="YouTube Automation"
       description="Connect multiple YouTube channels and automate comment replies with channel-specific AI personas or instant canned answers."
       actions={
-        <Button
-          onClick={handleConnect}
-          disabled={connectChannel.isPending || !workspaceId}
-          className="gap-2 bg-red-600 hover:bg-red-700 text-white font-medium text-xs h-9 shadow-xs"
-        >
-          {connectChannel.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <YouTubeIcon className="h-4 w-4" variant="white" />
+        <div className="flex flex-wrap items-center gap-2">
+          {channels.length > 1 && (
+            <Select
+              value={selectedChannelId || "all"}
+              onValueChange={(val) => setSelectedChannelId(val === "all" ? undefined : val)}
+            >
+              <SelectTrigger className="h-9 text-xs w-[210px] bg-background">
+                <SelectValue placeholder="Switch Channel" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs font-medium">
+                  All Channels ({channels.length})
+                </SelectItem>
+                {channels.map((c) => (
+                  <SelectItem key={c.id} value={c.id} className="text-xs">
+                    <span className="flex items-center gap-2">
+                      <Avatar className="h-4 w-4">
+                        <AvatarImage src={c.thumbnail_url || undefined} />
+                        <AvatarFallback className="text-[8px]">{c.title.slice(0, 2)}</AvatarFallback>
+                      </Avatar>
+                      <span className="truncate max-w-[140px]">{c.title}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-          {connectChannel.isPending ? "Connecting..." : "+ Connect YouTube Channel"}
-        </Button>
+          <Button
+            onClick={handleConnect}
+            disabled={connectChannel.isPending || !workspaceId}
+            className="gap-2 bg-red-600 hover:bg-red-700 text-white font-medium text-xs h-9 shadow-xs"
+          >
+            {connectChannel.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <YouTubeIcon className="h-4 w-4" variant="white" />
+            )}
+            {connectChannel.isPending ? "Connecting..." : "+ Connect YouTube Channel"}
+          </Button>
+        </div>
       }
     >
       <div className="space-y-6">
@@ -146,7 +193,7 @@ export function YouTubeAutomationPage() {
               </div>
               <div className="grid grid-cols-1 gap-5">
                 {workspaceId &&
-                  channels.map((channel) => (
+                  visibleChannels.map((channel) => (
                     <YouTubeChannelCard
                       key={channel.id}
                       channel={channel}
