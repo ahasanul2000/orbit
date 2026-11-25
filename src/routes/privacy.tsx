@@ -36,7 +36,7 @@ function PrivacyPolicyComponent() {
             <Lock className="h-3.5 w-3.5" /> Privacy & Security
           </div>
           <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Privacy Policy</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Last updated: September 13, 2026</p>
+          <p className="mt-2 text-sm text-muted-foreground">Last updated: November 25, 2026</p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
@@ -49,8 +49,8 @@ function PrivacyPolicyComponent() {
                 https://orbitchatbot.com
               </a>
               . We provide businesses with a unified customer communication workspace: a shared inbox
-              across WhatsApp, Facebook Messenger, Instagram and TikTok, a contact database (CRM), AI
-              assistants, automation and analytics.
+              across WhatsApp, Facebook Messenger, Instagram, TikTok and YouTube, a contact database
+              (CRM), AI assistants, automation and analytics.
             </p>
             <p>
               This Privacy Policy explains what information we collect, why we collect it, who we
@@ -86,15 +86,16 @@ function PrivacyPolicyComponent() {
               </li>
               <li>
                 <strong>Channel connection data:</strong> when you connect a channel, we store the
-                access tokens, page IDs, WhatsApp Business phone number IDs, Instagram professional
-                account IDs and TikTok account identifiers that are required to send and receive
-                messages on your behalf.
+                access tokens, refresh tokens, page IDs, WhatsApp Business phone number IDs,
+                Instagram professional account IDs, TikTok account identifiers and YouTube channel
+                IDs that are required to send and receive messages or manage comments on your
+                behalf.
               </li>
               <li>
-                <strong>Conversation data:</strong> the content of messages exchanged between your
-                business and your customers, including attachments, timestamps, sender and recipient
-                identifiers, and the profile name and profile picture that the messaging platform
-                makes available to you.
+                <strong>Conversation and comment data:</strong> the content of messages and YouTube
+                video comments exchanged between your business and your customers or viewers,
+                including attachments, timestamps, sender and recipient identifiers, and the profile
+                name and profile picture that the platform makes available to you.
               </li>
               <li>
                 <strong>Contact records (CRM):</strong> customer names, phone numbers, email
@@ -160,6 +161,58 @@ function PrivacyPolicyComponent() {
           </section>
 
           <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-foreground">
+              4.1 Google &amp; YouTube API Services Data
+            </h2>
+            <p>
+              Orbit Chatbot integrates with Google OAuth and YouTube Data API v3 so you can sign in
+              or connect your YouTube channels to view video comments and publish automated or manual
+              replies. When you connect a YouTube channel, we request only the permissions needed for
+              these features:
+            </p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>
+                <strong>youtube.readonly</strong> — to read your connected YouTube channel details,
+                uploaded video list, and viewer comment threads.
+              </li>
+              <li>
+                <strong>youtube.force-ssl</strong> — to publish your manual, canned, or AI-generated
+                replies and comment likes on your connected YouTube videos on your behalf.
+              </li>
+              <li>
+                <strong>openid, email, and profile</strong> — to authenticate your Google account and
+                identify your connected channel.
+              </li>
+            </ul>
+            <p>
+              <strong>Google API Services User Data Policy (Limited Use):</strong> Orbit
+              Chatbot&apos;s use and transfer to any other app of information received from Google
+              APIs will adhere to the{" "}
+              <a
+                href="https://developers.google.com/terms/api-data-user-data-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                Google API Services User Data Policy
+              </a>
+              , including the Limited Use requirements. We do not sell Google or YouTube user data,
+              we do not use it for advertising or data brokering, and we do not use Google or
+              YouTube user data to train generalized artificial intelligence or machine learning
+              models. Our YouTube integration is also governed by the{" "}
+              <a
+                href="https://policies.google.com/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                Google Privacy Policy
+              </a>
+              .
+            </p>
+          </section>
+
+          <section className="space-y-2">
             <h2 className="text-lg font-semibold text-foreground">5. How We Use Information</h2>
             <ul className="list-disc pl-5 space-y-1">
               <li>
@@ -218,8 +271,9 @@ function PrivacyPolicyComponent() {
                 contacts and conversations are stored.
               </li>
               <li>
-                <strong>Google</strong> — AI processing, only when a business selects a Gemini model
-                (section 6).
+                <strong>Google</strong> — Google OAuth sign-in, YouTube Data API v3 for connected
+                YouTube channels, and AI processing (only when a business selects a Gemini model, see
+                section 6).
               </li>
               <li>
                 <strong>Meta Platforms and TikTok</strong> — message delivery over their official
@@ -293,6 +347,20 @@ function PrivacyPolicyComponent() {
               <li>
                 Revoke access of Orbit Chatbot directly from Facebook Settings &rarr; Business
                 Integrations, or from the equivalent screen on Instagram, WhatsApp or TikTok.
+              </li>
+              <li>
+                Revoke Orbit Chatbot&apos;s access to your Google and YouTube data at any time via
+                your{" "}
+                <a
+                  href="https://myaccount.google.com/permissions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Google Security Settings
+                </a>{" "}
+                (or by disconnecting your channel in <strong>Settings &rarr; Integrations</strong>,
+                which immediately removes stored YouTube OAuth tokens).
               </li>
               <li>
                 Withdraw consent or object to processing, where applicable law provides that right.

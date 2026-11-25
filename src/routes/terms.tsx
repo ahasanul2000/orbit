@@ -36,7 +36,7 @@ function TermsOfServiceComponent() {
             <ShieldCheck className="h-3.5 w-3.5" /> Legal Document
           </div>
           <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Terms & Conditions</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Last updated: September 13, 2026</p>
+          <p className="mt-2 text-sm text-muted-foreground">Last updated: November 25, 2026</p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
@@ -62,9 +62,9 @@ function TermsOfServiceComponent() {
             <h2 className="text-lg font-semibold text-foreground">2. The Service</h2>
             <p>
               Orbit Chatbot is a business communication platform. It provides a shared inbox that
-              connects WhatsApp Business, Facebook Messenger, Instagram and TikTok, a customer
-              database (CRM), AI assistants that can draft or send replies, automation workflows, a
-              knowledge base, team collaboration tools and analytics.
+              connects WhatsApp Business, Facebook Messenger, Instagram, TikTok and YouTube, a
+              customer database (CRM), AI assistants that can draft or send replies, automation
+              workflows, a knowledge base, team collaboration tools and analytics.
             </p>
             <p>
               We may add, change or remove features over time. If a change materially reduces the
@@ -91,29 +91,60 @@ function TermsOfServiceComponent() {
               4. Connecting Third-Party Channels
             </h2>
             <p>
-              To use the inbox you must connect your own business accounts on Meta (Facebook
-              Messenger, Instagram, WhatsApp Business) and/or TikTok. When you connect a channel:
+              To use the inbox and comment automation features you must connect your own business
+              accounts on Meta (Facebook Messenger, Instagram, WhatsApp Business), TikTok, and/or
+              YouTube (Google). When you connect a channel:
             </p>
             <ul className="list-disc pl-5 space-y-1">
               <li>
-                You confirm that you own or are authorised to manage that business account.
+                You confirm that you own or are authorised to manage that business account or
+                YouTube channel.
               </li>
               <li>
-                You grant Orbit Chatbot permission to send and receive messages on your behalf
-                through the official APIs, using only the permissions listed in our Privacy Policy.
+                You grant Orbit Chatbot permission to send and receive messages or manage comments on
+                your behalf through the official APIs, using only the permissions listed in our
+                Privacy Policy.
               </li>
               <li>
                 You remain bound by the terms and policies of those platforms, including the{" "}
                 <strong>Meta Platform Terms</strong>, the{" "}
                 <strong>WhatsApp Business Messaging Policy</strong>, the{" "}
-                <strong>Instagram Platform Policy</strong> and the{" "}
-                <strong>TikTok Developer Terms</strong>. Where those platform rules conflict with
-                these Terms in relation to platform data, the rules of the platform take precedence.
+                <strong>Instagram Platform Policy</strong>, the{" "}
+                <strong>TikTok Developer Terms</strong>, and the{" "}
+                <a
+                  href="https://www.youtube.com/t/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  YouTube Terms of Service
+                </a>{" "}
+                (and{" "}
+                <a
+                  href="https://policies.google.com/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Google Privacy Policy
+                </a>
+                ). By using Orbit Chatbot&apos;s YouTube integration, you expressly agree to be
+                bound by the YouTube Terms of Service. Where those platform rules conflict with these
+                Terms in relation to platform data, the rules of the platform take precedence.
               </li>
               <li>
                 You may disconnect any channel at any time from Settings &rarr; Integrations, or
-                revoke our access from the settings of the platform itself. Doing so stops message
-                delivery for that channel.
+                revoke our access from the settings of the platform itself (including{" "}
+                <a
+                  href="https://myaccount.google.com/permissions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Google Security Settings
+                </a>{" "}
+                for YouTube/Google accounts). Doing so stops message delivery and comment syncing for
+                that channel.
               </li>
             </ul>
             <p>
@@ -142,7 +173,7 @@ function TermsOfServiceComponent() {
               </li>
               <li>
                 Impersonate any person or business, or misrepresent an affiliation with Orbit
-                Chatbot, Meta, TikTok or any other party.
+                Chatbot, Meta, TikTok, Google/YouTube or any other party.
               </li>
               <li>
                 Sell or promote goods or services prohibited by the commerce policies of the
