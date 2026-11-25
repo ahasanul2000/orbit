@@ -41,7 +41,6 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Dashboard", to: "/dashboard", icon: LayoutDashboard, section: "workspace" },
   { title: "Inbox", to: "/inbox", icon: Inbox, section: "workspace" },
   { title: "Comments", to: "/comments", icon: MessageSquare, section: "workspace" },
-  { title: "YouTube", to: "/youtube", icon: Youtube, section: "workspace" },
   // [AI-POSTS · Ahasanul] Sidebar link to the AI Posts page (src/features/ai-posts)
   { title: "AI Posts", to: "/posts", icon: Sparkles, section: "workspace" },
   { title: "AI Agent", to: "/ai", icon: Bot, section: "workspace" },
@@ -57,6 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "My API keys", to: "/ai-keys", icon: KeyRound, section: "workspace" },
   { title: "Automation", to: "/automation", icon: Workflow, section: "workspace", hidden: true },
   { title: "Emails", to: "/emails", icon: Mail, section: "workspace" },
+  { title: "YouTube", to: "/youtube", icon: Youtube, section: "workspace" },
   { title: "Contacts", to: "/contacts", icon: Contact, section: "workspace" },
   { title: "Leads management", to: "/leads", icon: UserCheck, section: "workspace" },
 

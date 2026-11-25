@@ -458,7 +458,7 @@ export function useDeleteWorkspaceFlag() {
   });
 }
 
-import { listPlatformSettings, setPlatformSetting, rotateMetaWebhookVerifyToken, getEmailAdminOverview, getSocialAdminOverview } from "@/lib/admin.functions";
+import { listPlatformSettings, setPlatformSetting, rotateMetaWebhookVerifyToken, getEmailAdminOverview, getSocialAdminOverview, saveYoutubeCredentials, removeYoutubeCredentials } from "@/lib/admin.functions";
 
 export function usePlatformSettings() {
   const fn = useServerFn(listPlatformSettings);
@@ -676,6 +676,34 @@ export function useToggleChannelSuspension() {
     onError: (e: Error) => toast.error(e.message),
   });
 }
+
+export function useSaveYoutubeCredentials() {
+  const qc = useQueryClient();
+  const fn = useServerFn(saveYoutubeCredentials);
+  return useMutation({
+    mutationFn: (input: { jsonContent: string; fileName: string }) =>
+      fn({ data: input }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "platform-settings"] });
+      toast.success("YouTube Google API credentials saved successfully!");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useRemoveYoutubeCredentials() {
+  const qc = useQueryClient();
+  const fn = useServerFn(removeYoutubeCredentials);
+  return useMutation({
+    mutationFn: () => fn(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "platform-settings"] });
+      toast.success("YouTube credentials removed successfully.");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
 
 
 

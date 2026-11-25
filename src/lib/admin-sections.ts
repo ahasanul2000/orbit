@@ -13,6 +13,7 @@ export const ADMIN_SECTION_VALUES = [
   "audit",
   "admins",
   "auth-google",
+  "auth-youtube",
   "ai-providers",
   "agent-defaults", // [AGENT-DEFAULTS · Ahasanul]
   "workspace-access", // [ADMIN-WORKSPACE · Ahasanul]

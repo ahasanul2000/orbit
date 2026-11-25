@@ -11,7 +11,7 @@ import {
   LayoutDashboard, Loader2, Mail, Megaphone, MessageCircle, MoreHorizontal, Percent, Plus,
   Calculator, Plug, Power, PowerOff, Receipt, RefreshCw, Save, Search, Shield, ShieldCheck, Sparkles,
   Tag, Trash2, TrendingUp, Users, FileText, ChevronLeft, ChevronRight, Eye, Radio,
-  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, X, type LucideIcon,
+  Server, Cpu, HardDrive, Zap, Clock, ArrowDownLeft, ArrowUpRight, X, Upload, FileCode, Youtube, type LucideIcon,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -58,6 +58,7 @@ import {
   useSubscriptionSystemAdminSettings, useUpdateSubscriptionSystemAdminSettings,
   useWorkspaceDetail, useWorkspaceFlags,
   usePlatformSettings, useSetPlatformSetting, useRotateMetaWebhookVerifyToken, useEmailAdminOverview, useSocialAdminOverview,
+  useSaveYoutubeCredentials, useRemoveYoutubeCredentials,
   useTestEmailProvider, useRunMetaIntegrationDiagnostics, useMetaIntegrationDiagnosticsQuery,
   useSetWorkspaceStatus, useAdminWebChatWidgets,
   useAdminEmailDeliveryLogs, useToggleWorkspaceEmailMarketing,
@@ -165,6 +166,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth", render: () => <GoogleAuthCard /> },
+  { value: "auth-youtube", label: "YouTube Automation", icon: Youtube, group: "Auth", render: () => <YouTubeAuthCard /> },
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI", render: () => <AiProviderTab /> },
   // [AGENT-DEFAULTS · Ahasanul] What new agents start with; the module lives in src/features/agent-defaults.
@@ -6119,7 +6121,6 @@ function GoogleAuthCard() {
     (typeof window !== "undefined" ? window.location.origin : "") ||
     "https://orbitchatbot.com";
   const callbackUrl = `${authUrl.replace(/\/$/, "")}/auth/v1/callback`;
-  const dedicatedYoutubeCallback = `${authUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
   const origin = typeof window !== "undefined" ? window.location.origin : "https://orbitchatbot.com";
 
   const copy = (v: string, label = "Copied") => {
@@ -6304,8 +6305,117 @@ function GoogleAuthCard() {
           </div>
         </div>
       </Card>
+    </div>
+  );
+}
 
-      {/* YouTube Automation Integration Details & Setup */}
+function YouTubeAuthCard() {
+  const { data, isLoading } = usePlatformSettings();
+  const saveYoutube = useSaveYoutubeCredentials();
+  const removeYoutube = useRemoveYoutubeCredentials();
+
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileContent, setFileContent] = useState<string>("");
+  const [parsedPreview, setParsedPreview] = useState<{
+    clientId: string;
+    projectId: string;
+    clientSecretMasked: string;
+  } | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const cur = data ?? {};
+  const clientId = cur.youtube_oauth_client_id?.value;
+  const projectId = cur.youtube_oauth_project_id?.value;
+  const jsonFilename = cur.youtube_oauth_json_filename?.value || "client_secret.json";
+  const updatedAt = cur.youtube_oauth_client_id?.updated_at;
+  const updatedByEmail = cur.youtube_oauth_client_id?.updated_by_email;
+
+  const isConfigured = Boolean(clientId);
+
+  const authUrl =
+    (import.meta as any).env?.VITE_ORBIT_API_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "") ||
+    "https://orbitchatbot.com";
+  const callbackUrl = `${authUrl.replace(/\/$/, "")}/auth/v1/callback`;
+  const dedicatedYoutubeCallback = `${authUrl.replace(/\/$/, "")}/api/public/oauth/youtube/callback`;
+
+  const copy = (v: string, label = "Copied") => {
+    navigator.clipboard.writeText(v);
+    toast.success(label);
+  };
+
+  const handleFileProcess = (file: File) => {
+    setParseError(null);
+    setParsedPreview(null);
+    setSelectedFile(file);
+
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      setParseError("Please select a valid .json credentials file downloaded from Google Cloud Console.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const text = e.target?.result as string;
+        setFileContent(text);
+        const parsed = JSON.parse(text);
+        const root = parsed.web || parsed.installed || parsed;
+        const cId = String(root.client_id || "").trim();
+        const cSec = String(root.client_secret || "").trim();
+        const pId = String(root.project_id || "").trim();
+
+        if (!cId || !cSec) {
+          setParseError("Could not find client_id or client_secret in the uploaded JSON file. Please ensure this is an OAuth 2.0 Client credentials JSON file.");
+          return;
+        }
+
+        setParsedPreview({
+          clientId: cId,
+          projectId: pId || "Not specified",
+          clientSecretMasked: cSec.slice(0, 6) + "••••••••" + cSec.slice(-4),
+        });
+      } catch (err: any) {
+        setParseError("Failed to parse JSON file: " + (err?.message || "Invalid syntax"));
+      }
+    };
+    reader.onerror = () => {
+      setParseError("Failed to read file.");
+    };
+    reader.readAsText(file);
+  };
+
+  const handleUploadSubmit = async () => {
+    if (!fileContent || !selectedFile || !parsedPreview) {
+      toast.error("Please choose a valid credentials JSON file first.");
+      return;
+    }
+    await saveYoutube.mutateAsync({
+      jsonContent: fileContent,
+      fileName: selectedFile.name,
+    });
+    setSelectedFile(null);
+    setFileContent("");
+    setParsedPreview(null);
+    setParseError(null);
+  };
+
+  const handleRemove = async () => {
+    await removeYoutube.mutateAsync();
+    setConfirmRemoveOpen(false);
+    setSelectedFile(null);
+    setFileContent("");
+    setParsedPreview(null);
+    setParseError(null);
+  };
+
+  if (isLoading) return <Spinner />;
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
       <Card className="p-5 border-red-500/20 bg-gradient-to-br from-card via-card to-red-500/5">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -6313,26 +6423,272 @@ function GoogleAuthCard() {
               <YouTubeIcon className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-base font-semibold">YouTube Automation — Google API Setup</div>
+              <div className="text-base font-semibold flex items-center gap-2">
+                <span>YouTube Automation — Google API Setup</span>
+                {isConfigured ? (
+                  <Badge className="bg-emerald-600 text-white border-0 text-[10px]">
+                    <CheckCircle2 className="h-3 w-3 mr-1" /> Configured &amp; Active
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-amber-600 border-amber-500/30 text-[10px]">
+                    Not Configured
+                  </Badge>
+                )}
+              </div>
               <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                YouTube Comment Reply Automation uses the Google Client ID &amp; Secret configured above. Ensure YouTube API access, redirect URIs, and scopes are enabled in Google Cloud Console.
+                Configure your Google Cloud OAuth 2.0 credentials specifically for YouTube comment automation. Upload your OAuth client credentials JSON file downloaded from Google Cloud Console to dynamically configure the integration.
               </p>
             </div>
           </div>
-          <Button asChild size="sm" className="bg-red-600 hover:bg-red-700 text-white shrink-0">
-            <a
-              href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Enable YouTube API
-            </a>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button asChild size="sm" variant="outline" className="border-red-500/30 hover:bg-red-500/10">
+              <a
+                href="https://console.cloud.google.com/apis/credentials"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Credentials
+              </a>
+            </Button>
+            <Button asChild size="sm" className="bg-red-600 hover:bg-red-700 text-white">
+              <a
+                href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Enable YouTube API
+              </a>
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Dynamic JSON Credentials Card */}
+      <Card className="p-6">
+        <div className="flex items-center justify-between border-b pb-4">
+          <div>
+            <div className="text-sm font-semibold">Google API Client Credentials (JSON)</div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Upload the JSON credentials file directly downloaded from Google Cloud Console (OAuth 2.0 Client IDs).
+            </p>
+          </div>
+          {isConfigured && (
+            <Badge className="bg-emerald-600/10 text-emerald-600 border border-emerald-500/30 gap-1">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Active
+            </Badge>
+          )}
         </div>
 
-        <div className="mt-5 grid gap-4">
+        {isConfigured ? (
+          /* Configured State View */
+          <div className="mt-5 space-y-5">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-600/10 text-emerald-600">
+                    <FileCode className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-foreground">{jsonFilename}</span>
+                      <Badge variant="outline" className="text-[10px] bg-background">OAuth 2.0 Web Client</Badge>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Project ID: <span className="font-mono text-foreground font-medium">{projectId || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="gap-1.5 text-xs"
+                    onClick={() => setConfirmRemoveOpen(true)}
+                    disabled={removeYoutube.isPending}
+                  >
+                    {removeYoutube.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    Remove JSON File
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-emerald-500/20 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <span className="text-muted-foreground">Client ID:</span>
+                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] bg-background/80 p-1.5 rounded border">
+                    <span className="truncate flex-1">{clientId}</span>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-5 w-5 shrink-0"
+                      onClick={() => copy(clientId, "Client ID copied")}
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Client Secret:</span>
+                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] bg-background/80 p-1.5 rounded border text-muted-foreground">
+                    <span className="flex-1">••••••••••••••••••••••••••••••••</span>
+                    <Badge variant="secondary" className="text-[10px] py-0 h-4">Protected</Badge>
+                  </div>
+                </div>
+              </div>
+
+              {(updatedAt || updatedByEmail) && (
+                <div className="mt-3 text-[11px] text-muted-foreground flex items-center gap-2">
+                  <Clock className="h-3 w-3" />
+                  <span>
+                    Configured {updatedAt ? formatDistanceToNowStrict(new Date(updatedAt), { addSuffix: true }) : ""}
+                    {updatedByEmail ? ` by ${updatedByEmail}` : ""}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              YouTube comment automation is currently using these credentials. To replace them with a different Google Cloud project, click <strong>Remove JSON File</strong> above and upload your new credentials file.
+            </p>
+          </div>
+        ) : (
+          /* Upload State View */
+          <div className="mt-5 space-y-4">
+            <div
+              className={cn(
+                "relative flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition-colors cursor-pointer",
+                isDragging
+                  ? "border-red-500 bg-red-500/5"
+                  : "border-border hover:border-red-500/50 hover:bg-muted/40",
+                selectedFile && "border-emerald-500 bg-emerald-500/5"
+              )}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) handleFileProcess(file);
+              }}
+              onClick={() => {
+                const input = document.getElementById("youtube-json-upload-input");
+                input?.click();
+              }}
+            >
+              <input
+                id="youtube-json-upload-input"
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFileProcess(file);
+                }}
+              />
+
+              <div className="grid h-12 w-12 place-items-center rounded-full bg-red-500/10 text-red-600 mb-3">
+                <Upload className="h-6 w-6" />
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  {selectedFile ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                      Selected: {selectedFile.name}
+                    </span>
+                  ) : (
+                    "Click to choose or drag & drop Google API JSON file"
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Upload your downloaded <span className="font-mono text-foreground font-medium">client_secret_*.json</span> file
+                </p>
+              </div>
+            </div>
+
+            {parseError && (
+              <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{parseError}</span>
+              </div>
+            )}
+
+            {parsedPreview && (
+              <div className="rounded-lg border border-emerald-500/30 bg-card p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-emerald-600 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" /> Valid OAuth Credentials Detected
+                  </span>
+                  <span className="text-muted-foreground">{selectedFile?.name}</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                  <div className="p-2 rounded bg-muted/50 border">
+                    <div className="text-[10px] text-muted-foreground font-sans uppercase">Project ID</div>
+                    <div className="truncate text-foreground mt-0.5">{parsedPreview.projectId}</div>
+                  </div>
+                  <div className="p-2 rounded bg-muted/50 border">
+                    <div className="text-[10px] text-muted-foreground font-sans uppercase">Client Secret</div>
+                    <div className="truncate text-foreground mt-0.5">{parsedPreview.clientSecretMasked}</div>
+                  </div>
+                  <div className="sm:col-span-2 p-2 rounded bg-muted/50 border">
+                    <div className="text-[10px] text-muted-foreground font-sans uppercase">Client ID</div>
+                    <div className="truncate text-foreground mt-0.5">{parsedPreview.clientId}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setFileContent("");
+                      setParsedPreview(null);
+                      setParseError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="bg-red-600 hover:bg-red-700 text-white gap-1.5"
+                    onClick={handleUploadSubmit}
+                    disabled={saveYoutube.isPending}
+                  >
+                    {saveYoutube.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Save &amp; Activate Credentials
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {/* Step by Step Setup Instructions */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 text-sm font-semibold mb-4">
+          <YouTubeIcon className="h-4 w-4 text-red-600" />
+          <span>YouTube Automation — Step-by-Step Google API Setup Guide</span>
+        </div>
+
+        <div className="grid gap-4">
           {/* Step 1: Enable YouTube Data API v3 */}
-          <div className="rounded-md border bg-secondary/30 p-3 space-y-1.5">
+          <div className="rounded-md border bg-secondary/30 p-4 space-y-1.5">
             <div className="flex items-center justify-between text-xs font-medium">
               <span className="font-semibold text-foreground">1. Enable YouTube Data API v3</span>
               <a
@@ -6350,14 +6706,14 @@ function GoogleAuthCard() {
           </div>
 
           {/* Step 2: Authorized Redirect URIs */}
-          <div className="rounded-md border bg-secondary/30 p-3 space-y-2">
+          <div className="rounded-md border bg-secondary/30 p-4 space-y-2">
             <div className="text-xs font-semibold text-foreground">
               2. Authorized Redirect URIs (Google Cloud → Credentials → OAuth 2.0 Client)
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Ensure both URIs are added under <strong>Authorized redirect URIs</strong> in your OAuth 2.0 Web Client in Google Cloud Console:
+              Add both URIs under <strong>Authorized redirect URIs</strong> in your OAuth 2.0 Web Client in Google Cloud Console:
             </p>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <Input readOnly value={callbackUrl} className="font-mono text-xs h-8" />
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => copy(callbackUrl, "Primary callback copied")}>
@@ -6374,25 +6730,49 @@ function GoogleAuthCard() {
           </div>
 
           {/* Step 3: Required Scopes */}
-          <div className="rounded-md border bg-secondary/30 p-3 space-y-2">
+          <div className="rounded-md border bg-secondary/30 p-4 space-y-2">
             <div className="text-xs font-semibold text-foreground">
               3. Required Scopes (OAuth Consent Screen → Edit App → Scopes)
             </div>
             <p className="text-[11px] text-muted-foreground">
               Add or verify these two YouTube scopes in your Google OAuth consent screen:
             </p>
-            <div className="space-y-1 font-mono text-[11px]">
-              <div className="p-1.5 rounded bg-muted/60 border border-border/40 select-all">
-                https://www.googleapis.com/auth/youtube.force-ssl
+            <div className="space-y-1.5 font-mono text-[11px]">
+              <div className="flex items-center justify-between p-2 rounded bg-muted/60 border border-border/40">
+                <span className="select-all truncate">https://www.googleapis.com/auth/youtube.force-ssl</span>
+                <Button size="icon" variant="ghost" className="h-5 w-5 shrink-0 ml-2" onClick={() => copy("https://www.googleapis.com/auth/youtube.force-ssl", "Scope copied")}>
+                  <Copy className="h-3 w-3" />
+                </Button>
               </div>
-              <div className="p-1.5 rounded bg-muted/60 border border-border/40 select-all">
-                https://www.googleapis.com/auth/youtube.readonly
+              <div className="flex items-center justify-between p-2 rounded bg-muted/60 border border-border/40">
+                <span className="select-all truncate">https://www.googleapis.com/auth/youtube.readonly</span>
+                <Button size="icon" variant="ghost" className="h-5 w-5 shrink-0 ml-2" onClick={() => copy("https://www.googleapis.com/auth/youtube.readonly", "Scope copied")}>
+                  <Copy className="h-3 w-3" />
+                </Button>
               </div>
             </div>
           </div>
 
-          {/* Step 4: Test Users & Publishing Status Notice */}
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+          {/* Step 4: Download OAuth Client JSON */}
+          <div className="rounded-md border bg-secondary/30 p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="font-semibold text-foreground">4. Download OAuth 2.0 Credentials JSON</span>
+              <a
+                href="https://console.cloud.google.com/apis/credentials"
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline text-[11px] flex items-center gap-1 font-normal"
+              >
+                Go to Credentials <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              In Google Cloud Console under <strong>Credentials → OAuth 2.0 Client IDs</strong>, click the <strong>Download JSON</strong> icon next to your client ID. Then upload that file above to automatically save and activate YouTube Automation.
+            </p>
+          </div>
+
+          {/* Step 5: Test Users & Publishing Status Notice */}
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold">
               <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
               <span>Publishing Status &amp; Test Users Notice</span>
@@ -6403,6 +6783,27 @@ function GoogleAuthCard() {
           </div>
         </div>
       </Card>
+
+      {/* Confirm Remove Dialog */}
+      <AlertDialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove YouTube Google API Credentials?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will wipe all stored YouTube OAuth credentials (Client ID, Secret, and JSON file data) from platform settings. Workspace users will not be able to connect YouTube channels until new credentials are uploaded.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleRemove}
+            >
+              {removeYoutube.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Yes, Remove Credentials"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

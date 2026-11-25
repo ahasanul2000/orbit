@@ -243,7 +243,7 @@ function AppLayout() {
       const subValidTime = subValidUntil ? new Date(subValidUntil).getTime() : NaN;
       const isSubOverdue = isSubscriptionMode && (isNaN(subValidTime) || subValidTime < Date.now());
       if (isSubOverdue && (pathname.startsWith("/inbox") || pathname.startsWith("/posts") || pathname.startsWith("/comments") || pathname.startsWith("/youtube"))) {
-        return <Navigate to="/billing" search={{ overdue: "1", sslcz: undefined, tran: undefined }} replace />;
+        return <Navigate to="/billing" search={{ overdue: "1", sslcz: undefined, tran: undefined } as any} replace />;
       }
 
       // [ROLE-FIX · Ahasanul] A helper can't open a page they have no permission for.

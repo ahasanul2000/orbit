@@ -354,7 +354,7 @@ function BillingPage() {
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {limits.isLoading
             ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />)
-            : limits.data.slice(0, 6).map((l) => <UsageMeter key={l.metric} state={l} />)}
+            : limits.data.slice(0, 6).map((l: any) => <UsageMeter key={l.metric} state={l} />)}
         </div>
       </Card>
 
@@ -509,7 +509,7 @@ function BillingPage() {
                 )}
               </div>
               <ul className="mt-4 flex-1 space-y-2 text-xs">
-                {(p.features as string[] | null)?.map((f) => (
+                {(p.features as string[] | null)?.map((f: string) => (
                   <li key={f} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-3.5 w-3.5 text-emerald-500" /> {f}
                   </li>

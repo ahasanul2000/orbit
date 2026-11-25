@@ -4,7 +4,7 @@ import {
   Bot,
   Activity, Building2, Globe, LayoutDashboard, MessageCircle, Mail, Megaphone, Percent, Plug,
   Calculator, Receipt, RefreshCw, Shield, ShieldCheck, Tag, TrendingUp, Users, Radio,
-  FileText, LogOut, Search, X, type LucideIcon,
+  FileText, LogOut, Search, X, Youtube, type LucideIcon,
 } from "lucide-react";
 import { LogIn } from "lucide-react"; // [ADMIN-WORKSPACE · Ahasanul]
 
@@ -52,6 +52,7 @@ const ADMIN_NAV: AdminNavItem[] = [
   { value: "admins", label: "Platform owners", icon: ShieldCheck, group: "Platform" },
 
   { value: "auth-google", label: "Google sign-in", icon: ShieldCheck, group: "Auth" },
+  { value: "auth-youtube", label: "YouTube Automation", icon: Youtube, group: "Auth" },
 
   { value: "ai-providers", label: "Model API keys", icon: Bot, group: "AI" },
   { value: "agent-defaults", label: "Agent defaults", icon: Bot, group: "AI" }, // [AGENT-DEFAULTS · Ahasanul]

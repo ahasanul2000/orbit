@@ -3109,5 +3109,81 @@ export const toggleChannelSuspension = createServerFn({ method: "POST" })
     return { ok: true, status: newStatus };
   });
 
+export const saveYoutubeCredentials = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .inputValidator((input) =>
+    z.object({
+      jsonContent: z.string().min(1, "JSON file content cannot be empty"),
+      fileName: z.string().default("client_secret.json"),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(data.jsonContent);
+    } catch {
+      throw new Error("Invalid JSON file format. Please upload a valid OAuth Client JSON file from Google Cloud.");
+    }
+
+    // Google Cloud OAuth client credentials JSON can be wrapped in "web", "installed", or at top level
+    const root = parsed.web || parsed.installed || parsed;
+    const clientId = String(root.client_id || "").trim();
+    const clientSecret = String(root.client_secret || "").trim();
+    const projectId = String(root.project_id || "").trim();
+
+    if (!clientId || !clientSecret) {
+      throw new Error("Missing client_id or client_secret in uploaded JSON. Please ensure you downloaded the OAuth 2.0 Web Client credentials from Google Cloud Console.");
+    }
+
+    const { sql } = await import("@/lib/db.server");
+    const uid = context.userId || null;
+
+    const items = [
+      { key: "youtube_oauth_client_id", val: clientId, secret: false },
+      { key: "youtube_oauth_client_secret", val: clientSecret, secret: true },
+      { key: "youtube_oauth_project_id", val: projectId, secret: false },
+      { key: "youtube_oauth_json_filename", val: data.fileName, secret: false },
+      { key: "youtube_oauth_uploaded_at", val: new Date().toISOString(), secret: false },
+    ];
+
+    for (const item of items) {
+      await sql(
+        `INSERT INTO public.platform_settings (key, value, is_secret, updated_at, updated_by)
+         VALUES ($1, $2, $3, NOW(), $4)
+         ON CONFLICT (key) DO UPDATE
+         SET value = $2, is_secret = $3, updated_at = NOW(), updated_by = $4`,
+        [item.key, JSON.stringify({ value: item.val }), item.secret, uid]
+      );
+    }
+
+    return {
+      success: true,
+      clientId,
+      projectId,
+      fileName: data.fileName,
+    };
+  });
+
+export const removeYoutubeCredentials = createServerFn({ method: "POST" })
+  .middleware([requireOrbitAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const { sql } = await import("@/lib/db.server");
+    await sql(
+      `DELETE FROM public.platform_settings
+       WHERE key IN (
+         'youtube_oauth_client_id',
+         'youtube_oauth_client_secret',
+         'youtube_oauth_project_id',
+         'youtube_oauth_json_filename',
+         'youtube_oauth_uploaded_at'
+       )`
+    );
+    return { success: true };
+  });
+
+
 
 

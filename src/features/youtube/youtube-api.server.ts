@@ -33,6 +33,58 @@ export type YouTubeCommentThreadItem = {
 };
 
 /**
+ * Retrieve YouTube OAuth credentials.
+ * Prioritizes custom YouTube Google API credentials uploaded in Admin (platform_settings),
+ * and seamlessly falls back to platform Google credentials.
+ */
+export async function getYoutubeCredentials(): Promise<{
+  clientId: string;
+  clientSecret: string;
+  projectId?: string;
+  jsonFilename?: string;
+  isCustom: boolean;
+}> {
+  let clientId = "";
+  let clientSecret = "";
+  let projectId = "";
+  let jsonFilename = "";
+
+  try {
+    const res = await sql<{ key: string; value: any }>(
+      `SELECT key, value FROM public.platform_settings 
+       WHERE key IN (
+         'youtube_oauth_client_id',
+         'youtube_oauth_client_secret',
+         'youtube_oauth_project_id',
+         'youtube_oauth_json_filename'
+       )`
+    );
+    for (const row of res.rows) {
+      const val = typeof row.value === "object" && row.value !== null ? row.value.value : row.value;
+      const strVal = String(val ?? "").trim();
+      if (row.key === "youtube_oauth_client_id") clientId = strVal;
+      if (row.key === "youtube_oauth_client_secret") clientSecret = strVal;
+      if (row.key === "youtube_oauth_project_id") projectId = strVal;
+      if (row.key === "youtube_oauth_json_filename") jsonFilename = strVal;
+    }
+  } catch (e) {
+    console.error("[youtube-api] Failed to load youtube credentials from DB:", e);
+  }
+
+  if (clientId && clientSecret) {
+    return { clientId, clientSecret, projectId, jsonFilename, isCustom: true };
+  }
+
+  // Fallback to platform Google credentials if custom YouTube credentials are not configured
+  const google = await getGoogleCredentials();
+  return {
+    clientId: google.clientId,
+    clientSecret: google.clientSecret,
+    isCustom: false,
+  };
+}
+
+/**
  * Build the Google OAuth URL for YouTube integration.
  * Requires offline access and force-ssl scope to reply to comments.
  */
@@ -40,9 +92,9 @@ export async function getGoogleOAuthUrlForYoutube(options: {
   state: string;
   redirectUri: string;
 }): Promise<string> {
-  const { clientId } = await getGoogleCredentials();
+  const { clientId } = await getYoutubeCredentials();
   if (!clientId) {
-    throw new Error("Google OAuth is not configured. Please set Google Client ID in settings.");
+    throw new Error("Google OAuth for YouTube is not configured. Please upload credentials in Admin > Auth > YouTube Automation.");
   }
 
   const scopes = [
@@ -77,9 +129,9 @@ export async function exchangeYoutubeCode(
   refresh_token?: string;
   expires_in: number;
 }> {
-  const { clientId, clientSecret } = await getGoogleCredentials();
+  const { clientId, clientSecret } = await getYoutubeCredentials();
   if (!clientId || !clientSecret) {
-    throw new Error("Google OAuth credentials missing on platform.");
+    throw new Error("YouTube Google OAuth credentials missing on platform. Please upload JSON in Admin > Auth > YouTube Automation.");
   }
 
   const res = await fetch("https://oauth2.googleapis.com/token", {
@@ -115,9 +167,9 @@ export async function refreshYoutubeAccessToken(refreshToken: string): Promise<{
   access_token: string;
   expires_in: number;
 }> {
-  const { clientId, clientSecret } = await getGoogleCredentials();
+  const { clientId, clientSecret } = await getYoutubeCredentials();
   if (!clientId || !clientSecret) {
-    throw new Error("Google OAuth credentials missing on platform.");
+    throw new Error("YouTube Google OAuth credentials missing on platform. Please upload JSON in Admin > Auth > YouTube Automation.");
   }
 
   const res = await fetch("https://oauth2.googleapis.com/token", {

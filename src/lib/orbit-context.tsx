@@ -44,6 +44,7 @@ export type Workspace = {
   active_billing_mode?: "plan" | "subscription" | string;
   sub_system_valid_until?: string | null;
   created_at?: string;
+  [key: string]: any;
 };
 
 export type Profile = {
@@ -297,7 +298,11 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     // Inherit plan, active billing mode, and license validity from user's primary/first workspace
     const ownedWorkspaces = workspaces.filter((w) => w.owner_id === userId);
     const primaryWs = ownedWorkspaces.length > 0
-      ? [...ownedWorkspaces].sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0]
+      ? [...ownedWorkspaces].sort((a: any, b: any) => {
+          const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          return timeA - timeB;
+        })[0]
       : (workspaces[0] ?? null);
 
     const newWsPlan = primaryWs?.plan || 'free';
@@ -368,7 +373,11 @@ export function OrbitProvider({ children }: { children: ReactNode }) {
     const workspace = workspaces.find((w) => w.id === currentId) ?? (workspaces.length > 0 ? workspaces[0] : null);
     const ownedWorkspaces = workspaces.filter((w) => w.owner_id === session?.user?.id);
     const primaryWorkspace = ownedWorkspaces.length > 0
-      ? [...ownedWorkspaces].sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0]
+      ? [...ownedWorkspaces].sort((a: any, b: any) => {
+          const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          return timeA - timeB;
+        })[0]
       : (workspaces[0] ?? null);
     const isPrimaryWorkspace = Boolean(workspace && primaryWorkspace && workspace.id === primaryWorkspace.id);
 
