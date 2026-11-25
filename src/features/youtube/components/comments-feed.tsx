@@ -18,7 +18,16 @@ import {
   Eye,
   X,
   ListFilter,
+  Share2,
+  Copy,
 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -370,63 +379,104 @@ export function CommentsFeed({
                       }
                     })();
 
+                    const videoUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
+
                     return (
-                      <button
+                      <div
                         key={video.videoId}
-                        type="button"
-                        onClick={() => {
-                          setSelectedVideo(video);
-                          setPage(1);
-                          if (activeVideoChannelId && !autoSyncBusyRef.current) {
-                            autoSyncComments.mutate({
-                              workspaceId,
-                              channelId: activeVideoChannelId,
-                              videoId: video.videoId,
-                              silent: true,
-                            });
-                          }
-                        }}
                         className={cn(
-                          "w-full flex items-start gap-2.5 p-2 rounded-lg border text-left transition-all",
+                          "w-full flex items-start gap-1.5 p-2 rounded-lg border transition-all",
                           isSelected
                             ? "border-red-500 bg-red-500/5 ring-1 ring-red-500/30"
                             : "border-border/60 hover:border-border hover:bg-muted/30"
                         )}
                       >
-                        <div className="relative h-12 w-20 rounded overflow-hidden bg-muted shrink-0 border border-border/40">
-                          {video.thumbnailUrl ? (
-                            <img
-                              src={video.thumbnailUrl}
-                              alt=""
-                              className="h-full w-full object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="h-full w-full grid place-items-center text-muted-foreground">
-                              <Video className="h-4 w-4" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="text-xs font-medium leading-snug line-clamp-2" title={video.title}>
-                            {video.title}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
-                            <span className="inline-flex items-center gap-0.5">
-                              <Eye className="h-2.5 w-2.5" /> {video.viewCount.toLocaleString()}
-                            </span>
-                            <span className="inline-flex items-center gap-0.5">
-                              <MessageSquare className="h-2.5 w-2.5" /> {video.commentCount}
-                            </span>
-                            {typeof video.syncedCommentCount === "number" && video.syncedCommentCount > 0 && (
-                              <Badge variant="secondary" className="text-[9px] h-3.5 px-1">
-                                {video.syncedCommentCount} synced
-                              </Badge>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedVideo(video);
+                            setPage(1);
+                            if (activeVideoChannelId && !autoSyncBusyRef.current) {
+                              autoSyncComments.mutate({
+                                workspaceId,
+                                channelId: activeVideoChannelId,
+                                videoId: video.videoId,
+                                silent: true,
+                              });
+                            }
+                          }}
+                          className="flex items-start gap-2.5 flex-1 min-w-0 text-left"
+                        >
+                          <div className="relative h-12 w-20 rounded overflow-hidden bg-muted shrink-0 border border-border/40">
+                            {video.thumbnailUrl ? (
+                              <img
+                                src={video.thumbnailUrl}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="h-full w-full grid place-items-center text-muted-foreground">
+                                <Video className="h-4 w-4" />
+                              </div>
                             )}
-                            {publishedAgo && <span>• {publishedAgo}</span>}
                           </div>
-                        </div>
-                      </button>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-xs font-medium leading-snug line-clamp-2" title={video.title}>
+                              {video.title}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                              <span className="inline-flex items-center gap-0.5">
+                                <Eye className="h-2.5 w-2.5" /> {video.viewCount.toLocaleString()}
+                              </span>
+                              <span className="inline-flex items-center gap-0.5">
+                                <MessageSquare className="h-2.5 w-2.5" /> {video.commentCount}
+                              </span>
+                              {typeof video.syncedCommentCount === "number" && video.syncedCommentCount > 0 && (
+                                <Badge variant="secondary" className="text-[9px] h-3.5 px-1">
+                                  {video.syncedCommentCount} synced
+                                </Badge>
+                              )}
+                              {publishedAgo && <span>• {publishedAgo}</span>}
+                            </div>
+                          </div>
+                        </button>
+
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                              title="Share video"
+                            >
+                              <Share2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-36">
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                window.open(videoUrl, "_blank", "noopener,noreferrer");
+                              }}
+                              className="text-xs cursor-pointer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 mr-2" />
+                              Open
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                navigator.clipboard.writeText(videoUrl);
+                                toast.success("Video link copied");
+                              }}
+                              className="text-xs cursor-pointer"
+                            >
+                              <Copy className="h-3.5 w-3.5 mr-2" />
+                              Copy link
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     );
                   })
                 )}
