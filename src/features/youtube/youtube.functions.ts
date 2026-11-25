@@ -197,7 +197,7 @@ export const listYoutubeCommentsFn = createServerFn({ method: "POST" })
   });
 
 /**
- * Trigger manual sync of comments for a YouTube channel or a specific video.
+ * Trigger manual or silent auto-sync of comments for a YouTube channel or a specific video.
  */
 export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
   .middleware([requireOrbitAuth])
@@ -207,6 +207,7 @@ export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
         workspaceId: z.string().uuid(),
         channelId: z.string().uuid(),
         videoId: z.string().optional(),
+        silent: z.boolean().optional(),
       })
       .parse(i)
   )
@@ -214,7 +215,7 @@ export const syncYoutubeCommentsFn = createServerFn({ method: "POST" })
     const access = await import("@/features/users/access.server");
     await access.requireAccess(context.userId, data.workspaceId, "comments");
     const { syncChannelComments } = await import("./youtube.server");
-    return syncChannelComments(data.channelId, data.workspaceId, data.videoId);
+    return syncChannelComments(data.channelId, data.workspaceId, data.videoId, data.silent);
   });
 
 /**

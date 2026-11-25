@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
   MessageSquare,
@@ -110,7 +110,49 @@ export function CommentsFeed({
   });
 
   const syncComments = useSyncYoutubeComments();
+  const autoSyncComments = useSyncYoutubeComments();
   const sendManualReply = useSendManualYoutubeReply();
+  const autoSyncBusyRef = useRef(false);
+
+  // Keep live comments, AI replies, and video ordering updated automatically
+  useEffect(() => {
+    if (!workspaceId || channels.length === 0) return;
+
+    const runSilentSync = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (autoSyncBusyRef.current) return;
+      autoSyncBusyRef.current = true;
+      try {
+        if (activeVideoChannelId) {
+          await autoSyncComments.mutateAsync({
+            workspaceId,
+            channelId: activeVideoChannelId,
+            videoId: selectedVideo?.videoId,
+            silent: true,
+          });
+        } else {
+          for (const ch of channels) {
+            await autoSyncComments.mutateAsync({
+              workspaceId,
+              channelId: ch.id,
+              silent: true,
+            });
+          }
+        }
+      } catch {
+        // Silent background poll errors are suppressed to avoid interrupting the user
+      } finally {
+        autoSyncBusyRef.current = false;
+      }
+    };
+
+    void runSilentSync();
+    const timer = setInterval(() => {
+      void runSilentSync();
+    }, 15_000);
+
+    return () => clearInterval(timer);
+  }, [workspaceId, activeVideoChannelId, selectedVideo?.videoId, channels.length]);
 
   const handleSendManual = (channelId: string, commentId: string, threadId: string) => {
     if (!manualReplyText.trim()) return;
@@ -202,6 +244,13 @@ export function CommentsFeed({
                   {accumulatedVideos.length}
                 </Badge>
               )}
+              <Badge
+                variant="outline"
+                className="text-[10px] h-4 px-1.5 gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-normal"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live
+              </Badge>
             </div>
             {activeVideoChannelId && (
               <Button
@@ -328,6 +377,14 @@ export function CommentsFeed({
                         onClick={() => {
                           setSelectedVideo(video);
                           setPage(1);
+                          if (activeVideoChannelId && !autoSyncBusyRef.current) {
+                            autoSyncComments.mutate({
+                              workspaceId,
+                              channelId: activeVideoChannelId,
+                              videoId: video.videoId,
+                              silent: true,
+                            });
+                          }
                         }}
                         className={cn(
                           "w-full flex items-start gap-2.5 p-2 rounded-lg border text-left transition-all",

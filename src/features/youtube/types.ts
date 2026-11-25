@@ -81,6 +81,7 @@ export type YouTubeVideoItem = {
   likeCount: number;
   commentCount: number;
   syncedCommentCount?: number;
+  latestCommentAt?: string | null;
 };
 
 export type PersonaDefinition = {

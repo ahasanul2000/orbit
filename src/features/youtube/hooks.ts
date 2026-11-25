@@ -132,7 +132,8 @@ export function useYoutubeChannelVideos(workspaceId?: string, channelId?: string
         },
       }),
     enabled: !!workspaceId && !!channelId,
-    staleTime: 60_000,
+    staleTime: 10_000,
+    refetchInterval: !pageToken ? 15_000 : false,
   });
 }
 
@@ -170,6 +171,7 @@ export function useYoutubeComments(params: {
         },
       }),
     enabled: !!params.workspaceId,
+    refetchInterval: 10_000,
   });
 }
 
@@ -178,18 +180,22 @@ export function useSyncYoutubeComments() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (variables: { workspaceId: string; channelId: string; videoId?: string }) =>
+    mutationFn: (variables: { workspaceId: string; channelId: string; videoId?: string; silent?: boolean }) =>
       syncFn({ data: variables }),
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["youtube-comments", variables.workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["youtube-channel-videos", variables.workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["youtube-channels", variables.workspaceId] });
-      toast.success(
-        `Sync completed: ${data.syncedCount} comments checked (${data.repliedCount} auto-replies sent)`
-      );
+      if (!variables.silent) {
+        toast.success(
+          `Sync completed: ${data.syncedCount} comments checked (${data.repliedCount} auto-replies sent)`
+        );
+      }
     },
-    onError: (err: Error) => {
-      toast.error(err?.message || "Failed to sync YouTube comments");
+    onError: (err: Error, variables) => {
+      if (!variables?.silent) {
+        toast.error(err?.message || "Failed to sync YouTube comments");
+      }
     },
   });
 }

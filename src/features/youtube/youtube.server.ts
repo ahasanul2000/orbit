@@ -601,8 +601,11 @@ export async function processSingleComment(
   return { replied: false };
 }
 
+const autoSyncCooldownMap = new Map<string, number>();
+
 /**
- * List uploaded videos for a connected YouTube channel along with synced comment counts.
+ * List uploaded videos for a connected YouTube channel along with synced comment counts,
+ * sorted so videos with the latest comment activity appear at the top.
  */
 export async function listChannelVideos(
   channelInternalId: string,
@@ -620,29 +623,78 @@ export async function listChannelVideos(
     pageToken
   );
 
-  if (videos.length === 0) {
-    return { videos: [], nextPageToken };
-  }
-
-  const videoIds = videos.map((v) => v.videoId);
-  const countsRes = await sql<{ video_id: string; count: string }>(
-    `SELECT video_id, count(*)::text AS count
+  // Fetch synced comment counts & latest comment timestamps for this channel
+  const countsRes = await sql<{
+    video_id: string;
+    count: string;
+    latest_comment_at: string | null;
+    video_title: string | null;
+    video_thumbnail: string | null;
+  }>(
+    `SELECT video_id,
+            count(*)::text AS count,
+            MAX(comment_published_at)::text AS latest_comment_at,
+            MAX(video_title) AS video_title,
+            MAX(video_thumbnail) AS video_thumbnail
      FROM public.youtube_comment_logs
-     WHERE channel_id = $1 AND video_id = ANY($2::text[])
-     GROUP BY video_id`,
-    [channel.id, videoIds]
+     WHERE channel_id = $1
+     GROUP BY video_id
+     ORDER BY MAX(comment_published_at) DESC NULLS LAST
+     LIMIT 100`,
+    [channel.id]
   );
 
-  const syncedMap = new Map<string, number>();
+  const syncedMap = new Map<string, { count: number; latestCommentAt: string | null }>();
   for (const row of countsRes.rows) {
-    syncedMap.set(row.video_id, parseInt(row.count || "0", 10));
+    syncedMap.set(row.video_id, {
+      count: parseInt(row.count || "0", 10),
+      latestCommentAt: row.latest_comment_at,
+    });
+  }
+
+  const enriched: YouTubeVideoItem[] = videos.map((v) => {
+    const meta = syncedMap.get(v.videoId);
+    return {
+      ...v,
+      syncedCommentCount: meta?.count ?? 0,
+      latestCommentAt: meta?.latestCommentAt ?? null,
+    };
+  });
+
+  // On the first page, also include any older videos that recently received comments
+  // even if they weren't among the 25 most recently uploaded videos.
+  if (!pageToken) {
+    const existingIds = new Set(enriched.map((v) => v.videoId));
+    for (const row of countsRes.rows) {
+      if (row.video_id && !existingIds.has(row.video_id)) {
+        existingIds.add(row.video_id);
+        enriched.push({
+          videoId: row.video_id,
+          title: row.video_title || "YouTube Video",
+          description: "",
+          thumbnailUrl: row.video_thumbnail || null,
+          publishedAt: row.latest_comment_at || new Date().toISOString(),
+          viewCount: 0,
+          likeCount: 0,
+          commentCount: parseInt(row.count || "0", 10),
+          syncedCommentCount: parseInt(row.count || "0", 10),
+          latestCommentAt: row.latest_comment_at,
+        });
+      }
+    }
+
+    // Sort by most recent activity (latest comment timestamp OR upload date) descending
+    enriched.sort((a, b) => {
+      const aComment = a.latestCommentAt ? new Date(a.latestCommentAt).getTime() : 0;
+      const bComment = b.latestCommentAt ? new Date(b.latestCommentAt).getTime() : 0;
+      const aPub = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+      const bPub = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+      return Math.max(bComment, bPub) - Math.max(aComment, aPub);
+    });
   }
 
   return {
-    videos: videos.map((v) => ({
-      ...v,
-      syncedCommentCount: syncedMap.get(v.videoId) ?? 0,
-    })),
+    videos: enriched,
     nextPageToken,
   };
 }
@@ -653,8 +705,18 @@ export async function listChannelVideos(
 export async function syncChannelComments(
   channelInternalId: string,
   workspaceId: string,
-  videoId?: string
+  videoId?: string,
+  silent?: boolean
 ): Promise<{ syncedCount: number; repliedCount: number }> {
+  const cooldownKey = `${channelInternalId}:${videoId || "all"}`;
+  if (silent) {
+    const last = autoSyncCooldownMap.get(cooldownKey) ?? 0;
+    if (Date.now() - last < 10_000) {
+      return { syncedCount: 0, repliedCount: 0 };
+    }
+  }
+  autoSyncCooldownMap.set(cooldownKey, Date.now());
+
   const channel = await getChannelById(channelInternalId, workspaceId);
   if (!channel) throw new Error("YouTube channel not found");
 
